@@ -94,6 +94,27 @@ ok('it shows spots left and never capacity or booked',
   firstDay.slots.every((s) => 'spotsLeft' in s && !('capacity' in s) && !('booked' in s)));
 ok('spots left totals the slots', firstDay.spotsLeft === 8, String(firstDay.spotsLeft));
 ok('a bad token 404s', (await call('/api/book/not-a-token')).status === 404);
+ok('an invalid link says so in one plain sentence',
+  (await call('/api/book/not-a-token')).body.error === 'This link is not valid.' &&
+  (await call('/api/book/manage/not-a-token')).body.error === 'This link is not valid.');
+
+/* with no database configured, creators get the generic line and staff get the detail */
+await (async () => {
+  const bare = express();
+  bare.use(express.json());
+  routes.mountBookingRoutes(bare, {
+    getMongoClient: async () => null, MONGODB_DB: 'test', MONGODB_URI: '',
+    loadWorkspaceDoc: async () => ({ db: {} }), requireStaff: (h) => h
+  });
+  const s3 = bare.listen(0); await new Promise((r) => s3.once('listening', r));
+  const base = 'http://127.0.0.1:' + s3.address().port;
+  const c = await fetch(base + '/api/book/anything'); const cb = await c.json();
+  const st = await fetch(base + '/api/booking/campaign/cp_1'); const sb = await st.json();
+  ok('a creator route without a database shows the generic message and never mentions the setup',
+    c.status === 503 && cb.error === 'Something went wrong on our side. Please try again in a moment.' && !/MONGODB|Database/i.test(JSON.stringify(cb)));
+  ok('a staff route keeps the setup detail', st.status === 503 && /MONGODB_URI/.test(sb.error));
+  s3.close();
+})();
 
 /* ---- one seat, twenty creators --------------------------------------- */
 
@@ -158,7 +179,7 @@ const oldSeats = await seatRow(s5.body.slot._id), newSeats = await seatRow(sMove
 
 const mv = await call('/api/book/manage/' + manage + '/move', { body: { slotId: sMove.body.slot._id } });
 ok('a creator move of a confirmed booking is refused with 409 locked',
-  mv.status === 409 && mv.body.code === 'locked' && /담당자/.test(mv.body.error), mv.status + ' ' + mv.body.code);
+  mv.status === 409 && mv.body.code === 'locked' && /coordinator/.test(mv.body.error), mv.status + ' ' + mv.body.code);
 ok('the locked answer echoes no booking data or token',
   !('booking' in mv.body) && !JSON.stringify(mv.body).includes(manage) && !('dates' in mv.body));
 ok('a refused move changes no seat count',
@@ -192,7 +213,7 @@ ok('GET public link for a stranger is not locked',
 
 const b3 = await call('/api/book/' + inviteToken + '/confirm', { body: { slotId: sMove.body.slot._id } });
 ok('a second booking is refused with the new message (no change-the-time hint)',
-  b3.status === 409 && b3.body.code === 'already-booked' && /담당자/.test(b3.body.error) && !/변경해 주세요/.test(b3.body.error));
+  b3.status === 409 && b3.body.code === 'already-booked' && /coordinator/.test(b3.body.error) && !/change the time/i.test(b3.body.error));
 ok('the pre-check claims no seat at all', (await seatRow(sMove.body.slot._id)) === newSeats);
 ok('a public-link booking by the same handle is refused too', await (async () => {
   const r = await call('/api/book/' + publicToken + '/confirm', {
@@ -201,6 +222,8 @@ ok('a public-link booking by the same handle is refused too', await (async () =>
 })());
 
 const post1 = await call('/api/book/manage/' + manage + '/post', { body: { url: 'https://www.instagram.com/reel/fake123/' } });
+ok('the locked and unlocked English messages read as designed',
+  mv.body.error === 'Your booking is confirmed. If you need a change, please contact your coordinator.');
 ok('the creator can still submit a post link on a locked booking', post1.status === 200 && post1.body.ok === true);
 ok('and the manage view then lists it',
   (await call('/api/book/manage/' + manage)).body.posts.length === 1);
@@ -355,6 +378,21 @@ ok('unlocked public booking moves once, then locks',
   (await call('/api/book/manage/' + pubTok + '/move', { body: { slotId: uC } })).body.code === 'locked');
 ok('the post link still works while locked',
   (await call('/api/book/manage/' + pubTok + '/post', { body: { url: 'https://www.instagram.com/reel/fake456/' } })).status === 200);
+ok('too many post links read as a link limit, not an accusation', await (async () => {
+  let last = null;
+  for (let n = 0; n < 10; n++) {
+    last = await call('/api/book/manage/' + pubTok + '/post', { body: { url: 'https://www.instagram.com/reel/limit' + n + '/' } });
+  }
+  return last.status === 429 && last.body.error === 'This booking has reached its link limit. Please contact your coordinator.';
+})());
+ok('a time inside the deadline is refused with the plain message', await (async () => {
+  const soon = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+  const sl = await call('/api/booking/slot', { body: { scheduleId, date: soon, time: '00:45', capacity: 2 } });
+  if (sl.status !== 200) return false;
+  const r = await call('/api/book/' + publicToken + '/confirm', { body: { slotId: sl.body.slot._id, name: 'Late', handle: '@latecomer' } });
+  return r.status === 409 && r.body.code === 'deadline-passed' &&
+    r.body.error === 'That time can no longer be booked. Please choose a later time.';
+})());
 
 /* ---- failures after the row has moved must not leak a seat -------------- */
 
@@ -382,7 +420,7 @@ const errLog = console.error; let logged = [];
   const r = await call('/api/book/manage/' + tok + '/move', { body: { slotId: to } });
   bkCol.find = realFind; console.error = errLog;
   const row = await lkRow(tok);
-  ok('a throwing day check gives the existing error', r.status === 502 && /변경하지 못했습니다/.test(r.body.error));
+  ok('a throwing day check gives the existing error', r.status === 502 && /could not change/.test(r.body.error));
   ok('and the booking is back where it was with the unlock restored',
     row.slotId === from && row.date === lkDay1 && row.creatorUnlocked === true &&
     row.history.some((h) => h.action === 'move-refused' && h.reason === 'day check failed'));
@@ -1117,7 +1155,7 @@ ok('a fresh schedule can be created for the same campaign afterwards', await (as
   ok('a link that is not a post is refused, in Korean',
     await (async () => {
       const r = await call('/api/book/manage/' + mt + '/post', { body: { url: 'https://example.com/x' } });
-      return r.status === 400 && /링크/.test(r.body.error);
+      return r.status === 400 && /link/i.test(r.body.error);
     })());
   ok('an Instagram reel is taken', (await call('/api/book/manage/' + mt + '/post',
     { body: { url: 'https://www.instagram.com/reel/ABC123/' } })).status === 200);

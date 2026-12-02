@@ -87,8 +87,16 @@ function mountBookingRoutes(app, deps) {
   const invites = () => col("booking_invites");
   const bookings = () => col("campaign_bookings");
 
-  const needsDb = (res) => {
+  /* Staff see the setup detail; creator routes (/api/book/...) get a
+     generic message and the detail goes to the server log only. */
+  const GENERIC_ERROR = "Something went wrong on our side. Please try again in a moment.";
+  const needsDb = (res, creator) => {
     if (MONGODB_URI) return false;
+    if (creator) {
+      console.error("Booking route called but the database is not configured (MONGODB_URI unset).");
+      res.status(503).json({ error: GENERIC_ERROR });
+      return true;
+    }
     res.status(503).json({ error: "Database not configured on the server yet — set MONGODB_URI." });
     return true;
   };
@@ -132,7 +140,7 @@ function mountBookingRoutes(app, deps) {
   function limited(req, res, limiter, keyExtra) {
     const key = ipOf(req) + "|" + (keyExtra || "");
     if (limiter(key)) return false;
-    res.status(429).json({ error: "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." });
+    res.status(429).json({ error: "Too many requests. Please try again in a moment." });
     return true;
   }
 
@@ -1005,8 +1013,8 @@ function mountBookingRoutes(app, deps) {
      public link asks, and an unmatched answer waits for staff. */
   /* once the team has confirmed with the brand, the creator cannot
      change the booking; the staff routes stay open */
-  const UNLOCKED_NOTE = "담당자가 변경을 허용했습니다. 한 번 변경할 수 있습니다.";
-  const LOCKED_NOTE = "예약이 확정되었습니다. 변경이 필요하시면 담당자에게 문의해 주세요.";
+  const UNLOCKED_NOTE = "Your coordinator has allowed a change. You can change your time one time only.";
+  const LOCKED_NOTE = "Your booking is confirmed. If you need a change, please contact your coordinator.";
   /* absent flag = locked. Only a staff unlock sets it, and a creator
      move relocks it in the same write. */
   const isUnlocked = (bk) => !!bk && bk.creatorUnlocked === true;
@@ -1016,12 +1024,12 @@ function mountBookingRoutes(app, deps) {
   const lockedBody = () => ({ error: LOCKED_NOTE, code: "locked", locked: true, contactNote: LOCKED_NOTE });
 
   const alreadyBookedBody = () => ({
-    error: "이미 예약이 확정되었습니다. 변경이 필요하시면 담당자에게 문의해 주세요.",
+    error: "You already have a confirmed booking. If you need a change, please contact your coordinator.",
     code: "already-booked", locked: true
   });
 
   app.get("/api/book/:token", async (req, res) => {
-    if (needsDb(res)) return;
+    if (needsDb(res, true)) return;
     if (limited(req, res, readLimit, req.params.token)) return;
     res.set("X-Robots-Tag", "noindex, nofollow");
     try {
@@ -1034,7 +1042,7 @@ function mountBookingRoutes(app, deps) {
       } else {
         schedule = await scheduleByToken(req.params.token);
       }
-      if (!schedule) return res.status(404).json({ error: "사용할 수 없는 링크이거나 예약이 마감되었습니다." });
+      if (!schedule) return res.status(404).json({ error: "This link is not valid." });
       if (schedule.status === "paused") {
         return res.json({ ok: true, paused: true, venueName: schedule.venueName || "" });
       }
@@ -1059,7 +1067,7 @@ function mountBookingRoutes(app, deps) {
       return res.json({ ok: true, ...view });
     } catch (err) {
       console.error("GET /api/book failed:", err.message);
-      return res.status(502).json({ error: "Could not reach the database." });
+      return res.status(502).json({ error: GENERIC_ERROR });
     }
   });
 
@@ -1073,27 +1081,27 @@ function mountBookingRoutes(app, deps) {
      A leaked seat is invisible and permanent, so step 3 has no early
      return and no condition on why step 2 failed. */
   app.post("/api/book/:token/confirm", async (req, res) => {
-    if (needsDb(res)) return;
+    if (needsDb(res, true)) return;
     if (tooBig(req, res)) return;
     if (limited(req, res, writeLimit, req.params.token)) return;
     res.set("X-Robots-Tag", "noindex, nofollow");
 
     const body = req.body || {};
     const slotId = String(body.slotId || "").trim();
-    if (!slotId) return res.status(400).json({ error: "시간을 먼저 선택해 주세요." });
+    if (!slotId) return res.status(400).json({ error: "Please choose a time first." });
 
     try {
       const inv = await inviteByToken(req.params.token);
       const schedule = inv
         ? await (await schedules()).findOne({ _id: inv.scheduleId })
         : await scheduleByToken(req.params.token);
-      if (!schedule) return res.status(404).json({ error: "사용할 수 없는 링크이거나 예약이 마감되었습니다." });
-      if (schedule.status !== "open") return res.status(409).json({ error: "지금은 예약을 받고 있지 않습니다." });
+      if (!schedule) return res.status(404).json({ error: "This link is not valid." });
+      if (schedule.status !== "open") return res.status(409).json({ error: "Bookings are not open right now." });
 
       const name = String(inv ? inv.name : body.name || "").trim().slice(0, 120);
       const handleRaw = String(inv ? inv.handle : body.handle || "").trim().slice(0, 120);
       const handle = B.normHandle(handleRaw);
-      if (!name || !handle) return res.status(400).json({ error: "이름과 인스타그램 아이디를 모두 입력해 주세요." });
+      if (!name || !handle) return res.status(400).json({ error: "Please enter your name and Instagram handle." });
 
       const partySize = Math.min(
         Math.max(1, Math.floor(Number(body.partySize) || 1)),
@@ -1102,12 +1110,12 @@ function mountBookingRoutes(app, deps) {
 
       const sl = await slots();
       const slot = await sl.findOne({ _id: slotId, scheduleId: schedule._id });
-      if (!slot) return res.status(404).json({ error: "선택하신 시간이 더 이상 없습니다." });
+      if (!slot) return res.status(404).json({ error: "That time is no longer available." });
       if ((schedule.closedDates || []).includes(slot.date)) {
-        return res.status(409).json({ error: "선택하신 날짜는 휴무입니다.", code: "date-blocked" });
+        return res.status(409).json({ error: "That date is closed.", code: "date-blocked" });
       }
       if (B.deadlinePassed(slot.startsAt, schedule.deadlineHours, Date.now())) {
-        return res.status(409).json({ error: "예약 가능 시간이 지났습니다.", code: "deadline-passed" });
+        return res.status(409).json({ error: "That time can no longer be booked. Please choose a later time.", code: "deadline-passed" });
       }
 
       /* 0 — an existing confirmed booking for this creator refuses the
@@ -1128,7 +1136,7 @@ function mountBookingRoutes(app, deps) {
       if (!claimed) {
         const view = await publicView(schedule, Date.now());
         return res.status(409).json({
-          error: "방금 다른 분이 예약했습니다. 다른 시간을 선택해 주세요.",
+          error: "Someone else just booked that time. Please choose another.",
           code: "slot_taken", ...view
         });
       }
@@ -1165,7 +1173,7 @@ function mountBookingRoutes(app, deps) {
         await sl.updateOne(back.filter, back.update);
         const view = await publicView(schedule, Date.now());
         return res.status(409).json({
-          error: "그날은 예약이 마감되었습니다. 다른 날짜를 선택해 주세요.",
+          error: "That day is fully booked. Please choose another date.",
           code: "day_full", ...view
         });
       }
@@ -1179,23 +1187,23 @@ function mountBookingRoutes(app, deps) {
       });
     } catch (err) {
       console.error("POST /api/book confirm failed:", err.message);
-      return res.status(502).json({ error: "예약을 완료하지 못했습니다." });
+      return res.status(502).json({ error: "We could not complete your booking." });
     }
   });
 
   /* ---- manage: move and cancel ---------------------------------------- */
 
   app.get("/api/book/manage/:manageToken", async (req, res) => {
-    if (needsDb(res)) return;
+    if (needsDb(res, true)) return;
     if (limited(req, res, readLimit, req.params.manageToken)) return;
     res.set("X-Robots-Tag", "noindex, nofollow");
     try {
       const bk = await (await bookings()).findOne({ manageToken: req.params.manageToken });
       if (!bk || bk.status !== "confirmed") {
-        return res.status(404).json({ error: "사용할 수 없는 예약 링크입니다." });
+        return res.status(404).json({ error: "This link is not valid." });
       }
       const schedule = await (await schedules()).findOne({ _id: bk.scheduleId });
-      if (!schedule) return res.status(404).json({ error: "사용할 수 없는 예약 링크입니다." });
+      if (!schedule) return res.status(404).json({ error: "This link is not valid." });
 
       const view = await publicView(schedule, Date.now());
       view.booking = { date: bk.date, time: bk.time, partySize: bk.partySize };
@@ -1206,7 +1214,7 @@ function mountBookingRoutes(app, deps) {
       return res.json({ ok: true, ...view });
     } catch (err) {
       console.error("GET /api/book/manage failed:", err.message);
-      return res.status(502).json({ error: "Could not reach the database." });
+      return res.status(502).json({ error: GENERIC_ERROR });
     }
   });
 
@@ -1221,17 +1229,17 @@ function mountBookingRoutes(app, deps) {
      the same write clears it, so two taps cannot move twice. A refused
      or failed move leaves the flag, and the seat counts, as they were. */
   app.post("/api/book/manage/:manageToken/move", async (req, res) => {
-    if (needsDb(res)) return;
+    if (needsDb(res, true)) return;
     if (tooBig(req, res)) return;
     if (limited(req, res, writeLimit, req.params.manageToken)) return;
 
     const nextSlotId = String((req.body || {}).slotId || "").trim();
-    if (!nextSlotId) return res.status(400).json({ error: "새 시간을 먼저 선택해 주세요." });
+    if (!nextSlotId) return res.status(400).json({ error: "Please choose a new time first." });
 
     try {
       const bkCol = await bookings();
       const bk = await bkCol.findOne({ manageToken: req.params.manageToken });
-      if (!bk || bk.status !== "confirmed") return res.status(404).json({ error: "사용할 수 없는 예약 링크입니다." });
+      if (!bk || bk.status !== "confirmed") return res.status(404).json({ error: "This link is not valid." });
       /* locked: refuse before any seat is claimed or released */
       if (!isUnlocked(bk)) return res.status(409).json(lockedBody());
       /* the same slot is not a change: nothing written, flag kept */
@@ -1243,16 +1251,16 @@ function mountBookingRoutes(app, deps) {
       }
 
       const schedule = await (await schedules()).findOne({ _id: bk.scheduleId });
-      if (!schedule || schedule.status !== "open") return res.status(409).json({ error: "지금은 예약을 받고 있지 않습니다." });
+      if (!schedule || schedule.status !== "open") return res.status(409).json({ error: "Bookings are not open right now." });
 
       const sl = await slots();
       const next = await sl.findOne({ _id: nextSlotId, scheduleId: bk.scheduleId });
-      if (!next) return res.status(404).json({ error: "선택하신 시간이 더 이상 없습니다." });
+      if (!next) return res.status(404).json({ error: "That time is no longer available." });
       if ((schedule.closedDates || []).includes(next.date)) {
-        return res.status(409).json({ error: "선택하신 날짜는 휴무입니다.", code: "date-blocked" });
+        return res.status(409).json({ error: "That date is closed.", code: "date-blocked" });
       }
       if (B.deadlinePassed(next.startsAt, schedule.deadlineHours, Date.now())) {
-        return res.status(409).json({ error: "예약 가능 시간이 지났습니다.", code: "deadline-passed" });
+        return res.status(409).json({ error: "That time can no longer be booked. Please choose a later time.", code: "deadline-passed" });
       }
 
       /* 1 — claim the new seat */
@@ -1261,7 +1269,7 @@ function mountBookingRoutes(app, deps) {
       if (!claimed) {
         const view = await publicView(schedule, Date.now());
         return res.status(409).json({
-          error: "방금 다른 분이 예약했습니다. 기존 예약은 그대로 유지됩니다.",
+          error: "Someone else just booked that time. Your existing booking is unchanged.",
           code: "slot_taken", ...view, ...lockFlags(bk)
         });
       }
@@ -1327,13 +1335,13 @@ function mountBookingRoutes(app, deps) {
           console.error("SEAT LEAK RISK move %s: undo failed (%s). Booking may sit in slot %s while seats are held in %s and %s (%d seat(s))",
             String(bk._id), undoErr.message, String(next._id), String(previousSlotId), String(next._id), seats);
         }
-        return res.status(502).json({ error: "시간을 변경하지 못했습니다." });
+        return res.status(502).json({ error: "We could not change your booking." });
       }
       if (overflow) {
         await undoMove("move-refused", "day full");
         const view = await publicView(schedule, Date.now());
         return res.status(409).json({
-          error: "그날은 예약이 마감되었습니다. 기존 예약은 그대로 유지됩니다.",
+          error: "That day is fully booked. Your existing booking is unchanged.",
           code: "day_full", ...view, ...lockFlags({ creatorUnlocked: true })
         });
       }
@@ -1359,7 +1367,7 @@ function mountBookingRoutes(app, deps) {
       });
     } catch (err) {
       console.error("POST /api/book move failed:", err.message);
-      return res.status(502).json({ error: "시간을 변경하지 못했습니다." });
+      return res.status(502).json({ error: "We could not change your booking." });
     }
   });
 
@@ -1368,14 +1376,14 @@ function mountBookingRoutes(app, deps) {
      once. A locked booking answers 409 locked; a cancelled one still
      answers alreadyCancelled. */
   app.post("/api/book/manage/:manageToken/cancel", async (req, res) => {
-    if (needsDb(res)) return;
+    if (needsDb(res, true)) return;
     if (tooBig(req, res)) return;
     if (limited(req, res, writeLimit, req.params.manageToken)) return;
 
     try {
       const bkCol = await bookings();
       const bk = await bkCol.findOne({ manageToken: req.params.manageToken });
-      if (!bk) return res.status(404).json({ error: "사용할 수 없는 예약 링크입니다." });
+      if (!bk) return res.status(404).json({ error: "This link is not valid." });
       if (bk.status !== "confirmed") return res.json({ ok: true, alreadyCancelled: true });
       if (!isUnlocked(bk)) return res.status(409).json(lockedBody());
 
@@ -1397,7 +1405,7 @@ function mountBookingRoutes(app, deps) {
       return res.json({ ok: true });
     } catch (err) {
       console.error("POST /api/book cancel failed:", err.message);
-      return res.status(502).json({ error: "예약을 취소하지 못했습니다." });
+      return res.status(502).json({ error: "We could not cancel your booking." });
     }
   });
 
@@ -1413,21 +1421,21 @@ function mountBookingRoutes(app, deps) {
   const POST_URL = /^https:\/\/((www|m|vt|vm)\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\/\S+$/i;
 
   app.post("/api/book/manage/:manageToken/post", async (req, res) => {
-    if (needsDb(res)) return;
+    if (needsDb(res, true)) return;
     if (tooBig(req, res)) return;
     if (limited(req, res, writeLimit, req.params.manageToken)) return;
     const url = String((req.body || {}).url || "").trim().slice(0, 500);
     if (!POST_URL.test(url)) {
-      return res.status(400).json({ error: "인스타그램, 틱톡 또는 유튜브 게시물 링크를 붙여넣어 주세요." });
+      return res.status(400).json({ error: "Please paste a link to an Instagram, TikTok or YouTube post." });
     }
     try {
       const bk = await (await bookings()).findOne({ manageToken: req.params.manageToken });
-      if (!bk || bk.status !== "confirmed") return res.status(404).json({ error: "사용할 수 없는 예약 링크입니다." });
+      if (!bk || bk.status !== "confirmed") return res.status(404).json({ error: "This link is not valid." });
       const s = await submissions();
       /* pasting the same link twice is a normal thing to do on a phone */
       if (await s.findOne({ bookingId: bk._id, url })) return res.json({ ok: true, reused: true });
       const mine = await s.find({ bookingId: bk._id }).toArray();
-      if (mine.length >= 10) return res.status(429).json({ error: "링크를 너무 많이 보냈습니다. 담당자에게 문의해 주세요." });
+      if (mine.length >= 10) return res.status(429).json({ error: "This booking has reached its link limit. Please contact your coordinator." });
       await s.insertOne({
         _id: token(16), bookingId: bk._id, campaignId: bk.campaignId,
         participantId: typeof bk.participantId === "string" ? bk.participantId : null,
@@ -1437,7 +1445,7 @@ function mountBookingRoutes(app, deps) {
       return res.json({ ok: true });
     } catch (err) {
       console.error("POST /api/book manage post failed:", err.message);
-      return res.status(502).json({ error: "링크를 저장하지 못했습니다." });
+      return res.status(502).json({ error: "We could not save your link." });
     }
   });
 

@@ -59,7 +59,7 @@ const post = async (p, body) => (await fetch(BASE + p, {
 const sched = await post('/api/booking/schedule', {
   campaignId: 'cp_1', timezone: 'Asia/Seoul', venueName: '굽네치킨 강남',
   maxPartySize: 2, deadlineHours: 24, slotMinutes: 90,
-  noteForCreator: '10분 일찍 도착해 주세요.'
+  noteForCreator: 'Please arrive 10 minutes early.'
 });
 const scheduleId = sched.schedule._id;
 const publicToken = sched.schedule.publicToken;
@@ -75,7 +75,7 @@ const willFill = await slot(d1, '18:00', 1);
 await slot(d2, '12:00', 3);
 await slot(d2, '16:00', 3);
 await slot(d3, '11:00', 2);
-/* d3 is blocked as a whole day; its slot stays, so the day reads 휴무
+/* d3 is blocked as a whole day; its slot stays, so the day reads Closed
    rather than vanishing */
 await post('/api/booking/date', { scheduleId, date: d3, closed: true });
 /* and one slot is filled so a Full state exists to test */
@@ -106,20 +106,20 @@ await p.goto(BASE + '/book/' + publicToken);
 await p.waitForSelector('.date', { timeout: 8000 });
 
 ok('the venue names itself', (await p.textContent('#venue')).includes('굽네치킨'));
-ok('the note from staff is shown', (await p.textContent('#main')).includes('10분 일찍'));
+ok('the note from staff is shown', (await p.textContent('#main')).includes('10 minutes early'));
 await noSideways('public link');
 
 const dates = await p.$$('.date');
 ok('every open day is on the strip', dates.length === 3, dates.length + ' days');
 const blocked = await p.$('.date.out');
 ok('a blocked day stays visible rather than vanishing', !!blocked);
-ok('and says so in words', (await blocked.textContent()).includes('휴무'));
+ok('and says so in words', (await blocked.textContent()).includes('Closed'));
 ok('a blocked day refuses the tap', await blocked.isDisabled());
 
 const slots = await p.$$('.slot');
 ok('the first open day shows its times', slots.length === 3, slots.length + ' slots');
 const full = await p.$('.slot.full');
-ok('a full slot is present and marked', !!full && (await full.textContent()).includes('마감'));
+ok('a full slot is present and marked', !!full && (await full.textContent()).includes('Full'));
 ok('a full slot refuses the tap', await full.isDisabled());
 ok('times carry the venue zone, not the phone\'s',
   (await p.textContent('.tz')).includes('KST'));
@@ -133,7 +133,7 @@ ok('every target a thumb hits is at least 44px tall', small.length === 0, JSON.s
 ok('the button will not fire before a time is chosen', await p.isDisabled('#go'));
 await p.click('.slot:not(.full)');
 ok('choosing a time names it on the button',
-  (await p.textContent('#go')).includes('12:00'), await p.textContent('#go'));
+  (await p.textContent('#go')).includes('12:00 PM'), await p.textContent('#go'));
 
 /* the public link asks who you are; the invite link will not */
 ok('the public link asks for a name', !(await p.getAttribute('#f_name', 'readonly') !== null));
@@ -146,8 +146,8 @@ await p.click('#go');
 await p.waitForSelector('.ok-mark', { timeout: 8000 });
 
 const doneText = await p.textContent('#main');
-ok('the confirmation states the booking', doneText.includes('12:00') && doneText.includes('굽네치킨'));
-ok('it states the party size', doneText.includes('2명'));
+ok('the confirmation states the booking', doneText.includes('12:00 PM') && doneText.includes('굽네치킨'));
+ok('it states the party size', doneText.includes('2 people'));
 ok('it states the zone', doneText.includes('KST'));
 ok('the manage link is shown in full, because it is the only one they have',
   (await p.textContent('#manageUrl')).includes('/book/manage/'));
@@ -173,9 +173,9 @@ await noSideways('invite link');
    the checks above have already booked, and an index quietly picks the
    wrong one when that changes */
 const slotAt = (t) => p.locator('.slot', { hasText: t });
-await slotAt('13:00').click();
+await slotAt('1:00 PM').click();
 const chosen = await p.textContent('#go');
-ok('13:00 is the one selected', chosen.includes('13:00'), chosen);
+ok('1:00 PM is the one selected', chosen.includes('1:00 PM'), chosen);
 
 await post('/api/book/' + publicToken + '/confirm',
   { slotId: open2.slot._id, name: 'Faster', handle: '@faster' });   /* taken from under them */
@@ -187,10 +187,10 @@ await p.waitForSelector('.note.bad', { timeout: 8000 });
 
 ok('losing the race does not raise a dialog', !alerted);
 ok('it says so in the page instead',
-  (await p.textContent('.note.bad')).includes('방금'), await p.textContent('.note.bad'));
+  (await p.textContent('.note.bad')).includes('Someone else just booked'), await p.textContent('.note.bad'));
 ok('the slot that went is now marked full',
-  await slotAt('13:00').evaluate((el) => el.classList.contains('full')));
-ok('the taken slot now refuses the tap', await slotAt('13:00').isDisabled());
+  await slotAt('1:00 PM').evaluate((el) => el.classList.contains('full')));
+ok('the taken slot now refuses the tap', await slotAt('1:00 PM').isDisabled());
 ok('the selection was cleared rather than left pointing at a gone slot',
   await p.isDisabled('#go'));
 await noSideways('after a lost race');
@@ -199,7 +199,7 @@ await noSideways('after a lost race');
    and the strip has to say so without the creator having to guess */
 const firstDay = p.locator('.date').first();
 ok('a day with nothing left reads as full on the strip',
-  (await firstDay.textContent()).includes('마감'), await firstDay.textContent());
+  (await firstDay.textContent()).includes('Full'), await firstDay.textContent());
 ok('another day is still offered', (await p.$$('.date:not(.out)')).length > 0);
 
 await p.locator('.date:not(.out)').first().click();
@@ -215,9 +215,9 @@ const manageUrl = await p.textContent('#manageUrl');
 await p.goto(manageUrl.trim());
 await p.waitForSelector('.ok-mark', { timeout: 8000 });
 const lockedText = await p.textContent('#main');
-ok('the manage link opens the existing booking', lockedText.includes('12:00'));
+ok('the manage link opens the existing booking', lockedText.includes('12:00 PM'));
 ok('it says the booking is confirmed and changes go through the team',
-  lockedText.includes('변경이 필요하시면 담당자에게 문의해 주세요'));
+  lockedText.includes('please contact your coordinator'));
 ok('there is no change button, no cancel button and no slot picker',
   (await p.$$('#change')).length === 0 && (await p.$$('#cancel')).length === 0 &&
   (await p.$$('.slot')).length === 0 && (await p.$$('.date')).length === 0);

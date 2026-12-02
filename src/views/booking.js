@@ -248,7 +248,7 @@ export function bookingSetup(mount, cp) {
               .map((z) => `<option ${z === 'Asia/Seoul' ? 'selected' : ''}>${z}</option>`).join('')}</select></div>
         </div>
         <div class="field"><label>Note on the booking page</label>
-          <input type="text" id="bkNote" placeholder="e.g. 10분 일찍 도착해 주세요."/></div>
+          <input type="text" id="bkNote" placeholder="e.g. Please arrive 10 minutes early."/></div>
       </details>
       <button class="btn primary" id="bkCreate">Set up booking</button>
     </div>`;
@@ -1323,7 +1323,8 @@ export function bookingLinkMessage(cp, p, url, lang, nudge) {
     .filter(Boolean).join('\n');
 }
 export function bookingMsgLang(cp) {
-  return BOOKING.msgLang || (/korea|한국/i.test(String(cp.market || 'Korea')) ? 'ko' : 'en');
+  /* creators are international: English unless staff pick Korean for this campaign */
+  return BOOKING.msgLang || 'en';
 }
 export const daysSince = (at) => (at ? Math.floor((Date.now() - new Date(at).getTime()) / DAY) : null);
 

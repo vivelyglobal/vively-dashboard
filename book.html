@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="robots" content="noindex, nofollow" />
-<title>VIVELY — 방문 예약</title>
+<title>VIVELY — Book your visit</title>
 <style>
 /* This page is opened on a phone, from a DM, one-handed, by someone who
    has never seen it before and will see it once. Everything below serves
@@ -28,7 +28,7 @@ main{padding:18px 20px calc(120px + env(safe-area-inset-bottom));max-width:620px
 
 /* ---- the date strip ------------------------------------------------
    Full and blocked days stay on the strip rather than vanishing. A day
-   that disappears reads as a mistake; a day marked 마감 reads as an
+   that disappears reads as a mistake; a day marked Full reads as an
    answer, and stops the creator wondering whether to ask about it. */
 .dates{display:flex;gap:9px;overflow-x:auto;padding:2px 20px 10px;margin:0 -20px;
  scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
@@ -96,8 +96,8 @@ section{margin-bottom:26px}
 <body>
 <header>
   <div class="brand">VIVELY</div>
-  <h1 id="venue">방문 예약</h1>
-  <div class="sub" id="sub">불러오는 중…</div>
+  <h1 id="venue">Book your visit</h1>
+  <div class="sub" id="sub">Loading…</div>
 </header>
 <main id="main"></main>
 <div class="bar" id="bar" hidden><div class="bar-in" id="barIn"></div></div>
@@ -121,8 +121,8 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,
    thing worth keeping — which is why it is shown rather than stored. */
 const S = { view: null, date: null, slotId: null, party: 1, busy: false, error: null, done: null };
 
-const DOW = ['일', '월', '화', '수', '목', '금', '토'];
-const MON = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 /* Dates are formatted from their own parts, never through a Date the
    browser would render in ITS zone. A creator in Seoul and a staffer in
@@ -133,12 +133,23 @@ function dparts(iso) {
   const y = +m[1], mo = +m[2], d = +m[3];
   /* day of week without a timezone anywhere near it */
   const dow = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
-  return { y, mo, d, dow, label: MON[mo - 1] + ' ' + d + '일', dowLabel: DOW[dow] };
+  return { y, mo, d, dow, label: MON[mo - 1] + ' ' + d, dowLabel: DOW[dow] };
 }
 
 const zoneLabel = (tz) => ({
-  'Asia/Seoul': '한국 시간 (KST)', 'Asia/Tokyo': '일본 시간 (JST)'
+  'Asia/Seoul': 'Korea time (KST)', 'Asia/Tokyo': 'Japan time (JST)'
 }[tz] || tz);
+
+/* "14:00" -> "2:00 PM". The stored value stays 24-hour in the venue's own
+   zone; only the label changes. */
+function fmtTime(t) {
+  const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return String(t || '');
+  const h = +m[1];
+  return ((h % 12) || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM');
+}
+/* "Tue, Dec 9" */
+const dayLabel = (iso) => { const q = dparts(iso); return q ? q.dowLabel + ', ' + q.label : String(iso || ''); };
 
 /* ---- talking to the server ------------------------------------------ */
 
@@ -156,7 +167,7 @@ async function api(path, body) {
 async function load() {
   const r = await api(IS_MANAGE ? '/api/book/manage/' + TOKEN : '/api/book/' + TOKEN);
   if (!r.ok) {
-    S.error = r.body.error || '이 링크를 열 수 없습니다.';
+    S.error = r.body.error || 'This link cannot be opened.';
     return render();
   }
   adopt(r.body);
@@ -192,12 +203,12 @@ function render() {
     return;
   }
   const v = S.view || {};
-  $('#venue').textContent = v.venueName || '방문 예약';
-  $('#sub').textContent = v.paused ? '지금은 예약을 받고 있지 않습니다.'
-    : (S.done ? '예약이 확정되었습니다' : '방문하실 날짜와 시간을 선택해 주세요');
+  $('#venue').textContent = v.venueName || 'Book your visit';
+  $('#sub').textContent = v.paused ? 'Bookings are not open right now.'
+    : (S.done ? 'Your booking is confirmed' : 'Choose a date and time for your visit');
 
   if (v.paused) {
-    main.innerHTML = '<div class="note warn">예약이 잠시 중단되었습니다. 담당자에게 문의해 주세요.</div>';
+    main.innerHTML = '<div class="note warn">Bookings are paused for now. Please contact your coordinator.</div>';
     return;
   }
   if (S.done && !S.changing) return renderDone(main, bar, barIn, v);
@@ -209,7 +220,7 @@ function render() {
 function renderPicker(main, bar, barIn, v) {
   const dates = v.dates || [];
   if (!dates.length) {
-    main.innerHTML = '<div class="note">아직 예약 가능한 날짜가 없습니다. 담당자에게 문의해 주세요.</div>';
+    main.innerHTML = '<div class="note">No dates are available yet. Please contact your coordinator.</div>';
     return;
   }
   const day = dates.find((d) => d.date === S.date) || dates[0];
@@ -220,7 +231,7 @@ function renderPicker(main, bar, barIn, v) {
     (S.error ? '<div class="note bad" style="margin-bottom:18px">' + esc(S.error) + '</div>' : '') +
     (v.noteForCreator ? '<div class="note" style="margin-bottom:18px">' + esc(v.noteForCreator) + '</div>' : '') +
 
-    '<section><p class="lbl">날짜 · Date</p><div class="dates" id="dates">' +
+    '<section><p class="lbl">Date</p><div class="dates" id="dates">' +
     dates.map((d) => {
       const p = dparts(d.date) || {};
       const out = d.blocked || d.spotsLeft === 0;
@@ -228,47 +239,47 @@ function renderPicker(main, bar, barIn, v) {
         (p.dow === 0 ? ' sun' : '') + '" data-date="' + esc(d.date) + '"' + (out ? ' disabled' : '') + '>' +
         '<span class="dow">' + esc(p.dowLabel) + '</span>' +
         '<span class="d">' + p.d + '</span>' +
-        '<span class="left">' + (d.blocked ? '휴무' : d.spotsLeft === 0 ? '마감' : d.spotsLeft + '자리') + '</span>' +
+        '<span class="left">' + (d.blocked ? 'Closed' : d.spotsLeft === 0 ? 'Full' : d.spotsLeft + (d.spotsLeft === 1 ? ' spot' : ' spots')) + '</span>' +
         '</button>';
     }).join('') + '</div></section>' +
 
-    '<section><p class="lbl">시간 · Time</p><div class="slots" id="slots">' +
+    '<section><p class="lbl">Time</p><div class="slots" id="slots">' +
     (day.slots.length ? day.slots.map((s) => {
       const full = day.blocked || s.spotsLeft === 0;
       return '<button class="slot' + (s.id === S.slotId ? ' on' : '') + (full ? ' full' : '') +
         '" data-slot="' + esc(s.id) + '"' + (full ? ' disabled' : '') + '>' +
-        '<span class="t">' + esc(s.time) + '</span>' +
+        '<span class="t">' + esc(fmtTime(s.time)) + '</span>' +
         (s.note ? '<span class="n">' + esc(s.note) + '</span>' : '') +
-        '<span class="left">' + (full ? '마감' : s.spotsLeft + '자리 남음') + '</span>' +
+        '<span class="left">' + (full ? 'Full' : s.spotsLeft + (s.spotsLeft === 1 ? ' spot left' : ' spots left')) + '</span>' +
         '</button>';
-    }).join('') : '<div class="note">이 날은 예약 가능한 시간이 없습니다.</div>') +
-    '</div><p class="tz">모든 시간은 ' + esc(zoneLabel(v.timezone)) + ' 기준입니다.</p></section>' +
+    }).join('') : '<div class="note">No times are available on this day.</div>') +
+    '</div><p class="tz">All times are in ' + esc(zoneLabel(v.timezone)) + '.</p></section>' +
 
     (S.changing ? '' :
-    '<section><p class="lbl">정보 · Your details</p>' +
-    '<div class="field"><label for="f_name">이름 · Name</label>' +
+    '<section><p class="lbl">Your details</p>' +
+    '<div class="field"><label for="f_name">Name</label>' +
       '<input id="f_name" type="text" autocomplete="name" value="' + esc(pre.name || '') + '"' +
       (pre.locked ? ' readonly' : '') + ' /></div>' +
-    '<div class="field"><label for="f_handle">인스타그램 · Instagram</label>' +
+    '<div class="field"><label for="f_handle">Instagram</label>' +
       '<input id="f_handle" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" ' +
       'placeholder="@yourhandle" value="' + esc(pre.handle || '') + '"' + (pre.locked ? ' readonly' : '') + ' /></div>' +
     (maxParty > 1
-      ? '<div class="field"><label for="f_party">인원수 · How many are coming</label><select id="f_party">' +
+      ? '<div class="field"><label for="f_party">How many are coming</label><select id="f_party">' +
         Array.from({ length: maxParty }, (_, i) =>
-          '<option value="' + (i + 1) + '"' + (S.party === i + 1 ? ' selected' : '') + '>' + (i + 1) + '명</option>').join('') +
+          '<option value="' + (i + 1) + '"' + (S.party === i + 1 ? ' selected' : '') + '>' + (i + 1) + (i === 0 ? ' person' : ' people') + '</option>').join('') +
         '</select></div>'
       : '') +
     '</section>') +
-    (S.changing ? '<div class="note">새 시간을 선택하면 기존 예약이 변경됩니다.</div>' : '');
+    (S.changing ? '<div class="note">Choosing a new time changes your existing booking.</div>' : '');
 
   /* the bar states what is about to happen, in the words of the thing
-     itself — "13:00 예약하기", never a bare "확인" */
+     itself — "Book Tue, Dec 9 · 1:00 PM", never a bare "OK" */
   const chosen = day.slots.find((s) => s.id === S.slotId);
   bar.hidden = false;
   barIn.innerHTML = '<button class="go" id="go"' + (chosen && !S.busy ? '' : ' disabled') + '>' +
-    (S.busy ? '예약하는 중…' : chosen
-      ? esc((dparts(day.date) || {}).label + ' ' + chosen.time) + ' 예약하기'
-      : '시간을 선택해 주세요') + '</button>';
+    (S.busy ? 'Booking…' : chosen
+      ? 'Book ' + esc(dayLabel(day.date) + ' · ' + fmtTime(chosen.time))
+      : 'Choose a time') + '</button>';
 
   $('#dates').addEventListener('click', (e) => {
     const b = e.target.closest('.date'); if (!b || b.disabled) return;
@@ -293,7 +304,7 @@ async function confirm() {
      the manage link, which already identifies the booking — and that
      response carries no prefill, so asking here blocked every reschedule. */
   if (!S.changing && !S.view.prefill && (!name.trim() || !handle.trim())) {
-    S.error = '이름과 인스타그램 아이디를 모두 입력해 주세요.';
+    S.error = 'Please enter your name and Instagram handle.';
     return render();
   }
   S.busy = true; render();
@@ -330,7 +341,7 @@ async function confirm() {
     S.error = r.body.error;
     return render();
   }
-  S.error = r.body.error || '예약을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  S.error = r.body.error || 'We could not complete your booking. Please try again in a moment.';
   render();
 }
 
@@ -351,36 +362,36 @@ function renderDone(main, bar, barIn, v) {
 
   main.innerHTML =
     '<section class="centre"><div class="ok-mark">✓</div>' +
-    '<h2>예약이 확정되었습니다</h2>' +
-    '<p class="muted">아래 시간에 방문해 주세요.</p>' +
+    '<h2>Your booking is confirmed</h2>' +
+    '<p class="muted">Please visit at the time below.</p>' +
     (open
-      ? '<div class="note" role="note" style="margin-top:14px"><strong>변경 가능</strong> · 담당자가 변경을 허용했습니다. 한 번 변경할 수 있습니다.</div></section>'
-      : '<div class="note" role="note" style="margin-top:14px"><strong>변경 불가</strong> · 예약이 확정되었습니다. 변경이 필요하시면 담당자에게 문의해 주세요.</div></section>') +
+      ? '<div class="note" role="note" style="margin-top:14px"><strong>Change allowed</strong> · Your coordinator has allowed a change. You can change your time one time only.</div></section>'
+      : '<div class="note" role="note" style="margin-top:14px"><strong>Changes locked</strong> · Your booking is confirmed. If you need a change, please contact your coordinator.</div></section>') +
 
     '<section><div class="card"><dl class="kv" style="display:block">' +
-    (v.venueName ? '<div class="kv"><dt>장소</dt><dd>' + esc(v.venueName) + '</dd></div>' : '') +
-    '<div class="kv"><dt>날짜</dt><dd>' + esc(p.label + ' (' + p.dowLabel + ')') + '</dd></div>' +
-    '<div class="kv"><dt>시간</dt><dd>' + esc(b.time) + '</dd></div>' +
-    (b.partySize > 1 ? '<div class="kv"><dt>인원</dt><dd>' + b.partySize + '명</dd></div>' : '') +
-    '<div class="kv"><dt>기준 시간대</dt><dd>' + esc(zoneLabel(v.timezone || b.timezone)) + '</dd></div>' +
+    (v.venueName ? '<div class="kv"><dt>Place</dt><dd>' + esc(v.venueName) + '</dd></div>' : '') +
+    '<div class="kv"><dt>Date</dt><dd>' + esc(p.dowLabel + ', ' + p.label) + '</dd></div>' +
+    '<div class="kv"><dt>Time</dt><dd>' + esc(fmtTime(b.time)) + '</dd></div>' +
+    (b.partySize > 1 ? '<div class="kv"><dt>People</dt><dd>' + b.partySize + '</dd></div>' : '') +
+    '<div class="kv"><dt>Time zone</dt><dd>' + esc(zoneLabel(v.timezone || b.timezone)) + '</dd></div>' +
     '</dl></div></section>' +
 
     (manage
-      ? '<section><div class="note">이 링크로 예약 내용을 다시 확인하고 방문 후 콘텐츠 링크를 보낼 수 있습니다. ' +
-        '<strong>꼭 저장해 두세요.</strong>' +
+      ? '<section><div class="note">Use this link to check your booking again and to send your post link after the visit. ' +
+        '<strong>Please save it.</strong>' +
         '<span class="link" id="manageUrl">' + esc(manage) + '</span>' +
-        '<button class="alt" id="copyLink" style="min-height:40px;margin-top:10px;font-size:13px">링크 복사</button>' +
+        '<button class="alt" id="copyLink" style="min-height:40px;margin-top:10px;font-size:13px">Copy link</button>' +
         '</div></section>'
       : '') +
 
     /* After the visit, the same page takes the post link — no DM needed */
     (postTok
-      ? '<section><div class="card"><h3 style="margin:0 0 4px;font-size:15px">콘텐츠 링크 보내기</h3>' +
-        '<p class="muted" style="margin:0 0 10px;font-size:13px">방문 후 게시물을 올리셨다면 링크를 붙여넣어 주세요.</p>' +
-        (posts.length ? '<div class="note" style="margin-bottom:10px">받았습니다 ✓' +
+      ? '<section><div class="card"><h3 style="margin:0 0 4px;font-size:15px">Send your post link</h3>' +
+        '<p class="muted" style="margin:0 0 10px;font-size:13px">After your visit, paste the link to your post here.</p>' +
+        (posts.length ? '<div class="note" style="margin-bottom:10px">Received ✓' +
           posts.map((x) => '<span class="link">' + esc(x.url) + '</span>').join('') + '</div>' : '') +
         '<input type="url" id="postUrl" inputmode="url" placeholder="https://www.instagram.com/reel/…" autocomplete="off">' +
-        '<button class="alt" id="postSend" style="width:100%;margin-top:10px;min-height:46px">링크 보내기</button>' +
+        '<button class="alt" id="postSend" style="width:100%;margin-top:10px;min-height:46px">Send link</button>' +
         '</div></section>'
       : '') +
 
@@ -390,23 +401,23 @@ function renderDone(main, bar, barIn, v) {
   if (open) {
     bar.hidden = false;
     barIn.innerHTML =
-      '<button class="alt" id="change">시간 변경 (1회)</button>' +
-      '<button class="alt danger" id="cancel">예약 취소</button>';
+      '<button class="alt" id="change">Change time (one change left)</button>' +
+      '<button class="alt danger" id="cancel">Cancel booking</button>';
   } else { bar.hidden = true; barIn.innerHTML = ''; }
 
   const copy = $('#copyLink');
   if (copy) copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(manage); copy.textContent = '복사되었습니다'; }
-    catch (e) { copy.textContent = '길게 눌러 복사해 주세요'; }
+    try { await navigator.clipboard.writeText(manage); copy.textContent = 'Copied'; }
+    catch (e) { copy.textContent = 'Press and hold to copy'; }
   });
 
   const send = $('#postSend');
   if (send) send.addEventListener('click', async () => {
     const url = $('#postUrl').value.trim();
     if (!url) return;
-    send.disabled = true; send.textContent = '보내는 중…';
+    send.disabled = true; send.textContent = 'Sending…';
     const r = await api('/api/book/manage/' + postTok + '/post', { url });
-    if (!r.ok) { S.error = r.body.error || '링크를 보내지 못했습니다.'; send.disabled = false; return render(); }
+    if (!r.ok) { S.error = r.body.error || 'We could not send your link.'; send.disabled = false; return render(); }
     S.error = null;
     S.view = Object.assign({}, S.view, { posts: (S.view.posts || []).concat(r.body.reused ? [] : [{ url }]) });
     render();
@@ -426,7 +437,7 @@ function renderDone(main, bar, barIn, v) {
 
   const cancel = $('#cancel');
   if (cancel) cancel.addEventListener('click', async () => {
-    if (!window.confirm('예약을 취소할까요? 같은 시간이 다시 비어 있다는 보장은 없습니다.')) return;
+    if (!window.confirm('Cancel your booking? There is no guarantee this time will still be free if you book again.')) return;
     const tok = IS_MANAGE ? TOKEN : b.manageToken;
     const r = await api('/api/book/manage/' + tok + '/cancel', { reason: '' });
     if (!r.ok) {
@@ -434,12 +445,12 @@ function renderDone(main, bar, barIn, v) {
       if (r.status === 409 && r.body.code === 'locked') {
         S.view = Object.assign({}, S.view, { locked: true, unlocked: false });
       }
-      S.error = r.body.error || '취소하지 못했습니다.';
+      S.error = r.body.error || 'We could not cancel your booking.';
       return render();
     }
     S.done = null; S.changing = false; S.slotId = null; S.error = null;
-    $('#main').innerHTML = '<section class="centre"><h2>예약이 취소되었습니다</h2>' +
-      '<p class="muted">다시 예약하시려면 처음 받으신 개별 예약 링크를 다시 열어 주세요.</p></section>';
+    $('#main').innerHTML = '<section class="centre"><h2>Your booking is cancelled</h2>' +
+      '<p class="muted">To book again, open your personal booking link once more.</p></section>';
     $('#bar').hidden = true;
     $('#sub').textContent = '';
   });
