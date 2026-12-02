@@ -905,7 +905,7 @@
   "ranges": [
    [
     17592,
-    19389
+    19397
    ]
   ],
   "imports": [
@@ -919,14 +919,14 @@
    "import { copyTable, copyText, downloadFile, flagMark, statCard, toCsv } from '../ui/html.js';",
    "import { closeDrawer, openDrawer, toast } from '../ui/overlay.js';"
   ],
-  "sha256": "b1ea7c9752ac1adaa2605c0872382e1705d6b90884d608028e5efda21d73cbcc"
+  "sha256": "619c1bac4e93d6142bee82913c57c8d53296b56cbeea51fe87da75319c209cc5"
  },
  {
   "file": "views/desk.js",
   "ranges": [
    [
-    19392,
-    20207
+    19400,
+    20215
    ]
   ],
   "imports": [
@@ -946,8 +946,8 @@
   "file": "sync/sheetMetrics.js",
   "ranges": [
    [
-    20210,
-    20924
+    20218,
+    20932
    ]
   ],
   "imports": [

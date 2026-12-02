@@ -21,6 +21,7 @@ function matches(doc, filter) {
       const [add, cap] = v.$lte;
       return (doc.booked + add.$add[1]) <= doc[cap.slice(1)];
     }
+    if (k === '$or') return v.some((f) => matches(doc, f));
     const actual = deepGet(doc, k);
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       if ('$ne' in v) return actual !== v.$ne;

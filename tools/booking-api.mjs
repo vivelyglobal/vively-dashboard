@@ -148,52 +148,289 @@ ok('and the seat it claimed is given back — no leak',
   (await col('booking_slots').findOne({ _id: s5.body.slot._id })).booked === seatsAfterFirst,
   'booked=' + (await col('booking_slots').findOne({ _id: s5.body.slot._id })).booked);
 
-/* ---- moving: claim the new seat before releasing the old one ---------- */
+/* ---- the lock: a confirmed booking is the team's to change ------------- */
 
 const manage = b1.body.booking.manageToken;
 const sMove = await mk('15:00', 1);
-const beforeMove = (await col('booking_slots').findOne({ _id: s5.body.slot._id })).booked;
+const seatRow = async (id) => (await col('booking_slots').findOne({ _id: id })).booked;
+const rowBefore = await col('campaign_bookings').findOne({ manageToken: manage });
+const oldSeats = await seatRow(s5.body.slot._id), newSeats = await seatRow(sMove.body.slot._id);
 
 const mv = await call('/api/book/manage/' + manage + '/move', { body: { slotId: sMove.body.slot._id } });
-ok('a creator can move to another time', mv.status === 200 && mv.body.booking.time === '15:00');
-ok('the new slot holds the seat',
-  (await col('booking_slots').findOne({ _id: sMove.body.slot._id })).booked === 1);
-ok('the old slot gave it back',
-  (await col('booking_slots').findOne({ _id: s5.body.slot._id })).booked === beforeMove - 1);
-ok('the manage link still works after a move — it is the only one they have',
-  manage === manage);
-ok('there is still exactly one booking row for that creator',
-  (await col('campaign_bookings').find({ campaignId: 'cp_1', participantId: 'pt_1' }).toArray()).length === 1);
-ok('the move is recorded in the booking history', await (async () => {
+ok('a creator move of a confirmed booking is refused with 409 locked',
+  mv.status === 409 && mv.body.code === 'locked' && /담당자/.test(mv.body.error), mv.status + ' ' + mv.body.code);
+ok('the locked answer echoes no booking data or token',
+  !('booking' in mv.body) && !JSON.stringify(mv.body).includes(manage) && !('dates' in mv.body));
+ok('a refused move changes no seat count',
+  (await seatRow(s5.body.slot._id)) === oldSeats && (await seatRow(sMove.body.slot._id)) === newSeats);
+ok('and the booking row is untouched', await (async () => {
   const now = await col('campaign_bookings').findOne({ manageToken: manage });
-  return now.history.some((h) => h.action === 'moved' && h.to.endsWith('15:00') && h.from.endsWith('13:00'));
+  return now.slotId === rowBefore.slotId && now.time === rowBefore.time && now.history.length === rowBefore.history.length;
+})());
+ok('a move to the same slot is also locked, not a silent success',
+  (await call('/api/book/manage/' + manage + '/move', { body: { slotId: rowBefore.slotId } })).body.code === 'locked');
+ok('a move into a full slot is locked too (no seat claimed)', await (async () => {
+  const r = await call('/api/book/manage/' + manage + '/move', { body: { slotId: s2.body.slot._id } });
+  return r.status === 409 && r.body.code === 'locked' && (await seatRow(s2.body.slot._id)) === 2;
 })());
 
-/* a move into a full slot leaves the creator exactly where they were */
-const fullTarget = s2.body.slot._id;                    /* 18:00, capacity 2, booked 2 */
-const held = await col('campaign_bookings').findOne({ manageToken: manage });
-const blocked = await call('/api/book/manage/' + manage + '/move', {
-  body: { slotId: fullTarget } });
-ok('a move into a full slot is refused', blocked.status === 409 && blocked.body.code === 'slot_taken');
-ok('and the original booking is untouched by the attempt', await (async () => {
-  const after = await col('campaign_bookings').findOne({ manageToken: manage });
-  return after.status === 'confirmed' && after.time === held.time && after.slotId === held.slotId;
+const cx0 = await call('/api/book/manage/' + manage + '/cancel', { body: { reason: 'sick' } });
+ok('a creator cancel of a confirmed booking is refused with 409 locked',
+  cx0.status === 409 && cx0.body.code === 'locked' && !JSON.stringify(cx0.body).includes(manage));
+ok('and the booking stays confirmed with its seat held', await (async () => {
+  const now = await col('campaign_bookings').findOne({ manageToken: manage });
+  return now.status === 'confirmed' && (await seatRow(now.slotId)) === oldSeats;
 })());
-ok('the full slot did not creep above capacity',
-  (await col('booking_slots').findOne({ _id: fullTarget })).booked === 2);
 
-/* ---- cancelling ------------------------------------------------------- */
+const g1 = await call('/api/book/manage/' + manage);
+ok('GET manage reports locked and the booking read-only',
+  g1.status === 200 && g1.body.locked === true && g1.body.booking && g1.body.booking.time === '13:00');
+const g2 = await call('/api/book/' + inviteToken);
+ok('GET invite reports locked once a booking exists', g2.status === 200 && g2.body.locked === true && !!g2.body.booking);
+ok('GET public link for a stranger is not locked',
+  (await call('/api/book/' + publicToken)).body.locked !== true);
 
-const liveSlot = held.slotId;
-const beforeCancel = (await col('booking_slots').findOne({ _id: liveSlot })).booked;
-const c1 = await call('/api/book/manage/' + manage + '/cancel', { body: { reason: 'sick' } });
-ok('a cancel succeeds', c1.status === 200);
-ok('the seat comes back exactly once',
-  (await col('booking_slots').findOne({ _id: liveSlot })).booked === beforeCancel - 1);
-const c2 = await call('/api/book/manage/' + manage + '/cancel', { method: 'POST' });
-ok('a second cancel is a no-op, not a second refund',
-  c2.body.alreadyCancelled === true &&
-  (await col('booking_slots').findOne({ _id: liveSlot })).booked === beforeCancel - 1);
+const b3 = await call('/api/book/' + inviteToken + '/confirm', { body: { slotId: sMove.body.slot._id } });
+ok('a second booking is refused with the new message (no change-the-time hint)',
+  b3.status === 409 && b3.body.code === 'already-booked' && /담당자/.test(b3.body.error) && !/변경해 주세요/.test(b3.body.error));
+ok('the pre-check claims no seat at all', (await seatRow(sMove.body.slot._id)) === newSeats);
+ok('a public-link booking by the same handle is refused too', await (async () => {
+  const r = await call('/api/book/' + publicToken + '/confirm', {
+    body: { slotId: sMove.body.slot._id, name: 'Minji', handle: 'MINJI', partySize: 1 } });
+  return r.status === 409 && r.body.code === 'already-booked' && (await seatRow(sMove.body.slot._id)) === newSeats;
+})());
+
+const post1 = await call('/api/book/manage/' + manage + '/post', { body: { url: 'https://www.instagram.com/reel/fake123/' } });
+ok('the creator can still submit a post link on a locked booking', post1.status === 200 && post1.body.ok === true);
+ok('and the manage view then lists it',
+  (await call('/api/book/manage/' + manage)).body.posts.length === 1);
+
+/* ---- staff keep control: move, then cancel, then the creator may rebook -- */
+
+const bkId = rowBefore._id;
+const smv = await call('/api/booking/booking/' + bkId + '/move', { body: { slotId: sMove.body.slot._id } });
+ok('staff can move the confirmed booking', smv.status === 200 && (await col('campaign_bookings').findOne({ _id: bkId })).time === '15:00');
+ok('the staff move shifts the seat', (await seatRow(sMove.body.slot._id)) === newSeats + 1 &&
+  (await seatRow(s5.body.slot._id)) === oldSeats - 1);
+
+const liveSlot = sMove.body.slot._id;
+const beforeCancel = await seatRow(liveSlot);
+const c1 = await call('/api/booking/booking/' + bkId + '/cancel', { body: { reason: 'staff unlock' } });
+ok('staff can cancel it', c1.status === 200 && c1.body.ok === true);
+ok('the seat comes back exactly once', (await seatRow(liveSlot)) === beforeCancel - 1);
+const c2 = await call('/api/booking/booking/' + bkId + '/cancel', { body: {} });
+ok('a second staff cancel is a no-op, not a second refund',
+  c2.body.alreadyCancelled === true && (await seatRow(liveSlot)) === beforeCancel - 1);
+ok('after a staff cancel the invite link is no longer locked and shows no booking', await (async () => {
+  const g = await call('/api/book/' + inviteToken);
+  return g.status === 200 && g.body.locked !== true && !g.body.booking;
+})());
+const rebook = await call('/api/book/' + inviteToken + '/confirm', { body: { slotId: s5.body.slot._id } });
+ok('the creator can rebook through the same invite link', rebook.status === 200 && !!rebook.body.booking.manageToken);
+ok('and is locked again afterwards',
+  (await call('/api/book/manage/' + rebook.body.booking.manageToken + '/cancel', { method: 'POST' })).body.code === 'locked');
+/* tidy for the projection checks below: staff cancel the rebooking */
+await call('/api/booking/booking/' + (await col('campaign_bookings').findOne({ manageToken: rebook.body.booking.manageToken }))._id + '/cancel', { body: {} });
+ok('a creator cancel link for a staff-cancelled booking answers alreadyCancelled',
+  (await call('/api/book/manage/' + manage + '/cancel', { method: 'POST' })).body.alreadyCancelled === true);
+ok('a creator move link for a staff-cancelled booking 404s',
+  (await call('/api/book/manage/' + manage + '/move', { body: { slotId: s5.body.slot._id } })).status === 404);
+
+
+/* ---- staff unlock: one change, then it locks itself again ---------------- */
+
+const uA = (await mk('07:00', 1)).body.slot._id, uB = (await mk('07:30', 1)).body.slot._id;
+const uC = (await mk('08:00', 1)).body.slot._id, uD = (await mk('08:30', 1)).body.slot._id;
+const uFull = (await mk('06:00', 1)).body.slot._id;
+const uInv = await call('/api/booking/invite', { body: {
+  campaignId: 'cp_1', participantId: 'pt_unl', creatorId: 'cr_unl', name: 'Unlock Test', handle: '@unlocktest' } });
+const uTok = uInv.body.invite._id;
+const uBook = await call('/api/book/' + uTok + '/confirm', { body: { slotId: uA } });
+ok('a creator books through an invite for the unlock cases', uBook.status === 200);
+const uManage = uBook.body.booking.manageToken;
+const uRow = () => col('campaign_bookings').findOne({ manageToken: uManage });
+const uId = (await uRow())._id;
+const flags = async () => { const g = await call('/api/book/manage/' + uManage); return g.body; };
+
+ok('a new booking starts locked: flag absent, GET says locked and not unlocked', await (async () => {
+  const g = await flags();
+  return !(await uRow()).creatorUnlocked && g.locked === true && g.unlocked === false;
+})());
+
+const pubBook = (slotId, handle) => call('/api/book/' + publicToken + '/confirm', { body: { slotId, name: handle, handle: '@' + handle } });
+
+/* the unlock route sits behind requireStaff: a stand-in that refuses everyone */
+await (async () => {
+  const deny = express();
+  deny.use(express.json());
+  routes.mountBookingRoutes(deny, {
+    getMongoClient: async () => fakeClient, MONGODB_DB: 'test', MONGODB_URI: 'mongodb://fake',
+    loadWorkspaceDoc: async () => ({ db: {} }),
+    requireStaff: () => (req, res) => res.status(401).json({ error: 'no session' })
+  });
+  const s2 = deny.listen(0); await new Promise((r) => s2.once('listening', r));
+  const r = await fetch('http://127.0.0.1:' + s2.address().port + '/api/booking/booking/' + uId + '/unlock', { method: 'POST' });
+  ok('unlock goes through requireStaff (refused without staff, booking still locked)',
+    r.status === 401 && !(await uRow()).creatorUnlocked);
+  s2.close();
+})();
+
+ok('unlock of an unknown booking is 404', (await call('/api/booking/booking/nope/unlock', { method: 'POST' })).status === 404);
+
+const un1 = await call('/api/booking/booking/' + uId + '/unlock', { method: 'POST' });
+ok('staff unlock succeeds', un1.status === 200 && un1.body.unlocked === true);
+ok('GET manage and invite now say unlocked and not locked', await (async () => {
+  const g = await flags(), gi = await call('/api/book/' + uTok);
+  return g.unlocked === true && g.locked === false && gi.body.unlocked === true && gi.body.locked === false;
+})());
+const un2 = await call('/api/booking/booking/' + uId + '/unlock', { method: 'POST' });
+ok('unlocking twice is idempotent: one history entry only', un2.status === 200 && un2.body.unchanged === true &&
+  (await uRow()).history.filter((h) => h.action === 'unlocked').length === 1);
+ok('the unlock is recorded as staff', (await uRow()).history.some((h) => h.action === 'unlocked' && h.by === 'staff'));
+
+/* failed moves keep the flag and the seats */
+await pubBook(uFull, 'fillsix');
+const seatsBefore = [await seatRow(uA), await seatRow(uB), await seatRow(uFull)];
+const full = await call('/api/book/manage/' + uManage + '/move', { body: { slotId: uFull } });
+ok('a move into a full slot fails, keeps the unlock and moves no seat', full.status === 409 && full.body.code === 'slot_taken' &&
+  (await uRow()).creatorUnlocked === true && full.body.unlocked === true &&
+  [await seatRow(uA), await seatRow(uB), await seatRow(uFull)].join() === seatsBefore.join());
+ok('a move to a slot that does not exist keeps the unlock',
+  (await call('/api/book/manage/' + uManage + '/move', { body: { slotId: 'nope' } })).status === 404 && (await uRow()).creatorUnlocked === true);
+ok('a move to the same slot changes nothing and keeps the unlock', await (async () => {
+  const r = await call('/api/book/manage/' + uManage + '/move', { body: { slotId: uA } });
+  return r.status === 200 && r.body.unchanged === true && (await uRow()).creatorUnlocked === true;
+})());
+
+/* one change, then locked again */
+const um = await call('/api/book/manage/' + uManage + '/move', { body: { slotId: uB } });
+ok('an unlocked creator move succeeds', um.status === 200 && um.body.booking.time === '07:30' && um.body.locked === true);
+ok('the move relocked the booking in the same write', await (async () => {
+  const r = await uRow(); const g = await flags();
+  return r.creatorUnlocked === false && g.locked === true && g.unlocked === false;
+})());
+ok('the move shifted exactly one seat', (await seatRow(uA)) === 0 && (await seatRow(uB)) === 1);
+ok('the move is in the history as creator', (await uRow()).history.some((h) => h.action === 'moved' && h.by === 'creator'));
+const um2 = await call('/api/book/manage/' + uManage + '/move', { body: { slotId: uC } });
+ok('a second creator move is refused as locked, seat C untouched',
+  um2.status === 409 && um2.body.code === 'locked' && (await seatRow(uC)) === 0 && (await seatRow(uB)) === 1);
+ok('a creator cancel is locked again too', (await call('/api/book/manage/' + uManage + '/cancel', { method: 'POST' })).body.code === 'locked');
+
+/* two taps at once: exactly one move lands */
+await call('/api/booking/booking/' + uId + '/unlock', { method: 'POST' });
+const race = await Promise.all([
+  call('/api/book/manage/' + uManage + '/move', { body: { slotId: uC } }),
+  call('/api/book/manage/' + uManage + '/move', { body: { slotId: uD } })
+]);
+ok('two simultaneous taps move once only', race.filter((r) => r.status === 200).length === 1 &&
+  race.filter((r) => r.status === 409 && r.body.code === 'locked').length === 1,
+  race.map((r) => r.status + ':' + (r.body.code || '')).join(' '));
+ok('and the seats add up to one for this creator',
+  (await seatRow(uA)) + (await seatRow(uB)) + (await seatRow(uC)) + (await seatRow(uD)) === 1);
+
+/* unlocked cancel, then rebook through the same invite */
+await call('/api/booking/booking/' + uId + '/unlock', { method: 'POST' });
+const heldSlot = (await uRow()).slotId;
+const uc = await call('/api/book/manage/' + uManage + '/cancel', { body: { reason: 'changed mind' } });
+ok('an unlocked creator cancel works and frees the seat', uc.status === 200 && (await seatRow(heldSlot)) === 0 &&
+  (await uRow()).status === 'cancelled');
+ok('unlock on a cancelled booking is refused', (await call('/api/booking/booking/' + uId + '/unlock', { method: 'POST' })).status === 404);
+const reb = await call('/api/book/' + uTok + '/confirm', { body: { slotId: uA } });
+ok('the creator rebooks through the same invite link', reb.status === 200);
+ok('the new booking is locked on creation', await (async () => {
+  const r = await col('campaign_bookings').findOne({ manageToken: reb.body.booking.manageToken });
+  const mv2 = await call('/api/book/manage/' + reb.body.booking.manageToken + '/move', { body: { slotId: uB } });
+  return !r.creatorUnlocked && mv2.status === 409 && mv2.body.code === 'locked';
+})());
+
+/* a public (non-invite) booking behaves the same */
+const pubB = await pubBook(uC, 'pubunlock');
+const pubTok = pubB.body.booking.manageToken;
+const pubRow = await col('campaign_bookings').findOne({ manageToken: pubTok });
+ok('a public booking is locked by default',
+  (await call('/api/book/manage/' + pubTok + '/move', { body: { slotId: uD } })).body.code === 'locked');
+await call('/api/booking/booking/' + pubRow._id + '/unlock', { method: 'POST' });
+ok('unlocked public booking moves once, then locks',
+  (await call('/api/book/manage/' + pubTok + '/move', { body: { slotId: uD } })).status === 200 &&
+  (await call('/api/book/manage/' + pubTok + '/move', { body: { slotId: uC } })).body.code === 'locked');
+ok('the post link still works while locked',
+  (await call('/api/book/manage/' + pubTok + '/post', { body: { url: 'https://www.instagram.com/reel/fake456/' } })).status === 200);
+
+/* ---- failures after the row has moved must not leak a seat -------------- */
+
+const lkSch = (await call('/api/booking/schedule', { body: {
+  campaignId: 'cp_leak', timezone: 'Asia/Seoul', maxPartySize: 1, deadlineHours: 24, maxPerDay: 5 } })).body.schedule;
+const lkDay1 = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+const lkDay2 = new Date(Date.now() + 41 * 86400000).toISOString().slice(0, 10);
+const lkSlot = async (date, time) =>
+  (await call('/api/booking/slot', { body: { scheduleId: lkSch._id, date, time, capacity: 1 } })).body.slot._id;
+const bookLk = async (slotId, handle) => (await call('/api/book/' + lkSch.publicToken + '/confirm',
+  { body: { slotId, name: handle, handle: '@' + handle } })).body.booking.manageToken;
+const lkRow = (tok) => col('campaign_bookings').findOne({ manageToken: tok });
+const unlockLk = async (tok) => call('/api/booking/booking/' + (await lkRow(tok))._id + '/unlock', { method: 'POST' });
+const fmt = (await import('node:util')).format;
+const errLog = console.error; let logged = [];
+
+/* a) the day check throws: undone whole, new seat back, unlock restored */
+{
+  const from = await lkSlot(lkDay1, '10:00'), to = await lkSlot(lkDay2, '10:00');
+  const tok = await bookLk(from, 'leakday');
+  await unlockLk(tok);
+  const bkCol = col('campaign_bookings'); const realFind = bkCol.find;
+  bkCol.find = () => { throw new Error('boom: find'); };
+  console.error = (...a) => { logged.push(fmt(...a)); };
+  const r = await call('/api/book/manage/' + tok + '/move', { body: { slotId: to } });
+  bkCol.find = realFind; console.error = errLog;
+  const row = await lkRow(tok);
+  ok('a throwing day check gives the existing error', r.status === 502 && /변경하지 못했습니다/.test(r.body.error));
+  ok('and the booking is back where it was with the unlock restored',
+    row.slotId === from && row.date === lkDay1 && row.creatorUnlocked === true &&
+    row.history.some((h) => h.action === 'move-refused' && h.reason === 'day check failed'));
+  ok('and exactly the old seat is held (new seat given back, none leaked)',
+    (await seatRow(from)) === 1 && (await seatRow(to)) === 0);
+  ok('the failure was logged', logged.some((l) => /day check failed/.test(l)));
+  const again = await call('/api/book/manage/' + tok + '/move', { body: { slotId: to } });
+  ok('the unlock is still usable: the same move now succeeds once',
+    again.status === 200 && (await seatRow(from)) === 0 && (await seatRow(to)) === 1);
+}
+
+/* b) releasing the old seat throws: retried once, logged, creator still told success */
+{
+  const from = await lkSlot(lkDay1, '11:00'), to = await lkSlot(lkDay1, '11:30');
+  const tok = await bookLk(from, 'leakrel');
+  await unlockLk(tok);
+  const slCol = col('booking_slots'); const realUpd = slCol.updateOne; let tries = 0;
+  slCol.updateOne = async function (f, u) {
+    if (f._id === from) { tries++; throw new Error('boom: release'); }
+    return realUpd.call(this, f, u);
+  };
+  logged = []; console.error = (...a) => { logged.push(fmt(...a)); };
+  const r = await call('/api/book/manage/' + tok + '/move', { body: { slotId: to } });
+  slCol.updateOne = realUpd; console.error = errLog;
+  const row = await lkRow(tok);
+  ok('a failed old-seat release still answers success, because the move is done',
+    r.status === 200 && r.body.booking.time === '11:30' && row.slotId === to && row.creatorUnlocked === false);
+  ok('the release was tried twice', tries === 2, 'tries=' + tries);
+  ok('the stuck old seat is logged with its slot id and seat count',
+    logged.some((l) => /SEAT LEAK/.test(l) && l.includes(from) && /1 seat/.test(l)), logged.join(' | ').slice(0, 120));
+  ok('the new seat is held; the old one is the single logged leftover',
+    (await seatRow(to)) === 1 && (await seatRow(from)) === 1);
+
+  /* a release that fails once and then works leaves no leak and no log */
+  const f2 = await lkSlot(lkDay1, '12:00'), t2 = await lkSlot(lkDay1, '12:30');
+  const tok2 = await bookLk(f2, 'leakretry');
+  await unlockLk(tok2);
+  let n = 0;
+  slCol.updateOne = async function (f, u) {
+    if (f._id === f2 && n++ === 0) throw new Error('boom: once');
+    return realUpd.call(this, f, u);
+  };
+  logged = []; console.error = (...a) => { logged.push(fmt(...a)); };
+  const r2 = await call('/api/book/manage/' + tok2 + '/move', { body: { slotId: t2 } });
+  slCol.updateOne = realUpd; console.error = errLog;
+  ok('a release that works on retry leaves one seat and no leak log',
+    r2.status === 200 && (await seatRow(f2)) === 0 && (await seatRow(t2)) === 1 && !logged.some((l) => /SEAT LEAK/.test(l)));
+}
 
 /* ---- what the workspace save sees ------------------------------------- */
 
@@ -241,44 +478,26 @@ ok('cancelling a token that never existed 404s',
 ok('moving a token that never existed 404s',
   (await call('/api/book/manage/not-a-real-token/move', { body: { slotId: edgeSlotB.body.slot._id } })).status === 404);
 
-ok('moving to a slot on another campaign is refused', await (async () => {
+ok('every creator move of a confirmed booking is locked, whatever the target', await (async () => {
   const other = await call('/api/booking/schedule', { body: { campaignId: 'cp_2', timezone: 'Asia/Seoul' } });
   const otherSlot = await call('/api/booking/slot', { body: {
     scheduleId: other.body.schedule._id, date: day, time: '10:00', capacity: 1 } });
   const r = await call('/api/book/manage/' + edgeTok + '/move', { body: { slotId: otherSlot.body.slot._id } });
-  return r.status === 404;
+  const r2 = await call('/api/book/manage/' + edgeTok + '/move', { body: { slotId: edgeSlotB.body.slot._id } });
+  return r.status === 409 && r.body.code === 'locked' && r2.status === 409 && r2.body.code === 'locked';
 })());
 
-ok('moving to a blocked day is refused', await (async () => {
-  const blockDay = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10);
-  const s = await call('/api/booking/slot', { body: { scheduleId, date: blockDay, time: '11:00', capacity: 2 } });
-  await call('/api/booking/date', { body: { scheduleId, date: blockDay, closed: true } });
-  const r = await call('/api/book/manage/' + edgeTok + '/move', { body: { slotId: s.body.slot._id } });
-  await call('/api/booking/date', { body: { scheduleId, date: blockDay, closed: false } });
-  return r.status === 409 && r.body.code === 'date-blocked';
-})());
-
-ok('moving to a time inside the deadline is refused', await (async () => {
-  const soon = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
-  const s = await call('/api/booking/slot', { body: { scheduleId, date: soon, time: '00:30', capacity: 2 } });
-  if (s.status !== 200) return false;
-  const r = await call('/api/book/manage/' + edgeTok + '/move', { body: { slotId: s.body.slot._id } });
-  return r.status === 409 && r.body.code === 'deadline-passed';
-})());
-
-ok('a move with no slot named is refused',
+ok('a move with no slot named is still a 400',
   (await call('/api/book/manage/' + edgeTok + '/move', { body: {} })).status === 400);
 
-/* the booking is still exactly where it started after all that */
-ok('none of the refused moves moved it', await (async () => {
+ok('the booking is where it started and no seat leaked', await (async () => {
   const now = await col('campaign_bookings').findOne({ manageToken: edgeTok });
-  return now.slotId === edgeSlotA.body.slot._id && now.status === 'confirmed';
+  return now.slotId === edgeSlotA.body.slot._id && now.status === 'confirmed' &&
+    (await col('booking_slots').findOne({ _id: edgeSlotB.body.slot._id })).booked === 0;
 })());
-ok('and no seat leaked while they were refused',
-  (await col('booking_slots').findOne({ _id: edgeSlotB.body.slot._id })).booked === 0);
 
 /* now cancel it, and try to use it afterwards */
-await call('/api/book/manage/' + edgeTok + '/cancel', { method: 'POST' });
+await call('/api/booking/booking/' + (await col('campaign_bookings').findOne({ manageToken: edgeTok }))._id + '/cancel', { body: {} });
 ok('moving a cancelled booking 404s rather than reviving it',
   (await call('/api/book/manage/' + edgeTok + '/move', { body: { slotId: edgeSlotB.body.slot._id } })).status === 404);
 ok('its seat went back exactly once',
@@ -481,14 +700,22 @@ const otherBk = await capBook(other, 'nextday');
 ok('the next day takes its one booking', otherBk.status === 200);
 const moveIn = await call('/api/book/manage/' + otherBk.body.booking.manageToken + '/move',
   { body: { slotId: t3._id } });
-ok('moving into a full day is refused', moveIn.status === 409 && moveIn.body.code === 'day_full');
+ok('a creator move toward a full day is refused as locked', moveIn.status === 409 && moveIn.body.code === 'locked');
 ok('and the booking stays exactly where it was', await (async () => {
   const row = await col('campaign_bookings').findOne({ manageToken: otherBk.body.booking.manageToken });
   return row.date === capDay(1) && row.time === '13:30' && row.slotId === other._id
-    && row.history.some((h) => h.action === 'move-refused');
+    && !row.history.some((h) => h.action === 'moved' || h.action === 'move-refused');
 })());
-ok('the seat it tried for is released again',
+ok('no seat was claimed for the refused move',
   (await col('booking_slots').findOne({ _id: t3._id })).booked === 0);
+ok('unlocked, a move into a full day is undone whole and the unlock is kept', await (async () => {
+  const row0 = await col('campaign_bookings').findOne({ manageToken: otherBk.body.booking.manageToken });
+  await call('/api/booking/booking/' + row0._id + '/unlock', { method: 'POST' });
+  const r = await call('/api/book/manage/' + otherBk.body.booking.manageToken + '/move', { body: { slotId: t3._id } });
+  const row = await col('campaign_bookings').findOne({ manageToken: otherBk.body.booking.manageToken });
+  return r.status === 409 && r.body.code === 'day_full' && row.creatorUnlocked === true && row.slotId === other._id &&
+    row.history.some((h) => h.action === 'move-refused') && (await col('booking_slots').findOne({ _id: t3._id })).booked === 0;
+})());
 
 const firstRow = await col('campaign_bookings').findOne({ 'guest.handleNorm': 'teamone' });
 await call('/api/booking/booking/' + firstRow._id + '/cancel', { body: { reason: 'venue asked' } });
@@ -655,9 +882,10 @@ const creatorA = await call('/api/book/' + capEdgeTok + '/confirm',
 ok('Creator A takes the one booking of the day', creatorA.status === 200);
 const aToken = creatorA.body.booking.manageToken;
 
-const sameDay = await call('/api/book/manage/' + aToken + '/move', { body: { slotId: e1630._id } });
-ok('at the cap, the same booking still moves 13:30 → 16:30 on its own day',
-  sameDay.status === 200 && sameDay.body.booking.time === '16:30',
+const aId = (await col('campaign_bookings').findOne({ manageToken: aToken }))._id;
+const sameDay = await call('/api/booking/booking/' + aId + '/move', { body: { slotId: e1630._id } });
+ok('at the cap, staff still move the same booking 13:30 → 16:30 on its own day',
+  sameDay.status === 200 && (await col('campaign_bookings').findOne({ _id: aId })).time === '16:30',
   JSON.stringify(sameDay.body).slice(0, 90));
 ok('the day still holds exactly one team, so nothing was over the cap', await (async () => {
   const rows = (await col('campaign_bookings').find({ scheduleId: capEdgeId, date: edgeDay }).toArray())
@@ -668,8 +896,8 @@ ok('the seat it came from is free again and the new one is taken',
   (await col('booking_slots').findOne({ _id: e1330._id })).booked === 0
   && (await col('booking_slots').findOne({ _id: e1630._id })).booked === 1);
 ok('and it can move again, to a third time on the same day', await (async () => {
-  const r = await call('/api/book/manage/' + aToken + '/move', { body: { slotId: e1930._id } });
-  return r.status === 200 && r.body.booking.time === '19:30';
+  const r = await call('/api/booking/booking/' + aId + '/move', { body: { slotId: e1930._id } });
+  return r.status === 200 && (await col('campaign_bookings').findOne({ _id: aId })).time === '19:30';
 })());
 ok('staff moving it within the day is not refused either', await (async () => {
   const bk = await col('campaign_bookings').findOne({ manageToken: aToken });
@@ -680,9 +908,9 @@ ok('a different creator still cannot take a second time that day',
   (await call('/api/book/' + capEdgeTok + '/confirm',
     { body: { slotId: e1630._id, name: 'Creator B', handle: '@creatorb' } })).body.code === 'day_full');
 ok('and moving onto another day, which has room, still works', await (async () => {
-  const r = await call('/api/book/manage/' + aToken + '/move', { body: { slotId: eNext._id } });
+  const r = await call('/api/booking/booking/' + aId + '/move', { body: { slotId: eNext._id } });
   if (r.status !== 200) return false;
-  const back = await call('/api/book/manage/' + aToken + '/move', { body: { slotId: e1330._id } });
+  const back = await call('/api/booking/booking/' + aId + '/move', { body: { slotId: e1330._id } });
   return back.status === 200;      /* put it back for the next case */
 })());
 
@@ -731,10 +959,10 @@ ok('the day reads as full to a creator looking at it', await (async () => {
   const day = v.body.dates.find((d) => d.date === lowDay);
   return day.dayFull === true && day.spotsLeft === 0;
 })());
-ok('one of the three can still move within the day', await (async () => {
+ok('staff can still move one of the three within the day', await (async () => {
   const row = await col('campaign_bookings').findOne({ 'guest.handleNorm': 'early0' });
-  const r = await call('/api/book/manage/' + row.manageToken + '/move', { body: { slotId: lowSlots[3]._id } });
-  return r.status === 200 && r.body.booking.time === '18:00';
+  const r = await call('/api/booking/booking/' + row._id + '/move', { body: { slotId: lowSlots[3]._id } });
+  return r.status === 200 && (await col('campaign_bookings').findOne({ _id: row._id })).time === '18:00';
 })());
 ok('and staff can still cancel one by hand, which is the way back down', await (async () => {
   const row = await col('campaign_bookings').findOne({ 'guest.handleNorm': 'early1' });

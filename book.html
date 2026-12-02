@@ -306,6 +306,8 @@ async function confirm() {
 
   if (r.ok) {
     S.done = r.body.booking;
+    /* a move uses up the one allowed change: the server relocked it */
+    if (S.changing) S.view = Object.assign({}, S.view, { locked: true, unlocked: false });
     S.changing = false;
     S.error = null;
     return render();
@@ -318,6 +320,13 @@ async function confirm() {
   if (r.status === 409 && r.body.code === 'slot_taken') {
     S.slotId = null;
     adopt(Object.assign({}, S.view, r.body, { booking: S.done }));
+    S.error = r.body.error;
+    return render();
+  }
+  if (r.status === 409 && r.body.code === 'locked' && S.changing) {
+    /* staff lock changed under us: back to the read-only booking */
+    S.changing = false;
+    S.view = Object.assign({}, S.view, { locked: true, unlocked: false });
     S.error = r.body.error;
     return render();
   }
@@ -337,11 +346,16 @@ function renderDone(main, bar, barIn, v) {
     : (IS_MANAGE ? location.href : '');
   const postTok = IS_MANAGE ? TOKEN : b.manageToken;
   const posts = (v.posts || []).filter((x) => x.outcome !== 'rejected');
+  /* the server decides: controls appear only when staff have unlocked */
+  const open = v.unlocked === true;
 
   main.innerHTML =
     '<section class="centre"><div class="ok-mark">✓</div>' +
     '<h2>예약이 확정되었습니다</h2>' +
-    '<p class="muted">아래 시간에 방문해 주세요.</p></section>' +
+    '<p class="muted">아래 시간에 방문해 주세요.</p>' +
+    (open
+      ? '<div class="note" role="note" style="margin-top:14px"><strong>변경 가능</strong> · 담당자가 변경을 허용했습니다. 한 번 변경할 수 있습니다.</div></section>'
+      : '<div class="note" role="note" style="margin-top:14px"><strong>변경 불가</strong> · 예약이 확정되었습니다. 변경이 필요하시면 담당자에게 문의해 주세요.</div></section>') +
 
     '<section><div class="card"><dl class="kv" style="display:block">' +
     (v.venueName ? '<div class="kv"><dt>장소</dt><dd>' + esc(v.venueName) + '</dd></div>' : '') +
@@ -352,7 +366,7 @@ function renderDone(main, bar, barIn, v) {
     '</dl></div></section>' +
 
     (manage
-      ? '<section><div class="note">이 링크로 언제든 시간을 바꾸거나 취소할 수 있습니다. ' +
+      ? '<section><div class="note">이 링크로 예약 내용을 다시 확인하고 방문 후 콘텐츠 링크를 보낼 수 있습니다. ' +
         '<strong>꼭 저장해 두세요.</strong>' +
         '<span class="link" id="manageUrl">' + esc(manage) + '</span>' +
         '<button class="alt" id="copyLink" style="min-height:40px;margin-top:10px;font-size:13px">링크 복사</button>' +
@@ -372,10 +386,13 @@ function renderDone(main, bar, barIn, v) {
 
     (S.error ? '<div class="note bad">' + esc(S.error) + '</div>' : '');
 
-  bar.hidden = false;
-  barIn.innerHTML =
-    '<button class="alt" id="change">시간 변경</button>' +
-    '<button class="alt danger" id="cancel">예약 취소</button>';
+  /* locked: no change or cancel controls for the creator */
+  if (open) {
+    bar.hidden = false;
+    barIn.innerHTML =
+      '<button class="alt" id="change">시간 변경 (1회)</button>' +
+      '<button class="alt danger" id="cancel">예약 취소</button>';
+  } else { bar.hidden = true; barIn.innerHTML = ''; }
 
   const copy = $('#copyLink');
   if (copy) copy.addEventListener('click', async () => {
@@ -395,7 +412,8 @@ function renderDone(main, bar, barIn, v) {
     render();
   });
 
-  $('#change').addEventListener('click', async () => {
+  const change = $('#change');
+  if (change) change.addEventListener('click', async () => {
     /* Changing needs the manage route, which only the manage token opens.
        An invite link that has already been used gets its manage token back
        from the server, so both roads lead here. */
@@ -406,14 +424,22 @@ function renderDone(main, bar, barIn, v) {
     render();
   });
 
-  $('#cancel').addEventListener('click', async () => {
+  const cancel = $('#cancel');
+  if (cancel) cancel.addEventListener('click', async () => {
     if (!window.confirm('예약을 취소할까요? 같은 시간이 다시 비어 있다는 보장은 없습니다.')) return;
     const tok = IS_MANAGE ? TOKEN : b.manageToken;
     const r = await api('/api/book/manage/' + tok + '/cancel', { reason: '' });
-    if (!r.ok) { S.error = r.body.error || '취소하지 못했습니다.'; return render(); }
+    if (!r.ok) {
+      /* locked again meanwhile: show the read-only page rather than a dead button */
+      if (r.status === 409 && r.body.code === 'locked') {
+        S.view = Object.assign({}, S.view, { locked: true, unlocked: false });
+      }
+      S.error = r.body.error || '취소하지 못했습니다.';
+      return render();
+    }
     S.done = null; S.changing = false; S.slotId = null; S.error = null;
     $('#main').innerHTML = '<section class="centre"><h2>예약이 취소되었습니다</h2>' +
-      '<p class="muted">다시 예약하시려면 담당자에게 문의해 주세요.</p></section>';
+      '<p class="muted">다시 예약하시려면 처음 받으신 개별 예약 링크를 다시 열어 주세요.</p></section>';
     $('#bar').hidden = true;
     $('#sub').textContent = '';
   });

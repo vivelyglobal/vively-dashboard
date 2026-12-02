@@ -698,6 +698,28 @@ function mountBookingRoutes(app, deps) {
 
   /* ---- staff: one booking ------------------------------------------- */
 
+  /* Unlock one creator change. Sets the flag the creator move/cancel
+     routes require; a creator move clears it again in the same write.
+     Idempotent: unlocking an unlocked booking writes nothing. */
+  app.post("/api/booking/booking/:id/unlock", requireStaff(async (req, res) => {
+    if (needsDb(res)) return;
+    try {
+      const bkCol = await bookings();
+      const bk = await bkCol.findOne({ _id: req.params.id });
+      if (!bk || bk.status !== "confirmed") return res.status(404).json({ error: "No such booking." });
+      if (isUnlocked(bk)) return res.json({ ok: true, unlocked: true, unchanged: true });
+      const done = await bkCol.updateOne(
+        { _id: bk._id, status: "confirmed", creatorUnlocked: { $ne: true } },
+        { $set: { creatorUnlocked: true, updatedAt: new Date() },
+          $push: { history: { at: new Date(), action: "unlocked", by: "staff" } } }
+      );
+      return res.json({ ok: true, unlocked: true, unchanged: !done.modifiedCount });
+    } catch (err) {
+      console.error("POST /api/booking/booking/unlock failed:", err.message);
+      return res.status(502).json({ error: "Could not unlock that booking." });
+    }
+  }));
+
   /* Cancel from the dashboard. Recorded as staff, not as the creator. */
   app.post("/api/booking/booking/:id/cancel", requireStaff(async (req, res) => {
     if (needsDb(res)) return;
@@ -981,6 +1003,23 @@ function mountBookingRoutes(app, deps) {
   /* Both link shapes land here. An invite carries the creator's name and
      handle, so the page fills them in and the booking matches itself; a
      public link asks, and an unmatched answer waits for staff. */
+  /* once the team has confirmed with the brand, the creator cannot
+     change the booking; the staff routes stay open */
+  const UNLOCKED_NOTE = "담당자가 변경을 허용했습니다. 한 번 변경할 수 있습니다.";
+  const LOCKED_NOTE = "예약이 확정되었습니다. 변경이 필요하시면 담당자에게 문의해 주세요.";
+  /* absent flag = locked. Only a staff unlock sets it, and a creator
+     move relocks it in the same write. */
+  const isUnlocked = (bk) => !!bk && bk.creatorUnlocked === true;
+  const lockFlags = (bk) => isUnlocked(bk)
+    ? { locked: false, unlocked: true, contactNote: UNLOCKED_NOTE }
+    : { locked: true, unlocked: false, contactNote: LOCKED_NOTE };
+  const lockedBody = () => ({ error: LOCKED_NOTE, code: "locked", locked: true, contactNote: LOCKED_NOTE });
+
+  const alreadyBookedBody = () => ({
+    error: "이미 예약이 확정되었습니다. 변경이 필요하시면 담당자에게 문의해 주세요.",
+    code: "already-booked", locked: true
+  });
+
   app.get("/api/book/:token", async (req, res) => {
     if (needsDb(res)) return;
     if (limited(req, res, readLimit, req.params.token)) return;
@@ -1014,6 +1053,7 @@ function mountBookingRoutes(app, deps) {
             date: mine.date, time: mine.time, partySize: mine.partySize,
             manageToken: mine.manageToken
           };
+          Object.assign(view, lockFlags(mine));
         }
       }
       return res.json({ ok: true, ...view });
@@ -1070,6 +1110,18 @@ function mountBookingRoutes(app, deps) {
         return res.status(409).json({ error: "예약 가능 시간이 지났습니다.", code: "deadline-passed" });
       }
 
+      /* 0 — an existing confirmed booking for this creator refuses the
+         request BEFORE any seat is claimed. The unique indexes below stay
+         as the backstop, but their creation failures are only logged, so
+         the rule is also checked here. Invites match on participantId,
+         public links on the typed handle. */
+      const who = [{ "guest.handleNorm": handle }];
+      if (inv && typeof inv.participantId === "string") who.push({ participantId: inv.participantId });
+      const already = await (await bookings()).findOne({
+        campaignId: schedule.campaignId, status: "confirmed", $or: who
+      });
+      if (already) return res.status(409).json(alreadyBookedBody());
+
       /* 1 — the claim */
       const plan = B.claimPlan(slot._id, partySize);
       const claimed = await sl.findOneAndUpdate(plan.filter, plan.update, { returnDocument: "after" });
@@ -1101,10 +1153,7 @@ function mountBookingRoutes(app, deps) {
         const back = B.releasePlan(slot._id, partySize);
         await sl.updateOne(back.filter, back.update);
         if (err && err.code === 11000) {
-          return res.status(409).json({
-            error: "이미 예약이 있습니다. 확정 안내의 링크로 시간을 변경해 주세요.",
-            code: "already-booked"
-          });
+          return res.status(409).json(alreadyBookedBody());
         }
         throw err;
       }
@@ -1150,6 +1199,7 @@ function mountBookingRoutes(app, deps) {
 
       const view = await publicView(schedule, Date.now());
       view.booking = { date: bk.date, time: bk.time, partySize: bk.partySize };
+      Object.assign(view, lockFlags(bk));
       /* the links they have already sent, so the page can say "received" */
       const sent = await (await submissions()).find({ bookingId: bk._id }).toArray();
       view.posts = sent.map((x) => ({ url: x.url, at: x.submittedAt, outcome: x.outcome || null }));
@@ -1164,7 +1214,12 @@ function mountBookingRoutes(app, deps) {
 
      The other order loses the creator their seat in the gap if the new
      claim fails — they would end up with nothing, having asked only to
-     move. This way a failure leaves them exactly where they were. */
+     move. This way a failure leaves them exactly where they were.
+
+     A creator may move only while staff have unlocked the booking, and
+     the move relocks it: the update filter requires creatorUnlocked and
+     the same write clears it, so two taps cannot move twice. A refused
+     or failed move leaves the flag, and the seat counts, as they were. */
   app.post("/api/book/manage/:manageToken/move", async (req, res) => {
     if (needsDb(res)) return;
     if (tooBig(req, res)) return;
@@ -1177,9 +1232,9 @@ function mountBookingRoutes(app, deps) {
       const bkCol = await bookings();
       const bk = await bkCol.findOne({ manageToken: req.params.manageToken });
       if (!bk || bk.status !== "confirmed") return res.status(404).json({ error: "사용할 수 없는 예약 링크입니다." });
-      /* the same slot is not an error, but the page still needs a booking
-         to render — returning a bare {unchanged} leaves it with nothing
-         to show and the creator looking at a dead screen */
+      /* locked: refuse before any seat is claimed or released */
+      if (!isUnlocked(bk)) return res.status(409).json(lockedBody());
+      /* the same slot is not a change: nothing written, flag kept */
       if (bk.slotId === nextSlotId) {
         return res.json({
           ok: true, unchanged: true,
@@ -1207,73 +1262,100 @@ function mountBookingRoutes(app, deps) {
         const view = await publicView(schedule, Date.now());
         return res.status(409).json({
           error: "방금 다른 분이 예약했습니다. 기존 예약은 그대로 유지됩니다.",
-          code: "slot_taken", ...view
+          code: "slot_taken", ...view, ...lockFlags(bk)
         });
       }
 
-      /* 2 — the move itself, in place.
-
-         An earlier draft closed this booking and inserted a replacement.
-         That breaks two things: the manage token is unique, so the new
-         row collides with the old one still holding it — and if it did
-         not collide, the creator's link would now point at a booking
-         marked moved. Since MVP has no notifications, that link is the
-         only handle they have on their own booking, so it has to keep
-         working. history[] carries the audit trail a second document
-         would have provided. */
-      /* captured before the update, because after it `bk` is a stale
-         description of a row that has moved on */
+      /* 2 — the move itself, in place, relocking in the same write.
+         history[] carries the audit trail; the manage token stays. */
       const previousSlotId = bk.slotId;
       const seats = bk.partySize;
       const from = bk.date + " " + bk.time;
       const patch = {
         slotId: next._id, date: next.date, time: next.time,
-        startsAt: next.startsAt, updatedAt: new Date()
+        startsAt: next.startsAt, updatedAt: new Date(), creatorUnlocked: false
       };
 
+      let done;
       try {
-        const done = await bkCol.updateOne(
-          { _id: bk._id, status: "confirmed", slotId: bk.slotId },
+        done = await bkCol.updateOne(
+          { _id: bk._id, status: "confirmed", slotId: bk.slotId, creatorUnlocked: true },
           { $set: patch,
             $push: { history: {
               at: new Date(), action: "moved", by: "creator",
               from, to: next.date + " " + next.time
             } } }
         );
-        /* somebody moved or cancelled it underneath us — the seat just
-           claimed is not ours to keep */
-        if (!done.modifiedCount) throw new Error("booking changed underneath the move");
       } catch (err) {
         const back = B.releasePlan(next._id, seats);
         await sl.updateOne(back.filter, back.update);
         throw err;
       }
+      /* somebody moved, cancelled or relocked it underneath us (a second
+         tap lands here) — the seat just claimed is not ours to keep */
+      if (!done.modifiedCount) {
+        const back = B.releasePlan(next._id, seats);
+        await sl.updateOne(back.filter, back.update);
+        return res.status(409).json(lockedBody());
+      }
 
-      /* 3 — a move into a day that is already full is undone whole */
-      if (next.date !== bk.date && await dayOverflow(schedule, next.date, bk._id)) {
+      /* Everything below runs AFTER the row has moved and relocked, so
+         every failure here must leave exactly one seat held. undoMove puts
+         the row back, gives the NEW seat back and restores the unlock. */
+      const undoMove = async (action, reason) => {
         await bkCol.updateOne({ _id: bk._id }, {
-          $set: { slotId: previousSlotId, date: bk.date, time: bk.time, startsAt: bk.startsAt, updatedAt: new Date() },
-          /* the move is undone, and said so — rewriting history to hide
-             the attempt would leave the audit trail lying */
-          $push: { history: { at: new Date(), action: "move-refused", by: "creator",
-            to: next.date + " " + next.time, reason: "day full" } }
+          $set: { slotId: previousSlotId, date: bk.date, time: bk.time, startsAt: bk.startsAt,
+                  updatedAt: new Date(), creatorUnlocked: true },
+          $push: { history: { at: new Date(), action, by: "creator",
+            to: next.date + " " + next.time, reason } }
         });
         const back = B.releasePlan(next._id, seats);
         await sl.updateOne(back.filter, back.update);
+      };
+
+      /* 3 — a move into a day that is already full is undone whole,
+         and the unlock is given back with it. If the check itself fails
+         we cannot tell, so the move is undone the same way. */
+      let overflow;
+      try {
+        overflow = next.date !== bk.date && await dayOverflow(schedule, next.date, bk._id);
+      } catch (err) {
+        console.error("move %s: day check failed (%s); undoing the move", String(bk._id), err.message);
+        try {
+          await undoMove("move-refused", "day check failed");
+        } catch (undoErr) {
+          console.error("SEAT LEAK RISK move %s: undo failed (%s). Booking may sit in slot %s while seats are held in %s and %s (%d seat(s))",
+            String(bk._id), undoErr.message, String(next._id), String(previousSlotId), String(next._id), seats);
+        }
+        return res.status(502).json({ error: "시간을 변경하지 못했습니다." });
+      }
+      if (overflow) {
+        await undoMove("move-refused", "day full");
         const view = await publicView(schedule, Date.now());
         return res.status(409).json({
           error: "그날은 예약이 마감되었습니다. 기존 예약은 그대로 유지됩니다.",
-          code: "day_full", ...view
+          code: "day_full", ...view, ...lockFlags({ creatorUnlocked: true })
         });
       }
 
-      /* 4 — only now is the old seat given up */
+      /* 4 — only now is the old seat given up. The move is already done,
+         so a failed release is retried once and then logged loudly with
+         what is needed to fix it by hand; the creator still gets success. */
       const release = B.releasePlan(previousSlotId, seats);
-      await sl.updateOne(release.filter, release.update);
+      let released = false, lastErr = null;
+      for (let attempt = 0; attempt < 2 && !released; attempt++) {
+        try { await sl.updateOne(release.filter, release.update); released = true; }
+        catch (err) { lastErr = err; }
+      }
+      if (!released) {
+        console.error("SEAT LEAK move %s: old seat NOT released after retry (%s). Slot %s still holds %d seat(s) for a booking now in slot %s; release by hand",
+          String(bk._id), lastErr && lastErr.message, String(previousSlotId), seats, String(next._id));
+      }
 
       return res.json({
         ok: true,
-        booking: { date: next.date, time: next.time, partySize: seats, manageToken: bk.manageToken }
+        booking: { date: next.date, time: next.time, partySize: seats, manageToken: bk.manageToken },
+        ...lockFlags({ creatorUnlocked: false })
       });
     } catch (err) {
       console.error("POST /api/book move failed:", err.message);
@@ -1281,8 +1363,10 @@ function mountBookingRoutes(app, deps) {
     }
   });
 
-  /* Guarded on the status transition, so a double-tapped Cancel returns
-     the seat exactly once. */
+  /* Creator cancel: only while staff have unlocked the booking. Guarded on
+     the status transition and the flag, so a double tap returns the seat
+     once. A locked booking answers 409 locked; a cancelled one still
+     answers alreadyCancelled. */
   app.post("/api/book/manage/:manageToken/cancel", async (req, res) => {
     if (needsDb(res)) return;
     if (tooBig(req, res)) return;
@@ -1293,14 +1377,20 @@ function mountBookingRoutes(app, deps) {
       const bk = await bkCol.findOne({ manageToken: req.params.manageToken });
       if (!bk) return res.status(404).json({ error: "사용할 수 없는 예약 링크입니다." });
       if (bk.status !== "confirmed") return res.json({ ok: true, alreadyCancelled: true });
+      if (!isUnlocked(bk)) return res.status(409).json(lockedBody());
 
       const reason = String((req.body || {}).reason || "").slice(0, 500);
       const done = await bkCol.updateOne(
-        { _id: bk._id, status: "confirmed" },
+        { _id: bk._id, status: "confirmed", creatorUnlocked: true },
         { $set: { status: "cancelled", cancelledAt: new Date(), cancelReason: reason, updatedAt: new Date() },
           $push: { history: { at: new Date(), action: "cancelled", by: "creator" } } }
       );
-      if (!done.modifiedCount) return res.json({ ok: true, alreadyCancelled: true });
+      if (!done.modifiedCount) {
+        const now = await bkCol.findOne({ _id: bk._id });
+        return now && now.status === "confirmed"
+          ? res.status(409).json(lockedBody())
+          : res.json({ ok: true, alreadyCancelled: true });
+      }
 
       const release = B.releasePlan(bk.slotId, bk.partySize);
       await (await slots()).updateOne(release.filter, release.update);

@@ -387,7 +387,8 @@ export function bookingBoard(mount, cp) {
             <td>${cr ? esc(cr.handle) + flagMark(cr) : `<span style="color:var(--amber)">${esc((b.guest || {}).handle || '—')} · unmatched</span>`}
               ${b.staffNote ? `<div style="font-size:11.5px;color:var(--text-3)">${esc(b.staffNote)}</div>` : ''}</td>
             <td>${b.partySize || 1}</td>
-            <td><span class="pill grey">${esc(b.source || 'creator')}</span></td>
+            <td><span class="pill grey">${esc(b.source || 'creator')}</span>
+              <span class="pill ${b.creatorUnlocked === true ? 'green' : 'grey'}" title="${b.creatorUnlocked === true ? 'The creator may change this booking once' : 'The creator cannot change this booking'}">${b.creatorUnlocked === true ? 'Unlocked' : 'Locked'}</span></td>
             <td style="text-align:right">
               <button class="btn xs" data-editbk="${esc(b._id)}">Edit</button>
               <button class="btn xs" data-move="${esc(b._id)}">Move</button>
@@ -595,7 +596,8 @@ export function openEditBooking(cp, bookingId) {
   const cr = p ? byCreator[p.creatorId] : null;
   const who = cr ? cr.handle : ((bk.guest || {}).handle || 'unmatched booking');
   openDrawer(`Edit booking — ${esc(who)}`, `
-    <p class="card-sub"><strong>${esc(bk.date)} ${esc(bk.time)}</strong> · booked by ${esc(bk.source || 'creator')}</p>
+    <p class="card-sub"><strong>${esc(bk.date)} ${esc(bk.time)}</strong> · booked by ${esc(bk.source || 'creator')}
+      · Creator changes: <span class="pill ${bk.creatorUnlocked === true ? 'green' : 'grey'}" id="ebLockState">${bk.creatorUnlocked === true ? 'Unlocked' : 'Locked'}</span></p>
     <div class="grid g2" style="gap:10px;margin-top:10px">
       <div class="field"><label>People</label><input type="number" min="1" max="50" id="ebParty" value="${bk.partySize || 1}"/></div>
     </div>
@@ -603,11 +605,17 @@ export function openEditBooking(cp, bookingId) {
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
       <button class="btn primary" id="ebSave">Save</button>
       <button class="btn" id="ebMove">Change time…</button>
+      <button class="btn" id="ebUnlock" aria-label="Unlock this booking so the creator can make one change"${bk.creatorUnlocked === true ? ' disabled' : ''}>Unlock for one change</button>
       <div class="sp"></div>
       <button class="btn" id="ebCancel" style="color:var(--red)">Cancel booking</button>
     </div>`);
   const done = async (msg) => { closeDrawer(); await loadBooking(cp.id, true); toast(msg); notify(); };
   $('#ebMove').addEventListener('click', () => { closeDrawer(); openStaffMove(cp, bk._id); });
+  $('#ebUnlock').addEventListener('click', async () => {
+    if (!window.confirm('Unlock this booking? The creator can then change or cancel it once from their link. It locks again after one change. The creator is not told.')) return;
+    try { await bookingCall('/api/booking/booking/' + bk._id + '/unlock', {}); await done('Unlocked for one creator change'); }
+    catch (err) { toast(err.message); }
+  });
   $('#ebCancel').addEventListener('click', async () => {
     if (!window.confirm('Cancel this booking? The creator is not told — there are no notifications yet, so tell them yourself.')) return;
     try { await bookingCall('/api/booking/booking/' + bk._id + '/cancel', { reason: 'cancelled by staff' }); await done('Booking cancelled'); }

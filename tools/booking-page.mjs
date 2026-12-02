@@ -210,40 +210,38 @@ await p.waitForSelector('.ok-mark', { timeout: 8000 });
 ok('the invited creator completes on another day', true);
 const manageUrl = await p.textContent('#manageUrl');
 
-/* ---- moving ------------------------------------------------------------- */
+/* ---- locked: a confirmed booking is read-only for the creator ------------ */
 
 await p.goto(manageUrl.trim());
 await p.waitForSelector('.ok-mark', { timeout: 8000 });
-ok('the manage link opens the existing booking', (await p.textContent('#main')).includes('12:00'));
-await p.click('#change');
-await p.waitForSelector('.date', { timeout: 8000 });
-ok('changing shows the picker again', (await p.$$('.slot')).length > 0);
+const lockedText = await p.textContent('#main');
+ok('the manage link opens the existing booking', lockedText.includes('12:00'));
+ok('it says the booking is confirmed and changes go through the team',
+  lockedText.includes('변경이 필요하시면 담당자에게 문의해 주세요'));
+ok('there is no change button, no cancel button and no slot picker',
+  (await p.$$('#change')).length === 0 && (await p.$$('#cancel')).length === 0 &&
+  (await p.$$('.slot')).length === 0 && (await p.$$('.date')).length === 0);
+ok('the bottom bar is hidden', await p.isHidden('#bar'));
+ok('the post-link form is still there', await p.isVisible('#postUrl') && await p.isVisible('#postSend'));
+await noSideways('locked booking');
 
-await p.locator('.date:not(.out)').last().click();
-await p.waitForSelector('.slot:not(.full)', { timeout: 8000 });
-/* deliberately a different time from the one being held, or the move is
-   a no-op and proves nothing */
-await p.locator('.slot', { hasText: '16:00' }).click();
-await p.click('#go');
+/* the invite link of a used invite lands on the same read-only page */
+await p.goto(BASE + '/book/i/' + invite.invite._id);
 await p.waitForSelector('.ok-mark', { timeout: 8000 });
-const moved = await p.textContent('#main');
-ok('the move lands on the newly chosen time', moved.includes('16:00'));
-ok('exactly one booking still exists for that creator',
-  (await col('campaign_bookings').find({ campaignId: 'cp_1', participantId: 'pt_1' }).toArray()).length === 1);
+ok('the used invite link also shows the locked booking',
+  (await p.$$('#change')).length === 0 && (await p.$$('.slot')).length === 0);
 
-/* ---- cancelling ---------------------------------------------------------- */
+/* ---- the team unlocks by cancelling --------------------------------------- */
 
-p.removeAllListeners('dialog');
-p.on('dialog', async (d) => { await d.accept(); });
-await p.click('#cancel');
-await p.waitForFunction(() => document.querySelector('#main').textContent.includes('취소되었습니다'),
-  null, { timeout: 8000 });
-ok('cancelling says so plainly', true);
-ok('and the bottom bar goes with it', await p.isHidden('#bar'));
+const lockedRow = await col('campaign_bookings').findOne({ campaignId: 'cp_1', participantId: 'pt_1', status: 'confirmed' });
+await post('/api/booking/booking/' + lockedRow._id + '/cancel', { reason: 'unlock' });
 ok('the seat went back to the slot', await (async () => {
   const live = await api.liveBookings();
   return !live.some((x) => x.participantId === 'pt_1');
 })());
+await p.goto(BASE + '/book/i/' + invite.invite._id);
+await p.waitForSelector('.date', { timeout: 8000 });
+ok('after a staff cancel the invite link offers the picker again', (await p.$$('.slot')).length > 0);
 
 /* ---- a dead link ---------------------------------------------------------- */
 
