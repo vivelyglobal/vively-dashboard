@@ -102,6 +102,7 @@ const twoFactorLib = require("./server/two-factor.js");
 const bookingStore = require("./server/booking-store.js");
 const bookingRoutes = require("./server/booking-routes.js");
 const sheetProxy = require("./server/sheet-proxy.js");
+const websiteApi = require("./server/website-api.js");
 const notionAutocreate = require("./server/notion-autocreate.js");
 const perfSyncLib = require("./server/perf-sync.js");
 const { writeWorkspaceCas } = require("./server/workspace-cas.js");
@@ -2692,6 +2693,10 @@ bookingApi = bookingRoutes.mountBookingRoutes(app, {
 /* Setup → Sheet metrics: the two read-only Google Sheet reads the browser
    cannot make itself. See server/sheet-proxy.js. */
 sheetProxy.mountSheetProxy(app, { requireStaff });
+
+/* Website section (read-only): the browser calls /api/website/*, this server
+   calls the website with its own key. See server/website-api.js. */
+websiteApi.mountWebsiteApi(app, { requireStaff });
 
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));

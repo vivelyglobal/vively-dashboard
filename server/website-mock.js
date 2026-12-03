@@ -1,0 +1,188 @@
+/* FAKE website data for the Website section, so its screens can be built
+   and tested with no website behind them.
+
+   Only used when WEBSITE_API_MOCK=1 and the server is NOT in production
+   (see readConfig in website-api.js). Everything here is invented: sample
+   names, "Sample country X", handles like sample_creator_001. No real
+   person, address or email is used or needed. The browser is told the
+   source is "sample" and the screens say so.
+
+   It answers in the SAME shape the website's read API sends (file 63:
+   admin-service-overview / -creators / -applications / -campaigns), and
+   honours the same query rules (includeTest, page, pageSize, sort, status,
+   campaignId, username), so the screens behave as they will against the
+   real thing. One set of records is generated per call and every figure is
+   counted from it, so the overview, the lists and the per-campaign numbers
+   agree. website-api.js still runs the output through the same allow-list
+   as a real answer. */
+
+"use strict";
+
+function prng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const DAY = 86400000;
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+/* an instant inside that Korean day (noon in Korea = 03:00 UTC), as the website sends it */
+const instant = (dayMs) => new Date(dayMs + 3 * 3600000).toISOString();
+const hexId = (prefix, n) => prefix + n.toString(16).padStart(22, "0");
+
+function build(nowDate) {
+  const rnd = prng(20261203);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  /* "today" in Korea time (UTC+9), as the real counts use */
+  const today = Date.parse(iso(nowDate.getTime() + 9 * 3600000) + "T00:00:00Z");
+  const WINDOW = 200;
+
+  const NAT = ["Sample country X", "Sample country X", "Sample country Y", "Sample country Z", "Sample country W"];
+  const RES = ["Sample country K", "Sample country K", "Sample country L", "Sample country X"];
+
+  const campaigns = [
+    ["Sample campaign A", "Sample Brand A", "Skincare", "published", 20],
+    ["Sample campaign B", "Sample Brand B", "Beauty", "published", 6],
+    ["Sample campaign C", "Sample Brand C", "Cafe & Dining", "published", -3],
+    ["Sample campaign D", "Sample Brand A", "Casting", "application_closed", -15],
+    ["Sample campaign E", "Sample Brand D", "Skincare", "application_closed", -40],
+    ["Sample campaign F", "Sample Brand E", "Beauty", "pending_review", 30],
+    ["Sample campaign G", "Sample Brand B", "Cafe & Dining", "draft", null],
+    ["Sample campaign H", "Sample Brand C", "Skincare", "revision_requested", 25],
+    ["Sample campaign I", "Sample Brand F", "Casting", "rejected", null],
+    ["Sample campaign J", "Sample Brand D", "Beauty", "completed", -90],
+    ["Sample campaign K (old record)", "Sample Brand A", "Casting", "legacy", -120]
+  ].map(([title, brand, category, status, dl], i) => ({
+    id: hexId("ca", i + 1), title, brand, category, status,
+    isActive: status === "legacy" ? true : null,
+    deadline: dl === null ? "" : instant(today + dl * DAY),
+    createdMs: today - (60 - i * 5) * DAY, applicationCount: 0
+  }));
+  const open = campaigns.filter((c) => c.status === "published" || c.status === "application_closed");
+
+  /* creators: joins skew recent so the line has a shape */
+  const creators = [];
+  const total = 150;
+  for (let i = 0; i < total; i++) {
+    const isTest = i % 15 === 7;
+    const age = Math.floor(Math.pow(rnd(), 1.6) * (WINDOW - 1));
+    creators.push({
+      id: i,
+      username: isTest ? "test_account_" + String(i).padStart(2, "0") : "sample_creator_" + String(i + 1).padStart(3, "0"),
+      nationality: pick(NAT), residence: pick(RES),
+      joinedMs: today - age * DAY, isTest,
+      byStatus: {}, total: 0
+    });
+  }
+
+  const STATUS = ["pending", "pending", "pending", "under_review", "shortlisted", "selected", "confirmed", "rejected", "rejected", "withdrawn"];
+  const applications = [];
+  creators.forEach((c) => {
+    const n = Math.floor(rnd() * 3.2);                       /* 0 to 3 */
+    for (let k = 0; k < n; k++) {
+      const camp = pick(open);
+      const span = Math.max(0, Math.floor((today - c.joinedMs) / DAY));
+      const at = today - Math.floor(rnd() * (span + 1)) * DAY;
+      const status = pick(STATUS);
+      applications.push({ id: hexId("ab", applications.length + 1), campaign: camp, creator: c, appliedMs: at, status });
+      c.total++; c.byStatus[status] = (c.byStatus[status] || 0) + 1;
+    }
+  });
+
+  return { today, WINDOW, creators, applications, campaigns };
+}
+
+/* ---- counting, the way the website does it -------------------------------- */
+
+const mondayOf = (ms) => ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY;
+const monthKey = (ms) => iso(ms).slice(0, 7);
+
+function seriesOf(dayMsList, today) {
+  const byDay = new Map();
+  dayMsList.forEach((d) => byDay.set(d, (byDay.get(d) || 0) + 1));
+  const daily = [];
+  for (let i = 29; i >= 0; i--) daily.push({ date: iso(today - i * DAY), count: byDay.get(today - i * DAY) || 0 });
+  const weekly = [];
+  for (let i = 11; i >= 0; i--) {
+    const start = mondayOf(today) - i * 7 * DAY;
+    let c = 0; byDay.forEach((n, d) => { if (d >= start && d < start + 7 * DAY) c += n; });
+    weekly.push({ weekStart: iso(start), count: c });
+  }
+  const monthly = [];
+  const d0 = new Date(today);
+  for (let i = 11; i >= 0; i--) {
+    const key = iso(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - i, 1)).slice(0, 7);
+    let c = 0; byDay.forEach((n, d) => { if (monthKey(d) === key) c += n; });
+    monthly.push({ month: key, count: c });
+  }
+  return {
+    total: dayMsList.length, today: daily[29].count, thisWeek: weekly[11].count, thisMonth: monthly[11].count,
+    daily, weekly, monthly, truncated: false
+  };
+}
+
+function paged(rows, q, map) {
+  const pageSize = Number(q.pageSize || 25), pageNo = Number(q.page || 1);
+  return {
+    page: pageNo, pageSize, total: rows.length, totalPages: Math.max(1, Math.ceil(rows.length / pageSize)),
+    items: rows.slice((pageNo - 1) * pageSize, pageNo * pageSize).map(map)
+  };
+}
+
+function payload(name, nowDate, query) {
+  const q = query || {};
+  const m = build(nowDate || new Date());
+  const includeTest = q.includeTest === "true";
+  const creators = m.creators.filter((c) => includeTest || !c.isTest);
+  const apps = m.applications.filter((a) => includeTest || !a.creator.isTest);
+
+  if (name === "overview") {
+    return {
+      asOf: new Date((nowDate || new Date()).getTime()).toISOString(), timezone: "Asia/Seoul", weekStartsOn: "Monday", includeTest,
+      creators: seriesOf(creators.map((c) => c.joinedMs), m.today),
+      applications: seriesOf(apps.map((a) => a.appliedMs), m.today),
+      /* the website does not record last logins yet, so this is honestly absent */
+      activeCreators: { status: "not tracked yet" }
+    };
+  }
+  if (name === "creators") {
+    let rows = creators.slice();
+    if (q.username) rows = rows.filter((c) => c.username.startsWith(q.username));
+    const sort = q.sort || "joined_desc";
+    rows.sort(sort === "username_asc" ? (a, b) => a.username.localeCompare(b.username)
+      : sort === "joined_asc" ? (a, b) => a.joinedMs - b.joinedMs || a.id - b.id : (a, b) => b.joinedMs - a.joinedMs || b.id - a.id);
+    return Object.assign({ activeMeaning: "seen in the last 30 days" }, paged(rows, q, (c) => ({
+      username: c.username, nationality: c.nationality, residence: c.residence, joinedAt: instant(c.joinedMs), isTest: c.isTest,
+      applicationCounts: { total: c.total, byStatus: c.byStatus }, activeStatus: "not tracked yet"
+    })));
+  }
+  if (name === "applications") {
+    let rows = apps.slice();
+    if (q.status) rows = rows.filter((a) => a.status === q.status);
+    if (q.campaignId) rows = rows.filter((a) => a.campaign.id === q.campaignId);
+    rows.sort(q.sort === "created_asc" ? (a, b) => a.appliedMs - b.appliedMs : (a, b) => b.appliedMs - a.appliedMs);
+    return paged(rows, q, (a) => ({
+      id: a.id, campaignId: a.campaign.id, campaignTitle: a.campaign.title, status: a.status,
+      appliedAt: instant(a.appliedMs), reviewedAt: a.status === "pending" ? "" : instant(a.appliedMs + DAY), creatorUsername: a.creator.username
+    }));
+  }
+  if (name === "campaigns") {
+    m.campaigns.forEach((c) => { c.applicationCount = apps.filter((a) => a.campaign.id === c.id).length; });
+    let rows = m.campaigns.slice();
+    if (q.status) rows = rows.filter((c) => c.status === q.status);
+    rows.sort(q.sort === "title_asc" ? (a, b) => a.title.localeCompare(b.title)
+      : q.sort === "created_asc" ? (a, b) => a.createdMs - b.createdMs : (a, b) => b.createdMs - a.createdMs);
+    return paged(rows, q, (c) => ({
+      id: c.id, title: c.title, brand: c.brand, category: c.category, status: c.status === "legacy" ? "legacy" : c.status,
+      isActive: c.isActive, deadline: c.deadline, createdAt: instant(c.createdMs), updatedAt: instant(c.createdMs + DAY), applicationCount: c.applicationCount
+    }));
+  }
+  throw new Error("unknown mock route");
+}
+
+module.exports = { payload };

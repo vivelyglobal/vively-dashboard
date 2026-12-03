@@ -1317,7 +1317,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .doc-page .doc-h2, .doc-page .doc-h3 { page-break-after: avoid; }
   .doc-page .doc-table { page-break-inside: avoid; }
 }
-</style>
+</style><link rel="stylesheet" href="/website-section/section.css">
 </head>
 <body>
 <div class="app">
@@ -1457,7 +1457,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   </section>
 </div>
 
-<script>
+<script src="/website-section/section.js"></script><script>
 "use strict";
 /* ============================================================
    DATA LAYER — starts empty.
@@ -20949,7 +20949,8 @@ const ICONS = {
   reports: svgIcon('<path d="M3.5 20.5h17"/><path d="M6.5 17v-6"/><path d="M11.5 17V6"/><path d="M16.5 17v-9"/>'),
   settings: svgIcon('<path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/>'),
   messages: svgIcon('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>'),
-  contracts: svgIcon('<path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h4"/>')
+  contracts: svgIcon('<path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16.5h4"/>'),
+  website: svgIcon('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5S9.6 5.9 12 3.5z"/>')
 };
 
 /* The rail is the eight places people go. Messages, Contracts and
@@ -20968,6 +20969,8 @@ const SECTIONS = [
   { id: 'payouts',   icon: ICONS.payouts, label: 'Payouts', badge: () => payoutRows().filter((r) => r.state === 'due').length },
   { id: 'overview',  icon: ICONS.reports, label: 'Reports' },
   { id: 'settings',  icon: ICONS.settings, label: 'Setup' },
+  /* Website (read-only): what the website holds. Last in the rail. See website-section/section.js */
+  { id: 'website',   icon: ICONS.website, label: 'Website', sep: true, get hidden() { return !WebsiteSection.allowed(); } },
   { id: 'messages',  icon: ICONS.messages, label: 'Messages', hidden: true },
   { id: 'contracts', icon: ICONS.contracts, label: 'Contracts', hidden: true },
   { id: 'analytics', icon: ICONS.reports, label: 'Analytics', hidden: true }
@@ -20978,7 +20981,7 @@ function defaultItem(section) {
   /* Social lands on the Overview: it is the page you read, and the
      Content library is where you go once you know what to look at. */
   return { today: 'all', payouts: 'all', overview: 'summary', desk: 'today', campaigns: 'all', creators: 'all', analytics: 'trend', contracts: 'msa',
-           social: 'overview', settings: 'templates',
+           social: 'overview', settings: 'templates', website: 'overview',
            messages: (activeCampaigns()[0] || DB.campaigns[0] || {}).id }[section] || '';
 }
 
@@ -20989,6 +20992,7 @@ function tabsFor(section, item) {
      from an empty curve, and a CPM divided by a reach nobody
      collects. The Cost tab's contents live on at #/analytics. */
   if (section === 'desk')      return [];
+  if (section === 'website')   return WebsiteSection.tabs(item);
   if (section === 'payouts')   return PAYOUT_TABS;
   if (section === 'overview')  return item === 'summary' ? [] : (OVERVIEW_TABS[item] || []);
   if (section === 'analytics') return ANALYTICS_TABS[item] || ANALYTICS_TABS.trend;
@@ -21015,6 +21019,8 @@ function panelFor(section, item) {
         .map((o) => ({ id: o.id, title: o.label, sub: o.sub, section: 'overview' })) },
       { label: 'Analytics', items: ANALYTICS_ITEMS.map((o) => ({ id: o.id, title: o.label, sub: o.sub, section: 'analytics' })) }
     ] };
+
+  if (section === 'website') return WebsiteSection.panel();
 
   if (section === 'payouts') {
     const rows = payoutRows();
@@ -21090,6 +21096,7 @@ function panelFor(section, item) {
 }
 
 function titleFor(section, item) {
+  if (section === 'website') return WebsiteSection.title(item);
   if (section === 'today') return item && byCampaign[item] ? byCampaign[item].brand : 'Home';
   if (section === 'payouts') return item && byCampaign[item] ? byCampaign[item].brand + ' payouts' : 'Payouts';
   if (section === 'desk') return item && item !== 'today'
@@ -21121,7 +21128,7 @@ function parseHash() {
 
 function renderRail(section) {
   const on = RAIL_HOME[section] || section;
-  $('#rail').innerHTML = SECTIONS.filter((s) => !s.hidden).map((s) => `<a class="rail-item ${s.id === on ? 'active' : ''}" href="#/${s.id}">
+  $('#rail').innerHTML = SECTIONS.filter((s) => !s.hidden).map((s) => `${s.sep ? '<div class="rail-sep" role="separator"></div>' : ''}<a class="rail-item ${s.id === on ? 'active' : ''}" href="#/${s.id}">
       <span class="ico">${s.icon}</span><span class="lb">${s.label}</span>
       ${s.badge ? `<span class="dotb">${s.badge()}</span>` : ''}</a>`).join('');
 }
@@ -21142,7 +21149,7 @@ function renderPanel(section, item) {
 
   $('#panelList').innerHTML = p.groups.map((g) => `
     ${g.label ? `<div class="panel-group">${esc(g.label)}</div>` : ''}
-    ${g.items.map((it) => `<a class="panel-item ${it.id === item && (!it.section || it.section === section) ? 'active' : ''}"
+    ${g.items.map((it) => it.disabled ? `<span class="panel-item wb-off" aria-disabled="true"><span class="pi-main"><span class="pi-t">${esc(it.title)}</span></span>${it.right ? `<span class="pi-n">${esc(it.right)}</span>` : ''}</span>` : `<a class="panel-item ${it.id === item && (!it.section || it.section === section) ? 'active' : ''}"
       href="${it.section ? `#/${it.section}/${it.id}` : `#/${section}/${it.id}`}">
       ${it.dot ? `<span class="sdot" style="background:${it.dot}"></span>` : ''}
       <span class="pi-main"><span class="pi-t">${esc(it.title)}</span>${it.sub ? `<span class="pi-s" style="display:block">${esc(it.sub)}</span>` : ''}</span>
@@ -21266,6 +21273,7 @@ function render() {
   else if (section === 'messages')  renderMessagesSection(view, item, tab);
   else if (section === 'contracts') renderContracts(view, item, tab);
   else if (section === 'settings')  renderSettings(view, item);
+  else if (section === 'website')   WebsiteSection.render(view, item, tab);
   else if (item === 'summary' || !item) renderHome(view);
   else if (item === 'report')       renderReportBuilder(view);
   else                              renderOverview(view, item, tab);
