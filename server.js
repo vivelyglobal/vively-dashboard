@@ -98,6 +98,7 @@ const igWebhook = require("./server/instagram-webhook.js");
 const wsGuard = require("./server/workspace-guard.js");
 const igCollabProbe = require("./server/instagram-collab-probe.js");
 const auth = require("./server/auth.js");
+const twoFactorLib = require("./server/two-factor.js");
 const bookingStore = require("./server/booking-store.js");
 const bookingRoutes = require("./server/booking-routes.js");
 const sheetProxy = require("./server/sheet-proxy.js");
@@ -613,6 +614,16 @@ async function destroySession(sid) {
   const col = await sessionsCollection();
   if (col) await col.deleteOne({ _id: sid });
   else sessionMemory.delete(sid);
+}
+
+/* Ends every session an account holds. Used when an administrator (or the
+   offline command) resets someone's two-step sign-in. */
+async function destroySessionsFor(email) {
+  const who = String(email || "").toLowerCase();
+  if (!who) return;
+  const col = await sessionsCollection();
+  if (col) await col.deleteMany({ email: who });
+  else for (const [id, s] of sessionMemory) if (s.email === who) sessionMemory.delete(id);
 }
 
 /* Attaches req.session and req.user when the caller has a valid one.
@@ -2106,6 +2117,51 @@ app.post("/api/logout", async (req, res) => {
   res.json({ ok: true });
 });
 
+/* Two-step sign-in. State lives in MongoDB when there is a database and in
+   memory when there is not (development only; it is forgotten on restart,
+   which just means setting it up again). The store is picked per call so
+   a late-connecting database is used as soon as it is there. */
+const twoFactorConfig = twoFactorLib.readConfig(process.env);
+const twoFactorMemory = twoFactorLib.createMemoryStore();
+let twoFactorMongo = null;
+const twoFactorStore = new Proxy({}, {
+  get(_t, name) {
+    return async (...args) => {
+      const client = await getMongoClient();
+      if (client && !twoFactorMongo) twoFactorMongo = twoFactorLib.createMongoStore(client.db(MONGODB_DB));
+      const real = client ? twoFactorMongo : twoFactorMemory;
+      return real[name](...args);
+    };
+  }
+});
+const twoFactor = twoFactorLib.createTwoFactor({
+  store: twoFactorStore,
+  config: twoFactorConfig,
+  authLib: auth,
+  isStaff: (email) => auth.isStaff(email, STAFF_EMAILS),
+  createSession, destroySession, destroySessionsFor, loadSession,
+  clientIp: partnerClientIp
+});
+if (twoFactorConfig.offIgnored) {
+  console.error("TWO_FACTOR_ENFORCE=off is set but IGNORED because this is the live site (NODE_ENV=production or RENDER=true). Two-step sign-in stays required. Remove the setting.");
+}
+if (!twoFactorConfig.enforce) {
+  console.error("TWO_FACTOR_ENFORCE=off: staff sign in with a password only. Use this for local testing, never on the live site.");
+} else {
+  /* the self-check logs its own plain-words reason when it fails (missing or
+     malformed key, key that differs from the one used before) */
+  twoFactor.keyReady().then((st) => {
+    if (st.ok) console.log("Two-step sign-in: required for staff; key self-check passed (%d administrator(s) can reset it; setup code %s).",
+      twoFactorConfig.admins.length, twoFactorConfig.setupCode ? "configured" : "NOT configured, so nobody new can enrol");
+  }).catch((e) => console.error("Two-step sign-in key self-check could not run yet:", e.message));
+}
+/* per-address limits: password guessing, and the per-account lockout */
+const twoFactorLimits = twoFactorLib.createIpLimits(bookingRoutes.rateLimiter, partnerClientIp);
+app.use("/api/login", twoFactorLimits.login);
+app.use("/api/2fa", twoFactorLimits.twoFactor);
+app.use("/api/admin/2fa", twoFactorLimits.twoFactor);
+twoFactor.registerRoutes(app);
+
 app.post("/api/login", async (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const password = String(req.body?.password || "");
@@ -2119,6 +2175,13 @@ app.post("/api/login", async (req, res) => {
     const user = col ? await col.findOne({ email }) : readUsers().find((u) => u.email === email);
     if (!user || !verifyPassword(password, user.passwordHash)) {
       return res.status(401).json({ error: "Email atau password salah" });
+    }
+    /* Staff accounts need a second step before they get a session. The
+       password alone now produces only a short-lived pending record that
+       grants nothing (see server/two-factor.js). Accounts that are not
+       staff reach nothing anyway and keep the old behaviour. */
+    if (twoFactor.required() && auth.isStaff(user.email, STAFF_EMAILS)) {
+      return await twoFactor.handleLogin(user, req, res);
     }
     /* The password check here was already sound before this change —
        what was missing is that nothing came of it. Now a session does. */

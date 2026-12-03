@@ -21508,6 +21508,11 @@ function setAuthMode(mode) {
   });
   $('#loginForm').classList.toggle('active', authState.mode === 'login');
   $('#signupForm').classList.toggle('active', authState.mode === 'signup');
+  /* a mode change is also the way back from the second step */
+  const tfForm = $('#twoFactorForm');
+  if (tfForm) tfForm.classList.remove('active');
+  const seg = $('#authMode');
+  if (seg && !$('#authSignOut')) seg.style.display = '';
 }
 
 function openAuth(mode) {
@@ -21576,7 +21581,11 @@ async function sendAuth(path, payload) {
     body: JSON.stringify(payload)
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || 'Auth request failed');
+  if (!res.ok) {
+    const err = new Error(body.error || 'Auth request failed');
+    err.body = body;
+    throw err;
+  }
   return body;
 }
 
@@ -21679,6 +21688,24 @@ $('#loginForm').addEventListener('submit', async (e) => {
   btn.textContent = 'Logging in...';
   try {
     const data = await sendAuth('/api/login', { email, password });
+    /* right password, but no session yet: the second step comes first */
+    if (data.twoFactor === 'verify' || data.twoFactor === 'enrol') {
+      $('#loginForm').reset();
+      showTwoFactor(data.twoFactor);
+      return;
+    }
+    finishSignIn(data);
+  } catch (err) {
+    toast(err.message || 'Login gagal');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+});
+
+/* Everything that happens once the server has issued a session. */
+function finishSignIn(data) {
+  {
     authState.user = data.user;
     saveAuthUser();
     refreshAuthButtons();
@@ -21693,12 +21720,156 @@ $('#loginForm').addEventListener('submit', async (e) => {
     }
     setAuthLocked(false);
     toast('Login sukses. Hi ' + authState.user.name);
+  }
+}
+
+/* ---- second step: authenticator code, or first-time setup ---- */
+/* The second-step form is built here rather than written into the page above, so the
+   line numbers the module split (tools/manifest.json) records are not moved. Static
+   markup only; nothing user-supplied goes into it. */
+const TWO_FACTOR_FORM_HTML = `
+    <form class="auth-form" id="twoFactorForm" autocomplete="off">
+      <div class="field" id="tfGate" hidden>
+        <label for="tfSetupCode">Setup code</label>
+        <input id="tfSetupCode" type="password" autocomplete="off" spellcheck="false" maxlength="128" placeholder="From whoever runs the dashboard" />
+      </div>
+      <div id="tfSetup" hidden>
+        <p class="auth-note">1. In your authenticator app (for example Google Authenticator), add an account and choose "Enter a setup key". Use the key below, with "Time based" on.</p>
+        <div class="field">
+          <label for="tfKey">Setup key</label>
+          <input id="tfKey" type="text" readonly spellcheck="false" />
+        </div>
+        <p class="auth-note"><a id="tfLink" href="#">Open in an authenticator app on this device</a></p>
+        <p class="auth-note">2. Enter the 6-digit code the app shows.</p>
+      </div>
+      <div class="field" id="tfCodeField">
+        <label for="tfCode" id="tfCodeLabel">6-digit code</label>
+        <input id="tfCode" type="text" inputmode="text" autocomplete="one-time-code" spellcheck="false" maxlength="24" placeholder="123456" />
+      </div>
+      <button type="submit" class="btn primary" id="tfSubmit">Verify</button>
+      <button type="button" class="btn sm" id="tfBack" style="margin-top:10px">Back to password</button>
+      <p class="auth-note" id="tfHelp">Lost your phone? Enter one of your recovery codes instead of the 6-digit code.</p>
+      <div id="tfCodes" hidden>
+        <p class="auth-note">Save these recovery codes somewhere safe, such as a password manager. Each works once. They are shown only now.</p>
+        <pre id="tfCodeList" style="user-select:all;margin:10px 0;font-size:13px;line-height:1.7"></pre>
+        <button type="button" class="btn primary" id="tfDone">I have saved them. Continue</button>
+      </div>
+    </form>
+`;
+$('#loginForm').insertAdjacentHTML('afterend', TWO_FACTOR_FORM_HTML);
+
+let tfKind = null;      /* 'verify' or 'enrol' */
+let tfStage = null;     /* enrol only: 'gate' (setup code) then 'confirm' (first code) */
+let tfSession = null;   /* the sign-in answer, held while recovery codes are on screen */
+
+function showTwoFactor(kind) {
+  tfKind = kind;
+  tfSession = null;
+  $('#loginForm').classList.remove('active');
+  $('#signupForm').classList.remove('active');
+  $('#authMode').style.display = 'none';
+  const f = $('#twoFactorForm');
+  f.classList.add('active');
+  $('#tfCodes').hidden = true;
+  $('#tfCodeField').hidden = false;
+  $('#tfSubmit').style.display = '';
+  $('#tfBack').style.display = '';
+  $('#tfCode').value = '';
+  $('#tfSetupCode').value = '';
+  $('#tfGate').hidden = true;
+  tfStage = null;
+  const sub = document.querySelector('#authOverlay .auth-sub');
+  if (kind === 'enrol') {
+    /* the setup code stops someone who only knows the password from setting up their own phone */
+    if (sub) sub.textContent = 'Set up two-step sign-in. Enter the setup code you were given, then add this account to an authenticator app.';
+    tfStage = 'gate';
+    $('#tfGate').hidden = false;
+    $('#tfSetup').hidden = true;
+    $('#tfCodeField').hidden = true;
+    $('#tfHelp').hidden = true;
+    $('#tfCodeLabel').textContent = '6-digit code from the app';
+    $('#tfSubmit').textContent = 'Continue';
+    $('#tfSetupCode').focus();
+  } else {
+    if (sub) sub.textContent = 'Enter the 6-digit code from your authenticator app.';
+    $('#tfSetup').hidden = true;
+    $('#tfHelp').hidden = false;
+    $('#tfCodeLabel').textContent = '6-digit code, or a recovery code';
+    $('#tfSubmit').textContent = 'Verify';
+    $('#tfCode').focus();
+  }
+}
+
+function backToPassword(message) {
+  tfKind = null;
+  tfSession = null;
+  const sub = document.querySelector('#authOverlay .auth-sub');
+  if (sub) sub.textContent = 'Sign in to continue.';
+  setAuthMode('login');
+  const pw = $('#loginPassword'); if (pw) pw.focus();
+  if (message) toast(message);
+}
+
+async function startEnrol(setupCode) {
+  const d = await sendAuth('/api/2fa/enrol/start', { setupCode });
+  $('#tfKey').value = d.key;
+  /* only an otpauth link is ever put in an href */
+  $('#tfLink').href = String(d.otpauth || '').indexOf('otpauth://') === 0 ? d.otpauth : '#';
+  $('#tfSetupCode').value = '';
+  $('#tfGate').hidden = true;
+  $('#tfSetup').hidden = false;
+  $('#tfCodeField').hidden = false;
+  $('#tfSubmit').textContent = 'Confirm and sign in';
+  tfStage = 'confirm';
+  $('#tfCode').focus();
+}
+
+$('#tfBack').addEventListener('click', () => backToPassword());
+
+$('#twoFactorForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const gate = tfKind === 'enrol' && tfStage === 'gate';
+  const code = (gate ? $('#tfSetupCode') : $('#tfCode')).value.trim();
+  if (!code) return;
+  const btn = $('#tfSubmit');
+  btn.disabled = true;
+  try {
+    if (gate) { await startEnrol(code); return; }
+    const path = tfKind === 'enrol' ? '/api/2fa/enrol/confirm' : '/api/2fa/verify';
+    const data = await sendAuth(path, { code });
+    $('#tfCode').value = '';
+    if (Array.isArray(data.recoveryCodes) && data.recoveryCodes.length) {
+      /* the session already exists; keep the screen until the codes are saved */
+      tfSession = data;
+      $('#tfSetup').hidden = true;
+      $('#tfCodeField').hidden = true;
+      $('#tfSubmit').style.display = 'none';   /* .btn sets display, which beats [hidden] */
+      $('#tfBack').style.display = 'none';
+      const sub2 = document.querySelector('#authOverlay .auth-sub');
+      if (sub2) sub2.textContent = 'Two-step sign-in is on for this account.';
+      $('#tfHelp').hidden = true;
+      $('#tfCodeList').textContent = data.recoveryCodes.join('\n');
+      $('#tfCodes').hidden = false;
+      return;
+    }
+    finishSignIn(data);
+    if (data.usedRecovery) toast('Recovery code used. ' + data.recoveryLeft + ' left.');
   } catch (err) {
-    toast(err.message || 'Login gagal');
+    const t = err.body && err.body.twoFactor;
+    if (t === 'expired' || t === 'unavailable' || t === 'setup-closed') { backToPassword(err.message); return; }
+    toast(err.message || 'That did not work');
+    const box = (tfKind === 'enrol' && tfStage === 'gate') ? $('#tfSetupCode') : $('#tfCode');
+    box.select();
   } finally {
     btn.disabled = false;
-    btn.textContent = oldText;
   }
+});
+
+$('#tfDone').addEventListener('click', () => {
+  const data = tfSession;
+  tfSession = null;
+  $('#tfCodeList').textContent = '';
+  if (data) finishSignIn(data);
 });
 
 /* The stored user was only ever a note the browser wrote to itself;

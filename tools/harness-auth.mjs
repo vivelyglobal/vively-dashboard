@@ -1,3 +1,4 @@
+/* NOTE: staff sign-in now needs a second step. Servers started for harnesses must set TWO_FACTOR_ENFORCE=off (see docs/TWO-STEP-SIGN-IN.md). */
 /* Signs a harness browser in.
 
    The workspace API needs a session now, so a harness that drives the

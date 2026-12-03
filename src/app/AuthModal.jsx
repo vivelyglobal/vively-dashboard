@@ -20,6 +20,11 @@ export default function AuthModal({ open, mode, locked, onMode, onClose, onAuthe
     setBusy(true);
     try {
       const data = await sendAuth(path, payload);
+      if (data.twoFactor) {
+        /* the two-step screen exists only on the main dashboard page so far */
+        toast("Password accepted. Finish two-step sign-in on the main dashboard page (the address without /next).");
+        return;
+      }
       onAuthenticated(data.user);
       e.target.reset();
       toast(ok(data.user));
