@@ -65,6 +65,6 @@ In PowerShell, from the worktree folder:
 1. In your own MongoDB Atlas account, create a free (M0) cluster, or reuse one that is not the live one. Create an empty database named `vively_scratch_2fa` (Atlas needs one collection to show it; call it `placeholder`). Create a database user for it and allow your current IP address.
 2. Copy that cluster's connection string, with `/vively_scratch_2fa` after the host (before any `?`).
 3. Set it for this PowerShell window only (do not put it in `.env` or a file): `$env:TWO_FACTOR_SCRATCH_URI = Read-Host "Scratch URI"`, then paste it. Do not pass it on the command line.
-4. Run: `node tools/two-factor-mongo-check.mjs`. It prints the database name and waits; type `vively_scratch_2fa` exactly and press Enter. Anything else stops it.
+4. Run: `node tools/two-factor-mongo-check.mjs`. Both `mongodb+srv://` and multi-host `mongodb://h1,h2,h3/...` strings are accepted. If it refuses, it names the rule that failed (for example no database name after the host, or leftover < > placeholders) without printing any part of your string. It prints the database name and waits; type `vively_scratch_2fa` exactly and press Enter. Anything else stops it.
 5. Every line should say PASS and the last line should read `0 failed`. If anything says FAIL or the run aborts, send the output (it contains no secrets) back; do not deploy.
 6. Clean up: `Remove-Item Env:TWO_FACTOR_SCRATCH_URI`, then in Atlas drop the `vively_scratch_2fa` database (or delete the cluster and user) and remove the IP allowance if you added one.

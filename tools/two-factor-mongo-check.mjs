@@ -9,20 +9,19 @@ const { MongoClient } = require("mongodb");
 const totp = require("../server/totp.js");
 const tf = require("../server/two-factor.js");
 const reset = require("./reset-2fa.cjs");
+import { parseMongoUri, overlaps } from "./two-factor-uri.mjs";
 
 const uri = process.env.TWO_FACTOR_SCRATCH_URI || "";
 if (process.argv.length > 2) { console.error("Refusing: no command-line arguments are accepted."); process.exit(2); }
 if (!uri) { console.error("Refusing: TWO_FACTOR_SCRATCH_URI is not set."); process.exit(2); }
-let dbName = "", host = "";
-try { const u = new URL(uri); dbName = decodeURIComponent(u.pathname.replace(/^\//, "")); host = u.hostname.toLowerCase(); } catch (e) { /* fall through */ }
-if (!dbName || !host) { console.error("Refusing: the URI could not be read (use one host and a database name)."); process.exit(2); }
-if (!/scratch/i.test(dbName)) { console.error("Refusing: database name in the URI must contain 'scratch'."); process.exit(2); }
+const parsed = parseMongoUri(uri);
+if (!parsed.ok) { console.error("Refusing: the scratch URI was not accepted because " + parsed.reason + "."); process.exit(2); }
+const dbName = parsed.dbName;
+if (!/scratch/i.test(dbName)) { console.error("Refusing: the database name must contain 'scratch'."); process.exit(2); }
 if (process.env.MONGODB_URI) {
-  const live = process.env.MONGODB_URI;
-  let lh = "", ld = "";
-  try { const l = new URL(live); lh = l.hostname.toLowerCase(); ld = decodeURIComponent(l.pathname.replace(/^\//, "")); } catch (e) { /* unreadable live URI: refuse below */ }
-  if (uri === live || !lh || host === lh || (ld && dbName.toLowerCase() === ld.toLowerCase())) {
-    console.error("Refusing: scratch URI matches MONGODB_URI (same string, host or database name)."); process.exit(2);
+  const live = parseMongoUri(process.env.MONGODB_URI);
+  if (uri === process.env.MONGODB_URI || !live.ok || overlaps(parsed, live)) {
+    console.error("Refusing: the scratch URI shares a host or database name with MONGODB_URI, or MONGODB_URI could not be read to compare."); process.exit(2);
   }
 }
 /* Last gate: a human types the database name. Only the name is printed, never the host or URI. */
