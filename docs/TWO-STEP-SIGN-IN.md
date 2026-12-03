@@ -21,10 +21,10 @@ and paste it straight into the Render setting.
 
 ## Deploy order
 
-0. GATE, do not skip: run the Mongo store against a scratch MongoDB (a throwaway local or Atlas test database, never the live one) and confirm enrol, verify, replay, recovery use-once, lockout, key check and reset all work there. This has NOT been done yet and no scratch-Mongo test is written yet; until it passes, do not deploy.
+0. GATE, do not skip: run the Mongo store against a scratch MongoDB (a throwaway local or Atlas test database, never the live one) and confirm enrol, verify, replay, recovery use-once, lockout, key check and reset all work there. The script `tools/two-factor-mongo-check.mjs` now exists (see "Scratch MongoDB check" below) but has NOT been run yet; until it passes, do not deploy.
 1. Make `TOTP_ENC_KEY` (64 hex characters) and `TOTP_SETUP_CODE` (16+ random characters, 20+ suggested) and store both in the password manager.
 2. Confirm `NODE_ENV=production` is set on the Render service (Environment tab). On its own it is enough to disable the off switch. If it is not set, add it before deploying.
-3. Confirm which branch Render deploys (Render service Settings > Branch; `render.yaml` does not name it and has `autoDeploy: true`, so a push to that branch deploys at once; ASSUMED to be `main`). The work is on the local branch `feat/2fa-totp` in the worktree `vively-dashboard-2fa` and is currently UNCOMMITTED. The founder commits it, merges it into the deploy branch and pushes from their own PowerShell, only after steps 0-6 are done.
+3. Confirm which branch Render deploys (Render service Settings > Branch; `render.yaml` does not name it and has `autoDeploy: true`, so a push to that branch deploys at once; ASSUMED to be `main`). The work is committed locally as `33c5c45` on branch `feat/2fa-totp` in the worktree `vively-dashboard-2fa` and is NOT pushed. The founder commits it, merges it into the deploy branch and pushes from their own PowerShell, only after steps 0-6 are done.
 4. In Render, add `TOTP_ENC_KEY`, `TOTP_SETUP_CODE` and `ADMIN_EMAILS` (founder plus one backup, both also in `STAFF_EMAILS`). Do NOT set `TWO_FACTOR_ENFORCE`. Saving a setting restarts the service on the OLD code; that is fine.
 5. Note the currently live deploy in Render (Events / Deploys) as the rollback target.
 6. Confirm there is only ONE proxy hop in front of the dashboard on Render. The per-address limits read the address from the right-hand end of `X-Forwarded-For` (`partnerClientIp` in `server.js`, `PARTNER_PROXY_HOPS`, default 1). With more hops everyone shares one bucket, and one person's failed attempts could block all logins. Set `PARTNER_PROXY_HOPS` if it is more than 1.
@@ -55,3 +55,16 @@ assumptions and easy to change.
 `node --test tests/two-factor.test.mjs tests/two-factor-server.test.mjs`
 (fake accounts, fake key, no database). Browser walk-through:
 `PW_CHANNEL=chrome node tools/two-factor-page.mjs`.
+
+## Scratch MongoDB check (step 0 of the deploy order)
+
+`tools/two-factor-mongo-check.mjs` runs the real MongoDB store operations against a throwaway database. It uses fake `example.test` accounts, puts everything in uniquely prefixed collections and drops them at the end. It refuses to run unless the database name contains `scratch`, refuses if `MONGODB_URI` is set and shares the host or database name (or the whole string) with it, and then asks you to type the database name before it touches anything. It prints only pass/fail lines. It has been syntax-checked only, never run.
+
+In PowerShell, from the worktree folder:
+
+1. In your own MongoDB Atlas account, create a free (M0) cluster, or reuse one that is not the live one. Create an empty database named `vively_scratch_2fa` (Atlas needs one collection to show it; call it `placeholder`). Create a database user for it and allow your current IP address.
+2. Copy that cluster's connection string, with `/vively_scratch_2fa` after the host (before any `?`).
+3. Set it for this PowerShell window only (do not put it in `.env` or a file): `$env:TWO_FACTOR_SCRATCH_URI = Read-Host "Scratch URI"`, then paste it. Do not pass it on the command line.
+4. Run: `node tools/two-factor-mongo-check.mjs`. It prints the database name and waits; type `vively_scratch_2fa` exactly and press Enter. Anything else stops it.
+5. Every line should say PASS and the last line should read `0 failed`. If anything says FAIL or the run aborts, send the output (it contains no secrets) back; do not deploy.
+6. Clean up: `Remove-Item Env:TWO_FACTOR_SCRATCH_URI`, then in Atlas drop the `vively_scratch_2fa` database (or delete the cluster and user) and remove the IP allowance if you added one.
