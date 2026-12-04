@@ -1,0 +1,319 @@
+/* The Website section's WRITE relay: browser -> this server -> the website.
+
+   Release R2 (campaign editing and approval). The browser never holds a key or
+   a signing key. It POSTs one small JSON message to /api/website/edit; this
+   server checks who is asking, checks the message against allow-lists, signs
+   a short-lived "approval note" saying WHICH staff member is acting, and
+   sends it with the write key to the website's one write route
+   (admin-service-campaign-write). The website checks everything again; it is
+   the authority, this is the first gate.
+
+   Order of checks, each one refuses:
+     1. staff session + two-step sign-in (requireStaff) and the section's own
+        named list (WEBSITE_SECTION_EMAILS), both from website-api.js;
+     2. same-origin, JSON only (a page on another site cannot post here);
+     3. the action and every field name and value must be on the allow-lists
+        below; anything else is refused and never forwarded;
+     4. approving, rejecting and requesting changes need the person to be on
+        ADMIN_EMAILS (the website checks its own approver list too);
+     5. a per-person write limit;
+     6. the note is signed here with the private signing key, and the write
+        key is added. Both live only in this server's environment.
+   No redirects, a timeout, a size cap, no retry (a retry could double-apply),
+   and the website's answer is cut down to a fixed list of fields.
+
+   Settings (names only; values live in the server environment):
+     WEBSITE_API_URL              same base address as the read relay
+     WEBSITE_SERVICE_KEY_WRITE    the write key (32+ characters), header only
+     WEBSITE_APPROVAL_SIGNING_KEY base64 of the Ed25519 private key (PKCS8 DER)
+     ADMIN_EMAILS                 who may approve (existing setting)
+   Sample mode (WEBSITE_API_MOCK) never writes: it answers "read only". */
+
+"use strict";
+
+const crypto = require("crypto");
+
+const KEY_HEADER = "x-vively-service-key";
+const NOTE_HEADER = "x-vively-approval-note";
+const NOTE_LABEL = "vively-approval-note-v1\n";
+const WRITE_PATH = "/admin-service-campaign-write";
+const TIMEOUT_MS = 8000;
+const MAX_BYTES = 256 * 1024;
+const WRITES_PER_MINUTE = 30;     /* per person; the website also limits all writes to 20 a minute */
+
+const ID_RE = /^[a-f0-9]{24}$/;
+const KEYS_TO_REFUSE = /^\$|\./;
+
+/* ---- what the browser may send ---------------------------------------- */
+
+const ACTIONS = {
+  create:            { keys: ["fields"], need: ["fields"] },
+  save:              { keys: ["campaignId", "fields", "expectedVersion", "expectedRevisionVersion"], need: ["campaignId", "fields", "expectedVersion"] },
+  submit:            { keys: ["campaignId", "expectedVersion", "expectedRevisionVersion"], need: ["campaignId", "expectedVersion"] },
+  approve:           { keys: ["campaignId", "revisionId"], need: ["campaignId", "revisionId"], approver: true },
+  "request-changes": { keys: ["campaignId", "revisionId", "note"], need: ["campaignId", "revisionId", "note"], approver: true },
+  reject:            { keys: ["campaignId", "revisionId", "note"], need: ["campaignId", "revisionId", "note"], approver: true },
+  withdraw:          { keys: ["campaignId", "revisionId"], need: ["campaignId", "revisionId"] },
+  unpublish:         { keys: ["campaignId"], need: ["campaignId"] },
+  hide:              { keys: ["campaignId"], need: ["campaignId"] },
+  "request-show":    { keys: ["campaignId"], need: ["campaignId"] },
+  trash:             { keys: ["campaignId"], need: ["campaignId"] },
+  restore:           { keys: ["campaignId"], need: ["campaignId"] }
+};
+
+/* Content fields the editor may send. Same names and caps as the website's own
+   rules; the website remains the authority. Who-can-apply (applyRules) is NOT
+   offered here: it is stored by the website but waits for legal advice. */
+const text = (max, min) => (v) => (typeof v === "string" && v.length <= max && v.trim().length >= (min || 0) ? v : undefined);
+const FIELDS = {
+  title: text(200, 1), brand: text(200), category: text(100), description: text(5000),
+  location: text(200), experienceType: text(200), contentType: text(200), platform: text(100),
+  minFollowers: (v) => (typeof v === "number" && Number.isFinite(v) ? String(v) : text(50)(v)),
+  budget: (v) => (typeof v === "number" && Number.isFinite(v) ? String(v) : text(100)(v)),
+  deadline: (v) => (typeof v === "string" && (v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : undefined),
+  spots: (v) => {
+    if (v === null || v === "") return null;
+    const n = typeof v === "string" ? Number(v) : v;
+    return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : undefined;
+  },
+  imageUrl: text(500),
+  guidelines: (v) => (Array.isArray(v) && v.length <= 50 && v.every((g) => typeof g === "string" && g.length <= 500) ? v : undefined),
+  targetAudience: (v) => (Array.isArray(v) && v.length <= 30 && v.every((r) => r && typeof r === "object" && !Array.isArray(r) &&
+    Object.keys(r).every((k) => k === "label" || k === "value") && typeof r.label === "string" && typeof r.value === "string" && r.label.length <= 100 && r.value.length <= 300)
+    ? v.map((r) => ({ label: r.label, value: r.value })) : undefined)
+};
+
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+const int = (v) => Number.isInteger(v) && v >= 0 && v <= 1e9;
+
+/* Returns { ok: true, body } (what is sent on) or { ok: false }. */
+function parseEdit(raw) {
+  if (!isObj(raw) || typeof raw.action !== "string" || !Object.prototype.hasOwnProperty.call(ACTIONS, raw.action)) return { ok: false };
+  const spec = ACTIONS[raw.action];
+  for (const k of Object.keys(raw)) if (k !== "action" && spec.keys.indexOf(k) === -1) return { ok: false };
+  for (const k of spec.need) if (raw[k] === undefined) return { ok: false };
+  const body = { action: raw.action };
+  for (const k of spec.keys) {
+    const v = raw[k];
+    if (v === undefined) continue;
+    if (k === "campaignId" || k === "revisionId") { if (typeof v !== "string" || !ID_RE.test(v)) return { ok: false }; body[k] = v; }
+    else if (k === "expectedVersion" || k === "expectedRevisionVersion") { if (!int(v)) return { ok: false }; body[k] = v; }
+    else if (k === "note") { if (typeof v !== "string" || !v.trim() || v.length > 500) return { ok: false }; body[k] = v; }
+    else if (k === "fields") {
+      if (!isObj(v)) return { ok: false };
+      const out = {};
+      for (const f of Object.keys(v)) {
+        if (KEYS_TO_REFUSE.test(f) || !Object.prototype.hasOwnProperty.call(FIELDS, f)) return { ok: false };
+        const cleaned = FIELDS[f](v[f]);
+        if (cleaned === undefined) return { ok: false };
+        out[f] = cleaned;
+      }
+      if (raw.action === "create" && !Object.keys(out).length) return { ok: false };
+      body.fields = out;
+    }
+  }
+  return { ok: true, body, approver: spec.approver === true };
+}
+
+/* ---- the signed note ----------------------------------------------------- */
+
+/* Same output for the same data whatever the key order: sorted keys, no spaces.
+   The website computes the hash the same way. */
+function canonicalJson(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value === undefined ? null : value);
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  return "{" + Object.keys(value).sort().filter((k) => value[k] !== undefined)
+    .map((k) => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
+}
+const bodyHash = (body) => crypto.createHash("sha256").update(canonicalJson(body), "utf8").digest("hex");
+
+function signNote(body, actor, privateKey, nowMs) {
+  const payload = {
+    v: 1, route: "admin-service-campaign-write", action: body.action,
+    campaignId: body.campaignId === undefined ? null : body.campaignId,
+    revisionId: body.revisionId === undefined ? null : body.revisionId,
+    actor: String(actor).toLowerCase(), iat: nowMs,
+    nonce: crypto.randomBytes(16).toString("base64url"), bodyHash: bodyHash(body)
+  };
+  const p = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto.sign(null, Buffer.from(NOTE_LABEL + p, "utf8"), privateKey).toString("base64url");
+  return "v1." + p + "." + sig;
+}
+
+/* ---- settings -------------------------------------------------------------- */
+
+const isProduction = (env) =>
+  String(env.NODE_ENV || "").trim().toLowerCase() === "production" ||
+  String(env.RENDER || "").trim().toLowerCase() === "true";
+const isLoopback = (h) => /^(127\.0\.0\.1|localhost|\[::1\])$/i.test(h);
+
+function parseList(raw) {
+  return String(raw || "").split(/[,\s;]+/)
+    .map((s) => s.trim().replace(/^["']+|["']+$/g, "").trim().toLowerCase())
+    .filter((s) => s.indexOf("@") !== -1);
+}
+
+/* Returns { mode:"live", base, key, signKey } or { mode:"off", reason, missing }.
+   Never returns or logs a value. */
+function readEditConfig(env) {
+  env = env || {};
+  const prod = isProduction(env);
+  const url = String(env.WEBSITE_API_URL || "").trim();
+  const key = String(env.WEBSITE_SERVICE_KEY_WRITE || "").trim();
+  const sign = String(env.WEBSITE_APPROVAL_SIGNING_KEY || "").trim();
+  const missing = [];
+  if (!url) missing.push("WEBSITE_API_URL");
+  if (!key) missing.push("WEBSITE_SERVICE_KEY_WRITE");
+  if (!sign) missing.push("WEBSITE_APPROVAL_SIGNING_KEY");
+  if (missing.length) return { mode: "off", reason: "missing", missing };
+  let u;
+  try { u = new URL(url); } catch (e) { return { mode: "off", reason: "bad_url", missing: ["WEBSITE_API_URL"] }; }
+  const okProto = u.protocol === "https:" || (u.protocol === "http:" && !prod && isLoopback(u.hostname));
+  if (!okProto || u.username || u.password || u.search || u.hash) return { mode: "off", reason: "bad_url", missing: ["WEBSITE_API_URL"] };
+  if (key.length < 32 || !/^[\x21-\x7e]+$/.test(key)) return { mode: "off", reason: "weak_key", missing: ["WEBSITE_SERVICE_KEY_WRITE"] };
+  let signKey;
+  try {
+    signKey = crypto.createPrivateKey({ key: Buffer.from(sign, "base64"), format: "der", type: "pkcs8" });
+    if (signKey.asymmetricKeyType !== "ed25519") throw new Error("type");
+  } catch (e) { return { mode: "off", reason: "bad_signing_key", missing: ["WEBSITE_APPROVAL_SIGNING_KEY"] }; }
+  return { mode: "live", base: u.origin + u.pathname.replace(/\/+$/, ""), key, signKey };
+}
+
+/* ---- cleaning the website's answer --------------------------------------- */
+
+const CONTROL_RE = new RegExp("[\u0000-\u001f\u007f]", "g");
+const cleanMsg = (v) => (typeof v === "string" ? v.replace(CONTROL_RE, " ").trim().slice(0, 200) : "");
+const STATES = ["draft", "pending_review", "revision_requested", "rejected", "live", "hidden", "trashed", "locked"];
+const KINDS = ["listing", "edit", "show"];
+
+function shapeResult(j) {
+  if (!isObj(j) || j.ok !== true) throw new Error("shape");
+  const out = { ok: true };
+  if (typeof j.id === "string" && ID_RE.test(j.id)) out.id = j.id;
+  if (typeof j.state === "string" && STATES.indexOf(j.state) !== -1) out.state = j.state;
+  if (typeof j.status === "string") out.status = cleanMsg(j.status).slice(0, 30);
+  if (int(j.version)) out.version = j.version;
+  if (typeof j.revisionId === "string" && ID_RE.test(j.revisionId)) out.revisionId = j.revisionId;
+  if (int(j.revisionVersion)) out.revisionVersion = j.revisionVersion;
+  if (typeof j.kind === "string" && KINDS.indexOf(j.kind) !== -1) out.kind = j.kind;
+  if (typeof j.selfApproved === "boolean") out.selfApproved = j.selfApproved;
+  if (typeof j.changed === "boolean") out.changed = j.changed;
+  out.auditLogged = j.auditLogged !== false;
+  return out;
+}
+
+const MESSAGES = {
+  not_configured: "Editing is not set up on the dashboard server.",
+  mock_read_only: "Sample mode is read only. Editing needs the real website connection.",
+  bad_request: "That request was not understood.",
+  no_access: "You do not have access to the Website section.",
+  not_approver: "Only an approver can do this.",
+  bad_origin: "That request did not come from the dashboard page.",
+  too_many: "Too many changes in a minute. Wait a moment and try again.",
+  timeout: "The website did not answer in time. Check before trying again: the change may have gone through.",
+  unreachable: "The website could not be reached.",
+  upstream_refused: "The website refused the dashboard's key or approval note.",
+  upstream_busy: "The website asked the dashboard to slow down. Try again in a minute.",
+  upstream_off: "Editing is not switched on at the website yet.",
+  upstream_error: "The website returned an error.",
+  bad_response: "The website sent an answer the dashboard could not read."
+};
+
+/* ---- mounting ------------------------------------------------------------------ */
+
+function mount(app, deps) {
+  const env = deps.env || process.env;
+  const fetchImpl = deps.fetchImpl || fetch;
+  const now = deps.now || Date.now;
+  const guard = deps.guard;
+  const readCfg = deps.readCfg;                 /* read relay's config: mode "mock" means sample */
+  const invalidate = deps.invalidate || (() => {});
+  const cfg = readEditConfig(env);
+  const approvers = parseList(env.ADMIN_EMAILS);
+  const buckets = new Map();                     /* email -> [timestamps] */
+
+  if (cfg.mode === "live") console.log("Website section: editing connection configured.");
+  else console.error("Website editing is OFF (" + cfg.reason + "; check: " + cfg.missing.join(", ") + ").");
+
+  const sample = () => readCfg && readCfg.mode === "mock";
+  const who = (req) => String((req.session && req.session.email) || "").trim().toLowerCase();
+  const isApprover = (req) => approvers.indexOf(who(req)) !== -1;
+
+  function limited(email) {
+    const t = now(), list = (buckets.get(email) || []).filter((x) => t - x < 60000);
+    if (list.length >= WRITES_PER_MINUTE) { buckets.set(email, list); return true; }
+    list.push(t); buckets.set(email, list);
+    if (buckets.size > 500) buckets.delete(buckets.keys().next().value);
+    return false;
+  }
+
+  function sameOrigin(req) {
+    const o = req.get("origin");
+    if (o) { try { return new URL(o).host === req.get("host"); } catch (e) { return false; } }
+    return req.get("sec-fetch-site") === "same-origin";
+  }
+
+  const fail = (res, status, code, extra) => res.status(status).json(Object.assign({ ok: false, code, error: MESSAGES[code] || "The change could not be made." }, extra || {}));
+
+  async function send(body, actor) {
+    let res;
+    try {
+      res = await fetchImpl(cfg.base + WRITE_PATH, {
+        method: "POST",
+        headers: { [KEY_HEADER]: cfg.key, [NOTE_HEADER]: signNote(body, actor, cfg.signKey, now()),
+          "content-type": "application/json", accept: "application/json", "user-agent": "vively-dashboard" },
+        body: JSON.stringify(body),
+        redirect: "error",
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+      });
+    } catch (e) {
+      const timedOut = e && (e.name === "TimeoutError" || e.name === "AbortError");
+      return { status: timedOut ? 504 : 502, code: timedOut ? "timeout" : "unreachable" };
+    }
+    let text = "";
+    try {
+      const len = Number(res.headers && res.headers.get && res.headers.get("content-length"));
+      if (Number.isFinite(len) && len > MAX_BYTES) return { status: 502, code: "bad_response" };
+      text = await res.text();
+      if (text.length > MAX_BYTES) return { status: 502, code: "bad_response" };
+    } catch (e) { return { status: 502, code: "bad_response" }; }
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) { /* handled below */ }
+    if (res.status === 401 || res.status === 403) return { status: 502, code: "upstream_refused" };
+    if (res.status === 429) return { status: 502, code: "upstream_busy" };
+    if (res.status === 503) return { status: 502, code: "upstream_off" };
+    if (res.status === 400 || res.status === 404 || res.status === 409) {
+      /* the website's plain reason (for example "changed by someone else") is passed on, cut down */
+      const reason = isObj(json) ? cleanMsg(json.error) : "";
+      const missing = isObj(json) && Array.isArray(json.missing) ? json.missing.filter((m) => typeof m === "string" && /^[a-zA-Z]{1,30}$/.test(m)).slice(0, 8) : undefined;
+      return { status: res.status, code: res.status === 409 ? "conflict" : "rejected", reason, missing };
+    }
+    if (!res.ok) return { status: 502, code: "upstream_error" };
+    try { return { status: 200, result: shapeResult(json) }; } catch (e) { return { status: 502, code: "bad_response" }; }
+  }
+
+  app.post("/api/website/edit", guard(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!sameOrigin(req) || !req.is("application/json")) return fail(res, 403, "bad_origin");
+    const p = parseEdit(req.body);
+    if (!p.ok) return fail(res, 400, "bad_request");
+    if (sample()) return fail(res, 503, "mock_read_only");
+    if (cfg.mode !== "live") return fail(res, 503, "not_configured");
+    if (p.approver && !isApprover(req)) return fail(res, 403, "not_approver");
+    if (limited(who(req))) return fail(res, 429, "too_many");
+    const r = await send(p.body, who(req));
+    if (r.result) { invalidate(); return res.json(r.result); }
+    if (r.code === "conflict" || r.code === "rejected") {
+      return res.status(r.status).json({ ok: false, code: r.code, error: r.reason || "The website did not accept that.", missing: r.missing });
+    }
+    console.error("Website edit failed: %s (%s)", p.body.action, r.code);
+    return fail(res, r.status, r.code);
+  }));
+
+  return {
+    on: cfg.mode === "live" && !sample(),
+    info: (req) => ({ edit: cfg.mode === "live" && !sample() ? "on" : "off", approver: isApprover(req) })
+  };
+}
+
+module.exports = { mount, parseEdit, readEditConfig, canonicalJson, bodyHash, signNote, parseList, ACTIONS, FIELDS, KEY_HEADER, NOTE_HEADER, WRITE_PATH };

@@ -157,7 +157,8 @@
   }
 
   /* ------------------------------------------------------------ menu, titles */
-  const TITLES = { overview: 'Overview', campaigns: 'Website campaigns', applications: 'Applications', creators: 'Website creators' };
+  const TITLES = { overview: 'Overview', campaigns: 'Website campaigns', applications: 'Applications', creators: 'Website creators',
+    approval: 'Needs approval', review: 'Review', edit: 'Edit campaign', trash: 'Trash' };
   const TABS = {
     applications: [['all', 'All'], ['pending', 'Pending'], ['applied', 'Applied'], ['under_review', 'Under review'], ['shortlisted', 'Shortlisted'],
       ['selected', 'Selected'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['withdrawn', 'Withdrawn']],
@@ -186,12 +187,12 @@
       { items: [{ id: 'overview', title: 'Overview', plain: true }] },
       { label: 'Campaigns', items: [
         { id: 'campaigns', title: 'Website campaigns', right: count(S.totals.campaigns) },
-        Object.assign({ id: 'approval' }, later('Needs approval')) ] },
+        { id: 'approval', title: 'Needs approval', right: count(root.WebsiteEditor ? root.WebsiteEditor.count() : null) } ] },
       { label: 'People', items: [
         { id: 'applications', title: 'Applications' },
         { id: 'creators', title: 'Website creators', right: count(S.totals.creators) } ] },
       { label: 'After approval', items: [Object.assign({ id: 'selection' }, later('Selection and content'))] },
-      { label: 'Safety', items: [Object.assign({ id: 'history' }, later('History')), Object.assign({ id: 'trash' }, later('Trash'))] }
+      { label: 'Safety', items: [Object.assign({ id: 'history' }, later('History')), { id: 'trash', title: 'Trash' }] }
     ] };
   }
 
@@ -534,14 +535,14 @@
       empty: '<b>No website campaigns yet</b><br>They appear here once one is created on the website.',
       noMatch: 'No campaigns in this status.',
       filtered: () => tab !== 'all',
-      head: `<div class="wb-pagehead"><p>Read only. Nothing goes public until Vively approves it, and creating or editing is not available yet.</p><span class="sp"></span>${notYetButton('New website campaign')}</div>`,
+      head: '<div class="wb-pagehead"><p>Nothing goes public until Vively approves it. Click a campaign to edit it.</p><span class="sp"></span><a class="wb-btn primary" href="#/website/edit/new">New website campaign</a></div>',
       controls: () => `<select data-f="sort" aria-label="Sort">${options([['created_desc', 'Newest first'], ['created_asc', 'Oldest first'], ['title_asc', 'Title A to Z']], st.sort)}</select>${checkbox()}`,
       params: (hint) => {
         hint.textContent = S.showTest ? 'Applicant counts include test accounts.' : 'Applicant counts leave out test accounts.';
         return Object.assign({ page: st.page, pageSize: PAGE_SIZE, sort: st.sort }, tab !== 'all' ? { status: tab } : {}, testParam());
       },
       table: (d) => `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Title</th><th scope="col">Brand</th><th scope="col">Status</th><th scope="col" class="num">Applicants</th><th scope="col">Deadline</th></tr></thead><tbody>${d.items.map((c) => `<tr>
-        <td class="t"><b>${esc(c.title || '(untitled)')}</b></td><td class="t">${esc(c.brand) || '—'}</td><td>${pill(CAMPAIGN_STATUS, c.status)}</td>
+        <td class="t"><a href="#/website/edit/${esc(c.id)}"><b>${esc(c.title || '(untitled)')}</b></a></td><td class="t">${esc(c.brand) || '—'}</td><td>${pill(CAMPAIGN_STATUS, c.status)}</td>
         <td class="num">${num(c.applicants)}</td><td>${esc(fmtDate(c.deadline))}</td></tr>`).join('')}</tbody></table></div>`,
       wire: (wrap, run) => {
         wrap.querySelector('[data-f="sort"]').addEventListener('change', (e) => { st.sort = e.target.value; reset(st); run(false); });
@@ -568,10 +569,14 @@
     if (item === 'creators') return renderCreators(view, mine);
     if (item === 'applications') return renderApplications(view, mine, tab || 'all');
     if (item === 'campaigns') return renderCampaigns(view, mine, tab || 'all');
+    if ((item === 'approval' || item === 'review' || item === 'edit' || item === 'trash') && root.WebsiteEditor) return root.WebsiteEditor.render(view, item, tab);
     return notYetScreen(view);
   }
 
-  const api = { render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, periodFigure, deltaText, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE } };
+  /* the editor calls this after a change, so lists do not show an old copy */
+  function bust() { S.cache = {}; S.totals = {}; }
+
+  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, periodFigure, deltaText, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteSection = api;
 })(typeof window !== 'undefined' ? window : globalThis);

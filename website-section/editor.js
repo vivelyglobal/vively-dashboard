@@ -1,0 +1,411 @@
+/* Website section, release R2: campaign editing and approval screens.
+
+   Four screens next to the read-only ones in section.js:
+     #/website/approval            Needs approval (the queue)
+     #/website/review/<campaignId> look at one waiting item, then approve,
+                                   ask for changes, or reject
+     #/website/edit/new | <id>     the campaign form
+     #/website/trash               trashed campaigns, with Restore
+
+   Rules this file keeps:
+     - the browser only talks to THIS dashboard's server (/api/website/*);
+       there is no key, no signing key and no website address here;
+     - nothing changes the live website by itself: a new campaign or any edit
+       to a live or closed campaign goes to Needs approval first, and only an
+       approver can approve (the server checks; the buttons only follow it);
+     - a failed save says so ("Not saved") and keeps what was typed;
+     - every piece of data is escaped before it reaches the page;
+     - who-can-apply is not offered yet (the website stores it, but it waits
+       for legal advice), and sample mode never writes. */
+
+(function (root) {
+  'use strict';
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? MON[+m[2] - 1] + ' ' + +m[3] + ', ' + m[1] : '—'; };
+  const ID_RE = /^[a-f0-9]{24}$/;
+  const AUTOSAVE_MS = 5000;     /* idle time before an automatic save; the website limits all writes to 20 a minute */
+
+  const E = { seq: 0, status: null, pending: null };
+
+  /* ----------------------------------------------------------- the server */
+  async function getJson(path) {
+    let res;
+    try { res = await fetch('/api/website/' + path, { credentials: 'same-origin', headers: { accept: 'application/json' } }); }
+    catch (e) { return { ok: false, code: 'network', error: 'The dashboard server did not answer.' }; }
+    let body = null;
+    try { body = await res.json(); } catch (e) { /* handled below */ }
+    if (res.ok && body && body.ok === true) return body;
+    if (res.status === 401) return { ok: false, code: 'signin', error: 'Your sign-in has ended. Sign in again.' };
+    return { ok: false, code: (body && body.code) || 'error', error: body && typeof body.error === 'string' ? body.error.slice(0, 200) : 'That could not be loaded.' };
+  }
+  async function send(body) {
+    let res;
+    try {
+      res = await fetch('/api/website/edit', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+    } catch (e) { return { ok: false, code: 'network', error: 'The dashboard server did not answer. Nothing was saved.' }; }
+    let j = null;
+    try { j = await res.json(); } catch (e) { /* handled below */ }
+    if (res.ok && j && j.ok === true) { bust(); return j; }
+    if (res.status === 401) return { ok: false, code: 'signin', error: 'Your sign-in has ended. Sign in again.' };
+    return { ok: false, code: (j && j.code) || 'error', error: j && typeof j.error === 'string' ? j.error.slice(0, 200) : 'The change could not be made.', missing: j && j.missing };
+  }
+  const bust = () => { try { if (root.WebsiteSection && root.WebsiteSection.bust) root.WebsiteSection.bust(); } catch (e) { /* cosmetic */ } };
+  async function loadStatus() {
+    if (E.status) return E.status;
+    const r = await getJson('status');
+    E.status = r.ok ? { edit: r.edit === 'on', approver: r.approver === true } : { edit: false, approver: false };
+    return E.status;
+  }
+
+  /* ---------------------------------------------------------- small pieces */
+  const STATE = {
+    draft: ['Draft', ''], pending_review: ['Waiting for approval', 'yellow'], revision_requested: ['Changes requested', 'orange'], rejected: ['Rejected', 'red'],
+    live: ['Live on the website', 'green'], hidden: ['Hidden from the website', ''], trashed: ['In trash', ''], locked: ['Locked', '']
+  };
+  const KIND = { listing: ['New listing', 'blue'], edit: ['Edit to a live campaign', 'yellow'], show: ['Show request', 'blue'] };
+  const pill = (map, key) => { const m = map[key] || ['Unknown', '']; return `<span class="wb-pill ${m[1]}">${esc(m[0])}</span>`; };
+  const skeleton = (label) => `<div role="status"><div class="skel" style="width:60%"></div><div class="skel"></div><p class="small">${esc(label)}</p></div>`;
+  const errorBox = (what, r) => `<div class="wb-note bad" role="alert"><b>Could not load ${esc(what)}.</b> ${esc(r.error || '')} Nothing is shown, because an empty list would be wrong. <button class="wb-btn xs" data-ed="retry">Try again</button></div>`;
+  const live = (view, mine) => mine === E.seq && view.isConnected;
+  const go = (hash) => { location.hash = hash; };
+
+  /* ------------------------------------------------------------- the queue */
+  async function renderQueue(view, mine) {
+    view.innerHTML = `<div class="wb">${skeleton('Loading what is waiting')}</div>`;
+    const st = await loadStatus();
+    const page = renderQueue.page || 1;
+    const r = await getJson('approvals?page=' + page + '&pageSize=25');
+    if (!live(view, mine)) return;
+    if (!r.ok) { view.innerHTML = `<div class="wb">${errorBox('what is waiting for approval', r)}</div>`; view.querySelector('[data-ed="retry"]').addEventListener('click', () => renderQueue(view, mine)); return; }
+    const d = r.data;
+    E.pending = d.total;
+    const sampleNote = r.source === 'sample' ? '<p class="wb-note warn" role="note"><b>Sample data.</b> Sample mode never saves anything.</p>' : '';
+    const rows = d.items.map((i) => `<a class="q wb-qrow" href="#/website/review/${esc(i.campaignId)}">
+        <div class="who"><b>${esc(i.title || '(untitled)')}</b><span>${esc(i.brand || '')}${i.changedFields.length ? ' · changed: ' + esc(i.changedFields.join(', ')) : ''}</span></div>
+        <div class="side"><span class="small">${esc(i.submittedBy || '')} · ${esc(fmtDate(i.submittedAt))}</span>${pill(KIND, i.kind)}</div></a>`).join('');
+    view.innerHTML = `<div class="wb">${sampleNote}
+      <div class="wb-pagehead"><p>New campaigns, edits to live campaigns, and requests to show a hidden campaign wait here. Nothing goes public until an approver approves it.${st.approver ? '' : ' You can look, but only an approver can decide.'}</p></div>
+      ${d.total === 0 ? '<div class="wb-empty"><b>Nothing is waiting for approval</b><br>New items appear here when someone sends them.</div>'
+        : `<p class="small" role="status">${d.counts.listing} new listing(s), ${d.counts.edit} edit(s), ${d.counts.show} show request(s).</p><div class="wb-queue">${rows}</div>
+        <div class="wb-pager"><button class="wb-btn" data-ed="prev" ${d.page <= 1 ? 'aria-disabled="true"' : ''}>Previous</button><span class="small" role="status">Page ${d.page} of ${d.totalPages}</span><button class="wb-btn" data-ed="next" ${d.page >= d.totalPages ? 'aria-disabled="true"' : ''}>Next</button></div>`}
+    </div>`;
+    const prev = view.querySelector('[data-ed="prev"]'), next = view.querySelector('[data-ed="next"]');
+    if (prev) prev.addEventListener('click', () => { if (d.page > 1) { renderQueue.page = d.page - 1; renderQueue(view, mine); } });
+    if (next) next.addEventListener('click', () => { if (d.page < d.totalPages) { renderQueue.page = d.page + 1; renderQueue(view, mine); } });
+  }
+
+  /* ---------------------------------------------------------- field helpers */
+  const FIELDS = [
+    ['title', 'Title', 'text', 200], ['brand', 'Brand', 'text', 200], ['category', 'Category', 'text', 100], ['description', 'Description', 'textarea', 5000],
+    ['location', 'Location', 'text', 200], ['experienceType', 'Experience type', 'text', 200], ['contentType', 'Content type', 'text', 200], ['platform', 'Platform', 'text', 100],
+    ['minFollowers', 'Minimum followers', 'text', 50], ['budget', 'Budget or reward', 'text', 100], ['spots', 'Number of spots', 'number'], ['deadline', 'Application deadline', 'date'],
+    ['imageUrl', 'Image address', 'text', 500, 'An uploaded image (/assets/uploads/...) or a link from an approved image host. Other links are refused.'],
+    ['guidelines', 'Guidelines (one per line)', 'lines'], ['targetAudience', 'Target audience (one per line: Label | Value)', 'pairs']
+  ];
+  const NAMES = FIELDS.map((f) => f[0]);
+  const toForm = (name, v) => {
+    if (v === undefined || v === null) return '';
+    if (name === 'guidelines') return Array.isArray(v) ? v.join('\n') : '';
+    if (name === 'targetAudience') return Array.isArray(v) ? v.map((r) => r.label + ' | ' + r.value).join('\n') : '';
+    return String(v);
+  };
+  /* the form text back into the value the server expects; null means "not valid" */
+  const fromForm = (name, text) => {
+    if (name === 'guidelines') return text.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (name === 'targetAudience') {
+      const rows = text.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => { const k = s.indexOf('|'); return k < 0 ? { label: s, value: '' } : { label: s.slice(0, k).trim(), value: s.slice(k + 1).trim() }; });
+      return rows;
+    }
+    if (name === 'spots') { const t = text.trim(); if (t === '') return null; const n = Number(t); return Number.isInteger(n) && n >= 0 ? n : undefined; }
+    return text;
+  };
+  const sameVal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  /* -------------------------------------------------------------- the editor */
+  async function renderEdit(view, mine, idOrNew) {
+    const isNew = idOrNew === 'new';
+    if (!isNew && !ID_RE.test(idOrNew || '')) { view.innerHTML = '<div class="wb"><div class="wb-empty"><b>That campaign address is not valid.</b><br><a href="#/website/campaigns">Back to campaigns</a></div></div>'; return; }
+    view.innerHTML = `<div class="wb">${skeleton('Loading the campaign')}</div>`;
+    const st = await loadStatus();
+    let cur = null;
+    if (!isNew) {
+      const r = await getJson('campaign?id=' + idOrNew);
+      if (!live(view, mine)) return;
+      if (!r.ok) { view.innerHTML = `<div class="wb">${errorBox('the campaign', r)}</div>`; view.querySelector('[data-ed="retry"]').addEventListener('click', () => renderEdit(view, mine, idOrNew)); return; }
+      cur = r.data;
+      if (r.source === 'sample') cur.sample = true;
+    } else cur = { id: null, state: 'draft', version: 0, fields: {}, revision: null };
+    if (!live(view, mine)) return;
+
+    /* what the form starts from: for a live campaign, its pending edit sits on top of the live text */
+    const merged = Object.assign({}, cur.fields, cur.revision && cur.revision.kind === 'edit' ? cur.revision.fields : {});
+    const base = {};
+    NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'guidelines' || n === 'targetAudience' ? [] : n === 'spots' ? null : '') : merged[n]; });
+    const legacyDeadline = typeof base.deadline === 'string' && base.deadline !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(base.deadline);
+
+    const canEdit = st.edit && !cur.sample && ['draft', 'revision_requested', 'pending_review', 'live', 'hidden'].indexOf(cur.state) !== -1 && !(cur.revision && cur.revision.kind === 'show');
+    const S = { saving: false, dirty: false, timer: null, again: false, stopped: false, label: '' };
+
+    const inputHtml = (f) => {
+      const [name, label, type, max, hint] = f, val = name === 'deadline' && legacyDeadline ? '' : toForm(name, base[name]), id = 'ed_' + name;
+      const ro = canEdit ? '' : ' readonly';
+      let ctl;
+      if (type === 'textarea' || type === 'lines' || type === 'pairs') ctl = `<textarea id="${id}" data-f="${name}" rows="${type === 'textarea' ? 7 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
+      else if (type === 'number') ctl = `<input id="${id}" data-f="${name}" type="number" min="0" step="1" value="${esc(val)}"${ro}>`;
+      else if (type === 'date') ctl = `<input id="${id}" data-f="${name}" type="date" value="${esc(val)}"${ro}>${legacyDeadline ? `<span class="small">Existing deadline text: ${esc(base.deadline)} (not a date). Pick a date to replace it.</span>` : ''}`;
+      else ctl = `<input id="${id}" data-f="${name}" type="text"${max ? ` maxlength="${max}"` : ''} value="${esc(val)}"${ro}>`;
+      return `<div class="wb-row"><label for="${id}">${esc(label)}</label>${ctl}${hint ? `<span class="small">${esc(hint)}</span>` : ''}<span class="wb-err" data-err="${name}" role="alert"></span></div>`;
+    };
+
+    const rev = cur.revision;
+    const banners = [];
+    if (!st.edit) banners.push('<p class="wb-note warn" role="note"><b>Editing is not switched on.</b> You can read this campaign. Ask whoever runs the dashboard to finish the setup.</p>');
+    if (cur.sample) banners.push('<p class="wb-note warn" role="note"><b>Sample data.</b> Sample mode never saves anything.</p>');
+    if (cur.state === 'revision_requested' && cur.reviewNote) banners.push(`<p class="wb-note warn" role="note"><b>Changes were requested:</b> ${esc(cur.reviewNote)}</p>`);
+    if (cur.state === 'rejected') banners.push(`<p class="wb-note bad" role="note"><b>This listing was rejected.</b> ${esc(cur.reviewNote || '')} It cannot be edited. You can move it to the trash.</p>`);
+    if (cur.state === 'pending_review') banners.push('<p class="wb-note info" role="note"><b>Waiting for approval.</b> If you change it, it goes back to Draft and has to be sent again.</p>');
+    if (cur.state === 'live') banners.push('<p class="wb-note info" role="note"><b>This campaign is live.</b> Your changes are saved as a pending edit. The website keeps showing the approved version until an approver approves the edit.</p>');
+    if (cur.state === 'hidden') banners.push('<p class="wb-note info" role="note"><b>Hidden from the website.</b> Showing it again needs approval.</p>');
+    if (rev && rev.kind === 'show') banners.push('<p class="wb-note info" role="note"><b>A show request is waiting for approval.</b> Withdraw it to edit the campaign.</p>');
+    if (rev && rev.kind === 'edit' && rev.state === 'pending') banners.push('<p class="wb-note info" role="note"><b>Your edit is waiting for approval.</b> Changing it again takes it back to a draft edit.</p>');
+    if (rev && rev.kind === 'edit' && rev.state === 'changes_requested') banners.push(`<p class="wb-note warn" role="note"><b>Changes were requested on your edit:</b> ${esc(rev.reviewNote)}</p>`);
+
+    view.innerHTML = `<div class="wb wb-form">
+      <div class="wb-pagehead"><a class="wb-btn ghost" href="#/website/campaigns">Back to campaigns</a><span class="sp"></span>${isNew ? '<span class="wb-pill">New campaign</span>' : pill(STATE, cur.state)}</div>
+      ${banners.join('')}
+      <form data-ed="form" novalidate autocomplete="off">${FIELDS.map(inputHtml).join('')}</form>
+      <p class="small">Who can apply (nationality and residence) is not available yet.</p>
+      <div class="wb-actions" data-ed="actions"></div>
+      <div class="wb-savestate small" data-ed="savestate" role="status" aria-live="polite"></div>
+      <div data-ed="confirm"></div>
+    </div>`;
+    const wrap = view.firstElementChild, form = wrap.querySelector('[data-ed="form"]'), actions = wrap.querySelector('[data-ed="actions"]'), saveState = wrap.querySelector('[data-ed="savestate"]'), confirmBox = wrap.querySelector('[data-ed="confirm"]');
+    const setLabel = (t) => { S.label = t; saveState.textContent = t; };
+    const showErr = (name, t) => { const el = wrap.querySelector(`[data-err="${name}"]`); if (el) el.textContent = t || ''; };
+
+    /* the fields that differ from what was last saved */
+    function changes() {
+      const out = {}; let bad = false;
+      NAMES.forEach((n) => {
+        const el = form.querySelector(`[data-f="${n}"]`);
+        if (!el) return;
+        showErr(n, '');
+        if (n === 'deadline' && legacyDeadline && el.value === '') return;
+        const v = fromForm(n, el.value);
+        if (v === undefined) { showErr(n, 'Use a whole number, or leave it empty.'); bad = true; return; }
+        if (!sameVal(v, base[n])) out[n] = v;
+      });
+      return bad ? null : out;
+    }
+
+    async function doSave(opts) {
+      clearTimeout(S.timer);
+      if (!canEdit || S.stopped) return { ok: false, skipped: true };
+      if (S.saving) { S.again = true; return { ok: false, skipped: true }; }
+      const ch = changes();
+      if (ch === null) { setLabel('Not saved: fix the highlighted field.'); return { ok: false }; }
+      if (!Object.keys(ch).length && !isNew) { S.dirty = false; return { ok: true, nochange: true }; }
+      if (isNew && !ch.title) { if (opts && opts.explicit) { showErr('title', 'A title is needed to save.'); setLabel('Not saved: add a title first.'); } return { ok: false }; }
+      S.saving = true; setLabel('Saving…');
+      const body = isNew ? { action: 'create', fields: ch }
+        : Object.assign({ action: 'save', campaignId: cur.id, expectedVersion: cur.version, fields: ch }, cur.revision && cur.revision.kind === 'edit' ? { expectedRevisionVersion: cur.revision.version } : {});
+      const r = await send(body);
+      S.saving = false;
+      if (!r.ok) {
+        S.dirty = true;
+        if (r.code === 'conflict') { S.stopped = true; setLabel('Not saved: this campaign was changed by someone else. Reload to see their version, then redo your edit.'); renderActions(); }
+        else setLabel('Not saved: ' + (r.error || 'unknown problem') + ' Your text is still here.');
+        return r;
+      }
+      Object.keys(ch).forEach((n) => { base[n] = ch[n]; });
+      S.dirty = !!changes() && Object.keys(changes()).length > 0;
+      if (isNew && r.id) { go('#/website/edit/' + r.id); return r; }
+      cur.version = r.version != null ? r.version : cur.version;
+      if (r.state) cur.state = r.state === 'live' || r.state === 'hidden' || r.state === 'draft' || r.state === 'pending_review' || r.state === 'revision_requested' ? r.state : cur.state;
+      if (r.revisionId && cur.state !== 'draft') cur.revision = { id: r.revisionId, kind: 'edit', state: 'draft', version: r.revisionVersion || 1, fields: {} };
+      else if (cur.state === 'draft') cur.revision = null;
+      setLabel(r.changed === false ? 'Saved (nothing changed).' : 'Saved at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.');
+      renderActions();
+      if (S.again) { S.again = false; queueSave(500); }
+      return r;
+    }
+    const queueSave = (ms) => { clearTimeout(S.timer); S.timer = setTimeout(() => { if (live(view, mine)) doSave(); }, ms == null ? AUTOSAVE_MS : ms); };
+    form.addEventListener('input', () => { if (!canEdit) return; wrap.querySelectorAll('.wb-err').forEach((el) => { el.textContent = ''; }); S.dirty = true; setLabel('Unsaved changes…'); if (!isNew) queueSave(); });
+    form.addEventListener('submit', (e) => e.preventDefault());
+
+    /* the last words before leaving: warn on closing the tab, and save quietly when moving to another screen */
+    const beforeUnload = (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } };
+    root.addEventListener('beforeunload', beforeUnload);
+    const onHash = () => {
+      if (view.isConnected && mine === E.seq) return;
+      root.removeEventListener('hashchange', onHash); root.removeEventListener('beforeunload', beforeUnload);
+      if (S.dirty && !S.stopped && canEdit && !isNew) { const ch = changes(); if (ch && Object.keys(ch).length) doSave(); }
+    };
+    root.addEventListener('hashchange', onHash);
+
+    /* ---- buttons by state ---- */
+    function btn(label, act, cls) { return `<button type="button" class="wb-btn ${cls || ''}" data-act="${act}">${esc(label)}</button>`; }
+    function renderActions() {
+      const a = [];
+      const state = cur.state, r = cur.revision;
+      if (canEdit) {
+        if (state === 'draft' || state === 'revision_requested' || isNew) { a.push(btn('Save draft', 'save')); if (!isNew) a.push(btn('Send for approval', 'submit', 'primary')); }
+        else if (state === 'pending_review') { a.push(btn('Save (back to Draft)', 'save')); a.push(btn('Withdraw from approval', 'withdraw')); }
+        else if (state === 'live' || state === 'hidden') {
+          a.push(btn('Save pending edit', 'save'));
+          if (r && r.kind === 'edit' && (r.state === 'draft' || r.state === 'changes_requested')) a.push(btn('Send edit for approval', 'submit', 'primary'));
+          if (r && r.kind === 'edit') a.push(btn('Withdraw my edit', 'withdraw'));
+        }
+      }
+      if (st.edit && !cur.sample && !isNew) {
+        if (r && r.kind === 'show') a.push(btn('Withdraw show request', 'withdraw'));
+        if (state === 'live' && cur.closed && !(r)) a.push(btn('Hide from website', 'hide'));
+        if (state === 'hidden' && !r) a.push(btn('Request to show on website', 'request-show'));
+        if (state === 'live' || state === 'hidden') a.push(btn('Unpublish…', 'unpublish', 'danger'));
+        if (state === 'draft' || state === 'revision_requested' || state === 'rejected') a.push(btn('Move to trash…', 'trash', 'danger'));
+        if (state === 'trashed') a.push(btn('Restore', 'restore'));
+        if (r && state === 'pending_review') a.push(`<a class="wb-btn" href="#/website/review/${esc(cur.id)}">See in Needs approval</a>`);
+        if (r && r.state === 'pending' && state !== 'pending_review') a.push(`<a class="wb-btn" href="#/website/review/${esc(cur.id)}">See in Needs approval</a>`);
+      }
+      actions.innerHTML = a.join('');
+    }
+    renderActions();
+
+    const CONFIRM = {
+      unpublish: ['Unpublish this campaign?', 'It disappears from the website right away and goes back to Draft. Any waiting edit is withdrawn. Putting it back needs a new approval.', 'Unpublish'],
+      hide: ['Hide this closed campaign?', 'It disappears from the website right away. Showing it again needs approval.', 'Hide'],
+      trash: ['Move to trash?', 'It leaves your lists. You can restore it from Trash.', 'Move to trash']
+    };
+    function askConfirm(act) {
+      const c = CONFIRM[act];
+      confirmBox.innerHTML = `<div class="wb-note warn" role="alertdialog" aria-label="${esc(c[0])}"><b>${esc(c[0])}</b> ${esc(c[1])}
+        <div class="wb-actions"><button class="wb-btn danger" data-ok="1">${esc(c[2])}</button><button class="wb-btn" data-cancel="1">Cancel</button></div></div>`;
+      confirmBox.querySelector('[data-cancel]').addEventListener('click', () => { confirmBox.innerHTML = ''; });
+      confirmBox.querySelector('[data-ok]').addEventListener('click', () => { confirmBox.innerHTML = ''; run(act); });
+      confirmBox.querySelector('[data-ok]').focus();
+    }
+    async function run(act) {
+      if (S.stopped && act !== 'reload') return;
+      if (act === 'save') { const r = await doSave({ explicit: true }); if (r.ok && !isNew) setLabel(S.label || 'Saved.'); return; }
+      /* anything else first saves what is typed, so nothing is lost or left out */
+      if (S.dirty || isNew) { const r = await doSave({ explicit: true }); if (!r.ok && !r.nochange) return; if (isNew) return; }
+      let body;
+      if (act === 'submit') body = Object.assign({ action: 'submit', campaignId: cur.id, expectedVersion: cur.version }, cur.revision && cur.revision.kind === 'edit' ? { expectedRevisionVersion: cur.revision.version } : {});
+      else if (act === 'withdraw') { if (!cur.revision) return; body = { action: 'withdraw', campaignId: cur.id, revisionId: cur.revision.id }; }
+      else body = { action: act, campaignId: cur.id };
+      setLabel('Working…');
+      const r = await send(body);
+      if (!r.ok) {
+        const miss = r.missing && r.missing.length ? ' Missing: ' + r.missing.join(', ') + '.' : '';
+        setLabel('Not done: ' + (r.error || 'unknown problem') + miss);
+        if (r.code === 'conflict') { S.stopped = true; renderActions(); }
+        return;
+      }
+      /* reload the screen from the website so every label and button is true */
+      if (act === 'trash') { go('#/website/campaigns'); return; }
+      render(view, 'edit', cur.id);
+    }
+    actions.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const act = b.dataset.act;
+      if (CONFIRM[act]) askConfirm(act); else run(act);
+    });
+    if (isNew) { const t = form.querySelector('[data-f="title"]'); if (t) t.focus(); }
+  }
+
+  /* ---------------------------------------------------------------- review */
+  async function renderReview(view, mine, id) {
+    if (!ID_RE.test(id || '')) { view.innerHTML = '<div class="wb"><div class="wb-empty"><b>That address is not valid.</b><br><a href="#/website/approval">Back to Needs approval</a></div></div>'; return; }
+    view.innerHTML = `<div class="wb">${skeleton('Loading the waiting item')}</div>`;
+    const st = await loadStatus();
+    const r = await getJson('campaign?id=' + id);
+    if (!live(view, mine)) return;
+    if (!r.ok) { view.innerHTML = `<div class="wb">${errorBox('the waiting item', r)}</div>`; view.querySelector('[data-ed="retry"]').addEventListener('click', () => renderReview(view, mine, id)); return; }
+    const d = r.data, rev = d.revision;
+    if (!rev || rev.state !== 'pending') {
+      view.innerHTML = `<div class="wb"><div class="wb-empty"><b>Nothing is waiting for this campaign.</b><br>It may have been decided already.<br><a href="#/website/approval">Back to Needs approval</a></div></div>`;
+      return;
+    }
+    const label = (n) => (FIELDS.find((f) => f[0] === n) || [n, n])[1];
+    let body;
+    if (rev.kind === 'show') body = '<p>This campaign is hidden. Approving shows it on the website again, as it was.</p>';
+    else {
+      const names = rev.kind === 'listing' ? NAMES.filter((n) => rev.fields[n] !== undefined && toForm(n, rev.fields[n]) !== '') : Object.keys(rev.fields).filter((n) => NAMES.indexOf(n) !== -1);
+      body = `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Field</th>${rev.kind === 'edit' ? '<th scope="col">Live now</th>' : ''}<th scope="col">${rev.kind === 'edit' ? 'Proposed' : 'Content'}</th></tr></thead><tbody>${names.map((n) =>
+        `<tr><th scope="row">${esc(label(n))}</th>${rev.kind === 'edit' ? `<td class="wb-pre">${esc(toForm(n, d.fields[n])) || '—'}</td>` : ''}<td class="wb-pre">${esc(toForm(n, rev.fields[n])) || '—'}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+    view.innerHTML = `<div class="wb wb-form">
+      <div class="wb-pagehead"><a class="wb-btn ghost" href="#/website/approval">Back to Needs approval</a><span class="sp"></span>${pill(KIND, rev.kind)}</div>
+      ${r.source === 'sample' ? '<p class="wb-note warn" role="note"><b>Sample data.</b> Sample mode never saves anything.</p>' : ''}
+      <h2>${esc(d.fields.title || '(untitled)')}</h2>
+      <p class="small">Sent by ${esc(rev.submittedBy || 'unknown')} on ${esc(fmtDate(rev.submittedAt))}. ${rev.kind === 'listing' ? 'Approving publishes it on the website right away.' : rev.kind === 'edit' ? 'Approving changes the live campaign right away.' : ''}</p>
+      ${body}
+      <div data-ed="decide">${st.approver && st.edit && r.source !== 'sample' ? `
+        <div class="wb-row"><label for="ed_note">Note to the author (needed to request changes or reject)</label><textarea id="ed_note" rows="3" maxlength="500"></textarea></div>
+        <div class="wb-actions"><button class="wb-btn primary" data-act="approve">Approve and publish</button><button class="wb-btn" data-act="request-changes" ${rev.kind === 'show' ? 'disabled' : ''}>Request changes</button><button class="wb-btn danger" data-act="reject">Reject</button>
+        <a class="wb-btn ghost" href="#/website/edit/${esc(d.id)}">Open in editor</a></div>`
+        : `<p class="wb-note info" role="note">${st.edit ? 'Only an approver can decide this.' : 'Editing is not switched on.'}</p><div class="wb-actions"><a class="wb-btn" href="#/website/edit/${esc(d.id)}">Open in editor</a></div>`}</div>
+      <div class="wb-savestate small" data-ed="msg" role="status" aria-live="polite"></div>
+      <div data-ed="confirm"></div></div>`;
+    const wrap = view.firstElementChild, msg = wrap.querySelector('[data-ed="msg"]'), confirmBox = wrap.querySelector('[data-ed="confirm"]');
+    wrap.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b || b.disabled) return;
+      const act = b.dataset.act, note = (wrap.querySelector('#ed_note') || {}).value || '';
+      const act2 = async () => {
+        confirmBox.innerHTML = '';
+        msg.textContent = 'Working…';
+        const body2 = act === 'approve' ? { action: 'approve', campaignId: d.id, revisionId: rev.id } : { action: act, campaignId: d.id, revisionId: rev.id, note: note.trim() };
+        const res = await send(body2);
+        if (!res.ok) { msg.textContent = 'Not done: ' + (res.error || 'unknown problem'); return; }
+        E.pending = null;
+        wrap.querySelector('[data-ed="decide"]').innerHTML = `<p class="wb-note info" role="status"><b>Done.</b> ${act === 'approve' ? (res.selfApproved ? 'Approved. It was your own change, so this is recorded as self-approved.' : 'Approved and published.') : act === 'reject' ? 'Rejected.' : 'Sent back for changes.'}${res.auditLogged === false ? ' The change was made but the log entry could not be saved. Tell whoever runs the website.' : ''} <a href="#/website/approval">Back to Needs approval</a></p>`;
+        msg.textContent = '';
+      };
+      if (act !== 'approve' && !note.trim()) { msg.textContent = 'Write a short note first. The author will see it.'; return; }
+      if (act === 'approve') {
+        confirmBox.innerHTML = `<div class="wb-note warn" role="alertdialog" aria-label="Approve"><b>Approve and publish?</b> ${rev.kind === 'show' ? 'It becomes visible on the website right away.' : 'The website changes right away.'}
+          <div class="wb-actions"><button class="wb-btn primary" data-ok="1">Approve</button><button class="wb-btn" data-cancel="1">Cancel</button></div></div>`;
+        confirmBox.querySelector('[data-cancel]').addEventListener('click', () => { confirmBox.innerHTML = ''; });
+        confirmBox.querySelector('[data-ok]').addEventListener('click', act2);
+        confirmBox.querySelector('[data-ok]').focus();
+      } else act2();
+    });
+  }
+
+  /* ----------------------------------------------------------------- trash */
+  async function renderTrash(view, mine) {
+    view.innerHTML = `<div class="wb">${skeleton('Loading the trash')}</div>`;
+    const st = await loadStatus();
+    const r = await getJson('approvals?view=trash&page=1&pageSize=25');
+    if (!live(view, mine)) return;
+    if (!r.ok) { view.innerHTML = `<div class="wb">${errorBox('the trash', r)}</div>`; view.querySelector('[data-ed="retry"]').addEventListener('click', () => renderTrash(view, mine)); return; }
+    const d = r.data;
+    view.innerHTML = `<div class="wb"><div class="wb-pagehead"><p>Campaigns you moved to the trash. Restoring one puts it back as it was (a draft). Nothing here is public.</p></div>
+      ${d.total === 0 ? '<div class="wb-empty"><b>The trash is empty</b></div>' : `<div class="wb-queue">${d.items.map((i) => `<div class="q"><div class="who"><b>${esc(i.title || '(untitled)')}</b><span>${esc(i.brand || '')} · moved ${esc(fmtDate(i.trashedAt))}${i.trashedBy ? ' by ' + esc(i.trashedBy) : ''}</span></div>
+        <div class="side">${st.edit && r.source !== 'sample' ? `<button class="wb-btn xs" data-restore="${esc(i.campaignId)}">Restore</button>` : ''}</div></div>`).join('')}</div>${d.total > d.items.length ? `<p class="small">Showing the newest ${d.items.length} of ${d.total}.</p>` : ''}`}
+      <div class="wb-savestate small" data-ed="msg" role="status" aria-live="polite"></div></div>`;
+    view.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      const res = await send({ action: 'restore', campaignId: b.dataset.restore });
+      if (res.ok) renderTrash(view, mine); else { b.disabled = false; view.querySelector('[data-ed="msg"]').textContent = 'Not restored: ' + (res.error || 'unknown problem'); }
+    }));
+  }
+
+  /* ------------------------------------------------------------ entry point */
+  function render(view, item, param) {
+    const mine = ++E.seq;
+    if (item === 'approval') return renderQueue(view, mine);
+    if (item === 'review') return renderReview(view, mine, param);
+    if (item === 'edit') return renderEdit(view, mine, param);
+    if (item === 'trash') return renderTrash(view, mine);
+    view.innerHTML = '<div class="wb"><div class="wb-empty"><b>Not found</b></div></div>';
+  }
+
+  const api = { render, count: () => E.pending, _t: { toForm, fromForm, FIELDS, NAMES, esc } };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.WebsiteEditor = api;
+})(typeof window !== 'undefined' ? window : globalThis);

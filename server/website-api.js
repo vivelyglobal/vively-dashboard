@@ -70,7 +70,10 @@ const ROUTES = {
     campaignId: { type: "pattern", re: /^[a-f0-9]{24}$/ } } },
   campaigns: { path: "/admin-service-campaigns", params: { ...PAGING, ...TEST,
     sort: { type: "enum", values: ["created_desc", "created_asc", "title_asc"] },
-    status: { type: "enum", values: CAMPAIGN_STATUSES.concat(["legacy"]) } } }
+    status: { type: "enum", values: CAMPAIGN_STATUSES.concat(["legacy"]) } } },
+  /* R2: one campaign in full (for the editor) and the approval queue / trash */
+  campaign: { path: "/admin-service-campaign-detail", required: ["id"], params: { id: { type: "pattern", re: /^[a-f0-9]{24}$/ } } },
+  approvals: { path: "/admin-service-approvals", params: { ...PAGING, view: { type: "enum", values: ["queue", "trash"] } } }
 };
 
 /* Returns { ok: true, value: {name: canonicalString}, force } or { ok: false }.
@@ -290,10 +293,78 @@ function shapeCampaigns(p) {
   return out;
 }
 
+/* ---- R2: campaign detail, approvals ------------------------------------
+   Campaign text is the campaign's own business text, not creator data, so it is
+   NOT masked (masking would corrupt a save). It is only stripped of control
+   characters and capped; every screen escapes it. Who-can-apply is stored by
+   the website but never passed to the browser. */
+const CONTROL_KEEP_NL = new RegExp("[" + [[0, 8], [11, 12], [14, 31], [127, 127]].map(([a, b]) => String.fromCharCode(a) + "-" + String.fromCharCode(b)).join("") + "]", "g");
+const longText = (v, max) => (typeof v === "string" ? v.replace(CONTROL_KEEP_NL, "").slice(0, max) : "");
+const plain = (v, max) => (typeof v === "string" ? v.replace(CONTROL_RE, " ").slice(0, max) : "");
+/* a staff address (not creator data); anything that is not shaped like one is dropped */
+const staff = (v) => (typeof v === "string" && /^[^\s@<>"']{1,64}@[^\s@<>"']{1,120}$/.test(v.trim()) ? v.trim().toLowerCase() : "");
+const EDIT_STATES = ["draft", "pending_review", "revision_requested", "rejected", "live", "hidden", "trashed", "locked"];
+const REVISION_KINDS = ["listing", "edit", "show"];
+const REVISION_STATES = ["draft", "pending", "changes_requested"];
+const CONTENT_NAMES = ["title", "brand", "category", "description", "location", "experienceType", "contentType", "platform",
+  "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience"];
+
+function shapeFields(f) {
+  const o = isPlainObj(f) ? f : {}, out = {};
+  const s = (k, max) => { if (o[k] !== undefined && o[k] !== null) out[k] = plain(typeof o[k] === "number" ? String(o[k]) : o[k], max); };
+  s("title", 200); s("brand", 200); s("category", 100); s("location", 200); s("experienceType", 200); s("contentType", 200);
+  s("platform", 100); s("minFollowers", 50); s("budget", 100); s("deadline", 40); s("imageUrl", 500);
+  if (o.description !== undefined && o.description !== null) out.description = longText(o.description, 5000);
+  if (o.spots === null || int(o.spots) !== null) { if (o.spots !== undefined) out.spots = o.spots === null ? null : int(o.spots); }
+  if (Array.isArray(o.guidelines)) out.guidelines = o.guidelines.slice(0, 50).map((g) => plain(g, 500));
+  if (Array.isArray(o.targetAudience)) out.targetAudience = o.targetAudience.slice(0, 30).filter(isPlainObj).map((r) => ({ label: plain(r.label, 100), value: plain(r.value, 300) }));
+  return out;
+}
+function isPlainObj(v) { return v && typeof v === "object" && !Array.isArray(v); }
+
+function shapeDetail(p) {
+  needObj(p, "payload");
+  const state = oneOf(p.state, EDIT_STATES, null);
+  if (!state || typeof p.id !== "string" || !/^[a-f0-9]{24}$/.test(p.id)) throw new BadShape("detail");
+  let revision = null;
+  if (p.revision) {
+    const r = needObj(p.revision, "revision");
+    const kind = oneOf(r.kind, REVISION_KINDS, null), rs = oneOf(r.state, REVISION_STATES, null);
+    if (!kind || !rs || typeof r.id !== "string" || !/^[a-f0-9]{24}$/.test(r.id) || int(r.version) === null) throw new BadShape("revision");
+    revision = { id: r.id, kind, state: rs, version: r.version, fields: shapeFields(r.fields), submittedBy: staff(r.submittedBy),
+      submittedAt: day(r.submittedAt), reviewNote: longText(r.reviewNote, 500) };
+  }
+  return {
+    id: p.id, state, status: plain(p.status, 30), isActive: p.isActive === true, hidden: p.hidden === true, closed: p.closed === true,
+    trashed: p.trashed === true, version: needInt(p.version, "version"), fields: shapeFields(p.fields), reviewNote: longText(p.reviewNote, 500),
+    approvedBy: staff(p.approvedBy), approvedAt: day(p.approvedAt), submittedBy: staff(p.submittedBy), createdAt: day(p.createdAt), updatedAt: day(p.updatedAt), revision
+  };
+}
+
+function shapeApprovals(p) {
+  const { list, out } = page(p);
+  out.view = oneOf(p.view, ["queue", "trash"], "queue");
+  if (out.view === "trash") {
+    out.items = list.map((r) => ({ campaignId: plain(r.campaignId, 40), title: plain(r.title, 150), brand: plain(r.brand, 100), trashedAt: day(r.trashedAt), trashedBy: staff(r.trashedBy) }));
+    return out;
+  }
+  const c = isPlainObj(p.counts) ? p.counts : {};
+  out.counts = { listing: int(c.listing) || 0, edit: int(c.edit) || 0, show: int(c.show) || 0 };
+  out.items = list.map((r) => ({
+    revisionId: plain(r.revisionId, 40), campaignId: plain(r.campaignId, 40), kind: oneOf(r.kind, REVISION_KINDS, "edit"),
+    title: plain(r.title, 150), brand: plain(r.brand, 100),
+    changedFields: (Array.isArray(r.changedFields) ? r.changedFields : []).filter((n) => CONTENT_NAMES.concat(["applyRules"]).indexOf(n) !== -1).slice(0, 30),
+    submittedBy: staff(r.submittedBy), submittedAt: day(r.submittedAt)
+  }));
+  return out;
+}
+
 ROUTES.overview.shape = shapeOverview;
 ROUTES.creators.shape = shapeCreators;
 ROUTES.applications.shape = shapeApplications;
 ROUTES.campaigns.shape = shapeCampaigns;
+ROUTES.campaign.shape = shapeDetail;
+ROUTES.approvals.shape = shapeApprovals;
 
 /* ---- talking to the website ------------------------------------------- */
 
@@ -404,10 +475,16 @@ function mountWebsiteApi(app, deps) {
 
   const noStore = (res) => res.set("Cache-Control", "no-store");
 
+  /* R2: the one write route (POST /api/website/edit), in its own file. It is
+     mounted here so it sits behind the same two guards and BEFORE the
+     catch-all at the bottom. */
+  const edit = require("./website-edit.js").mount(app, { env, fetchImpl, now, guard, readCfg: cfg, invalidate: () => cache.clear() });
+
   app.get("/api/website/status", guard((req, res) => {
     noStore(res);
+    const info = edit.info(req);
     res.json({ ok: true, mode: cfg.mode === "off" ? "off" : cfg.mode === "mock" ? "sample" : "live",
-      reason: cfg.mode === "off" ? cfg.reason : undefined, readOnly: true });
+      reason: cfg.mode === "off" ? cfg.reason : undefined, readOnly: info.edit !== "on", edit: info.edit, approver: info.approver });
   }));
 
   for (const name of Object.keys(ROUTES)) {
@@ -415,6 +492,7 @@ function mountWebsiteApi(app, deps) {
       noStore(res);
       const q = parseParams(req.query, ROUTES[name].params);
       if (!q.ok) return fail(res, 400, "bad_request");
+      if ((ROUTES[name].required || []).some((k) => !q.value[k])) return fail(res, 400, "bad_request");
       if (cfg.mode === "off") return fail(res, 503, "not_configured");
       try {
         const r = await obtain(name, q.value, q.force);
@@ -435,7 +513,7 @@ function mountWebsiteApi(app, deps) {
   app.all("/api/website/*", guard((req, res) => {
     noStore(res);
     if (req.method === "GET" || req.method === "HEAD") return res.status(404).json({ ok: false, code: "not_found", error: "No such website view." });
-    res.set("Allow", "GET").status(405).json({ ok: false, code: "read_only", error: "The Website section is read-only for now." });
+    res.set("Allow", "GET").status(405).json({ ok: false, code: "read_only", error: "Changes go through POST /api/website/edit only." });
   }));
 }
 
