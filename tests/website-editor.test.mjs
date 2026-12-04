@@ -34,3 +34,8 @@ test('the browser file holds no key, signing material or website address, and us
   assert.doesNotMatch(t, /SERVICE_KEY|SIGNING_KEY|x-vively|approval-note|localStorage|sessionStorage|eval\(|new Function|document\.write/);
   assert.doesNotMatch(t, /https?:\/\//);
 });
+
+test('the review screen sends the revision version it showed with every decision', () => {
+  const t = fs.readFileSync(new URL('../website-section/editor.js', import.meta.url), 'utf8');
+  assert.equal((t.match(/expectedRevisionVersion: rev\.version/g) || []).length, 2);
+});

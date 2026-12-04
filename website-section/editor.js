@@ -358,7 +358,7 @@
       const act2 = async () => {
         confirmBox.innerHTML = '';
         msg.textContent = 'Working…';
-        const body2 = act === 'approve' ? { action: 'approve', campaignId: d.id, revisionId: rev.id } : { action: act, campaignId: d.id, revisionId: rev.id, note: note.trim() };
+        const body2 = act === 'approve' ? { action: 'approve', campaignId: d.id, revisionId: rev.id, expectedRevisionVersion: rev.version } : { action: act, campaignId: d.id, revisionId: rev.id, expectedRevisionVersion: rev.version, note: note.trim() };
         const res = await send(body2);
         if (!res.ok) { msg.textContent = 'Not done: ' + (res.error || 'unknown problem'); return; }
         E.pending = null;

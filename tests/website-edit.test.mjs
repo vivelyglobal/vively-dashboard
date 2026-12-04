@@ -97,9 +97,9 @@ test('parseEdit: every action is accepted in its right shape and nothing else', 
     { action: 'create', fields: { title: 'T' } },
     SAVE, { action: 'save', campaignId: CID, expectedVersion: 0, expectedRevisionVersion: 3, fields: { spots: null, deadline: '2026-12-31', guidelines: ['a'], targetAudience: [{ label: 'a', value: 'b' }] } },
     { action: 'submit', campaignId: CID, expectedVersion: 2 },
-    { action: 'approve', campaignId: CID, revisionId: RID },
-    { action: 'request-changes', campaignId: CID, revisionId: RID, note: 'Please fix' },
-    { action: 'reject', campaignId: CID, revisionId: RID, note: 'No' },
+    { action: 'approve', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2 },
+    { action: 'request-changes', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2, note: 'Please fix' },
+    { action: 'reject', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2, note: 'No' },
     { action: 'withdraw', campaignId: CID, revisionId: RID },
     ...['unpublish', 'hide', 'request-show', 'trash', 'restore'].map((action) => ({ action, campaignId: CID }))
   ];
@@ -117,8 +117,8 @@ test('parseEdit: unknown action, extra keys, bad ids, versions, operators, unkno
     f({ guidelines: 'a' }), f({ targetAudience: [{ label: 'a', value: 'b', extra: 1 }] }), f([]),
     { action: 'create', fields: {} }, { action: 'create' },
     { action: 'approve', campaignId: CID }, { action: 'approve', campaignId: CID, revisionId: 'zz' },
-    { action: 'reject', campaignId: CID, revisionId: RID }, { action: 'reject', campaignId: CID, revisionId: RID, note: '  ' },
-    { action: 'reject', campaignId: CID, revisionId: RID, note: 'x'.repeat(501) },
+    { action: 'reject', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2 }, { action: 'reject', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2, note: '  ' },
+    { action: 'reject', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2, note: 'x'.repeat(501) },
     { action: 'hide', campaignId: CID, revisionId: RID }, { action: 'hide' }
   ];
   for (const b of bad) assert.equal(edit.parseEdit(b).ok, false, JSON.stringify(b));
@@ -126,7 +126,7 @@ test('parseEdit: unknown action, extra keys, bad ids, versions, operators, unkno
 
 /* ---- the signed note ------------------------------------------------------- */
 test('the note verifies with the public key and is bound to route, action, campaign, revision, actor, time and body', () => {
-  const body = { action: 'approve', campaignId: CID, revisionId: RID };
+  const body = { action: 'approve', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2 };
   const note = edit.signNote(body, 'Approver@Example.test', KP.privateKey, 1700000000000);
   const [v, p, sig] = note.split('.');
   assert.equal(v, 'v1');
@@ -212,12 +212,12 @@ test('the actor is always the signed-in account, never something the browser say
 test('approve, reject and request changes need ADMIN_EMAILS; the rest do not', async () => {
   const c = await boot();
   try {
-    for (const b of [{ action: 'approve', campaignId: CID, revisionId: RID }, { action: 'reject', campaignId: CID, revisionId: RID, note: 'n' }, { action: 'request-changes', campaignId: CID, revisionId: RID, note: 'n' }]) {
+    for (const b of [{ action: 'approve', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2 }, { action: 'reject', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2, note: 'n' }, { action: 'request-changes', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2, note: 'n' }]) {
       const r = await post(c, b, { user: 'staff' });
       assert.equal(r.status, 403, b.action); assert.equal(r.json.code, 'not_approver');
     }
     assert.equal(c.calls.length, 0);
-    assert.equal((await post(c, { action: 'approve', campaignId: CID, revisionId: RID }, { user: 'approver' })).status, 200);
+    assert.equal((await post(c, { action: 'approve', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2 }, { user: 'approver' })).status, 200);
     for (const b of [SAVE, { action: 'hide', campaignId: CID }, { action: 'withdraw', campaignId: CID, revisionId: RID }, { action: 'trash', campaignId: CID }]) {
       assert.equal((await post(c, b, { user: 'staff' })).status, 200, b.action);
     }
@@ -226,7 +226,7 @@ test('approve, reject and request changes need ADMIN_EMAILS; the rest do not', a
 test('ADMIN_EMAILS empty or unset means nobody can approve', async () => {
   for (const env of [{ ...ENV, ADMIN_EMAILS: '' }, { ...ENV, ADMIN_EMAILS: undefined }]) {
     const c = await boot({ env });
-    try { assert.equal((await post(c, { action: 'approve', campaignId: CID, revisionId: RID }, { user: 'approver' })).status, 403); assert.equal(c.calls.length, 0); }
+    try { assert.equal((await post(c, { action: 'approve', campaignId: CID, revisionId: RID, expectedRevisionVersion: 2 }, { user: 'approver' })).status, 403); assert.equal(c.calls.length, 0); }
     finally { c.close(); }
   }
 });
@@ -367,5 +367,25 @@ test('approvals: queue and trash are shaped; unknown fields and names are droppe
     assert.equal(t.items[0].trashedAt, '2026-12-01'); assert.equal(t.items[0].x, undefined);
     assert.equal((await c.call('/api/website/approvals?view=all')).status, 400);
     assert.equal((await c.call('/api/website/approvals', { user: 'other' })).status, 403);
+  } finally { c.close(); }
+});
+
+/* ---- R2 review fix: a decision names the revision version the reviewer saw ---- */
+test('approve, reject and request changes need expectedRevisionVersion (a whole number); it is forwarded and covered by the signed note', async () => {
+  const base = { campaignId: CID, revisionId: RID };
+  for (const b of [{ action: 'approve', ...base }, { action: 'reject', ...base, note: 'n' }, { action: 'request-changes', ...base, note: 'n' },
+    { action: 'approve', ...base, expectedRevisionVersion: -1 }, { action: 'approve', ...base, expectedRevisionVersion: '2' }, { action: 'approve', ...base, expectedRevisionVersion: 1.5 }]) {
+    assert.equal(edit.parseEdit(b).ok, false, JSON.stringify(b));
+  }
+  const c = await boot();
+  try {
+    assert.equal((await post(c, { action: 'approve', ...base }, { user: 'approver' })).status, 400);
+    assert.equal(c.calls.length, 0);
+    assert.equal((await post(c, { action: 'approve', ...base, expectedRevisionVersion: 7 }, { user: 'approver' })).status, 200);
+    const w = c.writes()[0];
+    assert.equal(JSON.parse(w.init.body).expectedRevisionVersion, 7);
+    const n = JSON.parse(Buffer.from(w.init.headers['x-vively-approval-note'].split('.')[1], 'base64url').toString());
+    assert.equal(n.bodyHash, edit.bodyHash({ action: 'approve', ...base, expectedRevisionVersion: 7 }));
+    assert.notEqual(n.bodyHash, edit.bodyHash({ action: 'approve', ...base, expectedRevisionVersion: 8 }));
   } finally { c.close(); }
 });

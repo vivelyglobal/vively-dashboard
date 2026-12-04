@@ -50,9 +50,10 @@ const ACTIONS = {
   create:            { keys: ["fields"], need: ["fields"] },
   save:              { keys: ["campaignId", "fields", "expectedVersion", "expectedRevisionVersion"], need: ["campaignId", "fields", "expectedVersion"] },
   submit:            { keys: ["campaignId", "expectedVersion", "expectedRevisionVersion"], need: ["campaignId", "expectedVersion"] },
-  approve:           { keys: ["campaignId", "revisionId"], need: ["campaignId", "revisionId"], approver: true },
-  "request-changes": { keys: ["campaignId", "revisionId", "note"], need: ["campaignId", "revisionId", "note"], approver: true },
-  reject:            { keys: ["campaignId", "revisionId", "note"], need: ["campaignId", "revisionId", "note"], approver: true },
+  /* a decision names the exact revision version the reviewer was shown */
+  approve:           { keys: ["campaignId", "revisionId", "expectedRevisionVersion"], need: ["campaignId", "revisionId", "expectedRevisionVersion"], approver: true },
+  "request-changes": { keys: ["campaignId", "revisionId", "expectedRevisionVersion", "note"], need: ["campaignId", "revisionId", "expectedRevisionVersion", "note"], approver: true },
+  reject:            { keys: ["campaignId", "revisionId", "expectedRevisionVersion", "note"], need: ["campaignId", "revisionId", "expectedRevisionVersion", "note"], approver: true },
   withdraw:          { keys: ["campaignId", "revisionId"], need: ["campaignId", "revisionId"] },
   unpublish:         { keys: ["campaignId"], need: ["campaignId"] },
   hide:              { keys: ["campaignId"], need: ["campaignId"] },
