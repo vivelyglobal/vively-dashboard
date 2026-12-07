@@ -344,6 +344,7 @@
       <p class="small">Sent by ${esc(rev.submittedBy || 'unknown')} on ${esc(fmtDate(rev.submittedAt))}. ${rev.kind === 'listing' ? 'Approving publishes it on the website right away.' : rev.kind === 'edit' ? 'Approving changes the live campaign right away.' : ''}</p>
       ${body}
       <div data-ed="decide">${st.approver && st.edit && r.source !== 'sample' ? `
+        <p class="wb-note warn" role="note" data-ed="brandwarn"><b>The brand can see this note.</b> Write it as if the brand will read it. Do not put internal comments, staff names or private details in it.</p>
         <div class="wb-row"><label for="ed_note">Note to the author (needed to request changes or reject)</label><textarea id="ed_note" rows="3" maxlength="500"></textarea></div>
         <div class="wb-actions"><button class="wb-btn primary" data-act="approve">Approve and publish</button><button class="wb-btn" data-act="request-changes" ${rev.kind === 'show' ? 'disabled' : ''}>Request changes</button><button class="wb-btn danger" data-act="reject">Reject</button>
         <a class="wb-btn ghost" href="#/website/edit/${esc(d.id)}">Open in editor</a></div>`

@@ -39,3 +39,9 @@ test('the review screen sends the revision version it showed with every decision
   const t = fs.readFileSync(new URL('../website-section/editor.js', import.meta.url), 'utf8');
   assert.equal((t.match(/expectedRevisionVersion: rev\.version/g) || []).length, 2);
 });
+
+test('the review screen warns that the note can be seen by the brand', () => {
+  const t = fs.readFileSync(new URL('../website-section/editor.js', import.meta.url), 'utf8');
+  assert.match(t, /The brand can see this note\./);
+  assert.ok(t.indexOf('The brand can see this note.') < t.indexOf('id="ed_note"'), 'the warning sits above the note box');
+});
