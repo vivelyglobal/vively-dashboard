@@ -8,6 +8,9 @@
    (admin-service-campaign-write). The website checks everything again; it is
    the authority, this is the first gate.
 
+   POST /api/website/upload passes one picture the same way (same checks 1, 2,
+   5 and 6) to admin-service-image-upload and returns the stored address.
+
    Order of checks, each one refuses:
      1. staff session + two-step sign-in (requireStaff) and the section's own
         named list (WEBSITE_SECTION_EMAILS), both from website-api.js;
@@ -38,6 +41,11 @@ const NOTE_HEADER = "x-vively-approval-note";
 const NOTE_LABEL = "vively-approval-note-v1\n";
 const WRITE_PATH = "/admin-service-campaign-write";
 const TIMEOUT_MS = 8000;
+const UPLOAD_PATH = "/admin-service-image-upload";
+const UPLOAD_TIMEOUT_MS = 30000;
+const UPLOADS_PER_MINUTE = 10;    /* per person; ASSUMED, same as the website's own upload limit */
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_BYTES = 256 * 1024;
 const WRITES_PER_MINUTE = 30;     /* per person; the website also limits all writes to 20 a minute */
 
@@ -78,6 +86,7 @@ const FIELDS = {
     return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : undefined;
   },
   imageUrl: text(500),
+  campaignKind: (v) => (v === "" || v === "visit" || v === "product" ? v : undefined),
   guidelines: (v) => (Array.isArray(v) && v.length <= 50 && v.every((g) => typeof g === "string" && g.length <= 500) ? v : undefined),
   targetAudience: (v) => (Array.isArray(v) && v.length <= 30 && v.every((r) => r && typeof r === "object" && !Array.isArray(r) &&
     Object.keys(r).every((k) => k === "label" || k === "value") && typeof r.label === "string" && typeof r.value === "string" && r.label.length <= 100 && r.value.length <= 300)
@@ -116,6 +125,22 @@ function parseEdit(raw) {
   return { ok: true, body, approver: spec.approver === true };
 }
 
+/* ---- image upload ------------------------------------------------------- */
+
+/* The browser sends one picture as base64 text. Nothing is ever fetched from an
+   address. The website checks the real bytes again before storing them. */
+function parseUpload(raw) {
+  if (!isObj(raw) || Object.keys(raw).some((k) => k !== "contentType" && k !== "file")) return { ok: false };
+  const { contentType, file } = raw;
+  if (IMAGE_TYPES.indexOf(contentType) === -1 || typeof file !== "string" || !file) return { ok: false };
+  if (file.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4) return { ok: false, tooLarge: true };
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(file)) return { ok: false };
+  return { ok: true, body: { action: "upload", contentType, file } };
+}
+/* only the two kinds of address the website's own storage produces */
+const storedImage = (u) => typeof u === "string" && u.length <= 500 &&
+  (/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_\-./,%]+$/.test(u) || /^\/assets\/uploads\/[A-Za-z0-9._-]{1,120}$/.test(u)) && u.indexOf("..") === -1;
+
 /* ---- the signed note ----------------------------------------------------- */
 
 /* Same output for the same data whatever the key order: sorted keys, no spaces.
@@ -128,9 +153,9 @@ function canonicalJson(value) {
 }
 const bodyHash = (body) => crypto.createHash("sha256").update(canonicalJson(body), "utf8").digest("hex");
 
-function signNote(body, actor, privateKey, nowMs) {
+function signNote(body, actor, privateKey, nowMs, route) {
   const payload = {
-    v: 1, route: "admin-service-campaign-write", action: body.action,
+    v: 1, route: route || WRITE_PATH.slice(1), action: body.action,
     campaignId: body.campaignId === undefined ? null : body.campaignId,
     revisionId: body.revisionId === undefined ? null : body.revisionId,
     actor: String(actor).toLowerCase(), iat: nowMs,
@@ -216,9 +241,22 @@ const MESSAGES = {
   upstream_refused: "The website refused the dashboard's key or approval note.",
   upstream_busy: "The website asked the dashboard to slow down. Try again in a minute.",
   upstream_off: "Editing is not switched on at the website yet.",
+  site_not_approver: "The website does not list you as an approver. Whoever runs the website needs to add your email to its approver list.",
+  site_own_change: "You cannot approve your own change when there is more than one approver. Ask another approver to approve it.",
+  site_no_approvers: "The website has no approvers set up yet. Whoever runs the website needs to add one.",
   upstream_error: "The website returned an error.",
+  bad_image: "Upload a JPEG, PNG, WebP or GIF picture.",
+  too_large: "That picture is too large. The most is 5 MB.",
   bad_response: "The website sent an answer the dashboard could not read."
 };
+
+/* The website's three approval refusals (403), matched word for word. Anything
+   else it says is never shown; the person gets the generic message. */
+const APPROVAL_REFUSALS = new Map([
+  ["Only an approver can do this", "site_not_approver"],
+  ["You cannot approve your own change when there is more than one approver", "site_own_change"],
+  ["No approvers are set up", "site_no_approvers"]
+]);
 
 /* ---- mounting ------------------------------------------------------------------ */
 
@@ -240,9 +278,9 @@ function mount(app, deps) {
   const who = (req) => String((req.session && req.session.email) || "").trim().toLowerCase();
   const isApprover = (req) => approvers.indexOf(who(req)) !== -1;
 
-  function limited(email) {
+  function limited(email, max = WRITES_PER_MINUTE) {
     const t = now(), list = (buckets.get(email) || []).filter((x) => t - x < 60000);
-    if (list.length >= WRITES_PER_MINUTE) { buckets.set(email, list); return true; }
+    if (list.length >= max) { buckets.set(email, list); return true; }
     list.push(t); buckets.set(email, list);
     if (buckets.size > 500) buckets.delete(buckets.keys().next().value);
     return false;
@@ -256,16 +294,16 @@ function mount(app, deps) {
 
   const fail = (res, status, code, extra) => res.status(status).json(Object.assign({ ok: false, code, error: MESSAGES[code] || "The change could not be made." }, extra || {}));
 
-  async function send(body, actor) {
+  async function send(body, actor, path = WRITE_PATH, shape = shapeResult, timeout = TIMEOUT_MS) {
     let res;
     try {
-      res = await fetchImpl(cfg.base + WRITE_PATH, {
+      res = await fetchImpl(cfg.base + path, {
         method: "POST",
-        headers: { [KEY_HEADER]: cfg.key, [NOTE_HEADER]: signNote(body, actor, cfg.signKey, now()),
+        headers: { [KEY_HEADER]: cfg.key, [NOTE_HEADER]: signNote(body, actor, cfg.signKey, now(), path.slice(1)),
           "content-type": "application/json", accept: "application/json", "user-agent": "vively-dashboard" },
         body: JSON.stringify(body),
         redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS)
+        signal: AbortSignal.timeout(timeout)
       });
     } catch (e) {
       const timedOut = e && (e.name === "TimeoutError" || e.name === "AbortError");
@@ -280,6 +318,7 @@ function mount(app, deps) {
     } catch (e) { return { status: 502, code: "bad_response" }; }
     let json = null;
     try { json = JSON.parse(text); } catch (e) { /* handled below */ }
+    if (res.status === 403 && isObj(json) && APPROVAL_REFUSALS.has(json.error)) return { status: 403, code: APPROVAL_REFUSALS.get(json.error) };
     if (res.status === 401 || res.status === 403) return { status: 502, code: "upstream_refused" };
     if (res.status === 429) return { status: 502, code: "upstream_busy" };
     if (res.status === 503) return { status: 502, code: "upstream_off" };
@@ -290,7 +329,7 @@ function mount(app, deps) {
       return { status: res.status, code: res.status === 409 ? "conflict" : "rejected", reason, missing };
     }
     if (!res.ok) return { status: 502, code: "upstream_error" };
-    try { return { status: 200, result: shapeResult(json) }; } catch (e) { return { status: 502, code: "bad_response" }; }
+    try { return { status: 200, result: shape(json) }; } catch (e) { return { status: 502, code: "bad_response" }; }
   }
 
   app.post("/api/website/edit", guard(async (req, res) => {
@@ -311,10 +350,32 @@ function mount(app, deps) {
     return fail(res, r.status, r.code);
   }));
 
+  const shapeUpload = (j) => {
+    if (!isObj(j) || j.ok !== true || !storedImage(j.imageUrl)) throw new Error("shape");
+    return { ok: true, imageUrl: j.imageUrl, auditLogged: j.auditLogged !== false };
+  };
+
+  app.post("/api/website/upload", guard(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!sameOrigin(req) || !req.is("application/json")) return fail(res, 403, "bad_origin");
+    const p = parseUpload(req.body);
+    if (!p.ok) return p.tooLarge ? fail(res, 413, "too_large") : fail(res, 400, "bad_image");
+    if (sample()) return fail(res, 503, "mock_read_only");
+    if (cfg.mode !== "live") return fail(res, 503, "not_configured");
+    if (limited("upload:" + who(req), UPLOADS_PER_MINUTE)) return fail(res, 429, "too_many");
+    const r = await send(p.body, who(req), UPLOAD_PATH, shapeUpload, UPLOAD_TIMEOUT_MS);
+    if (r.result) return res.json(r.result);
+    if (r.code === "conflict" || r.code === "rejected") {
+      return res.status(r.status).json({ ok: false, code: r.code, error: r.reason || "The website did not accept that picture." });
+    }
+    console.error("Website image upload failed (%s)", r.code);
+    return fail(res, r.status, r.code);
+  }));
+
   return {
     on: cfg.mode === "live" && !sample(),
     info: (req) => ({ edit: cfg.mode === "live" && !sample() ? "on" : "off", approver: isApprover(req) })
   };
 }
 
-module.exports = { mount, parseEdit, readEditConfig, canonicalJson, bodyHash, signNote, parseList, ACTIONS, FIELDS, KEY_HEADER, NOTE_HEADER, WRITE_PATH };
+module.exports = { mount, parseEdit, parseUpload, storedImage, UPLOAD_PATH, MAX_IMAGE_BYTES, readEditConfig, canonicalJson, bodyHash, signNote, parseList, ACTIONS, FIELDS, KEY_HEADER, NOTE_HEADER, WRITE_PATH };

@@ -307,13 +307,13 @@ const EDIT_STATES = ["draft", "pending_review", "revision_requested", "rejected"
 const REVISION_KINDS = ["listing", "edit", "show"];
 const REVISION_STATES = ["draft", "pending", "changes_requested"];
 const CONTENT_NAMES = ["title", "brand", "category", "description", "location", "experienceType", "contentType", "platform",
-  "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience"];
+  "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience", "campaignKind"];
 
 function shapeFields(f) {
   const o = isPlainObj(f) ? f : {}, out = {};
   const s = (k, max) => { if (o[k] !== undefined && o[k] !== null) out[k] = plain(typeof o[k] === "number" ? String(o[k]) : o[k], max); };
   s("title", 200); s("brand", 200); s("category", 100); s("location", 200); s("experienceType", 200); s("contentType", 200);
-  s("platform", 100); s("minFollowers", 50); s("budget", 100); s("deadline", 40); s("imageUrl", 500);
+  s("platform", 100); s("minFollowers", 50); s("budget", 100); s("deadline", 40); s("imageUrl", 500); s("campaignKind", 10);
   if (o.description !== undefined && o.description !== null) out.description = longText(o.description, 5000);
   if (o.spots === null || int(o.spots) !== null) { if (o.spots !== undefined) out.spots = o.spots === null ? null : int(o.spots); }
   if (Array.isArray(o.guidelines)) out.guidelines = o.guidelines.slice(0, 50).map((g) => plain(g, 500));

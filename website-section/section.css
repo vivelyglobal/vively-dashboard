@@ -184,3 +184,12 @@
 .wb .wb-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 340px; vertical-align: top; }
 .wb .wb-tbl th[scope=row] { text-align: left; font-weight: 500; color: var(--text-2); vertical-align: top; white-space: nowrap; }
 @media (max-width: 720px) { .wb .wb-btn { min-height: 44px; } .wb-form input[type=text], .wb-form input[type=number], .wb-form input[type=date], .wb-form textarea { min-height: 44px; } }
+
+/* campaign form: platform boxes, picture upload, copy prompt */
+.wb .wb-checks { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
+.wb .wb-checks legend { padding: 0; margin-bottom: 4px; }
+.wb .wb-checks .wb-check { margin-right: 16px; }
+.wb .wb-preview { display: block; max-width: 240px; max-height: 160px; border-radius: 8px; object-fit: cover; }
+.wb .wb-preview[hidden], .wb .wb-promptbox[hidden] { display: none; }
+.wb .wb-promptbar { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.wb-form .wb-checks.wb-row { flex-direction: row; flex-wrap: wrap; }
