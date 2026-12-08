@@ -11,7 +11,8 @@ const edit = require('../server/website-edit.js');
 const { toForm, fromForm, NAMES, esc } = editor._t;
 
 test('the editor offers exactly the fields the server relay accepts, and no others (no status, no isActive, no who-can-apply)', () => {
-  assert.deepEqual([...NAMES].sort(), Object.keys(edit.FIELDS).sort());
+  /* campaignKind has no box of its own: the editor sets it from the experience type */
+  assert.deepEqual([...NAMES, 'campaignKind'].sort(), Object.keys(edit.FIELDS).sort());
   for (const banned of ['status', 'isActive', 'approvedBy', 'applyRules', 'createdBy', 'hidden']) assert.ok(!NAMES.includes(banned), banned);
 });
 test('form text round-trips: lines for guidelines, "Label | Value" for audience, whole numbers or empty for spots', () => {
