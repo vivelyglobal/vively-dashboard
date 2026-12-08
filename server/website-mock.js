@@ -182,6 +182,21 @@ function payload(name, nowDate, query) {
       isActive: c.isActive, deadline: c.deadline, createdAt: instant(c.createdMs), updatedAt: instant(c.createdMs + DAY), applicationCount: c.applicationCount
     }));
   }
+  /* R2: editing needs the real website; sample mode answers with an empty queue
+     and shows any known sample campaign read-only (invented text). */
+  if (name === "approvals") {
+    return { view: q.view === "trash" ? "trash" : "queue", page: 1, pageSize: 25, total: 0, totalPages: 1, counts: { listing: 0, edit: 0, show: 0 }, items: [] };
+  }
+  if (name === "campaign") {
+    const c = m.campaigns.find((x) => x.id === q.id);
+    if (!c) throw new Error("unknown mock campaign");
+    return {
+      id: c.id, state: c.status === "published" || c.status === "application_closed" ? "live" : c.status === "pending_review" ? "pending_review" : c.status === "rejected" ? "rejected" : "draft",
+      status: c.status, isActive: c.isActive === true, hidden: false, closed: c.status === "application_closed", trashed: false, version: 1,
+      fields: { title: c.title, brand: c.brand, category: c.category, description: "Sample description. Invented text.", deadline: typeof c.deadline === "string" ? c.deadline.slice(0, 10) : "" },
+      reviewNote: "", approvedBy: "", approvedAt: "", submittedBy: "", createdAt: instant(c.createdMs), updatedAt: instant(c.createdMs + DAY), revision: null
+    };
+  }
   throw new Error("unknown mock route");
 }
 

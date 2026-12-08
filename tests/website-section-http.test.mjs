@@ -91,11 +91,11 @@ test('staff: sample data answers, labelled sample; writes are refused; unknown p
 });
 
 test('files: the browser files are served and carry no key or sample data; server files are not', async () => {
-  for (const p of ['/website-section/section.js', '/website-section/section.css']) {
+  for (const p of ['/website-section/section.js', '/website-section/editor.js', '/website-section/section.css']) {
     const r = await req(p); assert.equal(r.status, 200, p);
     assert.doesNotMatch(r.body, /sample_creator|SERVICE_KEY|x-vively-service-key/i, p + ' must not hold keys or sample records');
   }
-  for (const p of ['/server/website-api.js', '/server/website-mock.js', '/tests/website-api.test.mjs']) assert.equal((await req(p)).status, 404, p);
+  for (const p of ['/server/website-api.js', '/server/website-mock.js', '/server/website-edit.js', '/tests/website-api.test.mjs']) assert.equal((await req(p)).status, 404, p);
   const page = await req('/');
   assert.equal(page.status, 200);
   assert.match(page.body, /<script src="\/website-section\/section\.js"><\/script>/);
@@ -103,7 +103,7 @@ test('files: the browser files are served and carry no key or sample data; serve
 });
 
 test('the file on disk holds no key, email address or address of the website', () => {
-  for (const f of ['server/website-api.js', 'server/website-mock.js', 'website-section/section.js', 'website-section/section.css']) {
+  for (const f of ['server/website-api.js', 'server/website-mock.js', 'server/website-edit.js', 'website-section/section.js', 'website-section/editor.js', 'website-section/section.css']) {
     const t = fs.readFileSync(ROOT + f, 'utf8');
     assert.doesNotMatch(t, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, f + ' has an email-like string');
     assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\.(com|kr|app|io|net)/i, f + ' has a hard-coded address');

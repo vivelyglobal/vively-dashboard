@@ -158,3 +158,29 @@
   /* a wide table scrolls inside its own box rather than crushing its columns */
   .wb table.wb-tbl th, .wb table.wb-tbl td { white-space: nowrap; }
 }
+
+/* ---- Release R2: editing and approval screens ---- */
+.wb .wb-btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.wb .wb-btn.primary:hover { filter: brightness(1.08); background: var(--blue); }
+.wb .wb-btn.danger { border-color: var(--critical); color: var(--critical); }
+.wb .wb-btn.danger:hover { background: var(--surface-2); }
+.wb a.wb-btn { text-decoration: none; }
+.wb-form { max-width: 760px; }
+.wb-form h2 { font-size: 20px; margin: 0 0 8px; }
+.wb-form .wb-row { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; }
+.wb-form .wb-row label { font-size: 13px; font-weight: 500; color: var(--text-2); }
+.wb-form input[type=text], .wb-form input[type=number], .wb-form input[type=date], .wb-form textarea {
+  min-height: 40px; width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px;
+  color: var(--text); font: inherit; font-size: 14px; outline: none; }
+.wb-form textarea { resize: vertical; line-height: 1.5; }
+.wb-form input:focus, .wb-form textarea:focus { border-color: var(--blue-hi); }
+.wb-form input[readonly], .wb-form textarea[readonly] { opacity: .7; }
+.wb-form .wb-err { font-size: 12px; color: var(--critical); min-height: 0; }
+.wb-form .wb-err:empty { display: none; }
+.wb-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 16px 0 8px; }
+.wb-savestate { min-height: 20px; }
+.wb a.wb-qrow { display: flex; justify-content: space-between; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
+.wb a.wb-qrow:hover { background: var(--surface-2); }
+.wb .wb-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 340px; vertical-align: top; }
+.wb .wb-tbl th[scope=row] { text-align: left; font-weight: 500; color: var(--text-2); vertical-align: top; white-space: nowrap; }
+@media (max-width: 720px) { .wb .wb-btn { min-height: 44px; } .wb-form input[type=text], .wb-form input[type=number], .wb-form input[type=date], .wb-form textarea { min-height: 44px; } }
