@@ -37,8 +37,9 @@ test('visit scheduling follows the experience type without wiping product delive
   assert.equal(kindFor('Offline Visit Needed', '', ''), 'visit');
   assert.equal(kindFor('Online Only (No-visit)', 'x', 'visit'), '');
   assert.equal(kindFor('Online Only (No-visit)', 'x', 'product'), 'product');
-  assert.equal(kindFor('Hybrid Model', 'x', 'visit'), 'visit');
-  assert.equal(kindFor('Hybrid Model', 'Offline Visit Needed', 'visit'), '');
+  assert.equal(kindFor('Hybrid Model', '', ''), 'visit');
+  assert.equal(kindFor('Hybrid Model', 'x', 'product'), 'visit');
+  assert.equal(kindFor('Online Only (No-visit)', 'Hybrid Model', 'visit'), '');
   assert.equal(kindFor('x', 'x', 'visit'), 'visit');
   assert.equal(edit.parseEdit({ action: 'create', fields: { title: 'T', campaignKind: 'visit' } }).ok, true);
   assert.equal(edit.parseEdit({ action: 'create', fields: { title: 'T', campaignKind: 'other' } }).ok, false);
@@ -56,6 +57,15 @@ test('copy prompt: carries the text and campaign context with the rules, and lea
     'Do not invent facts, offers', 'Keep any disclosure wording', 'No medical, treatment or result claims', '5000 characters', 'Use #ad.', '2026-12-01 to 2026-12-31', '200,000 KRW']) assert.ok(p.includes(s), s);
   assert.ok(!p.includes('someone@example.test') && !p.includes('1234-5678'));
   assert.match(p, /\n"""\nVisit us/);
+});
+test('copy prompt: a phone number beside a date is removed and the date is kept', () => {
+  for (const [text, want] of [
+    ['from 2026-12-01 010-1234-5678', 'from 2026-12-01 [contact removed]'],
+    ['010-1234-5678 2026-12-01', '[contact removed] 2026-12-01'],
+    ['2026-12-01 010-1234-5678 2026-12-31', '2026-12-01 [contact removed] 2026-12-31'],
+    ['call +82 10 1234 5678.', 'call [contact removed].'],
+    ['2026-12-01 - 2026-12-31', '2026-12-01 - 2026-12-31']
+  ]) assert.ok(buildPrompt({ category: 'Dining', description: text }).includes('\n"""\n' + want + '\n"""'), text);
 });
 test('copy prompt: the medical rule is for skincare and clinic campaigns; an empty description gives nothing', () => {
   assert.match(buildPrompt({ category: 'Beauty & Care', description: 'x' }), /No medical/);

@@ -114,7 +114,7 @@
 
   /* ---------------------------------------------------------- field helpers */
   const FIELDS = [
-    ['title', 'Title', 'text', 200], ['brand', 'Brand', 'text', 200], ['category', 'Category', 'select', 100, 'On the website, Skincare & Beauty shows as "Beauty & Care" and Restaurant shows as "Dining".'], ['description', 'Description', 'textarea', 5000],
+    ['title', 'Title', 'text', 200], ['brand', 'Brand', 'text', 200], ['category', 'Category', 'select', 100], ['description', 'Description', 'textarea', 5000],
     ['location', 'Location', 'text', 200], ['experienceType', 'Experience type', 'select', 200], ['contentType', 'Content type', 'select', 200], ['platform', 'Platforms (choose at least one)', 'platforms', 100],
     ['minFollowers', 'Minimum followers', 'text', 50], ['budget', 'Budget or reward', 'text', 100], ['spots', 'Number of spots', 'number'], ['deadline', 'Application deadline', 'date'],
     ['imageUrl', 'Image', 'image', 500, 'Upload a file (JPEG, PNG, WebP or GIF, up to 5 MB), or paste a link from an approved image host. Other links are refused.'],
@@ -154,9 +154,8 @@
      choosing the old type again gives the old setting back. */
   const kindFor = (type, wasType, wasKind) => {
     if (type === wasType) return wasKind;
-    if (type === 'Offline Visit Needed') return 'visit';
+    if (type === 'Offline Visit Needed' || type === 'Hybrid Model') return 'visit';
     if (type === 'Online Only (No-visit)') return wasKind === 'visit' ? '' : wasKind;
-    if (type === 'Hybrid Model' && wasType === 'Offline Visit Needed' && wasKind === 'visit') return '';
     return wasKind;
   };
 
@@ -167,9 +166,13 @@
 
   /* ---- "Copy prompt": text for the person to paste into their own AI chat.
      Built here in the browser, never sent anywhere by this page. ---- */
+  /* a run of digits can hold a date and a phone number side by side: dates are
+     kept, and each other piece with 9 or more digits is removed */
+  const hidePhones = (run) => run.split(/(\d{4}-\d{2}-\d{2})/).map((part, i) => (i % 2 === 0 && part.replace(/\D/g, '').length >= 9
+    ? part.replace(/[+(]?\d.*\d/, '[contact removed]') : part)).join('');
   const redact = (s) => String(s || '')
     .replace(/[^\s@<>()]+@[^\s@<>()]+\.[A-Za-z]{2,}/g, '[contact removed]')
-    .replace(/\+?\d[\d ().-]{7,}\d/g, (m) => (m.replace(/\D/g, '').length >= 9 && !/\d{4}-\d{2}-\d{2}/.test(m) ? '[contact removed]' : m));
+    .replace(/[+(]?\d[\d ().-]{7,}\d/g, hidePhones);
   function buildPrompt(v) {
     const description = String(v.description || '').trim();
     if (!description) return null;
@@ -488,7 +491,11 @@
       return;
     }
     const label = (n) => (n === 'campaignKind' ? 'Visit or delivery scheduling' : (FIELDS.find((f) => f[0] === n) || [n, n])[1]);
-    const shown = (n, v) => (n === 'campaignKind' && v === '' ? 'Automatic' : toForm(n, v));
+    const shown = (n, v) => {
+      if (n === 'campaignKind' && v === '') return 'Automatic';
+      if (n === 'category') { const o = OPTIONS.category.find((x) => x[0] === v); if (o) return o[1]; }
+      return toForm(n, v);
+    };
     let body;
     if (rev.kind === 'show') body = '<p>This campaign is hidden. Approving shows it on the website again, as it was.</p>';
     else {
