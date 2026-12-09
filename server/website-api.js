@@ -349,7 +349,7 @@ const EDIT_STATES = ["draft", "pending_review", "revision_requested", "rejected"
 const REVISION_KINDS = ["listing", "edit", "show"];
 const REVISION_STATES = ["draft", "pending", "changes_requested"];
 const CONTENT_NAMES = ["title", "brand", "category", "description", "location", "experienceType", "contentType", "platform",
-  "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience", "campaignKind"];
+  "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience", "campaignKind", "venueAddress", "applyQuestions"];
 
 function shapeFields(f) {
   const o = isPlainObj(f) ? f : {}, out = {};
@@ -360,6 +360,9 @@ function shapeFields(f) {
   if (o.spots === null || int(o.spots) !== null) { if (o.spots !== undefined) out.spots = o.spots === null ? null : int(o.spots); }
   if (Array.isArray(o.guidelines)) out.guidelines = o.guidelines.slice(0, 50).map((g) => plain(g, 500));
   if (Array.isArray(o.targetAudience)) out.targetAudience = o.targetAudience.slice(0, 30).filter(isPlainObj).map((r) => ({ label: plain(r.label, 100), value: plain(r.value, 300) }));
+  s("venueAddress", 300);
+  const q = o.applyQuestions;
+  if (isPlainObj(q)) out.applyQuestions = { secondaryUsage: q.secondaryUsage === true, contentTypes: q.contentTypes !== false, otherSns: q.otherSns !== false };
   return out;
 }
 function isPlainObj(v) { return v && typeof v === "object" && !Array.isArray(v); }

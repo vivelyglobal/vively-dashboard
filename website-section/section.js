@@ -714,8 +714,12 @@
   };
   const icon = (k) => `<svg class="wb-ico" viewBox="0 0 14 14" aria-hidden="true">${ICONS[k]}</svg>`;
   const whenShort = (iso) => fmtWhen(iso).replace(' (Korea time)', '');
-  const visitText = (a) => (a.visitDate ? fmtDate(a.visitDate) + (a.visitTime ? ', ' + a.visitTime : '') : '');
-  const otherSns = (a) => [['TikTok', a.tiktok], ['YouTube', a.youtube]].filter((x) => x[1]).map((x) => x[0] + ': ' + x[1]).join(', ');
+  const preferredText = (a) => (a.preferredVisitDate ? fmtDate(a.preferredVisitDate) + (a.preferredVisitTime ? ', ' + a.preferredVisitTime : '') : '');
+  const visitText = (a) => (a.visitDate ? fmtDate(a.visitDate) + (a.visitTime ? ', ' + a.visitTime : '') : preferredText(a) ? 'Preferred: ' + preferredText(a) : '');
+  const otherSns = (a) => a.otherSns || [['TikTok', a.tiktok], ['YouTube', a.youtube]].filter((x) => x[1]).map((x) => x[0] + ': ' + x[1]).join(', ');
+  const usageText = (a) => (a.secondaryUsage === true ? 'Yes' : a.secondaryUsage === false ? 'No' : '');
+  /* the creator's own choices for new-form applications, else the campaign's content type */
+  const contentTypeText = (a) => (a.termsVersion ? (a.creatorContentTypes || []).join(', ') : a.contentType);
   const igUrl = (raw) => { const h = instagramHandle(raw); return h ? IG_BASE + h + '/' : String(raw || ''); };
   /* [header, icon, plain value (copied), html (shown; escaped here)]. A column
      with no value function is one the website does not collect yet. */
@@ -730,11 +734,11 @@
     ['Instagram followers', 'number', (a) => (a.instagramFollowers == null ? '' : String(a.instagramFollowers)), (a) => (a.instagramFollowers == null ? '' : num(a.instagramFollowers))],
     ['Other active SNS', 'text', otherSns],
     ['Phone number', 'phone', (a) => a.phone],
-    ['Secondary usage rights', 'check'],
+    ['Secondary usage rights', 'check', usageText],
     ['Email address', 'email', (a) => a.email],
-    ['Kakao ID', 'text'],
+    ['Kakao ID', 'text', (a) => a.kakaoId],
     ['Gender', 'select', (a) => a.gender],
-    ['Type of content', 'select', (a) => a.contentType]
+    ['Type of content', 'select', contentTypeText]
   ];
   const DASH = '<span class="wb-none">—</span>';
   const tableHtml = (items) => `<div class="wb-tbl-wrap wb-notion" tabindex="0" role="region" aria-label="Applications table, scrolls sideways"><table class="wb-tbl"><thead><tr>${COLUMNS.map((c) => `<th scope="col">${icon(c[1])}${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${items.map((a) =>
@@ -751,7 +755,7 @@
 
   function tableConfig(st, tab) {
     return {
-      head: '<div class="wb-pagehead"><p>Click a row to see the application and approve or reject it. A dash in Content link, Secondary usage rights or Kakao ID means the website does not collect it yet. Times are Korea time. This table holds personal data: handle copies with care.</p><span class="sp"></span><button type="button" class="wb-btn" data-wb="reload">Refresh</button></div>',
+      head: '<div class="wb-pagehead"><p>Click a row to see the application and approve or reject it. The website does not collect a content link yet. A dash elsewhere means it was not asked or not answered. A preferred visit time is not a confirmed visit. Times are Korea time. This table holds personal data: handle copies with care.</p><span class="sp"></span><button type="button" class="wb-btn" data-wb="reload">Refresh</button></div>',
       load: (params) => post('person', Object.assign({ action: 'applications', page: params.page, sort: params.sort, includeTest: S.showTest },
         params.status ? { status: params.status } : {}, params.campaignId ? { forCampaign: params.campaignId } : {})).then((r) => (r.ok ? { ok: true, data: r } : r)),
       table: (d) => `<div class="wb-actions"><button type="button" class="wb-btn xs" data-wb="copy">Copy table (this page)</button><span class="small" role="status" data-wb="copystate"></span></div>${tableHtml(d.items)}<div data-wb="copybox"></div>`,
@@ -882,6 +886,17 @@
       ['Message', a.message ? `<span class="wb-lines">${esc(a.message)}</span>` : ''],
       ['Campaign', (a.campaignId ? `<a href="#/website/edit/${esc(a.campaignId)}">${esc(a.campaignTitle || '(untitled)')}</a>` : esc(a.campaignTitle)) + (a.campaignRemoved ? ' ' + removedTag(a) : '')]
     ];
+    if (a.termsVersion) {
+      rows.push(
+        ['Gender', esc(a.gender)],
+        ['Instagram followers', a.instagramFollowers == null ? '' : num(a.instagramFollowers)],
+        ['Other active SNS', esc(a.otherSns)],
+        ['Preferred visit (not confirmed)', esc(preferredText(a))],
+        ['Type of content', esc((a.creatorContentTypes || []).join(', '))],
+        ['Secondary usage rights', a.secondaryUsage === true ? esc('Yes' + (a.secondaryUsageBonusKrw ? ' (bonus ₩' + num(a.secondaryUsageBonusKrw) + ')' : '')) : usageText(a)],
+        ['Agreements accepted', esc('Terms version ' + a.termsVersion + (a.termsAgreedAt ? ', ' + fmtWhen(a.termsAgreedAt) : ''))]
+      );
+    }
     if (a.deliveryNotes) rows.splice(4, 0, ['Delivery notes', esc(a.deliveryNotes)]);
     if (a.reviewedAt) rows.push(['Reviewed', esc(fmtWhen(a.reviewedAt))]);
     if (a.visitDate) rows.push(['Visit', esc(fmtDate(a.visitDate) + (a.visitTime ? ', ' + a.visitTime : ''))]);
@@ -894,7 +909,7 @@
       <div class="wb-actions">${closed ? `<span class="small">${esc(why)}</span>` : `${a.campaignRemoved ? '<span class="small">The campaign was removed from the website, so it cannot be approved. The creator sees "Campaign closed".</span>' : `<button type="button" class="wb-btn primary" data-decide="approved" ${a.status === 'approved' ? 'disabled' : ''}>Approve</button>`}<button type="button" class="wb-btn danger" data-decide="rejected" ${a.status === 'rejected' ? 'disabled' : ''}>Reject</button>`}
         ${link ? `<a class="wb-btn ghost" href="${link}">View creator profile</a>` : ''}</div>
       <div data-wb="confirm"></div>
-      <p class="small">Name, email, phone and social handles are what was sent with the application. Address and nationality are from the creator's profile today. The website does not collect a Kakao ID.</p>`;
+      <p class="small">Name, email, phone and social handles are what was sent with the application. Address is from the creator's profile today. ${a.termsVersion ? 'Nationality and the answers below were sent with the application.' : 'Nationality is from the profile too. This application did not ask for a Kakao ID.'}</p>`;
   }
 
   function renderApplication(view, mine, id) {

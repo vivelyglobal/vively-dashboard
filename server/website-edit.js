@@ -91,6 +91,10 @@ const FIELDS = {
     return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : undefined;
   },
   imageUrl: text(500),
+  venueAddress: text(300),
+  /* which optional questions the website's application form asks */
+  applyQuestions: (v) => (isObj(v) && Object.keys(v).length === 3 && ["secondaryUsage", "contentTypes", "otherSns"].every((k) => typeof v[k] === "boolean")
+    ? { secondaryUsage: v.secondaryUsage, contentTypes: v.contentTypes, otherSns: v.otherSns } : undefined),
   campaignKind: (v) => (v === "" || v === "visit" || v === "product" ? v : undefined),
   guidelines: (v) => (Array.isArray(v) && v.length <= 50 && v.every((g) => typeof g === "string" && g.length <= 500) ? v : undefined),
   targetAudience: (v) => (Array.isArray(v) && v.length <= 30 && v.every((r) => r && typeof r === "object" && !Array.isArray(r) &&

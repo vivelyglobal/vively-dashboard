@@ -86,13 +86,21 @@ const brandCampaign = (c) => ({
 const SIGNED_FILE = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/(image|raw|video)\/authenticated\/s--[A-Za-z0-9_-]+--\/[A-Za-z0-9_\-./]+(\?[A-Za-z0-9_=&-]*)?$/;
 const signedFile = (u) => typeof u === "string" && u.length <= 600 && SIGNED_FILE.test(u) && u.indexOf("..") === -1;
 
+/* answers from the website's new application form; nothing for older ones */
+const formAnswers = (r) => (one(r.termsVersion, 40) ? {
+  preferredVisitDate: day(r.preferredVisitDate), preferredVisitTime: one(r.preferredVisitTime, 5), kakaoId: one(r.kakaoId, 100), otherSns: one(r.otherSns, 300),
+  creatorContentTypes: (Array.isArray(r.creatorContentTypes) ? r.creatorContentTypes : []).slice(0, 12).map((x) => one(x, 40)).filter(Boolean),
+  secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null, secondaryUsageBonusKrw: count(r.secondaryUsageBonusKrw),
+  termsVersion: one(r.termsVersion, 40), termsAgreedAt: when(r.termsAgreedAt)
+} : {});
+
 /* one row of the approver's applications table: exactly its columns */
-const tableRow = (r) => ({
+const tableRow = (r) => Object.assign({
   id: hex(r.id), appliedAt: when(r.appliedAt), status: status(r.status), campaignRemoved: r.campaignRemoved === true, campaignTitle: one(r.campaignTitle, 150),
   fullName: one(r.fullName, 120), nationality: one(r.nationality, 100), visitDate: day(r.visitDate), visitTime: one(r.visitTime, 5),
   instagram: one(r.instagram, 200), instagramFollowers: count(r.instagramFollowers), tiktok: one(r.tiktok, 100), youtube: one(r.youtube, 100),
   phone: one(r.phone, 40), email: one(r.email, 200), gender: one(r.gender, 40), contentType: one(r.contentType, 100), isTest: r.isTest === true
-});
+}, formAnswers(r));
 
 /* control characters out; line breaks stay only where the text has lines */
 const ONE_LINE = new RegExp("[" + [[0, 31], [127, 127], [0x200B, 0x200F], [0x2028, 0x202E], [0xFEFF, 0xFEFF]].map(([a, b]) => String.fromCharCode(a) + "-" + String.fromCharCode(b)).join("") + "]", "g");
@@ -127,7 +135,9 @@ function shapePerson(action) {
     } else if (action === "application") {
       const a = j.application;
       if (!isObj(a) || !hex(a.id)) throw new Error("shape");
-      out.application = Object.assign(applicationRow(a), contact(a), { message: many(a.message, 2000), accountDeleted: a.accountDeleted === true });
+      const answers = formAnswers(a);
+      out.application = Object.assign(applicationRow(a), contact(a), { message: many(a.message, 2000), accountDeleted: a.accountDeleted === true },
+        answers, answers.termsVersion ? { gender: one(a.gender, 40), instagramFollowers: count(a.instagramFollowers) } : {});
     } else if (action === "creator") {
       const c = j.creator;
       if (!isObj(c) || !Array.isArray(c.applications)) throw new Error("shape");
