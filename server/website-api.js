@@ -41,6 +41,7 @@ const mock = require("./website-mock.js");
 
 const TIMEOUT_MS = 8000;
 const CACHE_MS = 3 * 60 * 1000;
+const APPLICATIONS_CACHE_MS = 10 * 1000;  /* a new application has to show up promptly */
 const FORCE_GAP_MS = 10 * 1000;          /* "Refresh" cannot hammer the website */
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_CACHE_ENTRIES = 200;
@@ -55,7 +56,7 @@ const PAGING = {
 const TEST = { includeTest: { type: "bool" } };
 const CAMPAIGN_STATUSES = ["draft", "pending_review", "revision_requested", "rejected", "approved", "published",
   "application_closed", "in_progress", "completed", "archived"];
-const APPLICATION_STATUSES = ["pending", "applied", "under_review", "shortlisted", "selected", "rejected", "confirmed", "withdrawn"];
+const APPLICATION_STATUSES = ["pending", "approved", "done", "applied", "under_review", "shortlisted", "selected", "rejected", "confirmed", "withdrawn"];
 
 /* Route names and parameters follow the website's read API report (file 63):
    GET <base>/admin-service-overview | -creators | -applications | -campaigns. */
@@ -64,7 +65,7 @@ const ROUTES = {
   creators: { path: "/admin-service-creators", params: { ...PAGING, ...TEST,
     sort: { type: "enum", values: ["joined_desc", "joined_asc", "username_asc"] },
     username: { type: "pattern", re: /^[a-z0-9._]{1,30}$/ } } },
-  applications: { path: "/admin-service-applications", params: { ...PAGING, ...TEST,
+  applications: { path: "/admin-service-applications", cacheMs: APPLICATIONS_CACHE_MS, params: { ...PAGING, ...TEST,
     sort: { type: "enum", values: ["created_desc", "created_asc"] },
     status: { type: "enum", values: APPLICATION_STATUSES },
     campaignId: { type: "pattern", re: /^[a-f0-9]{24}$/ } } },
@@ -266,9 +267,12 @@ function shapeCreators(p) {
 
 function shapeApplications(p) {
   const { list, out } = page(p);
+  /* null = the website did not say (older website) */
+  out.hiddenTest = int(p.hiddenTest);
   out.items = list.map((r) => ({
     id: str(r.id, 64),
     campaignId: str(r.campaignId, 64),
+    campaignRemoved: r.campaignRemoved === true,
     campaignTitle: str(r.campaignTitle, 150),
     username: str(r.creatorUsername, 40, { phone: true }),
     status: oneOf(r.status, APPLICATION_STATUSES, "unknown"),
@@ -288,7 +292,9 @@ function shapeCampaigns(p) {
     status: oneOf(r.status, CAMPAIGN_STATUSES.concat(["legacy"]), "unknown"),
     isActive: typeof r.isActive === "boolean" ? r.isActive : null,
     deadline: day(r.deadline),
-    applicants: int(r.applicationCount)
+    applicants: int(r.applicationCount),
+    approved: int(r.approvedCount),
+    spots: int(r.spots)
   }));
   return out;
 }
@@ -456,7 +462,8 @@ function mountWebsiteApi(app, deps) {
     const qs = queryString(value), key = name + "?" + qs;
     const hit = cache.get(key);
     const age = hit ? now() - hit.at : Infinity;
-    if (hit && age < (fresh ? FORCE_GAP_MS : cacheMs)) return { data: hit.data, at: hit.at, cached: true };
+    const keep = ROUTES[name].cacheMs == null ? cacheMs : Math.min(cacheMs, ROUTES[name].cacheMs);
+    if (hit && age < (fresh ? Math.min(keep, FORCE_GAP_MS) : keep)) return { data: hit.data, at: hit.at, cached: true };
     if (inflight.has(key)) return inflight.get(key).then((r) => ({ data: r.data, at: r.at, cached: false }));
     const p = (async () => {
       const data = cfg.mode === "mock"

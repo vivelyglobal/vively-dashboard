@@ -126,10 +126,33 @@
 .wb-queue .q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; min-height: 48px; padding: 4px 8px; border-top: 1px solid var(--line); }
 .wb-queue .q:first-child { border-top: 0; }
 .wb-queue .q:hover { background: var(--surface-2); }
-.wb-queue .q .who { display: flex; flex-direction: column; min-width: 0; }
-.wb-queue .q .who b { font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-queue .q .who span { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the dashboard has a global .who (a centred avatar row): undo it here, or the two lines sit centred */
+.wb-queue .q .who { display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; flex: 1; min-width: 0; max-width: 100%; }
+.wb-queue .q .who b { font-weight: 500; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-queue .q .who span { font-size: 12px; color: var(--text-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-queue .q .side { display: flex; align-items: center; gap: 16px; justify-content: flex-end; }
+
+/* the approver's applications table: Notion-like, left aligned, scrolls sideways inside its own box only */
+.wb { min-width: 0; }
+.wb .wb-notion { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.wb .wb-notion table.wb-tbl { width: max-content; min-width: 100%; }
+.wb .wb-notion table.wb-tbl th, .wb .wb-notion table.wb-tbl td { text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--line); }
+.wb .wb-notion table.wb-tbl th:last-child, .wb .wb-notion table.wb-tbl td:last-child { border-right: 0; }
+.wb .wb-notion tbody tr:last-child td { border-bottom: 0; }
+.wb .wb-notion tbody tr[data-open] { cursor: pointer; }
+.wb .wb-ico { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.wb .wb-copybox { width: 100%; margin-top: 8px; }
+.wb-queue .q .side .wb-pill.orange { white-space: nowrap; }
+
+/* one application or creator: label beside value, like a form response */
+.wb .wb-sheet { margin: 8px 0 16px; text-align: left; }
+.wb .wb-sheet > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.wb .wb-sheet > div:first-child { border-top: 0; }
+.wb .wb-sheet dt { font-size: 13px; color: var(--text-3); }
+.wb .wb-sheet dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.wb .wb-lines { white-space: pre-wrap; }
+.wb .wb-none { color: var(--text-3); }
+@media (max-width: 760px) { .wb .wb-sheet > div { grid-template-columns: minmax(0, 1fr); } }
 
 /* loading skeleton */
 .wb .skel { height: 14px; border-radius: 8px; background: var(--surface-2); margin: 12px 0; }

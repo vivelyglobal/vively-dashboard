@@ -60,7 +60,7 @@ test('tabs are exactly the statuses the website accepts, and every one has a lab
   assert.deepEqual(camp.slice().sort(), ['approved', 'archived', 'application_closed', 'completed', 'draft', 'in_progress', 'legacy', 'pending_review', 'published', 'rejected', 'revision_requested'].sort());
   for (const k of camp) assert.ok(CAMPAIGN_STATUS[k], k);
   const app = TABS.applications.map((t) => t[0]).filter((k) => k !== 'all');
-  assert.deepEqual(app.slice().sort(), ['applied', 'confirmed', 'pending', 'rejected', 'selected', 'shortlisted', 'under_review', 'withdrawn'].sort());
+  assert.deepEqual(app.slice().sort(), ['applied', 'approved', 'confirmed', 'done', 'pending', 'rejected', 'selected', 'shortlisted', 'under_review', 'withdrawn'].sort());
   for (const k of app) assert.ok(APPLICATION_STATUS[k], k);
   assert.equal(TABS.creators, undefined, 'no creator tabs: the website cannot filter creators by status');
 });

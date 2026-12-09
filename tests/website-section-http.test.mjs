@@ -106,6 +106,7 @@ test('the file on disk holds no key, email address or address of the website', (
   for (const f of ['server/website-api.js', 'server/website-mock.js', 'server/website-edit.js', 'website-section/section.js', 'website-section/editor.js', 'website-section/section.css']) {
     const t = fs.readFileSync(ROOT + f, 'utf8');
     assert.doesNotMatch(t, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, f + ' has an email-like string');
-    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\.(com|kr|app|io|net)/i, f + ' has a hard-coded address');
+    /* the one outside address: the profile link built from an Instagram handle */
+    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com\/')[a-z0-9.-]+\.(com|kr|app|io|net)/i, f + ' has a hard-coded address');
   }
 });
