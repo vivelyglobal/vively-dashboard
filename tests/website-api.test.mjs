@@ -289,6 +289,22 @@ test('overview: shaped series, Korea-day as-of date, and an honest "not tracked 
   try { assert.deepEqual((await tracked.call('/api/website/overview')).json.data.activeCreators, { last24h: 1, last7d: 4, last30d: 9 }); } finally { tracked.close(); }
 });
 
+test('overview: new aggregate counts pass the allow-list; absent or malformed ones become null, never an error', async () => {
+  const keys = ['east_asia', 'southeast_asia', 'south_asia', 'europe', 'americas', 'elsewhere'];
+  const groups = ['instagram_only', 'instagram_tiktok', 'tiktok_only', 'other', 'not_set'];
+  const full = { ...GOOD.overview, campaigns: series(3),
+    nationalities: { unrecognised: 2, items: [{ name: 'Japan', count: 4, email: 'a@b.co' }, { name: 'a@b.co', count: 1 }, { name: '<b>x</b>', count: 1 }, { name: 'Vietnam', count: 'many' }] },
+    regions: keys.map((region) => ({ region, count: 1, who: 'x' })), campaignPlatforms: groups.map((group) => ({ group, count: 2 })) };
+  const d = api.shapeOverview(full);
+  assert.deepEqual(d.nationalities, { items: [{ name: 'Japan', count: 4 }], unrecognised: 2 });
+  assert.deepEqual(d.regions[0], { region: 'east_asia', count: 1 });
+  assert.equal(d.campaignPlatforms.length, 5); assert.equal(d.campaigns.total, 30);
+  const old = api.shapeOverview(GOOD.overview);
+  for (const k of ['campaigns', 'nationalities', 'regions', 'campaignPlatforms']) assert.equal(old[k], null, k);
+  const bad = api.shapeOverview({ ...GOOD.overview, campaigns: { total: 'x' }, nationalities: { items: 'x' }, regions: [{ region: 'mars', count: 1 }], campaignPlatforms: {} });
+  for (const k of ['campaigns', 'nationalities', 'regions', 'campaignPlatforms']) assert.equal(bad[k], null, k);
+});
+
 /* ---- failures are errors, never zero ------------------------------------- */
 
 async function failureCase(answer, status, code) {

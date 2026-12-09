@@ -55,18 +55,6 @@
 .wb .wb-smp { font-size: 12px; color: var(--warn-ink); margin-left: 8px; font-weight: 400; white-space: nowrap; }
 .wb .wb-notyet { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 
-/* four figures between hairlines */
-.wb-figs { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.wb-fig { padding: 16px 24px; border-left: 1px solid var(--line); min-width: 0; }
-.wb-fig:first-child { border-left: 0; padding-left: 0; }
-.wb-fig .l { font-size: 13px; color: var(--text-2); }
-.wb-fig .v { font: 500 32px/1.15 var(--font); letter-spacing: -.03em; margin: 4px 0 0; }
-.wb-fig .v.na { font-size: 16px; line-height: 2; letter-spacing: 0; color: var(--text-2); }
-.wb-fig .d { font: 12px var(--mono); color: var(--text-3); margin-top: 4px; min-height: 16px; }
-
-.wb-grid { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 48px; margin-top: 32px; align-items: start; }
-.wb-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; margin-top: 48px; align-items: start; }
-
 /* lists in rows of 48px */
 .wb-lst .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; min-height: 48px; padding: 0 8px; margin: 0;
   border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; text-decoration: none; }
@@ -81,20 +69,6 @@
 .wb-lst .gl { font-size: 12px; color: var(--text-3); padding: 16px 8px 4px; }
 .wb-lst .empty-row { padding: 16px 8px; color: var(--text-3); font-size: 13px; }
 
-/* charts: hairline grid, three ticks, accent only on the key line */
-.wb-viz { position: relative; }
-.wb-viz svg { display: block; width: 100%; overflow: visible; }
-.wb-viz .gridline { stroke: var(--line); stroke-width: 1; }
-.wb-viz .baseline { stroke: var(--line-strong); stroke-width: 1; }
-.wb-viz text.tick { fill: var(--muted-ink); font: 12px var(--mono); }
-.wb-viz .xh { stroke: var(--line-strong); stroke-width: 1; }
-.wb-viz .bm { fill: var(--text-3); }
-.wb-viz .bm.last { fill: var(--text-2); }
-.wb-viz:focus-visible { outline-offset: 4px; border-radius: 8px; }
-.wb-tip { position: absolute; left: 0; top: 0; background: var(--surface-3); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 8px;
-  font: 12px/1.3 var(--mono); white-space: nowrap; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); z-index: 2; }
-.wb details.tv { margin-top: 8px; }
-.wb details.tv > summary { cursor: pointer; font-size: 12px; color: var(--text-3); min-height: 40px; display: flex; align-items: center; }
 .wb details.about { border-top: 1px solid var(--line); padding: 16px 0 0; margin-top: 48px; }
 .wb details.about > summary { cursor: pointer; font-size: 14px; font-weight: 500; min-height: 40px; display: flex; align-items: center; }
 .wb details.about ul { margin: 8px 0 0; padding-left: 16px; font-size: 12px; color: var(--text-3); line-height: 1.7; max-width: 76ch; }
@@ -157,6 +131,118 @@
 /* loading skeleton */
 .wb .skel { height: 14px; border-radius: 8px; background: var(--surface-2); margin: 12px 0; }
 
+/* ---- Overview: cards on a 12 column grid -------------------------------
+   One accent (the dashboard's violet) with its tints, and neutrals. Series
+   also differ by line style and marker. All names start with wb-ov so the
+   dashboard's global .card, .grid, .tip, .legend and .empty cannot leak in.
+   Widths follow the box the section sits in, not the window. */
+.wb.wb-ov { max-width: 1240px; container-type: inline-size; }
+.wb-ov [hidden] { display: none !important; }
+.wb-ov .wb-head { margin-bottom: 16px; }
+.wb-ov-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+.wb-ov-card { grid-column: span 12; min-width: 0; display: flex; flex-direction: column; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; text-align: left; }
+.wb-ov-card h3 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; }
+.wb-ov-hd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 12px; margin-bottom: 16px; min-height: 40px; }
+.wb-ov-hd:not(:has(p)) { min-height: 0; margin-bottom: 8px; }
+.wb-ov-hd p { margin: 2px 0 0; font-size: 13px; color: var(--text-3); }
+.wb-ov-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.wb .wb-ov-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text-3); cursor: pointer; }
+.wb .wb-ov-icon:hover { background: var(--surface-2); color: var(--text); }
+.wb .wb-ov-icon[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-hi); }
+.wb-ov-icon svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+
+/* four figures */
+.wb-ov-stat h3 { font-size: 13px; font-weight: 500; color: var(--text-2); letter-spacing: 0; }
+.wb-ov-val { margin: 8px 0 4px; font-size: 32px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; }
+.wb-ov-foot { margin: 0; font-size: 13px; color: var(--text-3); }
+.wb-ov-foot b { display: block; margin: 8px 0 4px; font-size: 16px; font-weight: 600; color: var(--text-2); }
+.wb-ov-foot b + br { display: none; }
+.wb-ov-chg { display: inline-block; margin-right: 4px; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.wb-ov-chg.up { background: var(--success-bg); color: var(--success); }
+.wb-ov-chg.down { background: var(--danger-bg-soft); color: var(--danger); }
+
+/* trend: solid accent with round points, dashed neutral with square points */
+.wb-ov-legend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 12px; font-size: 13px; color: var(--text-2); }
+.wb-ov-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.wb-ov-viz { position: relative; min-width: 0; overflow: hidden; }
+.wb-ov-viz > svg { display: block; max-width: 100%; }
+.wb-ov-card svg text { fill: var(--text-3); font-size: 12px; }
+.wb-ov-card svg .wb-ov-strong { fill: var(--text); font-weight: 600; }
+.wb-ov-card svg .wb-ov-mid { fill: var(--text); font-size: 28px; font-weight: 600; }
+.wb-ov-card svg .wb-ov-mid.big { font-size: 32px; }
+.wb-ov-gl { stroke: var(--line); stroke-width: 1; }
+.wb-ov-base, .wb-ov-xh { stroke: var(--line-strong); stroke-width: 1; }
+.wb-ov-area { fill: var(--blue-soft); opacity: .6; }
+.wb-ov-la { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; }
+.wb-ov-ls { fill: none; stroke: var(--text-3); stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; }
+.wb-ov-ma { fill: var(--blue); }
+.wb-ov-ms { fill: var(--surface); stroke: var(--text-3); stroke-width: 1.5; }
+.wb-ov-tip { position: absolute; top: 8px; z-index: 2; min-width: 160px; padding: 8px 12px; border-radius: 8px; background: var(--toast-bg); color: var(--toast-fg); font-size: 12px; pointer-events: none; }
+.wb-ov-tip b { display: block; margin-bottom: 4px; font-weight: 600; }
+.wb-ov-tip span { display: flex; align-items: center; gap: 8px; line-height: 1.7; }
+.wb-ov-tip em { margin-left: auto; padding-left: 12px; font-style: normal; font-weight: 600; }
+.wb-ov-key { width: 14px; border-top: 2px solid currentColor; }
+.wb-ov-key.s { border-top-style: dashed; }
+
+/* nationality */
+.wb-ov-bars, .wb-ov-keys { list-style: none; margin: 0; padding: 0; }
+.wb-ov-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; }
+.wb-ov-bars li:first-child { padding-top: 0; }
+.wb-ov-bars li.rest .wb-ov-track i { background: var(--text-3); }
+.wb-ov-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.wb-ov-n { font-size: 13px; color: var(--text-3); white-space: nowrap; text-align: right; }
+.wb-ov-n b { color: var(--text); font-weight: 600; margin-right: 4px; }
+.wb-ov-track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.wb-ov-track i { display: block; height: 100%; border-radius: 3px; background: var(--blue); }
+
+/* radar, donut, half circle */
+.wb-ov-fit { flex: 1; display: flex; align-items: center; }
+.wb-ov-radar { display: block; width: 100%; max-width: 360px; height: auto; margin: 0; overflow: visible; }
+.wb-ov-web { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.wb-ov-shape { fill: var(--blue-soft-2); stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
+.wb-ov-donut { display: block; width: 168px; height: 168px; margin: 0 0 16px; }
+.wb-ov-half { display: block; width: 100%; max-width: 264px; height: auto; margin: 16px 0 24px; }
+.wb-ov-seg { fill: none; stroke-width: 18; }
+.wb-ov-seg.wb-ov-c0 { stroke: var(--blue); }
+.wb-ov-seg.wb-ov-c1 { stroke: color-mix(in srgb, var(--blue) 62%, var(--surface)); }
+.wb-ov-seg.wb-ov-c2 { stroke: color-mix(in srgb, var(--blue) 38%, var(--surface)); }
+.wb-ov-seg.wb-ov-c3 { stroke: var(--text-3); }
+.wb-ov-seg.wb-ov-c4 { stroke: var(--surface-3); }
+.wb-ov-sw { width: 12px; height: 12px; border-radius: 3px; }
+.wb-ov-sw.wb-ov-c0 { background: var(--blue); }
+.wb-ov-sw.wb-ov-c1 { background: color-mix(in srgb, var(--blue) 62%, var(--surface)); }
+.wb-ov-sw.wb-ov-c2 { background: color-mix(in srgb, var(--blue) 38%, var(--surface)); }
+.wb-ov-sw.wb-ov-c3 { background: var(--text-3); }
+.wb-ov-sw.wb-ov-c4, .wb-ov-sw.wb-ov-rail-sw { background: var(--surface-3); }
+.wb-ov-rail, .wb-ov-fill { fill: none; stroke-width: 14; }
+.wb-ov-rail { stroke: var(--surface-3); }
+.wb-ov-fill { stroke: var(--blue); }
+.wb-ov-keys li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 32px; font-size: 13px; }
+
+/* honest empty state */
+.wb-ov-none { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; min-height: 96px; padding: 16px; border-radius: 8px; background: var(--surface-2); }
+.wb-ov-none b { font-size: 14px; font-weight: 600; }
+.wb-ov-none span { font-size: 13px; color: var(--text-3); max-width: 60ch; }
+
+/* campaign lists inside cards line up with the card's own padding */
+.wb-ov .wb-lst .r { padding-left: 0; padding-right: 0; }
+.wb-ov .wb-lst .empty-row { padding-left: 0; padding-right: 0; }
+.wb-ov .wb-lst .r .n { font-family: var(--font); font-weight: 600; }
+.wb-ov .wb-lst .r.rk .rbar > i { background: var(--blue); }
+
+@container (min-width: 340px) { .wb-ov-stat { grid-column: span 6; } }
+@container (max-width: 560px) {
+  .wb-ov .wb-head .sp { display: none; }
+  .wb-ov-main .wb-ov-tools { width: 100%; margin-left: 0; justify-content: space-between; }
+}
+@container (min-width: 640px) { .wb-ov-half-w { grid-column: span 6; } }
+@container (min-width: 900px) {
+  .wb-ov-stat { grid-column: span 3; }
+  .wb-ov-main { grid-column: span 8; }
+  .wb-ov-side, .wb-ov-third { grid-column: span 4; }
+}
+@media (max-width: 760px) { .wb-ov-card { padding: 16px; } }
+
 /* the section's mark in the rail, panel and phone drawer */
 .rail-sep { width: 32px; height: 1px; background: var(--line); margin: 8px 0; }
 .panel-item.wb-off { cursor: default; opacity: .6; }
@@ -164,14 +250,8 @@
 
 @media (max-width: 760px) {
   .wb-head { margin-bottom: 16px; }
-  .wb-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wb-fig { padding: 16px 12px; border-top: 1px solid var(--line); }
-  .wb-fig:nth-child(-n+2) { border-top: 0; }
-  .wb-fig:nth-child(odd) { border-left: 0; padding-left: 0; }
-  .wb-fig .v { font-size: 24px; }
-  .wb-grid, .wb-grid2 { grid-template-columns: minmax(0, 1fr); gap: 32px; }
-  .wb-grid2 { margin-top: 32px; }
   .wb .wb-btn, .wb .wb-seg button, .wb input[type=search], .wb input[type=date], .wb select, .wb details.tv > summary, .wb details.about > summary, .wb .wb-filters label.small, .wb .wb-check { min-height: 44px; }
+  .wb .wb-ov-icon { width: 44px; height: 44px; }
   .wb input[type=checkbox] { width: 22px; height: 22px; }
   .wb .wb-filters select, .wb .wb-filters input[type=search] { flex: 1 1 140px; }
 }

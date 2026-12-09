@@ -222,6 +222,38 @@ function series(s, what) {
   };
 }
 
+/* Aggregate counts a newer website sends. Absent or malformed means null, and
+   the screen shows an empty state: an older website must not break the page.
+   Names and keys are checked so typed text cannot ride along. */
+const REGION_KEYS = ["east_asia", "southeast_asia", "south_asia", "europe", "americas", "elsewhere"];
+const PLATFORM_KEYS = ["instagram_only", "instagram_tiktok", "tiktok_only", "other", "not_set"];
+const COUNTRY_RE = /^[A-Za-z][A-Za-z .-]{1,39}$/;
+
+function keyedCounts(list, name, keys) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const k of keys) {
+    const row = list.find((r) => r && r[name] === k);
+    const n = row ? int(row.count) : null;
+    if (n === null) return null;
+    out.push({ [name]: k, count: n });
+  }
+  return out;
+}
+function nationalityList(p) {
+  if (!p || typeof p !== "object" || !Array.isArray(p.items)) return null;
+  const unrecognised = int(p.unrecognised);
+  if (unrecognised === null) return null;
+  const items = p.items.slice(0, 200)
+    .filter((r) => r && typeof r.name === "string" && COUNTRY_RE.test(r.name) && int(r.count) !== null)
+    .map((r) => ({ name: r.name, count: int(r.count) }))
+    .sort((a, b) => b.count - a.count);
+  return { items, unrecognised };
+}
+function optionalSeries(s) {
+  try { return s ? series(s, "campaigns") : null; } catch (e) { if (e instanceof BadShape) return null; throw e; }
+}
+
 function shapeOverview(p) {
   needObj(p, "payload");
   const t = Date.parse(p.asOf);
@@ -237,7 +269,11 @@ function shapeOverview(p) {
     applications: series(p.applications, "applications"),
     /* anything but a tracked answer is "not tracked yet": the screen says so instead of showing 0 */
     activeCreators: tracked && int(a.last30d) !== null
-      ? { last24h: int(a.last24h), last7d: int(a.last7d), last30d: int(a.last30d) } : null
+      ? { last24h: int(a.last24h), last7d: int(a.last7d), last30d: int(a.last30d) } : null,
+    campaigns: optionalSeries(p.campaigns),
+    nationalities: nationalityList(p.nationalities),
+    regions: keyedCounts(p.regions, "region", REGION_KEYS),
+    campaignPlatforms: keyedCounts(p.campaignPlatforms, "group", PLATFORM_KEYS)
   };
 }
 
