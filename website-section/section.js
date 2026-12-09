@@ -45,9 +45,9 @@
   function monthName(ym) { const m = /^(\d{4})-(\d{2})$/.exec(ym || ''); return m ? MON[+m[2] - 1] : ''; }
 
   const PERIOD = {
-    day:   { noun: 'per day',   span: 'the last 14 days',  now: 'today',      prev: 'yesterday' },
-    week:  { noun: 'per week',  span: 'the last 12 weeks', now: 'this week',  prev: 'last week' },
-    month: { noun: 'per month', span: 'the last 6 months', now: 'this month', prev: 'last month' }
+    day:   { noun: 'per day',   span: 'the last 14 days' },
+    week:  { noun: 'per week',  span: 'the last 12 weeks' },
+    month: { noun: 'per month', span: 'the last 6 months' }
   };
 
   /* The website sends the series ready counted (30 days, 12 weeks, 12 months);
@@ -57,27 +57,29 @@
     if (per === 'week') return s.weekly.slice(-12).map((r) => ({ label: 'Wk ' + fmtShort(r.weekStart), v: r.count }));
     return s.monthly.slice(-6).map((r) => ({ label: monthName(r.month), v: r.count }));
   }
-  /* This period so far, and the one before. A day is compared with yesterday;
-     a week or month is shown next to the previous WHOLE one as a plain figure,
-     not as a change (the current one is not finished). */
-  function periodFigure(s, per) {
-    if (per === 'day') {
-      const prev = s.daily.length > 1 ? s.daily[s.daily.length - 2].count : null;
-      return { now: s.today, text: deltaText(s.today, prev) };
-    }
-    const arr = per === 'week' ? s.weekly : s.monthly;
-    const prev = arr.length > 1 ? arr[arr.length - 2].count : null;
-    return { now: per === 'week' ? s.thisWeek : s.thisMonth, text: prev == null ? 'no earlier data to compare' : PERIOD[per].prev + ' (whole): ' + num(prev) };
+  /* The last WHOLE month against the one before it. The current month is not
+     finished, so it is never compared. */
+  function monthChange(s) {
+    const m = s && s.monthly;
+    if (!m || m.length < 3) return null;
+    const last = m[m.length - 2], before = m[m.length - 3];
+    const diff = last.count - before.count;
+    return {
+      month: monthName(last.month), value: last.count, prevMonth: monthName(before.month), prev: before.count,
+      dir: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat',
+      pct: before.count ? Math.round(Math.abs(diff) / before.count * 100) : null
+    };
   }
-  function deltaText(c, p) {
-    if (p == null) return 'no earlier data to compare';
-    const x = c - p;
-    return (x > 0 ? '+' : x < 0 ? '-' : '') + Math.abs(x) + ' vs yesterday';
+  /* whole percent of a total; a small share never reads as 0% */
+  function share(v, total) {
+    if (!total) return '0%';
+    const p = v / total * 100;
+    return v > 0 && p < 1 ? 'under 1%' : Math.round(p) + '%';
   }
 
   /* ---------------------------------------------------------------- state */
   const S = {
-    per: 'day', showTest: false, seq: 0, mode: null, totals: {}, access: null, probing: false, lastProbe: 0,
+    per: 'month', showTest: false, seq: 0, mode: null, totals: {}, access: null, probing: false, lastProbe: 0,
     cache: {}, pending: {}, refs: [], edit: null, approver: false, sample: false,
     q: {
       creators: { username: '', sort: 'joined_desc', page: 1 },
@@ -237,143 +239,228 @@
   const options = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
   /* ----------------------------------------------------------------- charts */
-  const CW = 640, CH = 220, CL = 32, CR = 8, CT = 12, CB = 24;
   function niceMax(v) { const p = v <= 10 ? 2 : v <= 30 ? 5 : v <= 100 ? 10 : v <= 300 ? 50 : 100; let m = Math.max(4, Math.ceil(v / p) * p); if (m % 2) m += p; return m; }
-  function chartBase(mx, labels, xf) {
-    const ih = CH - CT - CB;
-    let g = '';
-    [0, mx / 2, mx].forEach((t, k) => {
-      const y = CT + ih - (t / mx) * ih;
-      g += `<line class="${k ? 'gridline' : 'baseline'}" x1="${CL}" x2="${CW - CR}" y1="${y}" y2="${y}"/><text class="tick" x="${CL - 8}" y="${y + 4}" text-anchor="end">${t}</text>`;
-    });
-    const st = Math.ceil(labels.length / 5);
-    labels.forEach((l, i) => { if ((labels.length - 1 - i) % st === 0) g += `<text class="tick" x="${xf(i)}" y="${CH - 4}" text-anchor="middle">${esc(l)}</text>`; });
-    return g;
-  }
-  function wireTip(el, n, xf, yf, vals, labels, noun, onShow) {
-    const svgEl = el.querySelector('svg'), tip = el.querySelector('.wb-tip');
-    let idx = n - 1;
-    function show(i) {
-      i = Math.max(0, Math.min(n - 1, i)); idx = i;
-      const r = svgEl.getBoundingClientRect(), w = r.width / CW;
-      tip.textContent = labels[i] + ': ' + vals[i] + ' ' + noun;
-      tip.style.display = 'block';
-      const half = tip.offsetWidth / 2;
-      tip.style.left = Math.max(half, Math.min(r.width - half, xf(i) * w)) + 'px';
-      tip.style.top = (yf(vals[i]) * w) + 'px';
-      if (onShow) onShow(i, true);
-    }
-    function hide() { tip.style.display = 'none'; if (onShow) onShow(-1, false); }
-    el.onmousemove = (e) => {
-      const r = svgEl.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width * CW;
-      let best = 0, bd = 1e9;
-      for (let i = 0; i < n; i++) { const d = Math.abs(xf(i) - fx); if (d < bd) { bd = d; best = i; } }
-      show(best);
-    };
-    el.onmouseleave = hide; el.onblur = hide;
-    el.onkeydown = (e) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1); }
-      else if (e.key === 'Escape') hide();
-    };
-  }
-  function lineChart(el, pts, noun, aria) {
-    if (!pts.length) { el.innerHTML = '<div class="wb-empty">No data in this range.</div>'; return; }
-    const ih = CH - CT - CB, iw = CW - CL - CR, mx = niceMax(Math.max.apply(null, pts.map((p) => p.v))), last = pts.length - 1;
-    const xf = (i) => CL + (pts.length > 1 ? i * iw / last : iw / 2), yf = (v) => CT + ih - (v / mx) * ih;
-    const d = pts.map((p, i) => (i ? 'L' : 'M') + xf(i).toFixed(1) + ' ' + yf(p.v).toFixed(1)).join('');
-    el.innerHTML = `<svg viewBox="0 0 ${CW} ${CH}" aria-hidden="true">${chartBase(mx, pts.map((p) => p.label), xf)}<line class="xh" y1="${CT}" y2="${CT + ih}" style="display:none"/>
-      <path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="${xf(last)}" cy="${yf(pts[last].v)}" r="4" fill="var(--blue)"/>
-      <circle class="hp" r="4" fill="var(--bg)" stroke="var(--blue)" stroke-width="2" style="display:none"/></svg><div class="wb-tip" style="display:none"></div>`;
-    const xh = el.querySelector('.xh'), hp = el.querySelector('.hp'), vals = pts.map((p) => p.v);
-    wireTip(el, pts.length, xf, yf, vals, pts.map((p) => p.label), noun, (i, on) => {
-      xh.style.display = on ? '' : 'none'; hp.style.display = on ? '' : 'none';
-      if (on) { xh.setAttribute('x1', xf(i)); xh.setAttribute('x2', xf(i)); hp.setAttribute('cx', xf(i)); hp.setAttribute('cy', yf(vals[i])); }
-    });
-    el.setAttribute('aria-label', aria);
-  }
-  function barChart(el, pts, noun, aria) {
-    if (!pts.length) { el.innerHTML = '<div class="wb-empty">No data in this range.</div>'; return; }
-    const ih = CH - CT - CB, iw = CW - CL - CR, n = pts.length, mx = niceMax(Math.max.apply(null, pts.map((p) => p.v))), bw = iw / n, w = Math.min(28, bw * 0.62);
-    const xc = (i) => CL + i * bw + bw / 2, yf = (v) => CT + ih - (v / mx) * ih, base = CT + ih;
-    let g = chartBase(mx, pts.map((p) => p.label), xc);
-    pts.forEach((p, i) => {
-      const x = xc(i) - w / 2, y = yf(p.v), h = base - y;
-      if (h > 0) g += `<path class="bm${i === n - 1 ? ' last' : ''}" d="M${x},${base}V${y}H${x + w}V${base}Z"/>`;
-    });
-    el.innerHTML = `<svg viewBox="0 0 ${CW} ${CH}" aria-hidden="true">${g}</svg><div class="wb-tip" style="display:none"></div>`;
-    wireTip(el, n, xc, yf, pts.map((p) => p.v), pts.map((p) => p.label), noun, null);
-    el.setAttribute('aria-label', aria);
-  }
   /* the link target is one of a fixed set of internal routes, never data */
   const ROUTE_OK = /^#\/website\/(applications|campaigns|creators|overview)$/;
   const rankList = (rows, mx, href) => rows.map(([name, c]) =>
     `<a class="r rk" href="${ROUTE_OK.test(href) ? esc(href) : '#/website/overview'}"><span class="t">${esc(name)}</span><span class="n">${num(c)}</span><span class="rbar"><i style="width:${Math.max(2, c / mx * 100)}%"></i></span></a>`).join('');
-  const tableRows = (pts) => pts.map((x) => `<tr><td>${esc(x.label)}</td><td class="num">${num(x.v)}</td></tr>`).join('');
+
+  const dataTable = (head, rows) => `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr>${head.map((h, i) => `<th scope="col"${i ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) =>
+    `<tr>${r.map((c, i) => `<td${i ? ' class="num"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+  /* The two series over one axis. They differ by line style (solid, dashed) and
+     marker (round, square) as well as by shade, and are named in the legend and
+     the tooltip. Drawn at the box's own width so the text stays 12px. */
+  function trendPoints(d, per) {
+    const a = chartPoints(d.applications, per), s = chartPoints(d.creators, per);
+    return a.map((p, i) => ({ label: p.label, title: p.label + (i === a.length - 1 ? ' (so far)' : ''), a: p.v, s: s[i] ? s[i].v : 0 }));
+  }
+  function trendChart(el, pts, aria) {
+    el.setAttribute('aria-label', aria);
+    if (!pts.length) { el.innerHTML = '<div class="wb-ov-none"><b>No data in this range</b></div>'; return; }
+    const W = Math.max(240, Math.round(el.clientWidth || 640)), H = W < 420 ? 208 : 256, L = 32, R = 8, T = 8, B = 24;
+    const iw = W - L - R, ih = H - T - B, n = pts.length, last = n - 1;
+    const mx = niceMax(Math.max.apply(null, pts.map((p) => Math.max(p.a, p.s))));
+    const xf = (i) => L + 4 + (n > 1 ? i * (iw - 8) / last : (iw - 8) / 2), yf = (v) => T + ih - (v / mx) * ih;
+    const path = (k) => pts.map((p, i) => (i ? 'L' : 'M') + xf(i).toFixed(1) + ' ' + yf(p[k]).toFixed(1)).join('');
+    let g = '';
+    [0, mx / 2, mx].forEach((t, k) => {
+      g += `<line class="${k ? 'wb-ov-gl' : 'wb-ov-base'}" x1="${L}" x2="${W - R}" y1="${yf(t)}" y2="${yf(t)}"/><text x="${L - 8}" y="${yf(t) + 4}" text-anchor="end">${t}</text>`;
+    });
+    const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 48))));
+    pts.forEach((p, i) => {
+      if ((last - i) % step === 0) g += `<text x="${xf(i)}" y="${H - 4}" text-anchor="${i === last ? 'end' : i === 0 ? 'start' : 'middle'}">${esc(p.label)}</text>`;
+    });
+    const round = (i, cls) => `<circle class="${cls}" cx="${xf(i)}" cy="${yf(pts[i].a)}" r="4"/>`;
+    const square = (i, cls) => `<rect class="${cls}" x="${xf(i) - 3.5}" y="${yf(pts[i].s) - 3.5}" width="7" height="7"/>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${g}
+      <path class="wb-ov-area" d="${path('a')}L${xf(last).toFixed(1)} ${yf(0)}L${xf(0).toFixed(1)} ${yf(0)}Z"/>
+      <line class="wb-ov-xh" y1="${T}" y2="${T + ih}" style="display:none"/>
+      <path class="wb-ov-ls" d="${path('s')}"/><path class="wb-ov-la" d="${path('a')}"/>
+      ${pts.map((p, i) => square(i, 'wb-ov-ms') + round(i, 'wb-ov-ma')).join('')}</svg>
+      <div class="wb-ov-tip" style="display:none"></div><span class="sr-only" aria-live="polite"></span>`;
+    const tip = el.querySelector('.wb-ov-tip'), xh = el.querySelector('.wb-ov-xh'), say = el.querySelector('[aria-live]');
+    let idx = last;
+    function show(i, spoken) {
+      idx = Math.max(0, Math.min(last, i));
+      const p = pts[idx];
+      tip.innerHTML = `<b>${esc(p.title)}</b><span><i class="wb-ov-key"></i>Applications<em>${num(p.a)}</em></span><span><i class="wb-ov-key s"></i>Sign-ups<em>${num(p.s)}</em></span>`;
+      tip.style.display = 'block';
+      const x = xf(idx), w = tip.offsetWidth;
+      tip.style.left = Math.max(0, x + 12 + w > W ? x - 12 - w : x + 12) + 'px';
+      xh.style.display = ''; xh.setAttribute('x1', x); xh.setAttribute('x2', x);
+      if (spoken) say.textContent = p.title + ': ' + p.a + ' applications, ' + p.s + ' sign-ups';
+    }
+    const hide = () => { tip.style.display = 'none'; xh.style.display = 'none'; };
+    el.onmousemove = (e) => {
+      const fx = e.clientX - el.getBoundingClientRect().left;
+      show(Math.round((fx - L - 4) / ((iw - 8) / Math.max(1, last))));
+    };
+    el.onmouseleave = hide; el.onblur = hide;
+    el.onclick = el.onmousemove;
+    el.onkeydown = (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1, true); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1, true); }
+      else if (e.key === 'Escape') hide();
+    };
+  }
+
+  /* ------------------------------------------------------- overview widgets */
+  const REGIONS = { east_asia: 'East Asia', southeast_asia: 'Southeast Asia', south_asia: 'South Asia', europe: 'Europe', americas: 'Americas', elsewhere: 'Elsewhere' };
+  const AXES = ['east_asia', 'europe', 'americas', 'southeast_asia', 'south_asia', 'elsewhere'];   /* clockwise from the top; the longest name sits at the bottom */
+  const PLATFORM_GROUPS = { instagram_only: 'Instagram only', instagram_tiktok: 'Instagram and TikTok', tiktok_only: 'TikTok only', other: 'Other platforms or mixes', not_set: 'No platform set' };
+
+  const TABLE_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 3h11v10h-11zM2.5 6.5h11M2.5 9.75h11M6.5 6.5V13"/></svg>';
+  const tableButton = (id, what) => `<button type="button" class="wb-ov-icon" data-tv="${id}" aria-pressed="false" aria-label="Table view of ${esc(what)}" title="Table view">${TABLE_ICON}</button>`;
+  const card = (cls, title, sub, body, tools) => `<section class="wb-ov-card ${cls}"><div class="wb-ov-hd"><div><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ''}</div>${tools ? `<div class="wb-ov-tools">${tools}</div>` : ''}</div>${body}</section>`;
+  const emptyBox = (title, why) => `<div class="wb-ov-none"><b>${esc(title)}</b><span>${esc(why)}</span></div>`;
+  const NEEDS_UPDATE = 'The website does not send this count yet. It appears after the website is updated.';
+
+  const statCard = (label, value, foot, smp) => `<section class="wb-ov-card wb-ov-stat"><h3>${esc(label)}${smp}</h3>${value == null ? '' : `<p class="wb-ov-val">${value}</p>`}<p class="wb-ov-foot">${foot}</p></section>`;
+  function monthCard(what, series, smp) {
+    const c = monthChange(series);
+    if (!c) return statCard(what, null, '<b>Not available yet</b><br>' + esc(series ? 'There is no earlier month to compare.' : NEEDS_UPDATE), smp);
+    const word = c.dir === 'up' ? 'Up' : c.dir === 'down' ? 'Down' : 'No change';
+    const amount = c.dir === 'flat' ? '' : ' ' + (c.pct == null ? num(Math.abs(c.value - c.prev)) : c.pct + '%');
+    return statCard(what + ' in ' + c.month, num(c.value), `<span class="wb-ov-chg ${c.dir}">${word}${amount}</span> vs ${esc(c.prevMonth)} (${num(c.prev)})`, smp);
+  }
+  function activeCard(act, smp) {
+    if (!act) return statCard('Active creators', null, '<b>Not tracked yet</b><br>The website does not record sign-ins yet.', smp);
+    return statCard('Active creators', num(act.last30d), 'seen in the last 30 days. No earlier figure to compare.', smp);
+  }
+
+  function nationalityBody(nat, total) {
+    if (!nat) return emptyBox('Nationality counts not available yet', NEEDS_UPDATE);
+    if (!nat.items.length) return emptyBox('No recognised nationalities yet', 'Counts appear when creators give a country.');
+    const top = nat.items.slice(0, 5);
+    const rest = nat.items.slice(5).reduce((a, r) => a + r.count, 0);
+    const rows = top.map((r) => [r.name, r.count, '']);
+    if (rest) rows.push(['All other countries', rest, ' class="rest"']);
+    if (nat.unrecognised) rows.push(['Not given or not recognised', nat.unrecognised, ' class="rest"']);
+    const mx = Math.max.apply(null, rows.map((r) => r[1]).concat([1]));
+    return `<ul class="wb-ov-bars">${rows.map(([name, c, cls]) => `<li${cls}><span class="wb-ov-name">${esc(name)}</span><span class="wb-ov-n"><b>${num(c)}</b> ${share(c, total)}</span><span class="wb-ov-track"><i style="width:${Math.max(1, c / mx * 100)}%"></i></span></li>`).join('')}</ul>`;
+  }
+
+  function radarBody(regions) {
+    if (!regions) return { body: emptyBox('Region counts not available yet', NEEDS_UPDATE), tools: '' };
+    const items = AXES.map((k) => [REGIONS[k], (regions.find((r) => r.region === k) || { count: 0 }).count]);
+    const mx = Math.max.apply(null, items.map((i) => i[1]));
+    if (!mx) return { body: emptyBox('No recognised nationalities yet', 'Regions are grouped from nationality.'), tools: '' };
+    const cx = 160, cy = 118, R = 74;
+    const pt = (i, r) => { const t = -Math.PI / 2 + i * Math.PI / 3; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; };
+    const poly = (f) => items.map((it, i) => pt(i, f(it)).map((v) => v.toFixed(1)).join(',')).join(' ');
+    const labels = items.map(([name, v], i) => {
+      let [x, y] = pt(i, R + 16);
+      const anchor = Math.abs(x - cx) < 8 ? 'middle' : x > cx ? 'start' : 'end';
+      y += i === 0 ? -14 : i === 3 ? 8 : -2;
+      return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}">${esc(name)}</text><text class="wb-ov-strong" x="${x.toFixed(1)}" y="${(y + 15).toFixed(1)}" text-anchor="${anchor}">${num(v)}</text>`;
+    }).join('');
+    const chart = `<svg class="wb-ov-radar" viewBox="10 0 300 236" role="img" aria-label="Creators by region: ${esc(items.map((i) => i[0] + ' ' + i[1]).join(', '))}">
+      ${[1, 0.5].map((f) => `<polygon class="wb-ov-web" points="${poly(() => R * f)}"/>`).join('')}
+      ${items.map((it, i) => { const [x, y] = pt(i, R); return `<line class="wb-ov-gl" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join('')}
+      <polygon class="wb-ov-shape" points="${poly((it) => it[1] / mx * R)}"/>
+      ${items.map((it, i) => { const [x, y] = pt(i, it[1] / mx * R); return `<circle class="wb-ov-ma" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`; }).join('')}
+      ${labels}</svg>`;
+    return {
+      body: `<div class="wb-ov-fit" data-chart="region">${chart}</div><div data-table="region" hidden>${dataTable(['Region', 'Creators'], items.map(([n, v]) => [n, num(v)]))}</div>`,
+      tools: tableButton('region', 'creators by region')
+    };
+  }
+
+  function donutBody(groups) {
+    if (!groups) return emptyBox('Platform counts not available yet', NEEDS_UPDATE);
+    const items = groups.filter((g) => g.count).map((g) => [PLATFORM_GROUPS[g.group], g.count]);
+    const total = items.reduce((a, i) => a + i[1], 0);
+    if (!total) return emptyBox('No website campaigns yet', 'Counts appear after the first campaign.');
+    const r = 62, C = 2 * Math.PI * r;
+    let at = 0;
+    const arcs = items.map(([name, v], i) => {
+      const len = v / total * C, gap = items.length > 1 ? 2 : 0;
+      const arc = `<circle class="wb-ov-seg wb-ov-c${i}" cx="80" cy="80" r="${r}" stroke-dasharray="${Math.max(1, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 80 80)"><title>${esc(name)}: ${v}</title></circle>`;
+      at += len; return arc;
+    }).join('');
+    return `<svg class="wb-ov-donut" viewBox="0 0 160 160" aria-hidden="true">${arcs}<text class="wb-ov-mid" x="80" y="82" text-anchor="middle">${num(total)}</text><text x="80" y="101" text-anchor="middle">${total === 1 ? 'campaign' : 'campaigns'}</text></svg>
+      <ul class="wb-ov-keys">${items.map(([name, v], i) => `<li><i class="wb-ov-sw wb-ov-c${i}" aria-hidden="true"></i><span>${esc(name)}</span><span class="wb-ov-n"><b>${num(v)}</b> ${share(v, total)}</span></li>`).join('')}</ul>`;
+  }
+
+  function halfBody(creators) {
+    const total = creators.total, days = creators.daily.slice(-30);
+    const recent = Math.min(total, days.reduce((a, r) => a + r.count, 0));
+    const len = Math.PI * 100, arc = 'M20 116 A100 100 0 0 1 220 116';
+    return `<svg class="wb-ov-half" viewBox="0 0 240 128" aria-hidden="true"><path class="wb-ov-rail" d="${arc}"/>
+      ${recent ? `<path class="wb-ov-fill" d="${arc}" stroke-dasharray="${(recent / total * len).toFixed(2)} ${len.toFixed(2)}"/>` : ''}
+      <text class="wb-ov-mid big" x="120" y="94" text-anchor="middle">${num(total)}</text><text x="120" y="116" text-anchor="middle">registered creators</text></svg>
+      <ul class="wb-ov-keys"><li><i class="wb-ov-sw wb-ov-c0" aria-hidden="true"></i><span>Joined in the last ${days.length} days</span><span class="wb-ov-n"><b>${num(recent)}</b> ${share(recent, total)}</span></li>
+      <li><i class="wb-ov-sw wb-ov-rail-sw" aria-hidden="true"></i><span>Joined earlier</span><span class="wb-ov-n"><b>${num(total - recent)}</b> ${share(total - recent, total)}</span></li></ul>`;
+  }
 
   /* --------------------------------------------------------------- overview */
   const CAMPS = { pageSize: 50, sort: 'created_desc' };
   function campsParams() { return Object.assign({}, CAMPS, S.showTest ? { includeTest: 'true' } : {}); }
 
+  const trendSub = (per) => `Counts ${PERIOD[per].noun}, ${PERIOD[per].span}. The last one is not finished.`;
   function overviewHtml(res) {
-    const d = res.data, per = S.per, P = PERIOD[per], smp = sampleTag(res);
-    const sIn = periodFigure(d.creators, per), aIn = periodFigure(d.applications, per);
-    const bs = chartPoints(d.creators, per), ba = chartPoints(d.applications, per);
+    const d = res.data, per = S.per, smp = sampleTag(res);
     const at = new Date(res.fetchedAt || Date.now());
-    const act = d.activeCreators;
+    const region = radarBody(d.regions);
+    const seg = `<span class="wb-seg" role="group" aria-label="Group by">${['day', 'week', 'month'].map((k) => `<button type="button" data-per="${k}" class="${k === per ? 'active' : ''}" aria-pressed="${k === per}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span>`;
+    const trend = `<div class="wb-ov-legend"><span><svg viewBox="0 0 24 8" width="24" height="8" aria-hidden="true"><path class="wb-ov-la" d="M0 4h24"/><circle class="wb-ov-ma" cx="12" cy="4" r="4"/></svg>Applications</span><span><svg viewBox="0 0 24 8" width="24" height="8" aria-hidden="true"><path class="wb-ov-ls" d="M0 4h24"/><rect class="wb-ov-ms" x="8.5" y="0.5" width="7" height="7"/></svg>Sign-ups</span></div>
+      <div data-chart="trend"><div class="wb-ov-viz" tabindex="0" role="img"></div></div><div data-table="trend" hidden></div>`;
     return `${sampleNote(res)}
       <div class="wb-head">
-        <span class="small" role="status" aria-live="polite">${res.source === 'sample' ? 'Sample data, ' : ''}${esc(P.span)}, as of ${esc(fmtDate(d.asOfDate))}${d.timezone ? ' (' + esc(d.timezone) + ')' : ''}, test accounts ${d.includeTest ? 'included' : 'hidden'}. Updated ${esc(at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}${res.cached ? ' (saved copy)' : ''}.</span>
+        <span class="small" role="status" aria-live="polite">${res.source === 'sample' ? 'Sample data, ' : ''}As of ${esc(fmtDate(d.asOfDate))}${d.timezone ? ' (' + esc(d.timezone) + ')' : ''}, test accounts ${d.includeTest ? 'included' : 'hidden'}. Updated ${esc(at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}${res.cached ? ' (saved copy)' : ''}.</span>
         <span class="sp"></span>
-        <button class="wb-btn ghost" data-wb="refresh">Refresh</button>
-        <span class="wb-seg" role="group" aria-label="Group by">${['day', 'week', 'month'].map((k) => `<button data-per="${k}" class="${k === per ? 'active' : ''}" aria-pressed="${k === per}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span>
         ${checkbox()}
+        <button class="wb-btn" data-wb="refresh">Refresh</button>
       </div>
       ${d.creators.truncated || d.applications.truncated ? '<p class="wb-note warn">The website counted only part of its records, so some figures may be low.</p>' : ''}
-      <div class="wb-figs">
-        <div class="wb-fig"><div class="l">Website creators${smp}</div><div class="v">${num(d.creators.total)}</div><div class="d">all time${d.includeTest ? ', test accounts included' : ''}</div></div>
-        <div class="wb-fig"><div class="l">New creators, ${esc(P.now)}${smp}</div><div class="v">${num(sIn.now)}</div><div class="d">${esc(sIn.text)}</div></div>
-        <div class="wb-fig"><div class="l">Applications, ${esc(P.now)}${smp}</div><div class="v">${num(aIn.now)}</div><div class="d">${esc(aIn.text)}</div></div>
-        <div class="wb-fig"><div class="l">Active creators</div>${act
-          ? `<div class="v">${num(act.last30d)}</div><div class="d">seen in the last 30 days${act.last7d != null ? ' (' + num(act.last7d) + ' in 7)' : ''}</div>`
-          : '<div class="v na">Not tracked yet</div><div class="d">the website does not record sign-ins yet</div>'}</div>
-      </div>
-      <div class="wb-grid">
-        <div>
-          <div class="wb-hd"><h3>New creator sign-ups${smp}</h3><span class="wb-tag">${esc(P.noun)}</span></div>
-          <div class="wb-viz" id="wbSignups" tabindex="0" role="img"></div>
-          <details class="tv"><summary>Table view</summary><div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Period</th><th scope="col" class="num">Sign-ups</th></tr></thead><tbody>${tableRows(bs)}</tbody></table></div></details>
-        </div>
-        <div>
-          <div class="wb-hd"><h3>Applications per campaign${smp}</h3></div>
-          <div class="wb-lst" data-wb="rank">${skeleton('Loading campaigns')}</div>
-        </div>
-      </div>
-      <div class="wb-grid2">
-        <div>
-          <div class="wb-hd"><h3>Website campaigns by status</h3></div>
-          <div class="wb-lst" data-wb="status">${skeleton('Loading campaigns')}</div>
-          <div class="wb-lst">
-            <div class="gl">Not yet (a later release)</div>
-            <div class="r quiet" aria-disabled="true"><span>Items waiting for Vively approval</span><span class="wb-notyet">Not yet</span></div>
-            <div class="r quiet" aria-disabled="true"><span>Decisions saved, not sent to creators</span><span class="wb-notyet">Not yet</span></div>
-          </div>
-        </div>
-        <div>
-          <div class="wb-hd"><h3>Applications over time${smp}</h3><span class="wb-tag">${esc(P.noun)}</span></div>
-          <div class="wb-viz" id="wbApps" tabindex="0" role="img"></div>
-          <details class="tv"><summary>Table view</summary><div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Period</th><th scope="col" class="num">Applications</th></tr></thead><tbody>${tableRows(ba)}</tbody></table></div></details>
-        </div>
+      <div class="wb-ov-grid">
+        ${monthCard('New creators', d.creators, smp)}
+        ${monthCard('Applications', d.applications, smp)}
+        ${monthCard('New campaigns', d.campaigns, smp)}
+        ${activeCard(d.activeCreators, smp)}
+        ${card('wb-ov-main', 'Applications and sign-ups' + smp, `<span data-wb="trendsub">${esc(trendSub(per))}</span>`, trend, seg + tableButton('trend', 'applications and sign-ups'))}
+        ${card('wb-ov-side', 'Creators by nationality' + smp, 'Registered creators', nationalityBody(d.nationalities, d.creators.total))}
+        ${card('wb-ov-third', 'Creators by region' + smp, 'Grouped from nationality', region.body, region.tools)}
+        ${card('wb-ov-third', 'Campaigns by platform' + smp, 'Each campaign counted once', donutBody(d.campaignPlatforms))}
+        ${card('wb-ov-third', 'Registered creators' + smp, 'All time', halfBody(d.creators))}
+        ${card('wb-ov-wide', 'Overall engagement', 'Views and reactions on campaign posts', emptyBox('Engagement numbers are not collected yet', 'The website does not record views or reactions. This stays empty until numbers are entered or connected.'))}
+        ${card('wb-ov-half-w', 'Website campaigns by status', '', `<div class="wb-lst" data-wb="status">${skeleton('Loading campaigns')}</div>`)}
+        ${card('wb-ov-half-w', 'Applications per campaign', '', `<div class="wb-lst" data-wb="rank">${skeleton('Loading campaigns')}</div>`)}
       </div>
       <details class="about"><summary>About these numbers</summary><ul>
         <li>Counts come from the website through this dashboard's server. Nothing here changes the website.</li>
-        <li>Test accounts are left out unless the box is ticked. Days and weeks follow the website's own calendar (Korea time, weeks start on Monday).</li>
-        <li>A day is compared with yesterday. A week or month is shown next to the previous whole one, because it is not finished.</li>
-        <li>Campaign figures use the newest 50 campaigns.</li>
-        <li>Active creators needs the website to record sign-ins. Until it does, this page says so instead of showing 0.</li>
-        <li>Nationality and residence charts, selection steps and approvals are not part of this release.</li>
+        <li>Test accounts are left out unless the box is ticked. Campaigns have no test mark, so campaign counts include every campaign that is not in Trash.</li>
+        <li>The four top cards compare the last whole month with the month before. Days, weeks and months follow Korea time; weeks start on Monday.</li>
+        <li>Nationality is what creators typed or chose. Only known country names are counted by country; the rest are grouped as not given or not recognised. "Elsewhere" is Oceania, Central Asia, the Middle East and Africa.</li>
+        <li>Status and per-campaign lists use the newest 50 campaigns.</li>
+        <li>Active creators needs the website to record sign-ins, and engagement is not recorded at all. This page says so instead of showing 0.</li>
       </ul></details>`;
+  }
+
+  function paintTrend(wrap, res) {
+    const d = res.data, pts = trendPoints(d, S.per);
+    wrap.querySelector('[data-wb="trendsub"]').textContent = trendSub(S.per);
+    wrap.querySelectorAll('[data-per]').forEach((b) => { const on = b.dataset.per === S.per; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+    wrap.querySelector('[data-table="trend"]').innerHTML = dataTable(['Period', 'Applications', 'Sign-ups'], pts.map((p) => [p.title, num(p.a), num(p.s)]));
+    trendChart(wrap.querySelector('.wb-ov-viz'), pts, `Line chart of applications and sign-ups ${PERIOD[S.per].noun}. ${res.source === 'sample' ? 'Sample data. ' : ''}Use left and right arrow keys to read values.`);
+  }
+
+  function wireOverview(wrap, res) {
+    paintTrend(wrap, res);
+    wrap.querySelectorAll('[data-per]').forEach((b) => b.addEventListener('click', () => { S.per = b.dataset.per; paintTrend(wrap, res); }));
+    wrap.querySelectorAll('[data-tv]').forEach((b) => b.addEventListener('click', () => {
+      const name = b.dataset.tv, on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', String(on));
+      wrap.querySelector(`[data-table="${name}"]`).hidden = !on;
+      wrap.querySelector(`[data-chart="${name}"]`).hidden = on;
+      if (!on && name === 'trend') paintTrend(wrap, res);
+    }));
+    const box = wrap.querySelector('.wb-ov-viz');
+    if (typeof ResizeObserver === 'function') {
+      let width = box.clientWidth;
+      new ResizeObserver(() => { if (box.clientWidth && box.clientWidth !== width) { width = box.clientWidth; paintTrend(wrap, res); } }).observe(box);
+    }
   }
 
   function fillCampaignBlocks(wrap, cres) {
@@ -414,17 +501,14 @@
         }
         const d = res.data;
         const wrap = document.createElement('div');
-        wrap.className = 'wb';
+        wrap.className = 'wb wb-ov';
         if (d.creators.total === 0 && d.applications.total === 0) {
           wrap.innerHTML = `${sampleNote(res)}<div class="wb-empty"><b>No creators have registered yet</b><br>Counts and charts appear after the first sign-up.</div>`;
           view.replaceChildren(wrap); return;
         }
         wrap.innerHTML = overviewHtml(res);
         view.replaceChildren(wrap);
-        const P = PERIOD[S.per], aria = (what, kind) => `${kind} chart of ${what} ${P.noun}. ${res.source === 'sample' ? 'Sample data. ' : ''}Use left and right arrow keys to read values. Table view below.`;
-        lineChart(wrap.querySelector('#wbSignups'), chartPoints(d.creators, S.per), 'sign-ups', aria('sign-ups', 'Line'));
-        barChart(wrap.querySelector('#wbApps'), chartPoints(d.applications, S.per), 'applications', aria('applications', 'Bar'));
-        wrap.querySelectorAll('[data-per]').forEach((b) => b.addEventListener('click', () => { S.per = b.dataset.per; draw(res); }));
+        wireOverview(wrap, res);
         wrap.querySelector('[data-wb="refresh"]').addEventListener('click', () => { view.innerHTML = `<div class="wb">${skeleton('Loading website data')}</div>`; load(true); });
         wrap.querySelector('[data-wb="showTest"]').addEventListener('change', (e) => { S.showTest = e.target.checked; view.innerHTML = `<div class="wb">${skeleton('Loading website data')}</div>`; load(false); });
         get('campaigns', campsParams(), false).then((c) => { if (alive()) fillCampaignBlocks(wrap, c); });
@@ -1090,7 +1174,7 @@
   /* the editor calls this after a change, so lists do not show an old copy */
   function bust() { S.cache = {}; S.totals = {}; S.brandAsked = 0; }
 
-  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, periodFigure, deltaText, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel } };
+  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteSection = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -35,6 +35,8 @@ const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
 const instant = (dayMs) => new Date(dayMs + 3 * 3600000).toISOString();
 const hexId = (prefix, n) => prefix + n.toString(16).padStart(22, "0");
 
+const NAT_SAMPLE = ["Sample country X", "Sample country X", "Sample country Y", "Sample country Z", "Sample country W"];
+
 function build(nowDate) {
   const rnd = prng(20261203);
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
@@ -42,7 +44,7 @@ function build(nowDate) {
   const today = Date.parse(iso(nowDate.getTime() + 9 * 3600000) + "T00:00:00Z");
   const WINDOW = 200;
 
-  const NAT = ["Sample country X", "Sample country X", "Sample country Y", "Sample country Z", "Sample country W"];
+  const NAT = NAT_SAMPLE;
   const RES = ["Sample country K", "Sample country K", "Sample country L", "Sample country X"];
 
   const campaigns = [
@@ -147,7 +149,18 @@ function payload(name, nowDate, query) {
       creators: seriesOf(creators.map((c) => c.joinedMs), m.today),
       applications: seriesOf(apps.map((a) => a.appliedMs), m.today),
       /* the website does not record last logins yet, so this is honestly absent */
-      activeCreators: { status: "not tracked yet" }
+      activeCreators: { status: "not tracked yet" },
+      campaigns: seriesOf(m.campaigns.map((c) => c.createdMs), m.today),
+      nationalities: {
+        items: [...new Set(NAT_SAMPLE)].map((name) => ({ name, count: creators.filter((c) => c.nationality === name).length })),
+        unrecognised: 0
+      },
+      regions: ["east_asia", "southeast_asia", "south_asia", "europe", "americas", "elsewhere"].map((region, i) => ({
+        region, count: creators.filter((c) => c.id % 6 === i).length
+      })),
+      campaignPlatforms: ["instagram_only", "instagram_tiktok", "tiktok_only", "other", "not_set"].map((group, i) => ({
+        group, count: m.campaigns.filter((c, k) => k % 5 === i).length
+      }))
     };
   }
   if (name === "creators") {
