@@ -29,16 +29,23 @@
    =================================================================== */
 
 const crypto = require("crypto");
+const fields = require("./campaign-fields.js");
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const LINK_ID_RE = /^lnk_[A-Za-z0-9_-]{6,40}$/;
 const DAY = 86400000;
 
 /* ---- what a brand may receive ------------------------------------- */
-const CLIENT_ROW_FIELDS = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl"];
-const CLIENT_CAMPAIGN_FIELDS = ["name", "start", "end", "status", "headcount"];
+/* A creator is identified to a brand by an Instagram handle ONLY (founder
+   decision, 2026-12-09). Never a name, email, phone, Kakao, gender,
+   nationality or residence. Nationality is used server-side to count regions
+   and is not a field of any row. */
+const CLIENT_ROW_FIELDS = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl",
+  "followers", "postedDate", "otherSns", "contentTypes", "metrics"];
+const CLIENT_CAMPAIGN_FIELDS = ["name", "start", "end", "status", "headcount", "type"];
 const CLIENT_COUNT_FIELDS = ["confirmed", "waiting", "posted", "total"];
-const CLIENT_TOP_FIELDS = ["ok", "updatedAt", "campaign", "counts", "rows"];
+const CLIENT_REGION_FIELDS = ["key", "count"];
+const CLIENT_TOP_FIELDS = ["ok", "updatedAt", "campaign", "counts", "rows", "regions"];
 
 /* per-creator bucket, from the partner status label the server already uses.
    Anything else (contacted, waiting approval, rejected, declined) is not
@@ -146,12 +153,20 @@ function postUrl(u, safeUrl) {
    showing nothing is recoverable, showing the wrong campaign is not).
    `h` carries the server's own status / visit / content rules, so there is
    one copy of them. */
-function buildClientView(db, campaignId, h) {
+/* One pass over the workspace for a campaign: the creators a brand may be
+   shown, each with their own participant (p), creator (cr) and post record
+   (rec) still attached, already in display order. The brand view and the
+   team view are BOTH built from this list, so the two cannot disagree about
+   who is shown, in which order, or under which handle. The brand view copies
+   a fixed set of fields out of it; the team view adds more. Nothing returned
+   here is sent anywhere as it is. */
+function collectItems(db, campaignId, h) {
   const all = (db && Array.isArray(db.campaigns)) ? db.campaigns : [];
   const same = all.filter((c) => c && c.id === campaignId);
   if (same.length !== 1) return null;
   const cp = same[0];
   const byCreator = Object.fromEntries(((db && db.creators) || []).filter(Boolean).map((c) => [c.id, c]));
+  const social = (db && Array.isArray(db.socialContent)) ? db.socialContent : [];
 
   const inCampaign = ((db && db.participants) || []).filter((p) => p && p.campaignId === campaignId);
   /* "Creator N": numbered ONLY among the creators this brand is shown, in a
@@ -163,7 +178,7 @@ function buildClientView(db, campaignId, h) {
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const labelOf = new Map(shownKeys.map((k, i) => [k, "Creator " + (i + 1)]));
 
-  const rows = inCampaign.map((p) => {
+  const items = inCampaign.map((p) => {
     const bucket = BUCKET_BY_STATUS_EN[(h.statusOf(p) || {}).en];
     if (!bucket) return null;
     const cr = byCreator[p.creatorId] || {};
@@ -176,33 +191,68 @@ function buildClientView(db, campaignId, h) {
     if (!bare && contentUrl.indexOf("/@") !== -1) contentUrl = "";
     const m = String(h.visitSlot(p) || "").match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}))?/);
     const people = Math.floor(Number(p.headcount));
-    return pick({
-      handle,
-      igUrl: bare ? "https://www.instagram.com/" + bare + "/" : "",
-      bucket,
-      visitDate: m ? m[1] : "",
-      visitTime: m && m[2] ? m[2] : "",
-      people: Number.isFinite(people) && people >= 1 && people <= 50 ? people : 0,
-      contentUrl
-    }, CLIENT_ROW_FIELDS);
+    const rec = social.find((c) => c && c.participantId === p.id) || null;
+    const posted = isoDay(rec && (rec.postedAt || rec.publishedAt)) || isoDay(p.content && (p.content.postedAt || p.content.publishedAt));
+    const followers = Math.floor(Number(cr.followers));
+    return {
+      p, cr, rec, bucket,
+      row: {
+        handle,
+        igUrl: bare ? "https://www.instagram.com/" + bare + "/" : "",
+        bucket,
+        visitDate: m ? m[1] : "",
+        visitTime: m && m[2] ? m[2] : "",
+        people: Number.isFinite(people) && people >= 1 && people <= 50 ? people : 0,
+        contentUrl,
+        followers: Number.isFinite(followers) && followers > 0 && followers < 1e10 ? followers : 0,
+        postedDate: posted,
+        otherSns: fields.snsPlatforms(p.otherSns || cr.otherSns),
+        contentTypes: fields.contentFormats(rec && rec.format),
+        metrics: fields.metricsOf(rec)
+      }
+    };
   }).filter(Boolean);
 
-  rows.sort((a, b) => (a.visitDate || "9999").localeCompare(b.visitDate || "9999") ||
-    (a.visitTime || "").localeCompare(b.visitTime || "") || a.handle.localeCompare(b.handle));
+  items.sort((a, b) => (a.row.visitDate || "9999").localeCompare(b.row.visitDate || "9999") ||
+    (a.row.visitTime || "").localeCompare(b.row.visitTime || "") || a.row.handle.localeCompare(b.row.handle));
+  return { cp, items };
+}
 
-  const counts = { confirmed: 0, waiting: 0, posted: 0, total: rows.length };
-  rows.forEach((r) => { counts[r.bucket]++; });
+/* "offline" (people visit a place) or "delivery" (a product is sent) */
+const campaignType = (cp) => (/visit|offline/i.test(String(cp.kind || "")) || !String(cp.kind || "").trim() ? "offline" : "delivery");
+
+/* campaign facts that are safe for both views (a brand receives exactly these) */
+function campaignCore(cp) {
   const target = Math.floor(Number(cp.targetCreators));
   const sb = CAMPAIGN_BUCKET[cp.status] || CAMPAIGN_BUCKET.planning;
+  return pick({
+    name: plainText(cp.name, 100) || "Campaign",
+    start: isoDay(cp.start),
+    end: isoDay(cp.end),
+    status: { key: sb.key, en: sb.en, ko: sb.ko },
+    headcount: Number.isFinite(target) && target > 0 && target < 100000 ? target : 0,
+    type: campaignType(cp)
+  }, CLIENT_CAMPAIGN_FIELDS);
+}
+
+/* region counts for the creators shown. `merge` is true for a brand. */
+function regionCounts(items, merge) {
+  const c = {};
+  items.forEach((it) => { const k = fields.regionOf(it.cr.nationality || it.p.nationality); c[k] = (c[k] || 0) + 1; });
+  return fields.regionGroups(c, merge).map(([key, count]) => ({ key, count }));
+}
+
+function buildClientView(db, campaignId, h) {
+  const got = collectItems(db, campaignId, h);
+  if (!got) return null;
+  const { cp, items } = got;
+  const rows = items.map((it) => pick(it.row, CLIENT_ROW_FIELDS));
+  const counts = { confirmed: 0, waiting: 0, posted: 0, total: rows.length };
+  rows.forEach((r) => { counts[r.bucket]++; });
   return {
-    campaign: pick({
-      name: plainText(cp.name, 100) || "Campaign",
-      start: isoDay(cp.start),
-      end: isoDay(cp.end),
-      status: { key: sb.key, en: sb.en, ko: sb.ko },
-      headcount: Number.isFinite(target) && target > 0 && target < 100000 ? target : 0
-    }, CLIENT_CAMPAIGN_FIELDS),
+    campaign: campaignCore(cp),
     counts: pick(counts, CLIENT_COUNT_FIELDS),
+    regions: regionCounts(items, true),
     rows
   };
 }
@@ -257,7 +307,7 @@ function createClientViews(deps) {
      true when written, false when skipped because a newer view is there. */
   async function writeView(views, linkId, built, revision, savedAt, force, reset) {
     const doc = { campaignId: built.campaignId, builtRevision: revision, builtAt: new Date(now()).toISOString(),
-      sourceSavedAt: savedAt || null, payload: { campaign: built.campaign, counts: built.counts, rows: built.rows } };
+      sourceSavedAt: savedAt || null, payload: { campaign: built.campaign, counts: built.counts, rows: built.rows, regions: built.regions || [] } };
     try {
       /* force (staff Rebuild): may replace a view of the SAME revision, but
          never a newer one (a save may have landed since Rebuild read the
@@ -406,8 +456,9 @@ function createClientViews(deps) {
             .catch(() => { /* a missed timestamp is not worth a failed page */ });
         }
         const p = view.payload;
+        /* a view stored before regions existed has none: an empty list, not an error */
         return res.json({ ok: true, updatedAt: view.builtAt || null,
-          campaign: p.campaign, counts: p.counts, rows: p.rows });
+          campaign: p.campaign, counts: p.counts, rows: p.rows, regions: Array.isArray(p.regions) ? p.regions : [] });
       } catch (err) {
         log.error("GET /api/client failed:", err && err.message);
         return res.status(502).json({ error: "Could not reach the database." });
@@ -592,6 +643,7 @@ function createClientViews(deps) {
 
 module.exports = {
   createClientViews, buildClientView, linkStatus, sha256Hex,
-  CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_TOP_FIELDS,
+  collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
+  CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_REGION_FIELDS, CLIENT_TOP_FIELDS,
   BUCKET_BY_STATUS_EN, CAMPAIGN_BUCKET, TOKEN_RE
 };

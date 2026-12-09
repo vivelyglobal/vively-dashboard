@@ -431,7 +431,8 @@ test('LEAK: the brand (client) projection contains none of the link fields or th
   const json = JSON.stringify(view);
   for (const v of SENT_VALUES) assert.ok(!json.includes(v), 'brand view leaked ' + v);
   for (const k of ['sheetUrl', 'guidelineUrl', 'notionPageId', 'notionAutoLinked', 'notionDatabaseId']) assert.ok(!json.includes(k), 'brand view carries key ' + k);
-  assert.deepEqual([...CV.CLIENT_CAMPAIGN_FIELDS], ['name', 'start', 'end', 'status', 'headcount'], 'the brand campaign field list is unchanged');
+  /* 'type' (offline or delivery) was added with the campaign dashboard; it is a fixed two-word value */
+  assert.deepEqual([...CV.CLIENT_CAMPAIGN_FIELDS], ['name', 'start', 'end', 'status', 'headcount', 'type'], 'the brand campaign field list changes only on purpose');
   for (const list of [CV.CLIENT_CAMPAIGN_FIELDS, CV.CLIENT_TOP_FIELDS, CV.CLIENT_ROW_FIELDS, CV.CLIENT_COUNT_FIELDS, real.PARTNER_ROW_FIELDS, real.PARTNER_CAMPAIGN_FIELDS])
     for (const k of ['sheetUrl', 'guidelineUrl', 'notionPageId']) assert.ok(!list.includes(k), k + ' is on an allow-list');
 });

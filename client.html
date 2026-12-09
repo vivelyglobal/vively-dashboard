@@ -2,290 +2,866 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
 <meta name="referrer" content="no-referrer" />
 <title>VIVELY</title>
 <style>
-:root{--bg:#f7f7f8;--card:#fff;--line:#e3e3e6;--text:#1a1a1c;--text-2:#55555c;--text-3:#6f6f78;
- --green:#1e7f58;--amber:#9a6a00;--blue:#2f6fd6;--grey:#6f6f78;--accent:#1a1a1c}
-@media (prefers-color-scheme:dark){:root{--bg:#131315;--card:#1b1b1e;--line:#2c2c31;--text:#eeeef1;
- --text-2:#b4b4bd;--text-3:#9a9aa4;--green:#4cc38f;--amber:#e0ac3a;--blue:#7aa8f7;--accent:#eeeef1}}
+/* Vively monochrome palette. Grays tell surfaces and chart series apart. */
+:root{color-scheme:light dark;
+ --bg:#f7f7f7;--surface:#fff;--surface-2:#f2f2f2;--track:#ebebeb;--hair:#e1e1e1;--edge:#858585;--edge-soft:#d2d2d2;
+ --text:#141414;--text-2:#454545;--text-3:#5c5c5c;
+ --accent:#141414;--accent-ink:#303030;--on-accent:#fff;--tint:#ededed;--fill:rgba(0,0,0,.07);
+ --s2:#646464;--s3:#ababab;--s4:#d6d6d6;--line2:#727272;
+ --warn:#505050;--danger:#262626;--tip:#141414;--tip-ink:#fff;--shadow:0 1px 2px rgba(0,0,0,.04)}
+@media (prefers-color-scheme:dark){:root{
+ --bg:#101010;--surface:#191919;--surface-2:#222;--track:#292929;--hair:#303030;--edge:#767676;--edge-soft:#404040;
+ --text:#f4f4f4;--text-2:#c4c4c4;--text-3:#aaa;
+ --accent:#f4f4f4;--accent-ink:#d4d4d4;--on-accent:#141414;--tint:#303030;--fill:rgba(255,255,255,.10);
+ --s2:#b3b3b3;--s3:#737373;--s4:#454545;--line2:#aaa;
+ --warn:#c4c4c4;--danger:#f4f4f4;--tip:#f4f4f4;--tip-ink:#141414;--shadow:none}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Malgun Gothic','Apple SD Gothic Neo',sans-serif}
-header{padding:20px 20px 14px;border-bottom:1px solid var(--line);background:var(--card)}
-.top{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
-h1{margin:0 0 4px;font-size:20px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere}
-.sub{color:var(--text-3);font-size:14px}
-.lang{margin-left:auto;display:flex;gap:6px}
-.lang button{border:1px solid var(--line);background:var(--card);color:var(--text-2);border-radius:20px;padding:6px 14px;font-size:14px;min-height:36px;cursor:pointer}
-.lang button[aria-pressed=true]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
-main{padding:16px 20px 60px;max-width:1100px;margin:0 auto}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.tile b{display:block;font-size:24px;font-weight:600;line-height:1.2}
-.tile span{color:var(--text-3);font-size:13.5px}
-.wrap{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto}
-table{border-collapse:collapse;width:100%;font-size:14.5px;white-space:nowrap}
-th{text-align:left;font-weight:500;font-size:12.5px;color:var(--text-3);padding:10px 12px;border-bottom:1px solid var(--line)}
-td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-tr:last-child td{border-bottom:0}
-.pill{display:inline-block;padding:2px 10px;border-radius:20px;font-size:13px;border:1px solid}
-.green{color:var(--green);border-color:currentColor}
-.amber{color:var(--amber);border-color:currentColor}
-.blue{color:var(--blue);border-color:currentColor}
-.grey{color:var(--grey);border-color:var(--line)}
-a{color:var(--blue)}
-a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.note{border:1px solid var(--line);border-radius:8px;padding:12px 14px;color:var(--text-2);background:var(--card)}
-.cal{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px;margin-bottom:14px;max-width:720px}
-.cal-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.cal-title{font-size:16px;font-weight:600}
-.cal-nav{margin-left:auto;display:flex;gap:6px}
-.cal-nav button{border:1px solid var(--line);background:var(--card);color:var(--text-2);border-radius:6px;width:44px;height:44px;font-size:18px;line-height:1;cursor:pointer}
-.cal-nav button:disabled{opacity:.3;cursor:default}
-.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.cal-dow{font-size:12px;color:var(--text-3);padding:0 0 4px 6px}
-.cal-d{border:1px solid transparent;border-radius:8px;min-height:52px;padding:5px 6px 6px;background:none;color:var(--text-3);
- font:inherit;font-size:13px;text-align:left;display:flex;flex-direction:column;gap:3px}
-.cal-d.pad{visibility:hidden}
-.cal-d.has{background:var(--bg);border-color:var(--line);color:var(--text);cursor:pointer}
-.cal-d.today{border-color:var(--blue)}
-.cal-d.on{background:var(--accent);border-color:var(--accent);color:var(--bg)}
-.cal-d .n{font-weight:600}
-.cal-d .who{font-size:11.5px;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.cal-d .cnt{display:none;font-size:11.5px}
-.cal-foot{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:var(--text-3);flex-wrap:wrap}
-.cal-clear{border:1px solid var(--line);background:var(--card);color:var(--text-2);border-radius:6px;padding:8px 12px;font-size:14px;min-height:44px;cursor:pointer}
-@media (max-width:640px){.cal-d{min-height:44px}.cal-d .who{display:none}.cal-d .cnt{display:block}}
-footer{color:var(--text-3);font-size:13px;padding:16px 20px;text-align:center}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+ font:14px/20px "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo","Malgun Gothic","Segoe UI",sans-serif;
+ word-break:keep-all;overflow-wrap:break-word}
+h1,h2,h3{font-weight:600;margin:0;text-wrap:balance}
+h1{font-size:24px;line-height:32px;letter-spacing:-.01em}h2{font-size:16px;line-height:24px}h3{font-size:14px;line-height:20px}
+strong,b{font-weight:600}
+p{margin:0;text-wrap:pretty}
+.muted{color:var(--text-3);font-size:13px;line-height:20px}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:8px}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* controls */
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--edge-soft);border-radius:8px;background:var(--surface);cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:14px;transition:transform .12s ease-out,background-color .12s ease-out,border-color .12s ease-out}
+.btn:hover{background:var(--surface-2);border-color:var(--edge)}.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.primary:hover{background:var(--accent-ink)}
+.btn[aria-disabled=true],.btn:disabled{opacity:.55;cursor:not-allowed}
+.ib{position:relative;flex:none;width:36px;height:36px;margin:-6px -6px 0 0;display:inline-grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--text-3);cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out}
+.ib::after{content:"";position:absolute;inset:-4px}
+.ib:hover{background:var(--surface-2);color:var(--text)}
+.ib[aria-pressed=true]{background:var(--tint);color:var(--accent-ink)}
+.lnk{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:var(--accent-ink);font-weight:600;cursor:pointer}
+.lnk:hover{text-decoration:underline;text-underline-offset:4px}
+a.link{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--accent-ink);text-underline-offset:4px;text-decoration-thickness:1px}
+a.link:hover{text-decoration-thickness:2px}
+
+/* shell: tabs on top on phones, left sidebar from 1024px */
+.shell{padding:0 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "nav" "main"}
+header{grid-area:head;display:flex;gap:16px;align-items:flex-start;padding:24px 0 16px}
+header>div{flex:1;min-width:0}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;color:var(--text-2)}
+.pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--hair);color:var(--text-2);font-size:13px}
+.nav{grid-area:nav;min-width:0}
+.wm{display:none}
+.wordmark{display:block;font-weight:700;letter-spacing:.18em;font-size:15px;color:var(--accent)}
+.mobile-logo{margin-bottom:12px}
+main{grid-area:main;min-width:0}
+[role=tablist]{display:flex;border-bottom:1px solid var(--hair);margin-bottom:24px}
+[role=tab]{flex:1 1 auto;min-width:0;min-height:48px;padding:8px 4px;border:0;background:none;color:var(--text-3);font-size:14px;line-height:18px;cursor:pointer;text-align:center;
+ display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:inset 0 -2px 0 transparent;transition:color .12s ease-out,box-shadow .12s ease-out,background-color .12s ease-out}
+[role=tab] svg.i{display:none}
+[role=tab] small{display:block;font-size:13px;line-height:16px;font-weight:400;color:var(--text-3)}
+[role=tab]:hover{color:var(--text)}
+[role=tab][aria-selected=true]{color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+[role=tab]:focus-visible{outline-offset:-2px}
+[role=tabpanel]:focus-visible{outline-offset:4px}
+@media (min-width:640px){[role=tab]{flex:0 0 auto;padding:8px 16px}}
+@media (min-width:1024px){
+ .shell{grid-template-columns:200px minmax(0,1fr);column-gap:clamp(24px, 2.5vw, 40px);grid-template-areas:"nav head" "nav main";grid-template-rows:auto 1fr;padding:0 32px 64px}
+ header{padding:32px 0 24px}
+ .nav{position:sticky;top:0;align-self:start;padding-top:32px}
+ .wm{display:block;margin-bottom:24px}.wm .wordmark{margin-bottom:4px}
+ .mobile-logo{display:none}
+ [role=tablist]{flex-direction:column;gap:4px;border:0;margin:0}
+ [role=tab]{justify-content:flex-start;text-align:left;min-height:44px;padding:0 12px;border-radius:8px;box-shadow:none}
+ [role=tab] svg.i{display:block}
+ [role=tab]:hover{background:var(--surface-2)}
+ [role=tab][aria-selected=true]{background:var(--accent);color:var(--on-accent);box-shadow:none}
+ [role=tab][aria-selected=true] small{color:inherit}
+ [role=tab][data-tab=edit]{margin-bottom:16px;position:relative}
+ [role=tab][data-tab=edit]::before{content:"";position:absolute;left:12px;right:12px;bottom:-10px;border-top:1px solid var(--hair)}
+ [role=tab] .tx{display:flex;flex:1;justify-content:space-between;align-items:baseline;gap:8px}
+}
+
+/* panels fade in only when the tab changes */
+.in{animation:pin .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes pin{from{opacity:0;transform:translateY(4px)}}
+
+/* cards */
+.card{display:flex;flex-direction:column;min-width:0;background:var(--surface);border:1px solid var(--hair);border-radius:12px;padding:24px;box-shadow:var(--shadow)}
+@media (max-width:379px){.card{padding:16px}}
+.ch{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+.ch>div{min-width:0}.ch.wrap{flex-wrap:wrap}
+.foot{margin-top:auto;padding-top:16px}
+.inset{background:var(--surface-2);border-radius:8px;padding:24px;text-align:center}
+.inset strong{display:block;margin-bottom:4px}
+.section{margin-top:24px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sk{height:16px;border-radius:8px;background:var(--surface-2);margin:0 0 16px;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.55}}
+.xl{font-size:40px;line-height:48px;font-weight:600;letter-spacing:-.02em}
+.xl2{font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.01em}
+
+/* overview grid: one dominant card, smaller supporting cards */
+.ov{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.ov>*{min-width:0}
+.col{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:720px){
+ .ov{grid-template-columns:repeat(12,minmax(0,1fr))}.ov>*{grid-column:span 12}
+ .ov>.eng{grid-column:span 7}.ov>.reg{grid-column:span 5}
+ .col{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1024px){
+ .ov{gap:24px}.ov>.hero{grid-column:span 8}
+ .ov>.col{grid-column:span 4;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:24px}}
+
+/* hero: campaign progress */
+.kpi{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.kpi span:last-child{font-size:16px;line-height:24px;color:var(--text-2)}
+.places{display:flex;gap:4px;height:32px;margin:16px 0 24px}
+.places i{flex:1 1 0;min-width:0;border-radius:4px}
+.places.cont{gap:2px;height:16px}.places.cont i{border-radius:2px}
+.k-up{background:var(--accent)}.k-wait{background:var(--s2)}.k-before{background:var(--s3)}.k-undated{background:var(--s4)}
+.k-open{background:var(--track);box-shadow:inset 0 0 0 1px var(--edge-soft)}
+.stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0}
+@media (min-width:640px){.stages{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.stages dt{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:20px;color:var(--text-2)}
+.stages dd{margin:4px 0 0 20px;font-size:16px;line-height:24px;font-weight:600}
+.sw{flex:none;width:12px;height:12px;margin-top:4px;border-radius:3px}
+.divider{border-top:1px solid var(--hair);margin:24px 0}
+.subhd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 24px;margin-bottom:16px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--text-2)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.key{width:16px;height:2px;border-radius:1px;background:var(--accent)}.key.k2{background:var(--line2)}
+
+/* line chart */
+.plot{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px}
+.yax{display:flex;flex-direction:column;justify-content:space-between;height:176px;text-align:right;font-size:13px;line-height:16px;color:var(--text-3)}
+.area{position:relative;height:160px;margin:8px 0}
+.area svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.area line{stroke:var(--hair);vector-effect:non-scaling-stroke}
+.area path{fill:none;stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.area .l1{stroke:var(--accent)}.area .l2{stroke:var(--line2)}.area .fill{fill:var(--fill);stroke:none}
+.dot{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)}
+.dot.d2{border-radius:2px;background:var(--line2)}
+.hits{position:absolute;inset:0;display:flex}.hit{flex:1;position:relative;outline-offset:0}
+.hit:hover::after,.hit:focus::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid var(--edge)}
+.tip{display:none;position:absolute;z-index:2;background:var(--tip);color:var(--tip-ink);border-radius:8px;padding:8px 12px;font-size:13px;line-height:20px;white-space:nowrap;pointer-events:none}
+.hit .tip{top:-8px;left:50%;transform:translate(-50%,-100%)}.hit.l .tip{left:0;transform:translateY(-100%)}.hit.r .tip{left:auto;right:0;transform:translateY(-100%)}
+.hit:hover .tip,.hit:focus .tip{display:block}
+.off .tip{display:none!important}
+.xax{display:flex;justify-content:space-between;margin-left:32px;font-size:13px;color:var(--text-3)}
+
+/* bars shared by engagement, regions and content */
+.bar{display:block;height:8px;border-radius:4px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;min-width:2px;border-radius:4px;background:var(--accent)}
+.kpis{display:flex;flex-wrap:wrap;gap:16px 40px;margin-bottom:24px}
+.eng-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;align-items:center}
+.ehead{font-size:13px;color:var(--text-3);padding-bottom:8px;border-bottom:1px solid var(--hair)}
+.erows,.rrows{list-style:none;margin:0;padding:0}
+.erows li{min-height:48px;border-bottom:1px solid var(--hair)}
+.erows li:last-child{border-bottom:0}
+.ec{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:8px;align-items:center}
+.ec .v,.rrows .v{text-align:right;font-weight:600}
+.who{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rrows li{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) 32px;gap:16px;align-items:center;min-height:44px}
+.tl{margin-top:16px}.tlx{display:flex;justify-content:space-between;margin-top:8px}
+
+ul.list{list-style:none;margin:16px 0 0;padding:0;border-top:1px solid var(--hair)}
+ul.list li{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--hair)}
+ul.list li:last-child{border-bottom:0}
+ul.list li>div:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.side{display:flex;align-items:center;justify-content:flex-end;gap:8px;text-align:right;flex:none}
+
+/* tables */
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--hair);border-radius:8px;scroll-padding-left:176px}
+table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap;font-size:13px}
+th,td{height:48px;padding:0 16px;text-align:left;border-bottom:1px solid var(--hair);background:var(--surface)}
+tbody tr:last-child>*{border-bottom:0}
+thead th{height:40px;font-weight:400;color:var(--text-3);background:var(--surface-2)}thead th span{display:inline-flex;align-items:center;gap:8px}
+tbody th{font-weight:600}tbody tr:hover>*{background:var(--surface-2)}
+.pin{position:sticky;left:0;z-index:1;border-right:1px solid var(--hair);box-shadow:4px 0 8px -6px rgba(0,0,0,.18)}tbody td.pin{font-weight:600}
+.n{text-align:right}
+.t{display:inline-block;max-width:136px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.status{display:inline-flex;align-items:center;gap:8px}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;border:1px solid var(--text-2)}
+.status.up::before{background:var(--accent);border-color:var(--accent)}.status.wait::before{border:2px solid var(--warn)}.status.nodate::before{border-style:dashed}
+.creator-scroll{--grid-line:color-mix(in srgb,var(--text) 4%,transparent);scroll-padding-left:0;margin-top:8px;border-color:var(--grid-line)}
+.creator-grid{--grid-line:color-mix(in srgb,var(--text) 4%,transparent);border-color:var(--grid-line)}
+.creator-grid :is(th,td){border-bottom-color:var(--grid-line);border-right:1px solid var(--grid-line)}
+.creator-grid :is(th,td):last-child{border-right:0}
+.creator-sort{display:inline-flex;align-items:center;gap:5px;border:0;padding:3px 0;background:none;font:inherit;text-align:inherit;cursor:pointer}
+.creator-sort .i{width:12px;height:12px;opacity:.45}
+[aria-sort] .creator-sort .i,.creator-sort:hover .i{opacity:1}
+
+/* edit (team only; the markup comes from campaign-team.js) */
+.editbox{display:grid;gap:24px;max-width:640px}
+.field label{display:block;font-weight:600;font-size:14px;margin-bottom:8px}
+.field input,.field textarea{display:block;width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--surface);font-size:16px}
+.field textarea{min-height:96px;resize:vertical}
+.field [aria-invalid=true]{border:2px solid var(--danger)}
+.err{color:var(--danger);font-size:13px;margin-top:4px}
+.pair{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.note{background:var(--surface-2);border-radius:8px;padding:12px 16px;color:var(--text-2);margin:8px 0 24px;max-width:640px;font-size:13px}
+
+/* calendar */
+.schedule-layout{display:grid;gap:16px}
+.schedule-layout>*{min-width:0}
+.schedule-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.schedule-controls{display:flex;align-items:center;gap:6px}
+.schedule-controls .btn{min-height:36px;padding:0 10px}
+.schedule-switch .btn{min-height:36px;padding:0 12px}
+.calendar-scroll{overflow-x:auto;margin-top:16px;border:1px solid var(--hair);border-radius:8px}
+.week-grid,.month-grid{display:grid;min-width:760px;background:var(--hair);gap:1px}
+.week-grid{grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:68px;min-width:880px}
+.month-grid{grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:36px;grid-auto-rows:76px;min-width:610px}
+.calendar-label{display:flex;align-items:center;justify-content:center;padding:8px 4px;background:var(--surface-2);font-size:12px;text-align:center}
+.calendar-today{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.week-cell,.month-cell{background:var(--surface);padding:4px;min-width:0}
+.week-cell{min-height:0;overflow:auto}
+.week-cell:focus-visible{outline-offset:-2px}
+.week-hour{padding:6px}
+.visit-event{background:#d8f3e2;color:#14532d;border-left:3px solid #659d7a;border-radius:4px;padding:4px 6px;font-size:12px;line-height:16px;overflow-wrap:anywhere}
+.visit-event + .visit-event{margin-top:4px}
+.visit-event :is(strong,span){display:block}
+.visit-event.pending{background:var(--surface-2);color:var(--text-2);border-color:var(--edge)}
+.month-cell{min-height:76px;padding:8px}
+.month-cell.outside{background:var(--surface-2)}
+button.month-cell{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;border:0;background:#e8f7ee;color:#14532d;cursor:pointer}
+button.month-cell:hover{background:#d8f3e2}
+button.month-cell:focus-visible{outline-offset:-3px}
+.month-count{font-size:12px;line-height:16px}
+.visit-list .ch{align-items:center;margin-bottom:12px}
+.visit-list .ch .btn{min-height:36px;padding:0 10px;font-size:13px}
+.agenda-scroll{scroll-padding-left:0}
+.agenda-table{min-width:510px;white-space:normal}
+.agenda-table :is(th,td){padding:8px 14px}
+.agenda-table thead th{font-size:12px;font-weight:600;color:var(--text-2)}
+.agenda-table tbody th{vertical-align:top;font-weight:600;width:24%}
+.agenda-table td:nth-last-child(2){width:16%;white-space:nowrap}
+.agenda-table th:last-child,.agenda-table td:last-child{text-align:right;white-space:nowrap}
+.agenda-table td:last-child{width:18%}
+.agenda-table tbody + tbody tr:first-child > *{border-top:1px solid var(--hair)}
+.agenda-table tbody tr:last-child > *{border-bottom:0}
+.agenda-table tbody tr:hover td{background:var(--surface-2)}
+.agenda-empty{padding:14px 10px;background:var(--surface-2);border-radius:8px}
+.agenda-scroll + .agenda-empty{margin-top:8px}
+.visit-handle{font-weight:400}
+
+/* content report */
+.nums{display:grid;gap:12px 16px;grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0 0;padding-top:16px;border-top:1px solid var(--hair)}
+@media (min-width:640px){.nums{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.nums dt{font-size:13px;color:var(--text-3)}
+.nums dd{margin:4px 0 0;font-size:16px;line-height:24px;font-weight:600}
+.seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-2)}
+.seg .btn{min-height:40px;border-color:transparent;background:none;font-weight:400;color:var(--text-2)}
+.seg .btn[aria-pressed=true]{background:var(--surface);border-color:var(--hair);font-weight:600;color:var(--text);box-shadow:var(--shadow)}
+footer{margin-top:40px;color:var(--text-3);font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.btn:active{transform:none}}
 </style>
 </head>
 <body>
-<header>
-  <div class="top">
-    <div>
-      <h1 id="title">VIVELY</h1>
-      <div class="sub" id="sub"></div>
-    </div>
-    <div class="lang" role="group" aria-label="Language">
-      <button type="button" id="langEn" aria-pressed="true">EN</button>
-      <button type="button" id="langKo" aria-pressed="false">한국어</button>
-    </div>
+<div class="shell">
+  <header>
+    <div><span class="wordmark mobile-logo" aria-hidden="true">VIVELY</span><h1 id="title">VIVELY</h1><p class="meta" id="sub"></p></div>
+    <button class="btn" id="lang" type="button"></button>
+  </header>
+  <div class="nav">
+    <p class="wm"><span class="wordmark" aria-hidden="true">VIVELY</span><span class="muted" id="wm"></span></p>
+    <div role="tablist" id="tabs" aria-label="Campaign sections"></div>
   </div>
-</header>
-<main>
-  <div id="live" role="status" aria-live="polite"></div>
-  <div class="tiles" id="tiles"></div>
-  <div id="cal"></div>
-  <div id="body"></div>
-</main>
-<footer id="foot"></footer>
+  <main>
+    <div id="panels"></div>
+    <div id="fail" hidden></div>
+    <footer id="foot"></footer>
+  </main>
+  <p class="sr" role="status" id="live"></p>
+</div>
 
 <script>
-/* Read-only by construction: this page has no write path at all. The server
-   decided what a brand may see before sending it, and every value below is
-   escaped before it goes into the page. */
-const TOKEN = location.pathname.split('/').filter(Boolean).pop();
+/* One page, two doors.
+     /c/<token>        the brand link: no login, handles only, READ ONLY. This page has
+                       no write path at all; the Edit tab and every write live in a
+                       separate file that only the team door loads.
+     /campaign/<id>    the Vively team, signed in: the same page with full creator
+                       details, plus the Edit tab from campaign-team.js.
+   The server decides what each door receives. Every value below is escaped before it
+   goes into the page, and a link only ever opens as https with rel="noopener noreferrer". */
+const PATH = location.pathname.split('/').filter(Boolean);
+const TEAM = PATH[0] === 'campaign';
+const KEY = PATH[PATH.length - 1] || '';
+const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-/* a link only ever opens as http(s), whatever the payload says */
-const safeHref = (u) => /^https?:\/\//i.test(String(u || '')) ? String(u) : '';
+const safeUrl = (u) => { try { const x = new URL(String(u == null ? '' : u)); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; } };
+const isoOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : '';
+const whole = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const str = (v, max) => String(v == null ? '' : v).slice(0, max || 200);
+
+const todayKst = () => {
+  try { const s = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }); if (isoOk(s)) return s; } catch (e) { /* fall through */ }
+  return new Date().toISOString().slice(0, 10);
+};
+const TODAY = todayKst();
+
+/* ---------- words ---------- */
+const COL_NAME = {
+  en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', type: 'Type of content' },
+  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', type: '콘텐츠 유형' }
+};
+/* the brand sees these columns and no others: handles and public numbers only */
+const BRAND_COLS = ['status', 'ig', 'followers', 'date', 'url', 'sns', 'type'];
+const TEAM_COLS = ['submitted', 'url', 'status', 'fullName', 'nationality', 'date', 'ig', 'followers', 'sns', 'contact', 'email', 'gender', 'type'];
+const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', sns: 'text', contact: 'hash', email: 'text', gender: 'select', type: 'select' };
+const KEYS = ['views', 'likes', 'comments', 'shares'];
 
 const T = {
-  en: {
-    loading: 'Loading…',
-    bad: 'This link is not valid, or has been turned off. Ask your Vively contact for a new one.',
-    busy: 'Too many requests. Please wait a minute and try again.',
-    err: 'Something went wrong. Please try again in a moment.',
-    updated: 'Last updated', planned: 'planned',
-    creators: 'Creators', confirmed: 'Confirmed', waiting: 'Waiting to post', posted: 'Posted',
-    colCreator: 'Creator', colStatus: 'Status', colVisit: 'Visit date', colTime: 'Time', colPeople: 'People',
-    colProfile: 'Profile', colPost: 'Post',
-    open: 'Open', view: 'View',
-    none: 'No creators to show yet.', noDay: 'No visits on this day.',
-    noVisit: 'No visits this month', visits: 'visit day(s)', people: 'people',
-    showAll: 'Show all days', prev: 'Previous month', next: 'Next month',
-    dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-    month: (y, m) => ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1] + ' ' + y,
-    foot: 'View only. Changes are made by VIVELY. Please do not forward this link.',
-    unit: ''
-  },
-  ko: {
-    loading: '불러오는 중…',
-    bad: '이 링크는 유효하지 않거나 사용이 중지되었습니다. VIVELY 담당자에게 새 링크를 요청해 주세요.',
-    busy: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
-    err: '문제가 발생했습니다. 잠시 후 다시 시도해 주세요.',
-    updated: '마지막 업데이트', planned: '예정',
-    creators: '크리에이터', confirmed: '확정', waiting: '게시 대기', posted: '게시 완료',
-    colCreator: '크리에이터', colStatus: '상태', colVisit: '방문일', colTime: '시간', colPeople: '인원',
-    colProfile: '프로필', colPost: '게시물',
-    open: '열기', view: '보기',
-    none: '아직 표시할 크리에이터가 없습니다.', noDay: '이 날에는 방문 일정이 없습니다.',
-    noVisit: '이 달에는 방문 일정이 없습니다', visits: '일 방문', people: '명',
-    showAll: '전체 날짜 보기', prev: '이전 달', next: '다음 달',
-    dow: ['일', '월', '화', '수', '목', '금', '토'],
-    month: (y, m) => y + '년 ' + m + '월',
-    foot: '보기 전용입니다. 변경은 VIVELY에서 진행합니다. 이 링크를 다른 분께 전달하지 말아 주세요.',
-    unit: '명'
-  }
+ en: {
+  other: '한국어', otherLabel: 'Switch to Korean', wm: 'Campaign dashboard',
+  tabs: { edit: 'Edit', overview: 'Overview', creators: 'Creators', schedule: 'Visit schedule', content: 'Content' },
+  progress: 'Campaign progress', progressSub: 'Where each place stands today', ofWanted: (n) => 'of ' + n + ' creators confirmed', confirmedN: 'creators confirmed',
+  openP: 'Open places', status: 'Status',
+  left: 'Time left', days: (n) => n > 1 ? n + ' days' : n === 1 ? '1 day' : n === 0 ? 'Ends today' : 'Ended',
+  ofDays: (n, end) => 'of ' + n + ' days, ends ' + end, noDates: 'Dates not set',
+  overTime: 'Visits and posts over time', overSub: 'Running totals since the start', visitsS: 'Visits', postsS: 'Posts', arrows: 'Use left and right arrow keys.',
+  regions: 'Creators by region', regionsSub: 'Confirmed creators', regionName: { ea: 'East Asia', sea: 'Southeast Asia', eu: 'Europe', other: 'Other regions' },
+  regionRule: 'Groups under 3 people are combined.', regionTeam: 'Team view shows every group. The brand link combines groups under 3.',
+  tooFew: ['Too few creators to show regions', 'Regions appear when groups are large enough to stay anonymous.'],
+  noTime: ['Not enough dates yet', 'This chart appears once visit or post dates are in.'],
+  eng: 'Engagement by post', engSub: 'In order of posting', er: 'Engagement rate', postN: (d) => 'Posted ' + d, postNo: (n) => 'Post ' + n,
+  erAll: 'Engagement rate, all measured posts',
+  viral: 'Virality', viralDef: 'Shares divided by views.', viralAll: 'Virality, all measured posts',
+  next: 'Next visit', noNext: 'No upcoming visit yet', seeSchedule: 'See visit schedule',
+  table: 'Table view', period: 'Date', group: 'Group', count: 'Creators',
+  creators: (n) => n + (n === 1 ? ' confirmed creator' : ' confirmed creators'),
+  scrollHint: (n) => 'Scroll sideways inside the table to see all ' + n + ' columns.',
+  copy: 'Copy table', csv: 'Download CSV', copied: (n) => 'Copied ' + n + ' rows. Paste into Excel or Sheets.', copyFail: 'Copy did not work. Use Download CSV.', saved: 'CSV downloaded.',
+  view: 'View post', noLink: 'No link yet', newTab: '(new tab)',
+  up: 'Uploaded', wait: 'Waiting for upload', before: 'Not visited yet', undated: 'Date not set',
+  visits: (n) => n + (n === 1 ? ' visit' : ' visits'),
+  scheduleViews: { weekly: 'Weekly', monthly: 'Monthly', list: 'List' }, scheduleView: 'Schedule view', today: 'Today', previous: 'Previous period', following: 'Next period',
+  agendaColumns: ['Date', 'Name', 'Time', 'People visiting'],
+  list: 'Visit agenda', agendaZone: 'Korea time (KST)', all: 'Show full month', noMonthVisits: 'No visits scheduled this month.', timePending: 'Time pending', noDate: 'Date not set yet', people: (n) => n + (n === 1 ? ' person' : ' people'),
+  totalViews: 'Total views', from: (a, b) => 'From ' + a + ' of ' + b + ' posts.' + (b > a ? ' The rest have no numbers yet.' : ''),
+  m: { views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares' },
+  erDef: 'Likes, comments and shares, divided by views.',
+  posts: 'Posts', posted: 'Posted',
+  noNum: ['Numbers not entered yet', 'Vively adds views and reactions after the post is up.'],
+  caption: 'Post numbers', post: 'Post', creatorName: 'Creator',
+  eCreators: ['No confirmed creators yet', 'Creators appear here once they are confirmed.'], eSchedule: ['No visits scheduled yet', 'Dates appear here once a visit time is agreed.'], eContent: ['No content yet', 'Links appear here after creators post.'],
+  loading: 'Loading campaign',
+  bad: ['This link is not working', 'It may have expired or been replaced. Ask your Vively contact for a new link.'],
+  busy: ['Too many requests', 'Please wait a minute and try again.'],
+  err: ['Something went wrong', 'Please try again in a moment.'],
+  signin: ['Sign in first', 'Open the Vively dashboard, sign in, then reload this page.'], noaccess: ['No access', 'This account does not have access to the team view.'],
+  retry: 'Try again', updated: 'Last updated', teamPill: 'Team view',
+  foot: 'View only. Changes are made by Vively. Please do not forward this link.', footTeam: 'Team view. The brand link shows Instagram handles only, never the details shown here.',
+  schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.'
+ },
+ ko: {
+  other: 'English', otherLabel: '영어로 보기', wm: '캠페인 대시보드',
+  tabs: { edit: '편집', overview: '개요', creators: '크리에이터', schedule: '방문 일정', content: '콘텐츠' },
+  progress: '캠페인 진행 현황', progressSub: '오늘 기준 자리별 상태', ofWanted: (n) => '/ 모집 ' + n + '명 확정', confirmedN: '명 확정',
+  openP: '남은 자리', status: '상태',
+  left: '남은 기간', days: (n) => n > 0 ? n + '일' : n === 0 ? '오늘 종료' : '종료',
+  ofDays: (n, end) => '총 ' + n + '일, ' + end + ' 종료', noDates: '기간 미정',
+  overTime: '방문과 게시 추이', overSub: '캠페인 시작 이후 누적', visitsS: '방문', postsS: '게시', arrows: '좌우 방향키를 사용하세요.',
+  regions: '지역별 크리에이터', regionsSub: '확정 크리에이터', regionName: { ea: '동아시아', sea: '동남아시아', eu: '유럽', other: '기타 지역' },
+  regionRule: '3명 미만 그룹은 합쳐서 표시합니다.', regionTeam: 'Team view shows every group. The brand link combines groups under 3.',
+  tooFew: ['인원이 적어 지역을 표시하지 않습니다', '개인을 알 수 없을 만큼 모이면 표시됩니다.'],
+  noTime: ['날짜가 아직 충분하지 않습니다', '방문일이나 게시일이 입력되면 그래프가 표시됩니다.'],
+  eng: '게시물별 참여', engSub: '게시 순서대로', er: '참여율', postN: (d) => d + ' 게시', postNo: (n) => '게시물 ' + n,
+  erAll: '참여율, 수치가 있는 전체 게시물',
+  viral: '바이럴 지수', viralDef: '공유 수를 조회수로 나눈 값입니다.', viralAll: '바이럴 지수, 수치가 있는 전체 게시물',
+  next: '다음 방문', noNext: '예정된 방문이 없습니다', seeSchedule: '방문 일정 보기',
+  table: '표로 보기', period: '날짜', group: '그룹', count: '인원',
+  creators: (n) => '확정 크리에이터 ' + n + '명',
+  scrollHint: (n) => '표를 옆으로 밀면 ' + n + '개 열을 모두 볼 수 있습니다.',
+  copy: '표 복사', csv: 'CSV 내려받기', copied: (n) => n + '개 행을 복사했습니다.', copyFail: '복사하지 못했습니다. CSV 내려받기를 사용해 주세요.', saved: 'CSV를 내려받았습니다.',
+  view: '게시물 보기', noLink: '링크 없음', newTab: '(새 탭)',
+  up: '업로드 완료', wait: '업로드 대기', before: '방문 전', undated: '날짜 미정',
+  visits: (n) => '방문 ' + n + '건',
+  scheduleViews: { weekly: '주간', monthly: '월간', list: '목록' }, scheduleView: '일정 보기', today: '오늘', previous: '이전 기간', following: '다음 기간',
+  agendaColumns: ['날짜', '이름', '시간', '방문 인원'],
+  list: '방문 일정', agendaZone: '한국 시간 (KST)', all: '이달 전체 보기', noMonthVisits: '이달에는 예정된 방문이 없습니다.', timePending: '시간 미정', noDate: '날짜 미정', people: (n) => n + '명',
+  totalViews: '총 조회수', from: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준입니다.' + (b > a ? ' 나머지는 수치가 아직 없습니다.' : ''),
+  m: { views: '조회수', likes: '좋아요', comments: '댓글', shares: '공유' },
+  erDef: '좋아요, 댓글, 공유의 합을 조회수로 나눈 값입니다.',
+  posts: '게시물', posted: '게시일',
+  noNum: ['수치가 아직 입력되지 않았습니다', '게시 후 Vively에서 조회수와 반응 수치를 입력합니다.'],
+  caption: '게시물 수치', post: '게시물', creatorName: '크리에이터',
+  eCreators: ['아직 확정된 크리에이터가 없습니다', '확정되면 여기에 표시됩니다.'], eSchedule: ['아직 방문 일정이 없습니다', '방문 시간이 정해지면 여기에 표시됩니다.'], eContent: ['아직 콘텐츠가 없습니다', '크리에이터가 게시하면 링크가 표시됩니다.'],
+  loading: '캠페인을 불러오는 중',
+  bad: ['이 링크를 열 수 없습니다', '만료되었거나 새 링크로 교체되었을 수 있습니다. Vively 담당자에게 새 링크를 요청해 주세요.'],
+  busy: ['요청이 너무 많습니다', '잠시 후 다시 시도해 주세요.'],
+  err: ['문제가 발생했습니다', '잠시 후 다시 시도해 주세요.'],
+  signin: ['Sign in first', 'Open the Vively dashboard, sign in, then reload this page.'], noaccess: ['No access', 'This account does not have access to the team view.'],
+  retry: '다시 시도', updated: '마지막 업데이트', teamPill: 'Team view',
+  foot: '보기 전용입니다. 변경은 Vively에서 합니다. 이 링크를 다른 분께 전달하지 말아 주세요.', footTeam: 'Team view. The brand link shows Instagram handles only, never the details shown here.',
+  schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.'
+ }
 };
-const TONE = { confirmed: 'blue', waiting: 'amber', posted: 'green' };
 
-let DATA = null, calMonth = null, calDay = null, problem = null;
 let lang = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
-const t = () => T[lang];
+let DATA = null, TEAMX = null, problem = '', current = 'overview', view = 0;
+let scheduleDate = TODAY, scheduleMode = 'weekly', picked = null;
+const tv = new Set(); /* cards currently shown as tables */
+const creatorSort = { key: '', order: '' };
+const locale = () => lang === 'ko' ? 'ko-KR' : 'en-GB';
+const tt = () => T[lang];
 
-const todayIso = () => {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+/* ---------- data (everything from the server is checked again here) ---------- */
+const campaign = () => {
+  const c = (DATA && DATA.campaign) || {};
+  return { name: str(c.name, 120), brand: str(c.brand, 120), start: isoOk(c.start), end: isoOk(c.end), target: Math.max(0, Math.floor(whole(c.headcount))),
+    type: c.type === 'delivery' ? 'delivery' : 'offline', status: c.status || null };
 };
-const monthKey = (iso) => String(iso || '').slice(0, 7);
-const shiftMonth = (key, by) => {
-  const [y, m] = key.split('-').map(Number);
-  const d = new Date(y, m - 1 + by, 1);
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+const rows = () => ((DATA && DATA.rows) || []).map((r) => ({
+  handle: str(r.handle, 80), ig: str(r.igUrl, 300), followers: Math.max(0, Math.floor(whole(r.followers))),
+  date: isoOk(r.visitDate), time: /^\d{1,2}:\d{2}$/.test(String(r.visitTime || '')) ? String(r.visitTime) : '', people: Math.max(0, Math.floor(whole(r.people))),
+  bucket: ['confirmed', 'waiting', 'posted'].indexOf(r.bucket) >= 0 ? r.bucket : 'confirmed',
+  posted: isoOk(r.postedDate), url: str(r.contentUrl, 300),
+  sns: Array.isArray(r.otherSns) ? r.otherSns.map((x) => str(x, 30)).join(', ') : '',
+  type: Array.isArray(r.contentTypes) ? r.contentTypes.map((x) => str(x, 30)).join(', ') : '',
+  m: r.metrics && KEYS.every((k) => Number.isFinite(Number(r.metrics[k]))) ? { views: Number(r.metrics.views), likes: Number(r.metrics.likes), comments: Number(r.metrics.comments), shares: Number(r.metrics.shares) } : null,
+  /* team door only: the server sends these to a signed-in team member and to nobody else.
+     The brand door does not even copy them, so a server mistake could not reach the screen. */
+  fullName: TEAM ? str(r.fullName, 120) : '', nationality: TEAM ? str(r.nationality, 80) : '', gender: TEAM ? str(r.gender, 30) : '',
+  email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
+  submitted: TEAM ? str(r.submitted, 40) : ''
+}));
+const isPosted = (r) => r.bucket === 'posted' || !!r.posted;
+const statusKey = (r) => isPosted(r) ? 'up' : r.bucket === 'waiting' ? 'wait' : !r.date ? 'undated' : r.date < TODAY ? 'wait' : 'before';
+const nameOf = (r) => (TEAM && r.fullName) ? r.fullName : r.handle;
+const groups = () => ((DATA && DATA.regions) || []).map((g) => [['ea', 'sea', 'eu', 'other'].indexOf(g.key) >= 0 ? g.key : 'other', Math.max(0, Math.floor(whole(g.count)))]).filter((g) => g[1] > 0);
+
+/* ---------- small helpers ---------- */
+const day = (iso, o) => new Date(iso + 'T00:00:00Z').toLocaleDateString(locale(), Object.assign({ timeZone: 'UTC', month: 'short', day: 'numeric' }, o));
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const num = (n) => Number.isFinite(n) ? n.toLocaleString('en-US') : '–';
+const pct = (v) => v == null ? '–' : v.toFixed(1) + '%';
+const has = (m) => !!m && KEYS.every((k) => Number.isFinite(m[k]));
+const engagement = (m) => has(m) && m.views ? (m.likes + m.comments + m.shares) / m.views * 100 : null;
+const virality = (m) => has(m) && m.views ? m.shares / m.views * 100 : null;
+const total = (list) => list.length ? Object.fromEntries(KEYS.map((k) => [k, list.reduce((a, r) => a + r.m[k], 0)])) : null;
+const cols = () => TEAM ? TEAM_COLS : BRAND_COLS;
+
+const P = {
+  sort: 'm5 6 3-3 3 3M8 3v8m3-1-3 3-3-3', sortUp: 'm4 7 4-4 4 4M8 3v10', sortDown: 'm4 9 4 4 4-4M8 3v10',
+  text: 'M4 7V5h16v2M12 5v14M9 19h6', hash: 'M9 4 7 20M17 4l-2 16M4 9h16M3 15h16', select: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8 11l4 4 4-4',
+  cal: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM4 10h16M8 3v4M16 3v4', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2',
+  link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  left: 'm15 6-6 6 6 6', right: 'm9 6 6 6-6 6', table: 'M4 5h16v14H4ZM4 10h16M4 15h16M10 5v14',
+  grid: 'M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z', pencil: 'M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4', person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM5 20a7 7 0 0 1 14 0',
+  image: 'M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15 9h.01', copy: 'M8 8h11v12H8ZM5 16V4h11', down: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z'
 };
+const TAB_ICON = { overview: 'grid', creators: 'person', schedule: 'cal', content: 'image', edit: 'pencil' };
+const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
+const link = (url, text, who) => !safeUrl(url) ? '<span class="muted">' + tt().noLink + '</span>'
+  : '<a class="link" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer" title="' + esc(text) + '" aria-label="' + esc(text + ', ' + who) + ' ' + tt().newTab + '"><span class="t">' + esc(text) + '</span>' + icon('ext') + '</a>';
+const empty = (e) => '<div class="card"><div class="inset"><strong>' + e[0] + '</strong><span class="muted">' + e[1] + '</span></div></div>';
+const inset = (e) => '<div class="inset"><strong>' + e[0] + '</strong><span class="muted">' + e[1] + '</span></div>';
+const visitRow = (r, t) => '<li><div><strong>' + esc(nameOf(r)) + '</strong>' + (TEAM && r.fullName ? ' <span class="muted visit-handle">(' + esc(r.handle) + ')</span>' : '') + '</div><div class="side">' + (r.time ? '<span>' + esc(r.time) + '</span>' : '') + '<span class="muted">' + esc(t.people(r.people)) + '</span></div></li>';
 
-function visitsByDay(rows) {
-  const by = {};
-  rows.forEach((r) => { if (r.visitDate) (by[r.visitDate] = by[r.visitDate] || []).push(r); });
-  return by;
-}
-function defaultMonth(by) {
-  const days = Object.keys(by).sort();
-  if (!days.length) return monthKey(todayIso());
-  const now = todayIso();
-  return monthKey(days.find((d) => d >= now) || days[days.length - 1]);
-}
+/* ---------- cards ---------- */
+const head = (id, title, sub, withTable) => '<div class="ch"><div><h2 id="h-' + id + '">' + title + '</h2>' + (sub ? '<p class="muted">' + sub + '</p>' : '') + '</div>' + (withTable
+  ? '<button type="button" class="ib" data-tv="' + id + '" aria-pressed="' + tv.has(id) + '" aria-label="' + tt().table + ': ' + esc(title) + '" title="' + tt().table + '">' + icon('table') + '</button>' : '') + '</div>';
+const body = (id, viz, tables) => '<div class="viz"' + (tv.has(id) ? ' hidden' : '') + '>' + viz + '</div><div class="tv"' + (tv.has(id) ? '' : ' hidden') + '>' + tables + '</div>';
+const tableHtml = (caption, hd, data) => '<div class="scroll" role="region" tabindex="0" aria-label="' + esc(caption) + '"><table><caption class="sr">' + esc(caption) + '</caption><thead><tr>' + hd.map((h, i) => '<th scope="col"' + (i ? ' class="n"' : '') + '>' + h + '</th>').join('') + '</tr></thead><tbody>' + data.map((r) => '<tr>' + r.map((c, i) => i ? '<td class="n">' + c + '</td>' : '<th scope="row">' + c + '</th>').join('') + '</tr>').join('') + '</tbody></table></div>';
 
-function renderCalendar(rows) {
-  const by = visitsByDay(rows);
-  const days = Object.keys(by).sort();
-  const mount = document.getElementById('cal');
-  if (!days.length) { mount.innerHTML = ''; calDay = null; return; }
-  if (!calMonth) calMonth = defaultMonth(by);
-  const months = [...new Set(days.map(monthKey))].sort();
-  const [y, m] = calMonth.split('-').map(Number);
-  const lead = new Date(y, m - 1, 1).getDay();
-  const len = new Date(y, m, 0).getDate();
-  const today = todayIso();
-  const inMonth = days.filter((d) => monthKey(d) === calMonth);
-  const booked = inMonth.reduce((a, d) => a + by[d].reduce((s, r) => s + (r.people || 1), 0), 0);
-  const L = t();
-
-  const cells = [];
-  for (let i = 0; i < lead; i++) cells.push('<div class="cal-d pad"></div>');
-  for (let n = 1; n <= len; n++) {
-    const iso = calMonth + '-' + String(n).padStart(2, '0');
-    const list = by[iso] || [];
-    const cls = ['cal-d'];
-    if (list.length) cls.push('has');
-    if (iso === today) cls.push('today');
-    if (iso === calDay) cls.push('on');
-    const who = list.length === 1 ? (list[0].handle || '—') : list.length + L.unit;
-    const tip = list.map((r) => (r.visitTime ? r.visitTime + ' ' : '') + (r.handle || '—')).join(', ');
-    cells.push(list.length
-      ? '<button type="button" class="' + cls.join(' ') + '" data-day="' + esc(iso) + '" title="' + esc(tip) + '" aria-pressed="' + (iso === calDay) + '">' +
-        '<span class="n">' + n + '</span><span class="who">' + esc(who) + '</span><span class="cnt">' + list.length + '</span></button>'
-      : '<div class="' + cls.join(' ') + '"><span class="n">' + n + '</span></div>');
-  }
-
-  mount.innerHTML = '<div class="cal"><div class="cal-head">' +
-    '<div class="cal-title">' + esc(L.month(y, m)) + '</div>' +
-    '<div class="cal-nav">' +
-    '<button type="button" data-mv="-1"' + (calMonth <= months[0] ? ' disabled' : '') + ' aria-label="' + esc(L.prev) + '">&#8249;</button>' +
-    '<button type="button" data-mv="1"' + (calMonth >= months[months.length - 1] ? ' disabled' : '') + ' aria-label="' + esc(L.next) + '">&#8250;</button>' +
-    '</div></div><div class="cal-grid">' +
-    L.dow.map((d) => '<div class="cal-dow">' + esc(d) + '</div>').join('') + cells.join('') +
-    '</div><div class="cal-foot"><span>' +
-    (inMonth.length ? esc(inMonth.length + ' ' + L.visits + ' · ' + booked + ' ' + L.people) : esc(L.noVisit)) + '</span>' +
-    (calDay ? '<button type="button" class="cal-clear" id="calClear">' + esc(calDay) + ' · ' + esc(L.showAll) + '</button>' : '') +
-    '</div></div>';
-
-  mount.querySelectorAll('[data-mv]').forEach((b) =>
-    b.addEventListener('click', () => { calMonth = shiftMonth(calMonth, +b.dataset.mv); calDay = null; render(); }));
-  mount.querySelectorAll('[data-day]').forEach((b) =>
-    b.addEventListener('click', () => { calDay = calDay === b.dataset.day ? null : b.dataset.day; render(); }));
-  const clear = document.getElementById('calClear');
-  if (clear) clear.addEventListener('click', () => { calDay = null; render(); });
+/* a = visits (neutral line), b = posts (accent line with a light fill) */
+function lines(labels, a, b, names, title) {
+  const top = Math.max(1, ...a, ...b), max = Math.ceil(top / 2) * 2, n = labels.length, last = n - 1;
+  const x = (i) => (i + .5) / n * 100, y = (v) => 100 - v / max * 100;
+  const path = (s) => s.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join('');
+  return '<div class="plot"><div class="yax" aria-hidden="true"><span>' + max + '</span><span>' + max / 2 + '</span><span>0</span></div>' +
+    '<div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + [0, 50, 100].map((v) => '<line x1="0" x2="100" y1="' + v + '" y2="' + v + '"/>').join('') +
+    '<path class="fill" d="' + path(b) + 'L' + x(last) + ' 100L' + x(0) + ' 100Z"/><path class="l2" d="' + path(a) + '"/><path class="l1" d="' + path(b) + '"/></svg>' +
+    '<i class="dot d2" style="left:' + x(last) + '%;top:' + y(a[last]) + '%"></i><i class="dot" style="left:' + x(last) + '%;top:' + y(b[last]) + '%"></i>' +
+    '<div class="hits" role="group" aria-label="' + esc(title) + '. ' + tt().arrows + '">' + labels.map((l, i) => '<div class="hit ' + (i < n / 3 ? 'l' : i > n * 2 / 3 ? 'r' : '') + '" role="img" tabindex="' + (i === last ? 0 : -1) + '" aria-label="' + esc(l) + ': ' + esc(names[1]) + ' ' + b[i] + ', ' + esc(names[0]) + ' ' + a[i] + '"><span class="tip">' + esc(l) + '<br>' + esc(names[1]) + ': ' + b[i] + '<br>' + esc(names[0]) + ': ' + a[i] + '</span></div>').join('') + '</div></div></div>' +
+    '<div class="xax" aria-hidden="true"><span>' + esc(labels[0]) + '</span><span>' + esc(labels[last]) + '</span></div>';
 }
 
-function setLang(l) {
-  lang = l;
-  document.documentElement.lang = l;
-  document.getElementById('langEn').setAttribute('aria-pressed', String(l === 'en'));
-  document.getElementById('langKo').setAttribute('aria-pressed', String(l === 'ko'));
-  if (DATA || problem) render(); else document.getElementById('foot').textContent = t().foot;
-}
-document.getElementById('langEn').addEventListener('click', () => setLang('en'));
-document.getElementById('langKo').addEventListener('click', () => setLang('ko'));
+function overview(t) {
+  const list = rows(), n = list.length, cp = campaign(), target = cp.target;
 
-function showProblem(msg) {
-  document.getElementById('tiles').innerHTML = '';
-  document.getElementById('cal').innerHTML = '';
-  document.getElementById('sub').textContent = '';
-  document.getElementById('body').innerHTML = '<div class="note">' + esc(msg) + '</div>';
+  /* 1. Campaign progress (dominant). Every place appears once, in one status. */
+  const cnt = { up: 0, wait: 0, before: 0, undated: 0 };
+  list.forEach((r) => cnt[statusKey(r)]++);
+  const open = Math.max(0, target - n);
+  const stages = [['up', t.up, cnt.up], ['wait', t.wait, cnt.wait], ['before', t.before, cnt.before], ['undated', t.undated, cnt.undated], ['open', t.openP, open]];
+  const places = n + open <= 30
+    ? '<div class="places" aria-hidden="true">' + stages.flatMap(([k, , v]) => Array.from({ length: v }, () => '<i class="k-' + k + '"></i>')).join('') + '</div>'
+    : '<div class="places cont" aria-hidden="true">' + stages.filter((s) => s[2]).map(([k, , v]) => '<i class="k-' + k + '" style="flex-grow:' + v + '"></i>').join('') + '</div>';
+  const legend = '<dl class="stages">' + stages.map(([k, l, v]) => '<div><dt><i class="sw k-' + k + '"></i>' + l + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>';
+
+  let trend = '', heroTables = tableHtml(t.progress, [t.status, t.count], stages.map((s) => [s[1], s[2]]));
+  const anyDate = list.some((r) => r.date || r.posted);
+  if (cp.start && anyDate) {
+    const span = Math.max(0, daysBetween(cp.start, TODAY)) + 1;
+    const dates = Array.from({ length: Math.min(span, 31) }, (_, i) => new Date(Date.parse(cp.start) + (span - Math.min(span, 31) + i) * 86400000).toISOString().slice(0, 10));
+    const visitsRun = dates.map((d) => list.filter((r) => r.date && r.date < TODAY && r.date <= d).length);
+    const postsRun = dates.map((d) => list.filter((r) => r.posted && r.posted <= d).length);
+    const names = [t.visitsS, t.postsS];
+    trend = '<div class="divider"></div><div class="subhd"><div><h3>' + t.overTime + '</h3><p class="muted">' + t.overSub + '</p></div>' +
+      '<div class="legend" aria-hidden="true"><span><i class="key"></i>' + t.postsS + '</span><span><i class="key k2"></i>' + t.visitsS + '</span></div></div>' +
+      lines(dates.map((d) => day(d)), visitsRun, postsRun, names, t.overTime);
+    heroTables += tableHtml(t.overTime, [t.period, t.postsS, t.visitsS], dates.map((d, i) => [day(d), postsRun[i], visitsRun[i]]));
+  } else trend = '<div class="divider"></div>' + inset(t.noTime);
+  const hero = '<section class="card hero" aria-labelledby="h-progress">' + head('progress', t.progress, t.progressSub, n > 0) +
+    '<p class="kpi"><span class="xl">' + n + '</span><span>' + (target ? t.ofWanted(target) : t.confirmedN) + '</span></p>' +
+    (n ? body('progress', places + legend + trend, heroTables) : places + inset(t.eCreators)) + '</section>';
+
+  const posted = list.filter(isPosted);
+  const withViews = list.filter((r) => isPosted(r) && r.m);
+  const views = '<section class="card" aria-labelledby="h-total-views">' + head('total-views', t.totalViews) +
+    '<p class="xl2">' + (withViews.length ? num(withViews.reduce((s, r) => s + r.m.views, 0)) : '–') + '</p>' +
+    '<p class="muted">' + (withViews.length ? t.from(withViews.length, posted.length) : t.noNum[0]) + '</p></section>';
+
+  /* 2. Time left and next visit (supporting) */
+  let time;
+  if (cp.start && cp.end) {
+    const tot = daysBetween(cp.start, cp.end), elapsed = Math.min(tot, Math.max(0, daysBetween(cp.start, TODAY)));
+    time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left) + '<p class="xl2">' + t.days(daysBetween(TODAY, cp.end)) + '</p><p class="muted">' + t.ofDays(tot, day(cp.end)) + '</p>' +
+      '<div class="tl" aria-hidden="true"><span class="bar"><i style="width:' + (tot > 0 ? elapsed / tot * 100 : 100) + '%"></i></span><div class="tlx muted"><span>' + day(cp.start) + '</span><span>' + day(cp.end) + '</span></div></div></section>';
+  } else time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left) + '<p class="muted">' + t.noDates + '</p></section>';
+  const coming = list.filter((r) => r.date >= TODAY).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const nextDay = coming.length ? coming[0].date : '', that = coming.filter((r) => r.date === nextDay);
+  /* the brand sees how many; only the team sees who */
+  const next = '<section class="card" aria-labelledby="h-next">' + head('next', t.next) +
+    (!nextDay ? '<p class="muted">' + t.noNext + '</p>' : '<p class="xl2">' + day(nextDay, { weekday: 'short' }) + '</p><p class="muted">' + t.visits(that.length) + ', ' + t.people(that.reduce((s, r) => s + r.people, 0)) + '</p>' +
+      (TEAM ? '<ul class="list">' + that.map((r) => visitRow(r, t)).join('') + '</ul>' : '')) +
+    '<div class="foot"><button type="button" class="lnk" data-go="schedule">' + t.seeSchedule + icon('right') + '</button></div></section>';
+
+  /* 3. Engagement by post: one row per post, with values printed */
+  const measured = list.filter((r) => isPosted(r) && r.m).sort((a, b) => (a.posted || '9999').localeCompare(b.posted || '9999'));
+  const okEng = measured.length > 0, sum = okEng ? total(measured) : null;
+  const emax = Math.max(0.0001, ...measured.map((r) => engagement(r.m) || 0));
+  const cell = (v, max, label) => '<span class="ec"><span class="bar" aria-hidden="true"><i style="width:' + (v == null ? 0 : v / max * 100) + '%"></i></span><span class="v"><span class="sr">' + esc(label) + ': </span>' + pct(v) + '</span></span>';
+  const postLabel = (r, i) => r.posted ? t.postN(day(r.posted)) : t.postNo(i + 1);
+  const eng = '<section class="card eng" aria-labelledby="h-eng">' + head('eng', t.eng, t.engSub, okEng) +
+    (!okEng ? inset(t.noNum) : body('eng', '<div class="kpis"><div><p class="xl2">' + pct(engagement(sum)) + '</p><p class="muted">' + t.erAll + '</p></div>' +
+      '<div><p class="xl2">' + pct(virality(sum)) + '</p><p class="muted" title="' + esc(t.viralDef) + '">' + t.viralAll + '</p></div></div>' +
+      '<div class="eng-row ehead" aria-hidden="true"><span>' + t.post + '</span><span>' + t.er + '</span></div>' +
+      '<ul class="erows">' + measured.map((r, i) => '<li class="eng-row"><span class="who">' + esc(postLabel(r, i)) + '</span>' + cell(engagement(r.m), emax, t.er) + '</li>').join('') + '</ul>',
+      tableHtml(t.eng, [t.post, t.er, t.viral], measured.map((r, i) => [esc(postLabel(r, i)), pct(engagement(r.m)), pct(virality(r.m))])))) + '</section>';
+
+  /* 4. Regions: the server already combined groups under 3 for a brand */
+  const gs = groups(), gmax = Math.max(1, ...gs.map((g) => g[1]));
+  const reg = '<section class="card reg" aria-labelledby="h-reg">' + head('reg', t.regions, t.regionsSub, gs.length > 0) +
+    (!gs.length ? inset(t.tooFew) : body('reg', '<ul class="rrows">' + gs.map(([k, v]) => '<li><span class="who">' + esc(t.regionName[k]) + '</span><span class="bar" aria-hidden="true"><i style="width:' + v / gmax * 100 + '%"></i></span><span class="v">' + v + '</span></li>').join('') + '</ul>',
+      tableHtml(t.regions, [t.group, t.count], gs.map(([k, v]) => [esc(t.regionName[k]), v])))) +
+    (gs.length ? '<p class="muted foot"' + (TEAM ? ' lang="en"' : '') + '>' + (TEAM ? t.regionTeam : t.regionRule) + '</p>' : '') + '</section>';
+
+  return '<div class="ov">' + hero + '<div class="col">' + views + time + next + '</div>' + eng + reg + '</div>';
+}
+
+/* ---------- creators table and export ---------- */
+function plain(r, k, t) {
+  if (k === 'status') return t[statusKey(r)];
+  if (k === 'url') return safeUrl(r.url);
+  if (k === 'ig') return safeUrl(r.ig);
+  if (k === 'date') return r.date;
+  if (k === 'sns') return TEAM ? r.snsText : r.sns;
+  return r[k] == null ? '' : r[k];
+}
+function sortedRows(t) {
+  const list = rows();
+  if (!creatorSort.key) return list;
+  const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
+  const val = (r) => creatorSort.key === 'followers' ? r.followers : plain(r, creatorSort.key, t);
+  return list.slice().sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x == null || x === '') return y == null || y === '' ? 0 : 1;
+    if (y == null || y === '') return -1;
+    const result = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y));
+    return creatorSort.order === 'ascending' ? result : -result;
+  });
+}
+function sortHeader(key, label, cls) {
+  const order = creatorSort.key === key ? creatorSort.order : '';
+  const ind = order === 'ascending' ? 'sortUp' : order === 'descending' ? 'sortDown' : 'sort';
+  return '<th scope="col" class="' + cls + '"' + (order ? ' aria-sort="' + order + '"' : '') + '><button type="button" class="creator-sort" data-sort-key="' + key + '">' + icon(COL_ICON[key]) + esc(label) + icon(ind) + '</button></th>';
+}
+function creators(t) {
+  const list = sortedRows(t);
+  if (!list.length) return empty(t.eCreators);
+  const names = COL_NAME[lang], pinned = TEAM ? 'fullName' : 'ig';
+  const cls = (k) => [k === 'followers' ? 'n' : '', k === pinned ? 'pin' : ''].join(' ').trim();
+  const cell = (r, k) => k === 'url' ? (r.url ? link(r.url, t.view, r.handle) : '–')
+    : k === 'ig' ? link(r.ig, r.handle, 'Instagram')
+    : k === 'followers' ? num(r.followers)
+    : k === 'status' ? '<span class="status ' + (statusKey(r) === 'undated' ? 'nodate' : statusKey(r)) + '">' + t[statusKey(r)] + '</span>'
+    : k === 'date' ? (r.date ? day(r.date) : '–')
+    : k === 'submitted' ? esc(r.submitted.slice(0, 16).replace('T', ' ') || '–')
+    : esc(plain(r, k, t) || '–');
+  return '<section class="card"><div class="ch wrap"><div><h2>' + t.creators(list.length) + '</h2><p class="muted" id="copyMsg">' + t.scrollHint(cols().length) + '</p></div>' +
+    '<div class="row"><button type="button" class="btn" id="copy">' + icon('copy') + t.copy + '</button><button type="button" class="btn" id="csv">' + icon('down') + t.csv + '</button></div></div>' +
+    '<div class="scroll creator-grid" role="region" tabindex="0" aria-label="' + esc(t.creators(list.length)) + '"><table>' +
+    '<thead><tr>' + cols().map((k) => sortHeader(k, names[k], cls(k))).join('') + '</tr></thead>' +
+    '<tbody>' + list.map((r) => '<tr>' + cols().map((k) => '<td class="' + cls(k) + '">' + cell(r, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></section>';
+}
+/* A cell that starts with = + - @ can run as a formula when the file is opened. */
+const safeCell = (v) => { const s = String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim(); return /^[=+\-@]/.test(s) ? "'" + s : s; };
+function matrix() {
+  const t = tt();
+  return [cols().map((k) => COL_NAME[lang][k])].concat(sortedRows(t).map((r) => cols().map((k) => plain(r, k, t)))).map((line) => line.map(safeCell));
+}
+const say = (msg) => { const el = $('copyMsg'); if (el) el.textContent = msg; $('live').textContent = msg; };
+/* a table that holds personal details is recorded by the server BEFORE it leaves */
+async function allowExport(kind, n) {
+  if (!TEAM) return true;
+  try { if (TEAMX && TEAMX.logExport && await TEAMX.logExport(kind, n)) return true; } catch (e) { /* fall through */ }
+  say(tt().exportFailed);
+  return false;
+}
+async function copyTable() {
+  const t = tt(), text = matrix().map((l) => l.join('\t')).join('\n'), n = rows().length;
+  if (!await allowExport('copy', n)) return;
+  const done = () => say(t.copied(n));
+  const fallback = () => {
+    const a = document.createElement('textarea'); a.value = text; document.body.appendChild(a); a.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* no copy */ }
+    a.remove(); const b = $('copy'); if (b) b.focus(); ok ? done() : say(t.copyFail);
+  };
+  navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).then(done, fallback) : fallback();
+}
+async function downloadCsv() {
+  const n = rows().length;
+  if (!await allowExport('csv', n)) return;
+  const text = '﻿' + matrix().map((l) => l.map((c) => '"' + c.replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'creators-' + TODAY + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  say(tt().saved);
+}
+
+/* ---------- visit schedule ---------- */
+const scheduleISO = (date) => date.toISOString().slice(0, 10);
+const shiftScheduleDay = (iso, by) => scheduleISO(new Date(Date.parse(iso) + by * 86400000));
+
+function weeklyCalendar(t, by, dates) {
+  const header = dates.map((date) => '<div class="calendar-label' + (date === TODAY ? ' calendar-today' : '') + '">' + day(date, { weekday: 'short' }) + '</div>').join('');
+  const event = (r) => '<div class="visit-event' + (r.time ? '' : ' pending') + '"><strong>' + esc(nameOf(r)) + '</strong>' + (TEAM && r.fullName ? '<span>' + esc(r.handle) + '</span>' : '') +
+    '<span>' + esc(r.time || t.timePending) + ' · ' + esc(t.people(r.people)) + '</span></div>';
+  const weekVisits = dates.flatMap((date) => by[date] || []);
+  const scheduledHours = weekVisits.filter((r) => r.time).map((r) => Number(r.time.slice(0, 2)));
+  const start = Math.min(10, ...scheduledHours), end = Math.max(20, ...scheduledHours);
+  const hrs = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  if (weekVisits.some((r) => !r.time)) hrs.unshift(null);
+  return '<div class="calendar-scroll" role="region" aria-label="' + t.scheduleViews.weekly + '" tabindex="0"><div class="week-grid"><div class="calendar-label">KST</div>' + header +
+    hrs.map((hour) => '<div class="calendar-label week-hour">' + (hour == null ? t.timePending : String(hour).padStart(2, '0') + ':00') + '</div>' +
+      dates.map((date) => {
+        const visits = (by[date] || []).filter((r) => hour == null ? !r.time : r.time && Number(r.time.slice(0, 2)) === hour);
+        return '<div class="week-cell"' + (visits.length ? ' tabindex="0" role="group" aria-label="' + day(date, { weekday: 'long' }) + ', ' + esc(t.visits(visits.length)) + '"' : '') + '>' + visits.map(event).join('') + '</div>';
+      }).join('')).join('') + '</div></div>';
+}
+
+function monthlyCalendar(t, by, year, month) {
+  const first = new Date(Date.UTC(year, month - 1, 1)), lead = first.getUTCDay();
+  const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const header = Array.from({ length: 7 }, (_, i) => '<div class="calendar-label">' + new Date(Date.UTC(2026, 10, 1 + i)).toLocaleDateString(locale(), { weekday: 'short', timeZone: 'UTC' }) + '</div>').join('');
+  const cells = Array.from({ length: Math.ceil((lead + length) / 7) * 7 }, (_, i) => {
+    const number = i - lead + 1;
+    if (number < 1 || number > length) return '<div class="month-cell outside" aria-hidden="true"></div>';
+    const iso = shiftScheduleDay(scheduleISO(first), number - 1), visits = by[iso];
+    const label = '<span' + (iso === TODAY ? ' class="calendar-today" aria-current="date"' : '') + '>' + number + '</span>';
+    if (!visits) return '<div class="month-cell">' + label + '</div>';
+    const guests = t.people(visits.reduce((s, r) => s + r.people, 0));
+    return '<button type="button" class="month-cell" data-day="' + iso + '" aria-label="' + day(iso, { weekday: 'long' }) + ', ' + esc(t.visits(visits.length)) + ', ' + esc(guests) + '">' + label + '<span class="month-count">' + esc(t.visits(visits.length)) + ' · ' + esc(guests) + '</span></button>';
+  }).join('');
+  return '<div class="calendar-scroll" role="region" aria-label="' + t.scheduleViews.monthly + '" tabindex="0"><div class="month-grid">' + header + cells + '</div></div>';
+}
+
+function schedule(t) {
+  const list = campaign().type === 'offline' ? rows() : [], by = {};
+  list.filter((r) => r.date).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')).forEach((r) => (by[r.date] = by[r.date] || []).push(r));
+  if (picked && !by[picked]) picked = null;
+  const [y, m] = scheduleDate.split('-').map(Number);
+  const monthFrom = scheduleDate.slice(0, 7);
+  const weekStart = shiftScheduleDay(scheduleDate, -new Date(scheduleDate + 'T00:00:00Z').getUTCDay());
+  const weekDates = Array.from({ length: 7 }, (_, i) => shiftScheduleDay(weekStart, i));
+  const dates = picked ? [picked] : Object.keys(by).filter((date) => date.startsWith(monthFrom + '-')).sort();
+  const undated = list.filter((r) => !r.date);
+  const group = (label, entries) => '<tbody class="visit-group">' + entries.map((r, i) => '<tr>' + (i === 0 ? '<th scope="rowgroup" rowspan="' + entries.length + '">' + label + '</th>' : '') +
+    '<td><strong>' + esc(nameOf(r)) + '</strong>' + (TEAM && r.fullName ? ' <span class="muted visit-handle">(' + esc(r.handle) + ')</span>' : '') + '</td>' +
+    '<td>' + (r.time ? esc(r.time) : '<span class="muted">' + t.timePending + '</span>') + '</td><td>' + esc(t.people(r.people)) + '</td></tr>').join('') + '</tbody>';
+  const agendaTable = dates.length || (!picked && undated.length) ? '<div class="scroll agenda-scroll" role="region" tabindex="0" aria-labelledby="visit-agenda-title"><table class="agenda-table" aria-labelledby="visit-agenda-title">' +
+    '<thead><tr>' + t.agendaColumns.map((label) => '<th scope="col">' + label + '</th>').join('') + '</tr></thead>' +
+    dates.map((d) => group(day(d, { weekday: 'long' }), by[d])).join('') + (!picked && undated.length ? group(t.noDate, undated) : '') + '</table></div>' : '';
+  const scheduler = TEAM ? '<div class="row"><a class="link" lang="en" href="/#/campaigns/' + encodeURIComponent(KEY) + '/booking" target="_blank" rel="noopener noreferrer">' + t.schedulerLink + icon('ext') + '</a><span class="muted" lang="en">' + t.teamOnly + '</span></div>' : '';
+  const period = scheduleMode === 'weekly'
+    ? day(weekDates[0], { year: 'numeric' }) + ' – ' + day(weekDates[6], { year: 'numeric' })
+    : new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const agenda = '<section class="card visit-list" id="visit-agenda" aria-labelledby="visit-agenda-title"><div class="ch wrap"><div><h2 id="visit-agenda-title" tabindex="-1">' + t.list + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
+    (picked ? '<button type="button" class="btn" id="all">' + t.all + '</button>' : '') + '</div>' + agendaTable +
+    (!dates.length ? '<p class="muted agenda-empty">' + (list.length ? t.noMonthVisits : t.eSchedule[0]) + '</p>' : '') + '</section>';
+  return '<div class="schedule-layout"><section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
+    '<div class="schedule-controls"><button type="button" class="btn" data-move="-1" aria-label="' + t.previous + '">' + icon('left') + '</button><button type="button" class="btn" id="schedule-today">' + t.today + '</button>' +
+    '<button type="button" class="btn" data-move="1" aria-label="' + t.following + '">' + icon('right') + '</button></div>' +
+    '<div class="seg schedule-switch" role="group" aria-label="' + t.scheduleView + '">' + Object.entries(t.scheduleViews).map(([key, label]) => '<button type="button" class="btn" data-schedule-mode="' + key + '" aria-pressed="' + (scheduleMode === key) + '">' + label + '</button>').join('') + '</div></div>' +
+    (scheduleMode === 'weekly' ? weeklyCalendar(t, by, weekDates) : scheduleMode === 'monthly' ? monthlyCalendar(t, by, y, m) : '') + scheduler + '</section>' + (scheduleMode === 'list' ? agenda : '') + '</div>';
+}
+
+/* ---------- content report ---------- */
+function content(t) {
+  const posts = rows().filter(isPosted);
+  if (!posts.length) return empty(t.eContent);
+  const measured = posts.filter((r) => r.m);
+  const sum = total(measured);
+  const top = !sum ? empty(t.noNum) : '<section class="card"><div class="ch"><div><h2>' + t.totalViews + '</h2><p class="muted">' + t.from(measured.length, posts.length) + '</p></div></div><p class="xl">' + num(sum.views) + '</p>' +
+    '<dl class="nums">' + KEYS.slice(1).map((k) => '<div><dt>' + t.m[k] + '</dt><dd>' + num(sum[k]) + '</dd></div>').join('') +
+    '<div><dt title="' + esc(t.erDef) + '">' + t.er + '</dt><dd>' + pct(engagement(sum)) + '</dd></div>' +
+    '<div><dt title="' + esc(t.viralDef) + '">' + t.viral + '</dt><dd>' + pct(virality(sum)) + '</dd></div></dl></section>';
+  const table = '<div class="scroll" role="region" tabindex="0" aria-label="' + t.caption + '"><table><caption class="sr">' + t.caption + '</caption>' +
+    '<thead><tr><th scope="col" class="pin">' + t.creatorName + '</th><th scope="col">' + t.post + '</th><th scope="col">' + t.posted + '</th>' + KEYS.map((k) => '<th scope="col" class="n">' + t.m[k] + '</th>').join('') + '<th scope="col" class="n">' + t.er + '</th><th scope="col" class="n">' + t.viral + '</th></tr></thead>' +
+    '<tbody>' + posts.map((r) => '<tr><th scope="row" class="pin">' + esc(nameOf(r)) + '</th><td>' + (safeUrl(r.url) ? link(r.url, r.handle, t.view) : esc(r.handle)) + '</td><td>' + (r.posted ? day(r.posted) : '–') + '</td>' +
+      (r.m ? KEYS.map((k) => '<td class="n">' + num(r.m[k]) + '</td>').join('') + '<td class="n">' + pct(engagement(r.m)) + '</td><td class="n">' + pct(virality(r.m)) + '</td>' : '<td colspan="' + (KEYS.length + 2) + '">' + t.noNum[0] + '</td>') + '</tr>').join('') + '</tbody></table></div>';
+  return top + '<section class="section" aria-labelledby="h-posts"><h2 id="h-posts" style="margin-bottom:12px">' + t.posts + '</h2>' + table + '</section>';
+}
+
+/* ---------- shell ---------- */
+const hasEdit = () => !!(TEAM && TEAMX && DATA && DATA.edit && TEAMX.editHtml);
+const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, schedule, content };
+const ids = () => hasEdit() ? ['edit', 'overview', 'creators', 'schedule', 'content'] : ['overview', 'creators', 'schedule', 'content'];
+const editCtx = () => ({ data: DATA, esc, announce: (m) => { $('live').textContent = m; }, rerender: () => render() });
+const wide = typeof matchMedia === 'function' ? matchMedia('(min-width:1024px)') : { matches: false, addEventListener() {} };
+const orient = () => $('tabs').setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
+function select(id, focus) {
+  const changed = id !== current;
+  current = id;
+  document.querySelectorAll('[role=tab]').forEach((b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  document.querySelectorAll('[role=tabpanel]').forEach((p) => { p.hidden = p.id !== 'panel-' + id; p.classList.remove('in'); });
+  const p = $('panel-' + id);
+  if (changed && p) { void p.offsetWidth; p.classList.add('in'); }
+  if (typeof history === 'object' && history.replaceState) history.replaceState(null, '', '#' + id);
+  if (focus && $('tab-' + id)) $('tab-' + id).focus();
+}
+/* one tab stop per chart; arrows move inside it */
+function chartKeys(e) {
+  const el = e.target.closest ? e.target.closest('.hit') : null;
+  if (!el) return;
+  const group = el.closest('[role=group]'), all = [...group.querySelectorAll('.hit')], i = all.indexOf(el);
+  if (e.key === 'Escape') return el.classList.add('off');
+  const to = { ArrowUp: i - 1, ArrowLeft: i - 1, ArrowDown: i + 1, ArrowRight: i + 1, Home: 0, End: all.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  const next = all[Math.max(0, Math.min(all.length - 1, to))];
+  el.tabIndex = -1; next.tabIndex = 0; next.focus();
+}
+/* re-render, then put focus back where the person was */
+function redo(sel) {
+  const scrolls = [...document.querySelectorAll('.creator-grid')].map((el) => el.scrollLeft);
+  render();
+  document.querySelectorAll('.creator-grid').forEach((el, i) => { el.scrollLeft = scrolls[i] || 0; });
+  const el = sel && document.querySelector(sel);
+  if (el) el.focus();
+}
+const closest = (e, sel) => (e.target && e.target.closest) ? e.target.closest(sel) : null;
+function onPanelClick(e) {
+  let b;
+  if ((b = closest(e, '[data-tv]'))) {
+    const id = b.dataset.tv, on = !tv.has(id), card = b.closest('.card');
+    on ? tv.add(id) : tv.delete(id);
+    b.setAttribute('aria-pressed', on);
+    card.querySelector('.viz').hidden = on; card.querySelector('.tv').hidden = !on;
+  } else if ((b = closest(e, '[data-go]'))) select(b.dataset.go, true);
+  else if ((b = closest(e, '[data-schedule-mode]'))) { scheduleMode = b.dataset.scheduleMode; picked = null; redo('[data-schedule-mode="' + scheduleMode + '"]'); }
+  else if ((b = closest(e, '[data-day]'))) { scheduleDate = picked = b.dataset.day; scheduleMode = 'list'; redo('#visit-agenda-title'); }
+  else if ((b = closest(e, '[data-move]'))) {
+    const by = Number(b.dataset.move), [y, m] = scheduleDate.split('-').map(Number);
+    scheduleDate = scheduleMode === 'weekly' ? shiftScheduleDay(scheduleDate, by * 7) : scheduleISO(new Date(Date.UTC(y, m - 1 + by, 1)));
+    picked = null; redo('[data-move="' + by + '"]'); $('live').textContent = $('schedule-period').textContent;
+  } else if (closest(e, '#schedule-today')) { scheduleDate = TODAY; picked = null; redo('#schedule-today'); }
+  else if (closest(e, '#all')) { picked = null; redo('#visit-agenda-title'); }
+  else if ((b = closest(e, '[data-sort-key]'))) {
+    const key = b.dataset.sortKey;
+    creatorSort.order = creatorSort.key === key && creatorSort.order === 'ascending' ? 'descending' : 'ascending'; creatorSort.key = key;
+    redo('[data-sort-key="' + key + '"]');
+  } else if (closest(e, '#copy')) copyTable();
+  else if (closest(e, '#csv')) downloadCsv();
+}
+$('panels').addEventListener('click', onPanelClick);
+$('panels').addEventListener('keydown', chartKeys);
+$('panels').addEventListener('focusout', (e) => { const el = closest(e, '.hit'); if (el) el.classList.remove('off'); });
+$('tabs').addEventListener('click', (e) => { const b = closest(e, '[role=tab]'); if (b) select(b.dataset.tab); });
+$('tabs').addEventListener('keydown', (e) => {
+  const list = ids(), i = list.indexOf(current), n = list.length;
+  const to = { ArrowRight: (i + 1) % n, ArrowDown: (i + 1) % n, ArrowLeft: (i + n - 1) % n, ArrowUp: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault(); select(list[to], true);
+});
+$('fail').addEventListener('click', (e) => { if (closest(e, '#retry')) load(); });
+if (wide.addEventListener) wide.addEventListener('change', orient);
+$('lang').addEventListener('click', () => { lang = lang === 'en' ? 'ko' : 'en'; render(); });
+
+const sk = (w, h) => '<div class="sk" style="width:' + w + ';height:' + (h || 16) + 'px"></div>';
+const SKELETON = '<div class="ov" aria-hidden="true"><div class="card hero">' + sk('32%') + sk('48%', 48) + sk('100%', 32) + sk('100%', 160) + '</div><div class="col"><div class="card">' + sk('40%') + sk('56%', 36) + '</div><div class="card">' + sk('40%') + sk('56%', 36) + '</div></div></div>';
+
+function render() {
+  const t = tt(), ready = !!DATA && !problem, loading = !DATA && !problem;
+  if (ready && !ids().includes(current)) current = 'overview';
+  document.documentElement.lang = lang;
+  const cp = campaign();
+  const st = cp.status ? (cp.status[lang] || cp.status.en || '') : '';
+  const upd = ready && DATA.updatedAt ? new Date(DATA.updatedAt) : null;
+  const updTxt = upd && !isNaN(upd) ? upd.toLocaleString(locale(), { timeZone: 'Asia/Seoul' }) : '';
+  const title = !ready ? 'VIVELY' : (TEAM && cp.brand ? cp.brand : cp.name) || 'VIVELY';
+  $('title').textContent = title;
+  document.title = ready ? title + ' · VIVELY' : 'VIVELY';
+  const sub = ready ? [TEAM && cp.brand ? cp.name : '', str(st, 40), cp.start ? day(cp.start) + (cp.end ? ' – ' + day(cp.end) : '') : '', updTxt ? t.updated + ' ' + updTxt : ''].filter(Boolean).join(' · ') : '';
+  $('sub').innerHTML = sub ? '<span>' + esc(sub) + '</span>' + (TEAM ? '<span class="pill" lang="en">' + t.teamPill + '</span>' : '') : '';
+  $('wm').textContent = t.wm;
+  $('lang').innerHTML = icon('globe') + t.other; $('lang').setAttribute('aria-label', t.otherLabel);
+  $('foot').textContent = TEAM ? t.footTeam : t.foot;
+  $('tabs').hidden = $('panels').hidden = !!problem;
+  $('fail').hidden = !problem;
+  $('tabs').innerHTML = ready ? ids().map((id) => '<button type="button" role="tab" data-tab="' + id + '" id="tab-' + id + '" aria-controls="panel-' + id + '">' + icon(TAB_ICON[id]) + '<span class="tx">' + t.tabs[id] + (id === 'edit' ? '<small lang="en">' + t.teamOnly + '</small>' : '') + '</span></button>').join('') : '';
+  orient();
+  $('panels').setAttribute('aria-busy', String(loading));
+  $('panels').innerHTML = problem ? '' : (ready ? ids() : ['overview']).map((id) => '<div role="tabpanel" id="panel-' + id + '" aria-labelledby="tab-' + id + '" tabindex="0">' + (ready ? VIEWS[id](t) : SKELETON) + '</div>').join('');
+  const pr = problem && t[problem] ? t[problem] : t.err;
+  $('fail').innerHTML = problem ? '<div class="card" role="alert"><h2>' + pr[0] + '</h2><p class="muted" style="margin:4px 0 16px">' + pr[1] + '</p><div>' +
+    (problem === 'signin' ? '<a class="btn" href="/">Open the dashboard</a>' : '<button type="button" class="btn" id="retry">' + t.retry + '</button>') + '</div></div>' : '';
+  $('live').textContent = loading ? t.loading : '';
+  if (ready && hasEdit() && TEAMX.bindEdit && $('panel-edit')) TEAMX.bindEdit($('panel-edit'), editCtx());
+  if (ready) select(current);
+}
+
+/* the team door loads its own script (the Edit tab and the export record). The
+   brand door never loads it, so a brand page holds no write code. */
+function loadTeamScript() {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && window.VivelyTeam) return resolve(window.VivelyTeam);
+    const s = document.createElement('script'); s.src = '/campaign-team.js';
+    s.onload = () => resolve(window.VivelyTeam || null); s.onerror = () => resolve(null);
+    document.head.appendChild(s);
+  });
 }
 
 async function load() {
-  document.getElementById('foot').textContent = t().foot;
-  document.getElementById('live').textContent = t().loading;
+  problem = ''; DATA = null; render();
   try {
-    const res = await fetch('/api/client/' + encodeURIComponent(TOKEN), { cache: 'no-store', credentials: 'omit' });
+    const res = await fetch((TEAM ? '/api/campaign-dash/' : '/api/client/') + encodeURIComponent(KEY), { cache: 'no-store', credentials: TEAM ? 'same-origin' : 'omit' });
     const body = await res.json().catch(() => ({}));
-    document.getElementById('live').textContent = '';
     if (!res.ok || !body || !body.ok) {
-      problem = res.status === 429 ? 'busy' : (res.status === 404 ? 'bad' : 'err');
-      return showProblem(t()[problem]);
+      problem = res.status === 429 ? 'busy' : res.status === 404 ? 'bad' : TEAM && res.status === 401 ? 'signin' : TEAM && res.status === 403 ? 'noaccess' : 'err';
+      return render();
     }
     DATA = body;
+    if (TEAM && DATA.edit) TEAMX = await loadTeamScript();
     render();
-  } catch (e) {
-    document.getElementById('live').textContent = '';
-    problem = 'err';
-    showProblem(t().err);
-  }
+  } catch (e) { problem = 'err'; render(); }
 }
 
-function render() {
-  const L = t();
-  if (!DATA) { if (problem) showProblem(L[problem]); return; }
-  const cp = DATA.campaign || {}, c = DATA.counts || {}, rows = DATA.rows || [];
-  document.title = (cp.name || 'VIVELY') + ' · VIVELY';
-  document.getElementById('title').textContent = cp.name || 'VIVELY';
-  const st = cp.status ? (cp.status[lang] || cp.status.en || '') : '';
-  const dates = cp.start ? cp.start + (cp.end ? ' – ' + cp.end : '') : '';
-  const upd = DATA.updatedAt ? new Date(DATA.updatedAt) : null;
-  const updTxt = upd && !isNaN(upd) ? upd.toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-GB') : '';
-  document.getElementById('sub').textContent =
-    [st, dates, updTxt ? L.updated + ' ' + updTxt : ''].filter(Boolean).join(' · ');
-
-  document.getElementById('tiles').innerHTML =
-    [['creators', c.total, cp.headcount ? ' / ' + cp.headcount + ' ' + L.planned : ''],
-     ['confirmed', c.confirmed, ''], ['waiting', c.waiting, ''], ['posted', c.posted, '']]
-      .map(([k, v, extra]) => '<div class="tile"><b>' + esc(Number(v) || 0) + '</b><span>' + esc(L[k] + extra) + '</span></div>').join('');
-
-  renderCalendar(rows);
-  const shown = calDay ? rows.filter((r) => r.visitDate === calDay) : rows;
-
-  document.getElementById('body').innerHTML = !shown.length
-    ? '<div class="note">' + esc(calDay ? L.noDay : L.none) + '</div>'
-    : '<div class="wrap"><table><thead><tr>' +
-      [L.colCreator, L.colStatus, L.colVisit, L.colTime, L.colPeople, L.colProfile, L.colPost]
-        .map((h) => '<th scope="col">' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
-      shown.map((r) => '<tr><td><b>' + esc(r.handle || '—') + '</b></td>' +
-        '<td><span class="pill ' + esc(TONE[r.bucket] || 'grey') + '">' + esc(L[r.bucket] || r.bucket || '') + '</span></td>' +
-        '<td>' + esc(r.visitDate || '—') + '</td><td>' + esc(r.visitTime || '—') + '</td>' +
-        '<td>' + esc(r.people || '—') + '</td>' +
-        '<td>' + (safeHref(r.igUrl) ? '<a href="' + esc(safeHref(r.igUrl)) + '" target="_blank" rel="noopener noreferrer">' + esc(L.open) + '</a>' : '—') + '</td>' +
-        '<td>' + (safeHref(r.contentUrl) ? '<a href="' + esc(safeHref(r.contentUrl)) + '" target="_blank" rel="noopener noreferrer">' + esc(L.view) + '</a>' : '—') + '</td></tr>').join('') +
-      '</tbody></table></div>';
-  document.getElementById('foot').textContent = L.foot;
-}
-
-setLang(lang);
+document.documentElement.lang = lang;
+if (location.hash && /^#(edit|overview|creators|schedule|content)$/.test(location.hash)) current = location.hash.slice(1);
 load();
 </script>
 </body>

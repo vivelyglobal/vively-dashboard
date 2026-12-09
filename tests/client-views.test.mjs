@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import { runPage, pageScript } from './helpers/client-page.mjs';
 import { fileURLToPath } from 'node:url';
 
 /* The brand view. Everything here runs against FAKE collections (no Mongo, no
@@ -201,7 +202,11 @@ test('LEAK: the response keys equal the allow-list exactly', async () => {
     assert.ok(api.rows.length > 0);
     api.rows.forEach((r) => assert.deepEqual(Object.keys(r).sort(), [...CV.CLIENT_ROW_FIELDS].sort()));
     /* the list itself is pinned, so widening it is a visible, reviewed change */
-    assert.deepEqual([...CV.CLIENT_ROW_FIELDS], ['handle', 'igUrl', 'bucket', 'visitDate', 'visitTime', 'people', 'contentUrl']);
+    assert.deepEqual([...CV.CLIENT_ROW_FIELDS], ['handle', 'igUrl', 'bucket', 'visitDate', 'visitTime', 'people', 'contentUrl',
+      'followers', 'postedDate', 'otherSns', 'contentTypes', 'metrics']);
+    assert.deepEqual([...CV.CLIENT_CAMPAIGN_FIELDS], ['name', 'start', 'end', 'status', 'headcount', 'type']);
+    assert.deepEqual([...CV.CLIENT_TOP_FIELDS], ['ok', 'updatedAt', 'campaign', 'counts', 'rows', 'regions']);
+    api.regions.forEach((g) => assert.deepEqual(Object.keys(g).sort(), [...CV.CLIENT_REGION_FIELDS].sort()));
   } finally { h.close(); }
 });
 
@@ -550,35 +555,31 @@ test('STAFF: a brand token cannot be used on a staff route', async () => {
 });
 
 /* ================= 7. escaping on the page ================= */
-test('PAGE: hostile values are escaped and only http(s) links open (client.html run against a stub DOM)', async () => {
-  const html = fs.readFileSync(ROOT + 'client.html', 'utf8');
-  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-  const els = {};
-  const el = (id) => (els[id] = els[id] || { id, innerHTML: '', textContent: '', setAttribute() {}, addEventListener() {}, querySelectorAll() { return []; } });
+test('PAGE: hostile values are escaped and only https links open (client.html run against a stub DOM)', async () => {
   const evil = '<img src=x onerror=alert(1)>"\'';
   const payload = { ok: true, updatedAt: '2026-11-24T10:00:00Z',
-    campaign: { name: '<b>Name</b>', start: '2026-12-01', end: '2026-12-31', status: { key: 'live', en: '<i>Live</i>', ko: '진행 중' }, headcount: 6 },
-    counts: { confirmed: 1, waiting: 0, posted: 0, total: 1 },
+    campaign: { name: '<b>Name</b>', start: '2026-12-01', end: '2026-12-31', status: { key: 'live', en: '<i>Live</i>', ko: '진행 중' }, headcount: 6, type: 'offline' },
+    counts: { confirmed: 1, waiting: 0, posted: 0, total: 2 }, regions: [{ key: 'ea', count: 4 }, { key: '<u>x</u>', count: 3 }],
     rows: [{ handle: evil, igUrl: 'javascript:alert(1)', bucket: 'x"onmouseover="y', visitDate: '2026-12-05', visitTime: evil,
-      people: evil, contentUrl: 'data:text/html,<script>1</script>' },
+      people: evil, contentUrl: 'data:text/html,<script>1</script>', followers: evil, postedDate: evil, otherSns: [evil], contentTypes: [evil], metrics: null },
       { handle: '@ok', igUrl: 'https://www.instagram.com/ok/', bucket: 'confirmed', visitDate: '2026-12-05', visitTime: '19:00', people: 2,
-        contentUrl: 'https://www.instagram.com/p/x"y/' }] };
-  const doc = { getElementById: el, documentElement: {}, title: '' };
-  const sandbox = { document: doc, navigator: { language: 'en-US' }, location: { pathname: '/c/abcdefgh12345678' },
-    fetch: async () => ({ ok: true, status: 200, json: async () => payload }), encodeURIComponent, Date, Number, String, Object, Promise, Set, Array, isNaN, RegExp };
-  vm.runInNewContext(script, sandbox);
-  await new Promise((r) => setTimeout(r, 30));
-  const out = Object.values(els).map((e) => e.innerHTML).join('\n');
-  assert.ok(out.includes('@ok'), 'the page rendered');
-  assert.ok(!/<img/i.test(out) && !/<script/i.test(out) && !/<i>/i.test(out), 'raw markup reached innerHTML');
-  assert.ok(out.includes('&lt;img'), 'the hostile handle is shown as text');
-  assert.ok(!/href="javascript:/i.test(out) && !/href="data:/i.test(out), 'a non-http link became an href');
-  assert.ok(/href="https:\/\/www\.instagram\.com\/ok\/"/.test(out));
-  assert.ok(/instagram\.com\/p\/x&quot;y/.test(out), 'a quote in a link cannot break out of the attribute');
-  const m = out.match(/<[^>]*son[a-z]+=/i);
+        contentUrl: 'https://www.instagram.com/p/x"y/', followers: 1200, postedDate: '', otherSns: ['TikTok'], contentTypes: ['Reel'], metrics: null },
+      { handle: '@plain', igUrl: 'http://www.instagram.com/plain/', bucket: 'posted', visitDate: '', visitTime: '', people: 1,
+        contentUrl: 'http://www.instagram.com/p/abcde/', followers: 5, postedDate: '2026-12-06', otherSns: [], contentTypes: [], metrics: { views: 100, likes: 10, comments: 2, shares: 5 } }] };
+  const { out } = await runPage({ path: '/c/abcdefgh12345678', payload });
+  const text = out();
+  assert.ok(text.includes('@ok'), 'the page rendered');
+  assert.ok(!/<img/i.test(text) && !/<script/i.test(text) && !/<i>/i.test(text) && !/<u>/i.test(text), 'raw markup reached innerHTML');
+  assert.ok(text.includes('&lt;img'), 'the hostile handle is shown as text');
+  assert.ok(!/href="javascript:/i.test(text) && !/href="data:/i.test(text), 'a non-http link became an href');
+  assert.ok(/href="https:\/\/www\.instagram\.com\/ok\/"/.test(text));
+  assert.ok(!/href="http:/i.test(text), 'a plain http link must not become an href: https only');
+  assert.ok(/instagram\.com\/p\/x(&quot;|%22)y/.test(text) && !/instagram\.com\/p\/x"y/.test(text), 'a quote in a link cannot break out of the attribute');
+  assert.ok(/rel="noopener noreferrer"/.test(text));
+  const m = text.match(/<[^>]*son[a-z]+=/i);
   assert.equal(m, null, 'an event handler attribute got in: ' + (m && m[0]));
-  /* the page has no write path at all */
-  assert.ok(!/method:\s*'POST'|XMLHttpRequest|<form|localStorage|sendBeacon/.test(script), 'the brand page must be read-only');
+  /* the brand page has no write path at all */
+  assert.ok(!/method:\s*'(POST|PUT|PATCH|DELETE)'|XMLHttpRequest|<form|localStorage|sendBeacon/.test(pageScript()), 'the brand page must be read-only');
 });
 
 test('TOKEN: revoke holds even if a brand copy somehow still exists (the link row is checked on every request)', async () => {
