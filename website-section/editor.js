@@ -115,12 +115,20 @@
   /* ---------------------------------------------------------- field helpers */
   const FIELDS = [
     ['title', 'Title', 'text', 200], ['brand', 'Brand', 'text', 200], ['category', 'Category', 'select', 100], ['description', 'Description', 'textarea', 5000],
-    ['location', 'Location', 'text', 200], ['experienceType', 'Experience type', 'select', 200], ['contentType', 'Content type', 'select', 200], ['platform', 'Platforms (choose at least one)', 'platforms', 100],
+    ['location', 'Location', 'text', 200], ['venueAddress', 'Venue address (required for offline visit and hybrid)', 'text', 300], ['experienceType', 'Experience type', 'select', 200], ['contentType', 'Content type', 'select', 200], ['platform', 'Platforms (choose at least one)', 'platforms', 100],
     ['minFollowers', 'Minimum followers', 'text', 50], ['budget', 'Budget or reward', 'text', 100], ['spots', 'Number of spots', 'number'], ['deadline', 'Application deadline', 'date'],
     ['imageUrl', 'Image', 'image', 500, 'Upload a file (JPEG, PNG, WebP or GIF, up to 5 MB), or paste a link from an approved image host. Other links are refused.'],
-    ['guidelines', 'Guidelines (one per line)', 'lines'], ['targetAudience', 'Target audience (one per line: Label | Value)', 'pairs']
+    ['guidelines', 'Guidelines (one per line)', 'lines'], ['targetAudience', 'Target audience (one per line: Label | Value)', 'pairs'],
+    ['applyQuestions', 'Optional application questions', 'questions', 0, 'Used only when the website\'s new application form is switched on. Name, contact, Instagram and the agreements are always asked.']
   ];
   const NAMES = FIELDS.map((f) => f[0]);
+
+  /* optional questions of the website's application form, and their defaults
+     (the website applies the same ones when a campaign has none stored) */
+  const QUESTIONS = [['secondaryUsage', 'Secondary usage rights (₩50,000 bonus)', false], ['contentTypes', 'Type of content', true], ['otherSns', 'Other active SNS', true]];
+  const defaultQuestions = () => Object.fromEntries(QUESTIONS.map((q) => [q[0], q[2]]));
+  const VISIT_TYPES = ['Offline Visit Needed', 'Hybrid Model'];
+  const venueNeeded = (type, venue) => VISIT_TYPES.indexOf(type) !== -1 && !String(venue || '').trim();
 
   /* dropdown choices as [stored value, label shown here]. The stored values are
      the ones the website already filters and schedules by. */
@@ -215,6 +223,7 @@
     if (v === undefined || v === null) return '';
     if (name === 'guidelines') return Array.isArray(v) ? v.join('\n') : '';
     if (name === 'targetAudience') return Array.isArray(v) ? v.map((r) => r.label + ' | ' + r.value).join('\n') : '';
+    if (name === 'applyQuestions') return QUESTIONS.filter((q) => v[q[0]] === true).map((q) => q[0]).join(',');
     return String(v);
   };
   /* the form text back into the value the server expects; null means "not valid" */
@@ -224,6 +233,7 @@
       const rows = text.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => { const k = s.indexOf('|'); return k < 0 ? { label: s, value: '' } : { label: s.slice(0, k).trim(), value: s.slice(k + 1).trim() }; });
       return rows;
     }
+    if (name === 'applyQuestions') { const on = text.split(','); return Object.fromEntries(QUESTIONS.map((q) => [q[0], on.indexOf(q[0]) !== -1])); }
     if (name === 'spots') { const t = text.trim(); if (t === '') return null; const n = Number(t); return Number.isInteger(n) && n >= 0 ? n : undefined; }
     return text;
   };
@@ -248,7 +258,7 @@
     /* what the form starts from: for a live campaign, its pending edit sits on top of the live text */
     const merged = Object.assign({}, cur.fields, cur.revision && cur.revision.kind === 'edit' ? cur.revision.fields : {});
     const base = {};
-    NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'guidelines' || n === 'targetAudience' ? [] : n === 'spots' ? null : '') : merged[n]; });
+    NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'guidelines' || n === 'targetAudience' ? [] : n === 'spots' ? null : n === 'applyQuestions' ? defaultQuestions() : '') : merged[n]; });
     base.campaignKind = merged.campaignKind || '';
     const was = { type: cur.fields.experienceType || '', kind: cur.fields.campaignKind || '' };
     const legacyDeadline = typeof base.deadline === 'string' && base.deadline !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(base.deadline);
@@ -266,7 +276,10 @@
         const boxes = PLATFORMS.concat(splitPlatforms((cur.fields.platform || '') + '/' + (base.platform || '')).filter((p) => PLATFORMS.indexOf(p) === -1));
         return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend>${boxes.map((p) => `<label class="wb-check"><input type="checkbox" data-pf="${esc(p)}"${on.indexOf(p) !== -1 ? ' checked' : ''}${off}>${esc(p)}</label>`).join('')}<input type="hidden" data-f="${name}" value="${esc(val)}"><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
       }
-      if (type === 'select') ctl = `<select id="${id}" data-f="${name}"${off}><option value="">Choose…</option>${optionsFor(name, [cur.fields[name], base[name]]).map((o) => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+      if (type === 'questions') {
+        return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend>${QUESTIONS.map((q) => `<label class="wb-check"><input type="checkbox" data-aq="${q[0]}"${base[name][q[0]] === true ? ' checked' : ''}${off}>${esc(q[1])}</label>`).join('')}<input type="hidden" data-f="${name}" value="${esc(val)}"><span class="small">${esc(hint)}</span><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
+      }
+      if (type === 'select') ctl =`<select id="${id}" data-f="${name}"${off}><option value="">Choose…</option>${optionsFor(name, [cur.fields[name], base[name]]).map((o) => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
       else if (type === 'image') ctl = `<input id="${id}" data-f="${name}" type="text" maxlength="${max}" value="${esc(val)}"${ro}>${canEdit ? `<label class="small" for="ed_file">Or upload a file from this computer</label><input id="ed_file" type="file" accept="${IMAGE_TYPES.join(',')}" data-ed="file"><span class="small" data-ed="upstate" role="status" aria-live="polite"></span>` : ''}<img class="wb-preview" data-ed="preview" alt="Campaign picture" referrerpolicy="no-referrer"${pictureSrc(val) ? ` src="${esc(pictureSrc(val))}"` : ' hidden'}><span class="small" data-ed="picnote">${val ? '' : 'No picture yet.'}</span>`;
       else if (type === 'textarea' || type === 'lines' || type === 'pairs') ctl = `<textarea id="${id}" data-f="${name}" rows="${type === 'textarea' ? 7 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
       else if (type === 'number') ctl = `<input id="${id}" data-f="${name}" type="number" min="0" step="1" value="${esc(val)}"${ro}>`;
@@ -383,6 +396,16 @@
       const boxes = Array.from(form.querySelectorAll('[data-pf]'));
       boxes.forEach((b) => b.addEventListener('input', () => { hidden.value = joinPlatforms(boxes.filter((x) => x.checked).map((x) => x.dataset.pf)); }));
 
+      const asked = form.querySelector('input[data-f="applyQuestions"]');
+      const questions = Array.from(form.querySelectorAll('[data-aq]'));
+      questions.forEach((b) => b.addEventListener('input', () => { asked.value = questions.filter((x) => x.checked).map((x) => x.dataset.aq).join(','); }));
+
+      /* the venue address shows for visit and hybrid (or when one is already typed) */
+      const type = form.querySelector('[data-f="experienceType"]'), venue = form.querySelector('[data-f="venueAddress"]');
+      const showVenue = () => { venue.closest('.wb-row').style.display = VISIT_TYPES.indexOf(type.value) !== -1 || venue.value.trim() ? '' : 'none'; };
+      type.addEventListener('change', showVenue);
+      showVenue();
+
       const file = form.querySelector('[data-ed="file"]');
       if (file) {
         const state = form.querySelector('[data-ed="upstate"]'), preview = form.querySelector('[data-ed="preview"]'), url = form.querySelector('[data-f="imageUrl"]');
@@ -472,6 +495,12 @@
     async function run(act) {
       if (S.stopped && act !== 'reload') return;
       if (act === 'save') { const r = await doSave({ explicit: true }); if (r.ok && !isNew) setLabel(S.label || 'Saved.'); return; }
+      if (act === 'submit' && venueNeeded(form.querySelector('[data-f="experienceType"]').value, form.querySelector('[data-f="venueAddress"]').value)) {
+        showErr('venueAddress', 'A venue address is needed for offline visit and hybrid campaigns.');
+        form.querySelector('[data-f="venueAddress"]').focus();
+        setLabel('Not sent: add the venue address.');
+        return;
+      }
       /* anything else first saves what is typed, so nothing is lost or left out */
       if (S.dirty || isNew) { const r = await doSave({ explicit: true }); if (!r.ok && !r.nochange) return; if (isNew) return; }
       let body;
@@ -516,13 +545,14 @@
     const shown = (n, v) => {
       if (n === 'campaignKind' && v === '') return 'Automatic';
       if (n === 'category') { const o = OPTIONS.category.find((x) => x[0] === v); if (o) return o[1]; }
+      if (n === 'applyQuestions' && v) return QUESTIONS.filter((q) => v[q[0]] === true).map((q) => q[1]).join(', ') || 'None';
       return toForm(n, v);
     };
     const cell = (n, v) => (n === 'imageUrl' ? thumb(v) : '') + (esc(shown(n, v)) || '—');
     let body;
     if (rev.kind === 'show') body = '<p>This campaign is hidden. Approving shows it on the website again, as it was.</p>';
     else {
-      const names = rev.kind === 'listing' ? NAMES.filter((n) => rev.fields[n] !== undefined && toForm(n, rev.fields[n]) !== '') : Object.keys(rev.fields).filter((n) => NAMES.indexOf(n) !== -1 || n === 'campaignKind');
+      const names = rev.kind === 'listing' ? NAMES.filter((n) => rev.fields[n] !== undefined && (n === 'applyQuestions' || toForm(n, rev.fields[n]) !== '')) : Object.keys(rev.fields).filter((n) => NAMES.indexOf(n) !== -1 || n === 'campaignKind');
       body = `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Field</th>${rev.kind === 'edit' ? '<th scope="col">Live now</th>' : ''}<th scope="col">${rev.kind === 'edit' ? 'Proposed' : 'Content'}</th></tr></thead><tbody>${names.map((n) =>
         `<tr><th scope="row">${esc(label(n))}</th>${rev.kind === 'edit' ? `<td class="wb-pre">${cell(n, d.fields[n])}</td>` : ''}<td class="wb-pre">${cell(n, rev.fields[n])}</td></tr>`).join('')}</tbody></table></div>`;
     }
@@ -595,7 +625,7 @@
     view.innerHTML = '<div class="wb"><div class="wb-empty"><b>Not found</b></div></div>';
   }
 
-  const api = { render, count: () => E.pending, _t: { toForm, fromForm, FIELDS, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, pictureSrc, DRIVE_RE, buildPrompt, COPIED } };
+  const api = { render, count: () => E.pending, _t: { venueNeeded, defaultQuestions,toForm, fromForm, FIELDS, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, pictureSrc, DRIVE_RE, buildPrompt, COPIED } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteEditor = api;
 })(typeof window !== 'undefined' ? window : globalThis);
