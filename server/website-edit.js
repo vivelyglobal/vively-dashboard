@@ -35,12 +35,15 @@
 "use strict";
 
 const crypto = require("crypto");
+const people = require("./website-people.js");
 
 const KEY_HEADER = "x-vively-service-key";
 const NOTE_HEADER = "x-vively-approval-note";
 const NOTE_LABEL = "vively-approval-note-v1\n";
 const WRITE_PATH = "/admin-service-campaign-write";
 const TIMEOUT_MS = 8000;
+const PEOPLE_TIMEOUT_MS = 20000;    /* a decision waits for the email to the creator */
+const PEOPLE_PER_MINUTE = 60;       /* per person; ASSUMED, the website counts this route separately */
 const UPLOAD_PATH = "/admin-service-image-upload";
 const UPLOAD_TIMEOUT_MS = 30000;
 const UPLOADS_PER_MINUTE = 10;    /* per person; ASSUMED, same as the website's own upload limit */
@@ -67,6 +70,8 @@ const ACTIONS = {
   hide:              { keys: ["campaignId"], need: ["campaignId"] },
   "request-show":    { keys: ["campaignId"], need: ["campaignId"] },
   trash:             { keys: ["campaignId"], need: ["campaignId"] },
+  /* off the website (if on it) and into the trash, one step */
+  remove:            { keys: ["campaignId"], need: ["campaignId"] },
   restore:           { keys: ["campaignId"], need: ["campaignId"] }
 };
 
@@ -369,6 +374,27 @@ function mount(app, deps) {
       return res.status(r.status).json({ ok: false, code: r.code, error: r.reason || "The website did not accept that picture." });
     }
     console.error("Website image upload failed (%s)", r.code);
+    return fail(res, r.status, r.code);
+  }));
+
+  /* creator personal data and approve / reject: approvers only (website-people.js) */
+  app.post("/api/website/person", guard(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!sameOrigin(req) || !req.is("application/json")) return fail(res, 403, "bad_origin");
+    if (!isApprover(req)) return fail(res, 403, "not_approver");
+    const p = people.parsePerson(req.body);
+    if (!p.ok) return fail(res, 400, "bad_request");
+    if (sample()) return fail(res, 503, "mock_read_only", { error: "Sample mode has no personal details. They need the real website connection." });
+    if (cfg.mode !== "live") return fail(res, 503, "not_configured");
+    if (limited("person:" + who(req), PEOPLE_PER_MINUTE)) return fail(res, 429, "too_many");
+    const action = p.body.action;
+    const r = await send(p.body, who(req), people.PATH, people.shapePerson(action), PEOPLE_TIMEOUT_MS);
+    if (r.result) { if (action === "decide") invalidate(); return res.json(r.result); }
+    if (r.code === "conflict" || r.code === "rejected") {
+      return res.status(r.status).json({ ok: false, code: r.code, error: r.reason || "The website did not accept that." });
+    }
+    console.error("Website person request failed: %s (%s)", action, r.code);
+    if (action !== "decide" && r.code === "timeout") return fail(res, r.status, r.code, { error: "The website did not answer in time. Try again." });
     return fail(res, r.status, r.code);
   }));
 

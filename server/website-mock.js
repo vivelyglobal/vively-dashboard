@@ -80,7 +80,7 @@ function build(nowDate) {
     });
   }
 
-  const STATUS = ["pending", "pending", "pending", "under_review", "shortlisted", "selected", "confirmed", "rejected", "rejected", "withdrawn"];
+  const STATUS = ["pending", "pending", "pending", "under_review", "shortlisted", "approved", "confirmed", "rejected", "rejected", "withdrawn"];
   const applications = [];
   creators.forEach((c) => {
     const n = Math.floor(rnd() * 3.2);                       /* 0 to 3 */
@@ -166,10 +166,11 @@ function payload(name, nowDate, query) {
     if (q.status) rows = rows.filter((a) => a.status === q.status);
     if (q.campaignId) rows = rows.filter((a) => a.campaign.id === q.campaignId);
     rows.sort(q.sort === "created_asc" ? (a, b) => a.appliedMs - b.appliedMs : (a, b) => b.appliedMs - a.appliedMs);
-    return paged(rows, q, (a) => ({
+    const hidden = includeTest ? 0 : m.applications.filter((a) => a.creator.isTest && (!q.status || a.status === q.status) && (!q.campaignId || a.campaign.id === q.campaignId)).length;
+    return Object.assign({ hiddenTest: hidden }, paged(rows, q, (a) => ({
       id: a.id, campaignId: a.campaign.id, campaignTitle: a.campaign.title, status: a.status,
       appliedAt: instant(a.appliedMs), reviewedAt: a.status === "pending" ? "" : instant(a.appliedMs + DAY), creatorUsername: a.creator.username
-    }));
+    })));
   }
   if (name === "campaigns") {
     m.campaigns.forEach((c) => { c.applicationCount = apps.filter((a) => a.campaign.id === c.id).length; });
@@ -179,7 +180,8 @@ function payload(name, nowDate, query) {
       : q.sort === "created_asc" ? (a, b) => a.createdMs - b.createdMs : (a, b) => b.createdMs - a.createdMs);
     return paged(rows, q, (c) => ({
       id: c.id, title: c.title, brand: c.brand, category: c.category, status: c.status === "legacy" ? "legacy" : c.status,
-      isActive: c.isActive, deadline: c.deadline, createdAt: instant(c.createdMs), updatedAt: instant(c.createdMs + DAY), applicationCount: c.applicationCount
+      isActive: c.isActive, deadline: c.deadline, createdAt: instant(c.createdMs), updatedAt: instant(c.createdMs + DAY), applicationCount: c.applicationCount,
+      approvedCount: apps.filter((a) => a.campaign.id === c.id && a.status === "approved").length, spots: 10
     }));
   }
   /* R2: editing needs the real website; sample mode answers with an empty queue

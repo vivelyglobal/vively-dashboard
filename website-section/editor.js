@@ -163,6 +163,15 @@
   const DRIVE_MSG = 'Google Drive links cannot be used. Download the picture, then upload the file here.';
   const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  /* only uploaded pictures (our image host) are previewed; anything else gets a note */
+  const pictureSrc = (v) => {
+    const s = typeof v === 'string' ? v.trim() : '';
+    try {
+      const u = new URL(s);
+      return u.protocol === 'https:' && u.hostname === 'res.cloudinary.com' && !u.username && !u.port ? u.href : '';
+    } catch (e) { return ''; }
+  };
+  const thumb = (v) => { const src = pictureSrc(v); return src ? `<img class="wb-preview" src="${esc(src)}" alt="Campaign picture" referrerpolicy="no-referrer">` : ''; };
 
   /* ---- "Copy prompt": text for the person to paste into their own AI chat.
      Built here in the browser, never sent anywhere by this page. ---- */
@@ -258,7 +267,7 @@
         return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend>${boxes.map((p) => `<label class="wb-check"><input type="checkbox" data-pf="${esc(p)}"${on.indexOf(p) !== -1 ? ' checked' : ''}${off}>${esc(p)}</label>`).join('')}<input type="hidden" data-f="${name}" value="${esc(val)}"><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
       }
       if (type === 'select') ctl = `<select id="${id}" data-f="${name}"${off}><option value="">Choose…</option>${optionsFor(name, [cur.fields[name], base[name]]).map((o) => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
-      else if (type === 'image') ctl = `<input id="${id}" data-f="${name}" type="text" maxlength="${max}" value="${esc(val)}"${ro}>${canEdit ? `<label class="small" for="ed_file">Or upload a file from this computer</label><input id="ed_file" type="file" accept="${IMAGE_TYPES.join(',')}" data-ed="file"><span class="small" data-ed="upstate" role="status" aria-live="polite"></span><img class="wb-preview" data-ed="preview" alt="Picture just uploaded" hidden>` : ''}`;
+      else if (type === 'image') ctl = `<input id="${id}" data-f="${name}" type="text" maxlength="${max}" value="${esc(val)}"${ro}>${canEdit ? `<label class="small" for="ed_file">Or upload a file from this computer</label><input id="ed_file" type="file" accept="${IMAGE_TYPES.join(',')}" data-ed="file"><span class="small" data-ed="upstate" role="status" aria-live="polite"></span>` : ''}<img class="wb-preview" data-ed="preview" alt="Campaign picture" referrerpolicy="no-referrer"${pictureSrc(val) ? ` src="${esc(pictureSrc(val))}"` : ' hidden'}><span class="small" data-ed="picnote">${val ? '' : 'No picture yet.'}</span>`;
       else if (type === 'textarea' || type === 'lines' || type === 'pairs') ctl = `<textarea id="${id}" data-f="${name}" rows="${type === 'textarea' ? 7 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
       else if (type === 'number') ctl = `<input id="${id}" data-f="${name}" type="number" min="0" step="1" value="${esc(val)}"${ro}>`;
       else if (type === 'date') ctl = `<input id="${id}" data-f="${name}" type="date" value="${esc(val)}"${ro}>${legacyDeadline ? `<span class="small">Existing deadline text: ${esc(base.deadline)} (not a date). Pick a date to replace it.</span>` : ''}`;
@@ -353,7 +362,20 @@
     const queueSave = (ms) => { clearTimeout(S.timer); S.timer = setTimeout(() => { if (live(view, mine)) doSave(); }, ms == null ? AUTOSAVE_MS : ms); };
     form.addEventListener('input', () => { if (!canEdit) return; wrap.querySelectorAll('.wb-err').forEach((el) => { el.textContent = ''; }); S.dirty = true; setLabel('Unsaved changes…'); const img = form.querySelector('[data-f="imageUrl"]'); if (img && DRIVE_RE.test(img.value)) showErr('imageUrl', DRIVE_MSG); if (!isNew) queueSave(); });
     wireControls();
+    wirePreview();
     form.addEventListener('submit', (e) => e.preventDefault());
+
+    function wirePreview() {
+      const url = form.querySelector('[data-f="imageUrl"]'), img = form.querySelector('[data-ed="preview"]'), note = form.querySelector('[data-ed="picnote"]');
+      if (!url || !img) return;
+      img.addEventListener('error', () => { img.hidden = true; note.textContent = 'The picture at this address did not load.'; });
+      url.addEventListener('input', () => {
+        const src = pictureSrc(url.value);
+        img.hidden = !src;
+        if (src) img.src = src; else img.removeAttribute('src');
+        note.textContent = !url.value.trim() ? 'No picture yet.' : src ? '' : 'No preview for this address.';
+      });
+    }
 
     /* ---- platform boxes, picture upload, copy prompt ---- */
     function wireControls() {
@@ -376,9 +398,9 @@
           if (!live(view, mine)) return;
           if (!r.ok) { state.textContent = 'Not uploaded: ' + r.error; return; }
           url.value = r.imageUrl;
-          preview.src = r.dataUrl; preview.hidden = false;
           state.textContent = 'Uploaded. It goes with this campaign when it is saved' + (isNew ? ' (press Save draft).' : '.');
           url.dispatchEvent(new Event('input', { bubbles: true }));
+          preview.src = r.dataUrl; preview.hidden = false;
         });
       }
 
@@ -496,12 +518,13 @@
       if (n === 'category') { const o = OPTIONS.category.find((x) => x[0] === v); if (o) return o[1]; }
       return toForm(n, v);
     };
+    const cell = (n, v) => (n === 'imageUrl' ? thumb(v) : '') + (esc(shown(n, v)) || '—');
     let body;
     if (rev.kind === 'show') body = '<p>This campaign is hidden. Approving shows it on the website again, as it was.</p>';
     else {
       const names = rev.kind === 'listing' ? NAMES.filter((n) => rev.fields[n] !== undefined && toForm(n, rev.fields[n]) !== '') : Object.keys(rev.fields).filter((n) => NAMES.indexOf(n) !== -1 || n === 'campaignKind');
       body = `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Field</th>${rev.kind === 'edit' ? '<th scope="col">Live now</th>' : ''}<th scope="col">${rev.kind === 'edit' ? 'Proposed' : 'Content'}</th></tr></thead><tbody>${names.map((n) =>
-        `<tr><th scope="row">${esc(label(n))}</th>${rev.kind === 'edit' ? `<td class="wb-pre">${esc(shown(n, d.fields[n])) || '—'}</td>` : ''}<td class="wb-pre">${esc(shown(n, rev.fields[n])) || '—'}</td></tr>`).join('')}</tbody></table></div>`;
+        `<tr><th scope="row">${esc(label(n))}</th>${rev.kind === 'edit' ? `<td class="wb-pre">${cell(n, d.fields[n])}</td>` : ''}<td class="wb-pre">${cell(n, rev.fields[n])}</td></tr>`).join('')}</tbody></table></div>`;
     }
     view.innerHTML = `<div class="wb wb-form">
       <div class="wb-pagehead"><a class="wb-btn ghost" href="#/website/approval">Back to Needs approval</a><span class="sp"></span>${pill(KIND, rev.kind)}</div>
@@ -572,7 +595,7 @@
     view.innerHTML = '<div class="wb"><div class="wb-empty"><b>Not found</b></div></div>';
   }
 
-  const api = { render, count: () => E.pending, _t: { toForm, fromForm, FIELDS, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, DRIVE_RE, buildPrompt, COPIED } };
+  const api = { render, count: () => E.pending, _t: { toForm, fromForm, FIELDS, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, pictureSrc, DRIVE_RE, buildPrompt, COPIED } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteEditor = api;
 })(typeof window !== 'undefined' ? window : globalThis);

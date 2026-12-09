@@ -237,8 +237,8 @@ test('allow-list: fields the website should not send (email, phone, real name, m
     }
     const d = (n) => t.call('/api/website/' + n).then((r) => r.json.data);
     assert.deepEqual(Object.keys((await d('creators')).items[0]).sort(), ['activeStatus', 'applications', 'isTest', 'joinedAt', 'nationality', 'residence', 'username']);
-    assert.deepEqual(Object.keys((await d('applications')).items[0]).sort(), ['appliedAt', 'campaignId', 'campaignTitle', 'id', 'reviewedAt', 'status', 'username']);
-    assert.deepEqual(Object.keys((await d('campaigns')).items[0]).sort(), ['applicants', 'brand', 'category', 'deadline', 'id', 'isActive', 'status', 'title']);
+    assert.deepEqual(Object.keys((await d('applications')).items[0]).sort(), ['appliedAt', 'campaignId', 'campaignRemoved', 'campaignTitle', 'id', 'reviewedAt', 'status', 'username']);
+    assert.deepEqual(Object.keys((await d('campaigns')).items[0]).sort(), ['applicants', 'approved', 'brand', 'category', 'deadline', 'id', 'isActive', 'spots', 'status', 'title']);
   } finally { t.close(); }
 });
 

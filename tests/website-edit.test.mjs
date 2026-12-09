@@ -104,7 +104,7 @@ test('parseEdit: every action is accepted in its right shape and nothing else', 
     ...['unpublish', 'hide', 'request-show', 'trash', 'restore'].map((action) => ({ action, campaignId: CID }))
   ];
   for (const g of good) assert.equal(edit.parseEdit(g).ok, true, JSON.stringify(g));
-  assert.deepEqual(Object.keys(edit.ACTIONS).sort(), ['approve', 'create', 'hide', 'reject', 'request-changes', 'request-show', 'restore', 'save', 'submit', 'trash', 'unpublish', 'withdraw']);
+  assert.deepEqual(Object.keys(edit.ACTIONS).sort(), ['approve', 'create', 'hide', 'reject', 'remove', 'request-changes', 'request-show', 'restore', 'save', 'submit', 'trash', 'unpublish', 'withdraw']);
 });
 test('parseEdit: unknown action, extra keys, bad ids, versions, operators, unknown or oversize fields are all refused', () => {
   const f = (fields) => ({ action: 'save', campaignId: CID, expectedVersion: 1, fields });
