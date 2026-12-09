@@ -1,4 +1,5 @@
-/* Creator personal data and the approve / reject decision (Website section).
+/* Creator personal data and the approve / reject decision (Website section),
+   and brand sign-ups (company contact details, certificate link, decision).
 
    The route itself is mounted in website-edit.js (POST /api/website/person),
    because it uses the same signed note, write key and checks. This file holds
@@ -16,6 +17,10 @@ const ID_RE = /^[a-f0-9]{24}$/;
 const STATUSES = ["pending", "approved", "rejected", "done", "applied", "under_review", "shortlisted", "selected", "confirmed", "withdrawn"];
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+
+const BRAND_STATUSES = ["pending", "approved", "rejected", "suspended"];
+/* the actions that change something */
+const DECISION_ACTIONS = ["decide", "brand-decide", "brand-suspend"];
 
 /* Returns { ok: true, body } (what is sent on) or { ok: false }. */
 function parsePerson(raw) {
@@ -41,8 +46,45 @@ function parsePerson(raw) {
       (raw.decision === "approved" || raw.decision === "rejected") && STATUSES.indexOf(raw.expectedStatus) !== -1) {
     return { ok: true, body: { action: raw.action, applicationId: raw.applicationId, decision: raw.decision, expectedStatus: raw.expectedStatus } };
   }
+  if (raw.action === "brand-count" && only()) return { ok: true, body: { action: raw.action } };
+  if (raw.action === "brands" && only("page", "status")) {
+    const page = raw.page === undefined ? 1 : raw.page;
+    if (!Number.isInteger(page) || page < 1 || page > 100) return { ok: false };
+    if (raw.status !== undefined && BRAND_STATUSES.indexOf(raw.status) === -1) return { ok: false };
+    return { ok: true, body: Object.assign({ action: raw.action, page }, raw.status !== undefined ? { status: raw.status } : {}) };
+  }
+  const brandId = typeof raw.brandId === "string" && ID_RE.test(raw.brandId);
+  if ((raw.action === "brand" || raw.action === "brand-certificate" || raw.action === "brand-suspend") && only("brandId") && brandId) {
+    return { ok: true, body: { action: raw.action, brandId: raw.brandId } };
+  }
+  if (raw.action === "brand-decide" && only("brandId", "decision") && brandId && (raw.decision === "approved" || raw.decision === "rejected")) {
+    return { ok: true, body: { action: raw.action, brandId: raw.brandId, decision: raw.decision } };
+  }
   return { ok: false };
 }
+
+/* brand sign-ups: exactly the table's columns, then the rest of the form */
+const brandStatus = (v) => (BRAND_STATUSES.indexOf(v) !== -1 ? v : "unknown");
+const brandRow = (r) => ({
+  id: hex(r.id), submittedAt: when(r.submittedAt), status: brandStatus(r.status), companyName: one(r.companyName, 200), industry: one(r.industry, 100),
+  contactName: one(r.contactName, 120), contactTitle: one(r.contactTitle, 120), email: one(r.email, 200), phone: one(r.phone, 40),
+  website: one(r.website, 300), businessRegNumber: one(r.businessRegNumber, 60), budgetRange: one(r.budgetRange, 60)
+});
+const words = (v) => (Array.isArray(v) ? v : []).slice(0, 20).map((x) => one(x, 60)).filter(Boolean);
+const brandDetail = (r) => Object.assign(brandRow(r), {
+  industryOther: one(r.industryOther, 100), address: one(r.address, 300), contactEmail: one(r.contactEmail, 200),
+  influencerTypes: words(r.influencerTypes), targetRegions: words(r.targetRegions), contentCategories: words(r.contentCategories),
+  notes: many(r.notes, 4000), policyVersion: one(r.policyVersion, 40), termsAgreedAt: when(r.termsAgreedAt),
+  privacyAgreedAt: when(r.privacyAgreedAt), reviewedAt: when(r.reviewedAt),
+  certificate: r.certificate === "uploaded" || r.certificate === "unavailable" ? r.certificate : "none"
+});
+const brandCampaign = (c) => ({
+  id: hex(c.id), title: one(c.title, 150), status: /^[a-z_]{1,30}$/.test(c.status) ? c.status : "unknown",
+  onWebsite: c.onWebsite === true, trashed: c.trashed === true, createdAt: when(c.createdAt)
+});
+/* only a signed link to a private file in the website's own file store */
+const SIGNED_FILE = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/(image|raw|video)\/authenticated\/s--[A-Za-z0-9_-]+--\/[A-Za-z0-9_\-./]+(\?[A-Za-z0-9_=&-]*)?$/;
+const signedFile = (u) => typeof u === "string" && u.length <= 600 && SIGNED_FILE.test(u) && u.indexOf("..") === -1;
 
 /* one row of the approver's applications table: exactly its columns */
 const tableRow = (r) => ({
@@ -97,12 +139,27 @@ function shapePerson(action) {
         joinedAt: when(c.joinedAt), marketingOptIn: c.marketingOptIn === true, isActive: c.isActive !== false,
         applications: c.applications.filter(isObj).slice(0, 100).map(applicationRow), applicationsTruncated: c.applicationsTruncated === true
       });
+    } else if (action === "brand-count") {
+      if (count(j.pending) === null) throw new Error("shape");
+      out.pending = j.pending;
+    } else if (action === "brands") {
+      if (!Array.isArray(j.items) || [j.page, j.total, j.totalPages, j.pending].some((n) => count(n) === null)) throw new Error("shape");
+      Object.assign(out, { page: j.page, pageSize: count(j.pageSize), total: j.total, totalPages: j.totalPages, pending: j.pending,
+        items: j.items.filter(isObj).slice(0, 50).map(brandRow) });
+    } else if (action === "brand") {
+      if (!isObj(j.brand) || !hex(j.brand.id) || !Array.isArray(j.campaigns)) throw new Error("shape");
+      Object.assign(out, { brand: brandDetail(j.brand), campaigns: j.campaigns.filter(isObj).slice(0, 50).map(brandCampaign),
+        campaignsTruncated: j.campaignsTruncated === true });
+    } else if (action === "brand-certificate") {
+      if (!signedFile(j.url)) throw new Error("shape");
+      out.url = j.url;
     } else {
-      if (!hex(j.id) || (j.status !== "approved" && j.status !== "rejected")) throw new Error("shape");
+      const allowed = action === "decide" ? ["approved", "rejected"] : BRAND_STATUSES;
+      if (!hex(j.id) || allowed.indexOf(j.status) === -1) throw new Error("shape");
       Object.assign(out, { id: j.id, status: j.status, changed: j.changed === true, emailSent: j.emailSent === true });
     }
     return out;
   };
 }
 
-module.exports = { PATH, parsePerson, shapePerson, STATUSES };
+module.exports = { PATH, parsePerson, shapePerson, STATUSES, BRAND_STATUSES, DECISION_ACTIONS, signedFile };

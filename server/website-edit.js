@@ -389,12 +389,13 @@ function mount(app, deps) {
     if (limited("person:" + who(req), PEOPLE_PER_MINUTE)) return fail(res, 429, "too_many");
     const action = p.body.action;
     const r = await send(p.body, who(req), people.PATH, people.shapePerson(action), PEOPLE_TIMEOUT_MS);
-    if (r.result) { if (action === "decide") invalidate(); return res.json(r.result); }
+    const decision = people.DECISION_ACTIONS.indexOf(action) !== -1;
+    if (r.result) { if (decision) invalidate(); return res.json(r.result); }
     if (r.code === "conflict" || r.code === "rejected") {
       return res.status(r.status).json({ ok: false, code: r.code, error: r.reason || "The website did not accept that." });
     }
     console.error("Website person request failed: %s (%s)", action, r.code);
-    if (action !== "decide" && r.code === "timeout") return fail(res, r.status, r.code, { error: "The website did not answer in time. Try again." });
+    if (!decision && r.code === "timeout") return fail(res, r.status, r.code, { error: "The website did not answer in time. Try again." });
     return fail(res, r.status, r.code);
   }));
 

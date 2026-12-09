@@ -1,11 +1,11 @@
-/* Website section: the list screens, and one application / one creator.
+/* Website section: the list screens, and one application / creator / brand.
 
    Four list screens (Overview, Website campaigns, Applications, Website
    creators) that show what the website holds. The browser asks THIS
    dashboard's server (/api/website/*); the server holds the key and the
    allow-lists (server/website-api.js). The only changes made from this file
-   are Approve / Reject on an application and Remove on a campaign, each
-   after a confirm step. Nothing here has a key.
+   are Approve / Reject on an application or a brand sign-up and Remove on a
+   campaign, each after a confirm step. Nothing here has a key.
 
    Rules this file keeps:
      - a failed load shows "Could not load", never a zero or an empty list;
@@ -14,8 +14,9 @@
      - sample data (development mock) is labelled "sample" on screen;
      - every piece of data is escaped before it reaches the page;
      - anything that is not built yet is absent or disabled with "Not yet";
-     - the lists hold no personal data; the two detail screens do, are for
-       approvers only, and are never cached or stored in the browser.
+     - the open lists hold no personal data; the detail screens, the approver's
+       applications table and the Brands screens do, are for approvers only,
+       and are never cached or stored in the browser.
 
    The lists are paged by the website (25 a page), so every filter here is
    one the website itself supports; nothing is filtered in the browser over
@@ -81,7 +82,8 @@
     q: {
       creators: { username: '', sort: 'joined_desc', page: 1 },
       applications: { campaignId: '', sort: 'created_desc', page: 1, tab: null },
-      campaigns: { sort: 'created_desc', page: 1, tab: null }
+      campaigns: { sort: 'created_desc', page: 1, tab: null },
+      brands: { page: 1, tab: null }
     }
   };
   const USERNAME_RE = /^[a-z0-9._]{1,30}$/;
@@ -163,8 +165,10 @@
 
   /* ------------------------------------------------------------ menu, titles */
   const TITLES = { overview: 'Overview', campaigns: 'Website campaigns', applications: 'Applications', creators: 'Website creators',
-    approval: 'Needs approval', review: 'Review', edit: 'Edit campaign', trash: 'Trash', application: 'Application', creator: 'Creator profile' };
+    approval: 'Needs approval', review: 'Review', edit: 'Edit campaign', trash: 'Trash', application: 'Application', creator: 'Creator profile',
+    brands: 'Brands', brand: 'Brand sign-up' };
   const TABS = {
+    brands: [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['suspended', 'Suspended'], ['all', 'All']],
     applications: [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['done', 'Done'], ['applied', 'Applied'], ['under_review', 'Under review'], ['shortlisted', 'Shortlisted'],
       ['selected', 'Selected'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['withdrawn', 'Withdrawn']],
     campaigns: [['all', 'All'], ['draft', 'Draft'], ['pending_review', 'Pending review'], ['revision_requested', 'Revision requested'], ['rejected', 'Rejected'],
@@ -185,7 +189,21 @@
   const title = (item) => TITLES[item] || 'Website';
   const tabs = (item) => TABS[item] || [];
 
+  const BRAND_COUNT_MS = 5 * 60 * 1000;     /* each ask is a line in the website's audit log */
+  /* how many brand sign-ups are waiting. Approvers only (the server refuses
+     anyone else). A failed ask shows no number, never 0. */
+  async function countBrands() {
+    if (S.access !== true || Date.now() - (S.brandAsked || 0) < BRAND_COUNT_MS) return;
+    S.brandAsked = Date.now();
+    if (S.edit === null) await loadEdit();
+    if (!canSeeBrands()) { if (S.edit === null) S.brandAsked = 0; return; }
+    const r = await post('person', { action: 'brand-count' });
+    if (r.ok) { S.totals.brands = r.pending; repaintPanel(); }
+  }
+  const canSeeBrands = () => S.approver && S.edit === true && !S.sample;
+
   function panel() {
+    countBrands();
     const later = (t) => ({ title: t, disabled: true, right: 'Not yet' });
     const count = (n) => (n == null ? '' : String(n));
     return { title: S.mode === 'sample' ? 'Website (sample)' : 'Website', groups: [
@@ -195,7 +213,8 @@
         { id: 'approval', title: 'Needs approval', right: count(root.WebsiteEditor ? root.WebsiteEditor.count() : null) } ] },
       { label: 'People', items: [
         { id: 'applications', title: 'Applications' },
-        { id: 'creators', title: 'Website creators', right: count(S.totals.creators) } ] },
+        { id: 'creators', title: 'Website creators', right: count(S.totals.creators) },
+        { id: 'brands', title: 'Brands', right: count(S.totals.brands) } ] },
       { label: 'After approval', items: [Object.assign({ id: 'selection' }, later('Selection and content'))] },
       { label: 'Safety', items: [Object.assign({ id: 'history' }, later('History')), { id: 'trash', title: 'Trash' }] }
     ] };
@@ -874,6 +893,173 @@
     return load();
   }
 
+  /* ------------------------------------------------------- brand sign-ups
+     Company and contact details (approvers only), same gated route as the
+     creator screens; drawn straight into the page, never cached or stored. */
+  const BRAND_STATUS = { pending: ['Pending', 'yellow'], approved: ['Approved', 'green'], rejected: ['Rejected', 'red'], suspended: ['Suspended', 'orange'], unknown: ['Unknown', ''] };
+  /* the website address was typed by whoever signed up: a link only when it is
+     a plain https address with no sign-in part; otherwise it stays text */
+  function safeHttps(raw) {
+    const s = String(raw || '').trim();
+    if (!/^https:\/\//i.test(s) || /[\s\\"'<>`]/.test(s)) return '';
+    try {
+      const u = new URL(s);
+      return u.protocol === 'https:' && !u.username && !u.password && u.hostname.indexOf('.') > 0 ? u.href : '';
+    } catch (e) { return ''; }
+  }
+  /* shows the address that will really be opened (look-alike letters appear as xn--) */
+  const outLink = (raw, label) => {
+    const href = safeHttps(raw);
+    if (!href) return esc(raw);
+    return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${esc(label || href)}</a>`;
+  };
+  const BRAND_COLUMNS = [
+    ['Submitted', 'date', (b) => `<a href="#/website/brand/${esc(b.id)}">${esc(whenShort(b.submittedAt) || 'Open')}</a>`],
+    ['Status', 'status', (b) => pill(BRAND_STATUS, b.status)],
+    ['Company', 'text', (b) => esc(b.companyName)],
+    ['Industry', 'select', (b) => esc(b.industry)],
+    ['Contact person', 'text', (b) => esc(b.contactName)],
+    ['Title', 'text', (b) => esc(b.contactTitle)],
+    ['Email', 'email', (b) => esc(b.email)],
+    ['Phone', 'phone', (b) => esc(b.phone)],
+    ['Website', 'link', (b) => outLink(b.website)],
+    ['Business registration number', 'number', (b) => esc(b.businessRegNumber)],
+    ['Budget range', 'select', (b) => esc(b.budgetRange)]
+  ];
+  const brandTableHtml = (items) => `<div class="wb-tbl-wrap wb-notion" tabindex="0" role="region" aria-label="Brand sign-ups table, scrolls sideways"><table class="wb-tbl"><thead><tr>${BRAND_COLUMNS.map((c) => `<th scope="col">${icon(c[1])}${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${items.map((b) =>
+    `<tr data-open="${esc(b.id)}">${BRAND_COLUMNS.map((c) => `<td>${c[2](b) || DASH}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+  function brandsUnavailable(view) {
+    const why = S.sample ? 'Sample mode has no brand sign-ups. They need the real website connection.'
+      : S.edit !== true ? 'This needs the website connection with editing switched on.'
+      : 'Brand sign-ups hold company and contact details, so only approvers can open them.';
+    view.innerHTML = `<div class="wb"><div class="wb-empty"><b>Brands are not available here</b><br>${esc(why)}</div></div>`;
+  }
+
+  function renderBrands(view, mine, tab) {
+    const st = S.q.brands;
+    if (st.tab !== tab) { st.tab = tab; st.page = 1; }
+    const draw = () => {
+      if (!canSeeBrands()) return brandsUnavailable(view);
+      listScreen(view, mine, {
+        name: 'brands', what: 'brand sign-ups', loading: 'Loading brand sign-ups', noun: 'brands', state: st,
+        head: '<div class="wb-pagehead"><p>Companies that applied on the website. Click a row to check the details and approve or reject. Nobody is told about a new sign-up by email, so check this page. Times are Korea time.</p><span class="sp"></span><button type="button" class="wb-btn" data-wb="reload">Refresh</button></div>',
+        controls: () => '',
+        empty: '<b>No brand sign-ups yet</b>',
+        noMatch: 'No brands in this tab.',
+        filtered: () => tab !== 'all',
+        params: () => Object.assign({ page: st.page }, tab !== 'all' ? { status: tab } : {}),
+        load: (params) => post('person', Object.assign({ action: 'brands' }, params)).then((r) => {
+          if (!r.ok) return r;
+          S.totals.brands = r.pending; S.brandAsked = Date.now(); repaintPanel();
+          return { ok: true, data: r };
+        }),
+        table: (d) => brandTableHtml(d.items),
+        after: (body) => body.querySelectorAll('[data-open]').forEach((tr) => tr.addEventListener('click', (e) => {
+          if (e.target.closest('a, button') || String(root.getSelection ? root.getSelection() : '')) return;
+          location.hash = '#/website/brand/' + tr.dataset.open;
+        })),
+        wire: () => {}
+      });
+    };
+    if (S.edit !== null) return draw();
+    view.innerHTML = `<div class="wb">${skeleton('Loading brand sign-ups')}</div>`;
+    return loadEdit().then(() => { if (mine === S.seq && view.isConnected) draw(); });
+  }
+
+  const BRAND_DECIDE = {
+    approved: ['Approve this brand?', 'The company is emailed. It can then log in, submit campaigns (each still needs Vively approval before it is public), search creator profiles (name, photo, bio, age, gender, nationality, residence, social handles, followers; no email or phone), invite creators to its published campaigns (fixed email, daily limit), and see the name, email, phone and handles of people who apply to its campaigns and approve or reject them once.', 'Approve and email'],
+    rejected: ['Reject this brand?', 'The company is emailed that the account was not approved. This cannot be changed from the dashboard.', 'Reject and email'],
+    suspended: ['Suspend this brand?', 'It loses access to its account at once: no sign-in, applicants, creator search or invitations. No email is sent. Its campaigns that are already on the website stay there; remove them separately if needed. The dashboard cannot undo this.', 'Suspend']
+  };
+  const brandDecidedText = (r) => (r.status === 'suspended' && r.changed ? 'Suspended. The brand can no longer use its account. No email was sent.' : !r.changed ? 'Nothing changed: it was already ' + r.status + '. No email was sent.'
+    : (r.status === 'approved' ? 'Approved. ' : 'Rejected. ') + (r.emailSent ? 'The company was emailed.' : 'The email could NOT be sent. Contact the company yourself.')) +
+    (r.auditLogged === false ? ' The log entry could not be saved. Tell whoever runs the website.' : '');
+
+  function brandHtml(b, campaigns, truncated) {
+    const list = (v) => esc(v.join(', '));
+    const certificate = b.certificate === 'uploaded' ? '<button type="button" class="wb-btn xs" data-wb="cert">Get certificate link</button><div data-wb="certbox"></div>'
+      : b.certificate === 'unavailable' ? 'A file was uploaded, but it is not in the private file store, so it cannot be opened here.' : '';
+    const rows = [
+      ['Submitted', esc(fmtWhen(b.submittedAt))], ['Status', pill(BRAND_STATUS, b.status)], ['Company', esc(b.companyName)],
+      ['Industry', esc(b.industry)], ['Industry (other)', esc(b.industryOther)], ['Business address', esc(b.address)], ['Website', outLink(b.website)],
+      ['Login email', esc(b.email)], ['Phone', esc(b.phone)], ['Contact person', esc(b.contactName)], ['Title', esc(b.contactTitle)], ['Contact email', esc(b.contactEmail)],
+      ['Business registration number', esc(b.businessRegNumber)], ['Registration certificate', certificate],
+      ['Creator tiers wanted', list(b.influencerTypes)], ['Target regions', list(b.targetRegions)], ['Content categories', list(b.contentCategories)],
+      ['Budget range', esc(b.budgetRange)], ['Campaign goals / notes', b.notes ? `<span class="wb-lines">${esc(b.notes)}</span>` : ''],
+      ['Agreed to terms', esc(fmtWhen(b.termsAgreedAt))],
+      ['Agreed to privacy policy', b.privacyAgreedAt ? esc(fmtWhen(b.privacyAgreedAt) + (b.policyVersion ? ', version ' + b.policyVersion : '')) : '']
+    ];
+    if (b.reviewedAt) rows.push(['Reviewed', esc(fmtWhen(b.reviewedAt))]);
+    const own = campaigns.length ? `<div class="wb-queue">${campaigns.map((c) => `<a class="q wb-qrow" href="#/website/edit/${esc(c.id)}">
+        <div class="who"><b>${esc(c.title || '(untitled)')}</b><span>Created ${esc(fmtWhen(c.createdAt) || 'unknown')}</span></div>
+        <div class="side">${c.trashed ? '<span class="wb-pill orange">In Trash</span>' : c.onWebsite ? '<span class="wb-pill green">On the website</span>' : pill(CAMPAIGN_STATUS, c.status)}</div></a>`).join('')}</div>${truncated ? '<p class="small">Only the newest 50 are shown.</p>' : ''}`
+      : '<p class="small">No campaigns yet.</p>';
+    return `<h2>${esc(b.companyName || '(no company name)')}</h2>${sheet(rows)}
+      <div class="wb-actions">${b.status === 'pending'
+        ? '<button type="button" class="wb-btn primary" data-decide="approved">Approve</button><button type="button" class="wb-btn danger" data-decide="rejected">Reject</button>'
+        : b.status === 'approved' ? '<button type="button" class="wb-btn danger" data-decide="suspended">Suspend</button>'
+        : '<span class="small">This sign-up is already decided.</span>'}</div>
+      <div data-wb="confirm"></div>
+      <div class="wb-hd"><h3>Campaigns</h3></div>${own}`;
+  }
+
+  function renderBrand(view, mine, id) {
+    const back = backBar('#/website/brands', 'Back to brands');
+    const alive = () => mine === S.seq && view.isConnected;
+    if (!/^[a-f0-9]{24}$/.test(id || '')) { view.innerHTML = `<div class="wb">${back}<div class="wb-empty"><b>That brand address is not valid.</b></div></div>`; return; }
+    let data = null, note = '';
+    const draw = () => {
+      view.innerHTML = `<div class="wb wb-form">${back}${note ? `<div class="wb-note info" role="status">${esc(note)}</div>` : ''}${brandHtml(data.brand, data.campaigns, data.campaignsTruncated)}</div>`;
+      view.querySelectorAll('[data-decide]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.decide)));
+      const cert = view.querySelector('[data-wb="cert"]');
+      if (cert) cert.addEventListener('click', () => certificate(cert));
+    };
+    /* a fresh link each time; it lives only on this screen */
+    const certificate = async (button) => {
+      const box = view.querySelector('[data-wb="certbox"]');
+      button.disabled = true;
+      const r = await post('person', { action: 'brand-certificate', brandId: id });
+      if (!alive() || !box.isConnected) return;
+      button.disabled = false;
+      box.innerHTML = r.ok && safeHttps(r.url)
+        ? `<p>${outLink(r.url, 'Open certificate')}</p><p class="small">Private document. Do not copy or share this link: it does not expire, and anyone who has it can open the file.</p>`
+        : `<p class="wb-note bad" role="alert">${esc(r.error || 'The link could not be made.')}</p>`;
+    };
+    const ask = (decision) => {
+      const box = view.querySelector('[data-wb="confirm"]'), c = BRAND_DECIDE[decision];
+      box.innerHTML = `<div class="wb-note warn" role="alertdialog" aria-label="${esc(c[0])}"><b>${esc(c[0])}</b> ${esc(c[1])}
+        <div class="wb-actions"><button type="button" class="wb-btn ${decision === 'approved' ? 'primary' : 'danger'}" data-ok="1">${esc(c[2])}</button><button type="button" class="wb-btn" data-cancel="1">Cancel</button></div></div>`;
+      box.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
+      box.querySelector('[data-ok]').addEventListener('click', async () => {
+        box.innerHTML = '<p class="small" role="status">Working…</p>';
+        view.querySelectorAll('[data-decide]').forEach((b) => { b.disabled = true; });
+        const r = await post('person', decision === 'suspended' ? { action: 'brand-suspend', brandId: id } : { action: 'brand-decide', brandId: id, decision });
+        if (r.ok) { bust(); countBrands(); }
+        if (!alive()) return;
+        if (!r.ok) {
+          box.innerHTML = `<div class="wb-note bad" role="alert"><b>Not done.</b> ${esc(r.error || '')} <button type="button" class="wb-btn xs" data-wb="reload">Reload this brand</button></div>`;
+          box.querySelector('[data-wb="reload"]').addEventListener('click', load);
+          return;
+        }
+        data.brand.status = r.status;
+        if (r.changed && decision !== 'suspended') data.brand.reviewedAt = new Date().toISOString();
+        note = brandDecidedText(r);
+        draw();
+      });
+      box.querySelector('[data-ok]').focus();
+    };
+    const load = async () => {
+      view.innerHTML = `<div class="wb">${back}${skeleton('Loading the brand')}</div>`;
+      const r = await post('person', { action: 'brand', brandId: id });
+      if (!alive()) return;
+      if (!r.ok) return personError(view, back, 'the brand', r, load);
+      data = r; note = '';
+      draw();
+    };
+    return load();
+  }
+
   /* ------------------------------------------------------------ entry point */
   function notYetScreen(view) {
     const wrap = document.createElement('div');
@@ -895,14 +1081,16 @@
     if (item === 'campaigns') return renderCampaigns(view, mine, tab || 'all');
     if (item === 'application') return renderApplication(view, mine, tab);
     if (item === 'creator') return renderCreator(view, mine, tab);
+    if (item === 'brands') return renderBrands(view, mine, tab || 'pending');
+    if (item === 'brand') return renderBrand(view, mine, tab);
     if ((item === 'approval' || item === 'review' || item === 'edit' || item === 'trash') && root.WebsiteEditor) return root.WebsiteEditor.render(view, item, tab);
     return notYetScreen(view);
   }
 
   /* the editor calls this after a change, so lists do not show an old copy */
-  function bust() { S.cache = {}; S.totals = {}; }
+  function bust() { S.cache = {}; S.totals = {}; S.brandAsked = 0; }
 
-  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, periodFigure, deltaText, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell } };
+  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, periodFigure, deltaText, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteSection = api;
 })(typeof window !== 'undefined' ? window : globalThis);
