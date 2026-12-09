@@ -111,6 +111,7 @@ const sheetsClient = require("./server/sheets-client.js");
 const notionApplicants = require("./server/notion-applicants.js");
 const notionApplicantsPilot = require("./server/pilot-allowlist.js");
 const clientViewsLib = require("./server/client-views.js");
+const campaignDashLib = require("./server/campaign-dash.js");
 
 /* ------------------------------------------------------------------
    Who is allowed into the workspace.
@@ -1978,6 +1979,15 @@ clientViews = clientViewsLib.createClientViews({
   ttlDays: process.env.CLIENT_LINK_TTL_DAYS || PARTNER_LINK_TTL_DAYS
 });
 clientViews.mount(app);
+
+/* The team half of the campaign dashboard: the same page at /campaign/:id, behind
+   the staff session, with full creator details and an Edit tab for the dashboard
+   record. See server/campaign-dash.js. */
+campaignDashLib.createCampaignDash({
+  getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, saveWorkspaceDoc, requireStaff,
+  helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
+  pageFile: path.join(__dirname, "client.html")
+}).mount(app);
 
 /* The creator's booking page. Three shapes, one file — the page reads
    the token off the last path segment and the API resolves which kind it
