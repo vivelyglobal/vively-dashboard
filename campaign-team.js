@@ -165,6 +165,7 @@
     if (k === 'submitted') return String(r.submitted || '').slice(0, 16).replace('T', ' ');
     if (k === 'brandChoice') return CHOICE_WORD[r.brandChoice] || CHOICE_WORD.none;
     if (k === 'followers') return r.followers ? String(r.followers) : '';
+    if (k === 'preferred' && r.visitDate) return r.visitDate + (r.visitTime ? ' ' + r.visitTime : '') + ' (booked)';
     if (k === 'preferred') return r.preferredDate ? r.preferredDate + (r.preferredTime ? ' ' + r.preferredTime : '') : '';
     if (k === 'usage') return r.secondaryUsage === true ? 'Agreed' : r.secondaryUsage === false ? 'Not agreed' : 'Not asked';
     if (k === 'sent') return r.sent ? 'Yes' : 'No';
@@ -221,7 +222,7 @@
     if (!s.hasSnapshot) out += '<p>Nothing has been sent to the brand for this campaign. Load applicants, then press "Send to brand" (usually more than the places). The brand sees Instagram handles only.</p>';
     else {
       var c = s.counts || {};
-      out += '<p><strong>' + (s.sentCount | 0) + ' sent to the brand</strong> for ' + (ctx.data.campaign.headcount | 0) + ' places. List updated ' + when(s.snapshotAt, esc) + ' (Korea time). The brand\'s choice is a recommendation: Confirmed ' + (c.accept | 0) + ' of ' + (ctx.data.campaign.headcount | 0) +
+      out += '<p><strong>' + (s.sentCount | 0) + ' sent to the brand</strong> for ' + (ctx.data.campaign.headcount | 0) + ((ctx.data.campaign.headcount | 0) === 1 ? ' place' : ' places') + '. List updated ' + when(s.snapshotAt, esc) + ' (Korea time). The brand\'s choice is a recommendation: Confirmed ' + (c.accept | 0) + ' of ' + (ctx.data.campaign.headcount | 0) +
         ' needed, Optional (backup) ' + (c.optional | 0) + ', Rejected ' + (c.reject | 0) + ', Not decided ' + (c.none | 0) + '. Creators Vively has approved count as Confirmed. Sending and removing email nobody.</p>' +
         '<p style="margin-top:8px"><strong>' + (s.state === 'open' ? 'The brand has not sent its selection yet.' : s.state === 'sent' ? 'The brand sent its selection on ' + when(s.sentAt, esc) + ' (Korea time). It is locked.'
           : 'The brand asked to change its selection' + (s.changeRequestedAt ? ' on ' + when(s.changeRequestedAt, esc) : '') + '. It is locked until you reopen it.') + '</strong></p>' +
@@ -328,7 +329,7 @@
   /* the team payload carries the brand link's state; ask again after a change */
   function refreshSummary(ctx) {
     return getJson(BASE).then(function (r) {
-      if (r.status === 200 && r.json.ok) ctx.data.selection = r.json.selection || null;
+      if (r.status === 200 && r.json.ok) { ctx.data.selection = r.json.selection || null; ctx.data.booked = r.json.booked || []; }
     }).catch(function () { /* keep what is shown */ });
   }
 
@@ -408,7 +409,8 @@
       ap.busy = true; ap.msg = 'Loading applicants.'; ctx.rerender();
       getJson(BASE + '/applicants').then(function (r) {
         if (r.status === 200 && r.json.ok && Array.isArray(r.json.rows)) {
-          ap.rows = r.json.rows; ap.truncated = !!r.json.truncated; ap.state = 'ready'; done('');
+          ap.rows = r.json.rows; ap.truncated = !!r.json.truncated; ap.state = 'ready';
+          return refreshSummary(ctx).then(function () { done(''); });
         } else { ap.state = 'error'; done(failText(r, 'The applicants could not be loaded. Try again in a moment.')); }
       }).catch(function () { ap.state = 'error'; done('The applicants could not be loaded. Check your connection and try again.'); });
     });

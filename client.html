@@ -411,6 +411,7 @@ const T = {
   scheduleViews: { weekly: 'Weekly', monthly: 'Monthly', list: 'List' }, scheduleView: 'Schedule view', today: 'Today', previous: 'Previous period', following: 'Next period',
   agendaColumns: ['Date', 'Name', 'Time', 'People visiting'],
   list: 'Visit agenda', agendaZone: 'Korea time (KST)', all: 'Show full month', noMonthVisits: 'No visits scheduled this month.', timePending: 'Time pending', noDate: 'Date not set yet', people: (n) => n + (n === 1 ? ' person' : ' people'),
+  crowded: (n, d, h) => 'Warning: ' + n + ' creators are booked on ' + d + ' at ' + h + ' (more than 2 share this slot).',
   totalViews: 'Total views', from: (a, b) => 'From ' + a + ' of ' + b + ' posts.' + (b > a ? ' The rest have no numbers yet.' : ''),
   m: { views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares' },
   erDef: 'Likes, comments and shares, divided by views.',
@@ -436,7 +437,7 @@ const T = {
    dec: { none: 'Choose', accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected' },
    st: { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' },
    ofN: (n) => n ? 'of ' + n + ' needed' : '',
-   over: (a, n) => 'You chose ' + a + ' as Confirmed, which is ' + (a - n) + ' more than the ' + n + ' places. You cannot send until you move some to Optional (backup) or Rejected, or ask Vively about more places.',
+   over: (a, n) => 'You chose ' + a + ' as Confirmed, which is ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. You cannot send until you move some to Optional (backup) or Rejected, or ask Vively about more places.',
    show: 'Show', all: 'All',
    cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
    agreed: 'Agreed', notAgreed: 'Not agreed', notAsked: 'Not asked',
@@ -479,6 +480,7 @@ const T = {
   scheduleViews: { weekly: '주간', monthly: '월간', list: '목록' }, scheduleView: '일정 보기', today: '오늘', previous: '이전 기간', following: '다음 기간',
   agendaColumns: ['날짜', '이름', '시간', '방문 인원'],
   list: '방문 일정', agendaZone: '한국 시간 (KST)', all: '이달 전체 보기', noMonthVisits: '이달에는 예정된 방문이 없습니다.', timePending: '시간 미정', noDate: '날짜 미정', people: (n) => n + '명',
+  crowded: (n, d, h) => '주의: ' + d + ' ' + h + '에 크리에이터 ' + n + '명이 예약했습니다 (한 시간대에 2명 초과).',
   totalViews: '총 조회수', from: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준입니다.' + (b > a ? ' 나머지는 수치가 아직 없습니다.' : ''),
   m: { views: '조회수', likes: '좋아요', comments: '댓글', shares: '공유' },
   erDef: '좋아요, 댓글, 공유의 합을 조회수로 나눈 값입니다.',
@@ -556,6 +558,25 @@ const rows = () => ((DATA && DATA.rows) || []).map((r) => ({
   email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
   submitted: TEAM ? str(r.submitted, 40) : ''
 }));
+/* who visits when: the dashboard's rows, plus visits creators booked on the website (handle, date and
+   time only). A dashboard date wins over a booked one; a booking fills a row that has no date. */
+const visitRows = () => {
+  const list = campaign().type === 'offline' ? rows() : [], key = (h) => String(h || '').trim().replace(/^@/, '').toLowerCase();
+  ((DATA && DATA.booked) || []).forEach((b) => {
+    const handle = str(b.handle, 80), date = isoOk(b.visitDate), time = /^\d{1,2}:\d{2}$/.test(String(b.visitTime || '')) ? String(b.visitTime) : '';
+    if (!handle || !date) return;
+    const row = list.find((r) => key(r.handle) === key(handle));
+    if (!row) list.push({ handle, ig: str(b.igUrl, 300), date, time, people: 1, bucket: 'confirmed', posted: '', fullName: '' });
+    else if (!row.date) { row.date = date; row.time = time; }
+  });
+  return list;
+};
+/* team only: coming slots that more than 2 creators share */
+const crowdedSlots = (list) => {
+  const n = {};
+  list.forEach((r) => { if (r.date >= TODAY && r.time) { const k = r.date + ' ' + r.time.padStart(5, '0'); n[k] = (n[k] || 0) + 1; } });
+  return Object.keys(n).filter((k) => n[k] > 2).sort().map((k) => ({ date: k.slice(0, 10), time: k.slice(11), count: n[k] }));
+};
 const isPosted = (r) => r.bucket === 'posted' || !!r.posted;
 const statusKey = (r) => isPosted(r) ? 'up' : r.bucket === 'waiting' ? 'wait' : !r.date ? 'undated' : r.date < TODAY ? 'wait' : 'before';
 const nameOf = (r) => (TEAM && r.fullName) ? r.fullName : r.handle;
@@ -655,7 +676,7 @@ function overview(t) {
     time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left) + '<p class="xl2">' + t.days(daysBetween(TODAY, cp.end)) + '</p><p class="muted">' + t.ofDays(tot, day(cp.end)) + '</p>' +
       '<div class="tl" aria-hidden="true"><span class="bar"><i style="width:' + (tot > 0 ? elapsed / tot * 100 : 100) + '%"></i></span><div class="tlx muted"><span>' + day(cp.start) + '</span><span>' + day(cp.end) + '</span></div></div></section>';
   } else time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left) + '<p class="muted">' + t.noDates + '</p></section>';
-  const coming = list.filter((r) => r.date >= TODAY).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const coming = visitRows().filter((r) => r.date >= TODAY).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const nextDay = coming.length ? coming[0].date : '', that = coming.filter((r) => r.date === nextDay);
   /* the brand sees how many; only the team sees who */
   const next = '<section class="card" aria-labelledby="h-next">' + head('next', t.next) +
@@ -923,7 +944,7 @@ function monthlyCalendar(t, by, year, month) {
 }
 
 function schedule(t) {
-  const list = campaign().type === 'offline' ? rows() : [], by = {};
+  const list = visitRows(), by = {};
   list.filter((r) => r.date).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')).forEach((r) => (by[r.date] = by[r.date] || []).push(r));
   if (picked && !by[picked]) picked = null;
   const [y, m] = scheduleDate.split('-').map(Number);
@@ -945,7 +966,8 @@ function schedule(t) {
   const agenda = '<section class="card visit-list" id="visit-agenda" aria-labelledby="visit-agenda-title"><div class="ch wrap"><div><h2 id="visit-agenda-title" tabindex="-1">' + t.list + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
     (picked ? '<button type="button" class="btn" id="all">' + t.all + '</button>' : '') + '</div>' + agendaTable +
     (!dates.length ? '<p class="muted agenda-empty">' + (list.length ? t.noMonthVisits : t.eSchedule[0]) + '</p>' : '') + '</section>';
-  return '<div class="schedule-layout"><section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
+  const crowded = TEAM ? crowdedSlots(list).map((s) => '<p class="note" role="status">' + esc(t.crowded(s.count, day(s.date), s.time)) + '</p>').join('') : '';
+  return '<div class="schedule-layout">' + crowded + '<section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
     '<div class="schedule-controls"><button type="button" class="btn" data-move="-1" aria-label="' + t.previous + '">' + icon('left') + '</button><button type="button" class="btn" id="schedule-today">' + t.today + '</button>' +
     '<button type="button" class="btn" data-move="1" aria-label="' + t.following + '">' + icon('right') + '</button></div>' +
     '<div class="seg schedule-switch" role="group" aria-label="' + t.scheduleView + '">' + Object.entries(t.scheduleViews).map(([key, label]) => '<button type="button" class="btn" data-schedule-mode="' + key + '" aria-pressed="' + (scheduleMode === key) + '">' + label + '</button>').join('') + '</div></div>' +

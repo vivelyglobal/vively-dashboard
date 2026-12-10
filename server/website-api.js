@@ -349,7 +349,8 @@ const EDIT_STATES = ["draft", "pending_review", "revision_requested", "rejected"
 const REVISION_KINDS = ["listing", "edit", "show"];
 const REVISION_STATES = ["draft", "pending", "changes_requested"];
 const CONTENT_NAMES = ["title", "brand", "category", "description", "location", "experienceType", "contentType", "platform",
-  "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience", "campaignKind", "venueAddress", "applyQuestions"];
+  "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience", "campaignKind", "venueAddress", "applyQuestions",
+  "visitSlots", "visitTimeSlots", "allowVisitReschedule"];
 
 function shapeFields(f) {
   const o = isPlainObj(f) ? f : {}, out = {};
@@ -361,6 +362,9 @@ function shapeFields(f) {
   if (Array.isArray(o.guidelines)) out.guidelines = o.guidelines.slice(0, 50).map((g) => plain(g, 500));
   if (Array.isArray(o.targetAudience)) out.targetAudience = o.targetAudience.slice(0, 30).filter(isPlainObj).map((r) => ({ label: plain(r.label, 100), value: plain(r.value, 300) }));
   s("venueAddress", 300);
+  if (Array.isArray(o.visitSlots)) out.visitSlots = o.visitSlots.slice(0, 60).map((v) => plain(v, 10));
+  if (Array.isArray(o.visitTimeSlots)) out.visitTimeSlots = o.visitTimeSlots.slice(0, 120).map((v) => plain(v, 16));
+  if (typeof o.allowVisitReschedule === "boolean") out.allowVisitReschedule = o.allowVisitReschedule;
   const q = o.applyQuestions;
   if (isPlainObj(q)) out.applyQuestions = { secondaryUsage: q.secondaryUsage === true, contentTypes: q.contentTypes !== false, otherSns: q.otherSns !== false };
   return out;

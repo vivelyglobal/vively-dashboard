@@ -171,6 +171,9 @@ function teamApplicantRow(r, ring, sent) {
     contentTypes: CV.clean(types, 200),
     preferredDate: /^\d{4}-\d{2}-\d{2}$/.test(String(r.preferredVisitDate || "")) ? r.preferredVisitDate : "",
     preferredTime: /^\d{1,2}:\d{2}$/.test(String(r.preferredVisitTime || "")) ? r.preferredVisitTime : "",
+    /* the date the creator booked after approval */
+    visitDate: /^\d{4}-\d{2}-\d{2}$/.test(String(r.visitDate || "")) ? r.visitDate : "",
+    visitTime: /^\d{1,2}:\d{2}$/.test(String(r.visitTime || "")) ? r.visitTime : "",
     secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null,
     brandChoice: key ? ring.choiceOf(key) : "none"
   };
@@ -323,7 +326,11 @@ function createCampaignDash(deps) {
           const names = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.plainText(c.name, 100)]));
           try { selection = await select.summary(id, (cid) => names.get(cid) || ""); } catch (e) { log.error("selection summary failed:", e && e.message); }
         }
-        return res.json(Object.assign({ ok: true, team: true, revision: Number(doc.revision || 0), updatedAt: doc.savedAt || null }, view,
+        let booked = [];
+        if (select && view.campaign.websiteCampaignId) {
+          try { booked = await select.bookedVisits(id, view.campaign.websiteCampaignId); } catch (e) { log.error("booked visits not read:", e && e.message); }
+        }
+        return res.json(Object.assign({ ok: true, team: true, booked, revision: Number(doc.revision || 0), updatedAt: doc.savedAt || null }, view,
           { selection, applicants: { available: !!(website() && view.campaign.websiteCampaignId) } },
           { edit: { fields: EDIT_FIELDS.slice(), scope: "dashboard", note: "Changes the dashboard record only. The live website listing is not changed." } }));
       } catch (err) {
