@@ -15,6 +15,14 @@
      POST /api/campaign-dash/:id/export-log    staff: one audit row per Copy / CSV
                                                of a table that holds personal details
 
+   Slice 3 adds, all staff only:
+     GET  /api/campaign-dash/:id/website-campaigns  the website campaigns the Edit tab picks from
+     GET  /api/campaign-dash/:id/applicants         the full applicants table (approvers; recorded first)
+     POST /api/campaign-dash/:id/applicants/refresh rebuild the brand-safe list the brand link shows
+     POST /api/campaign-dash/:id/selection/reopen   let the brand change a list it already sent
+   Personal details come only through the gated website relay (server/website-api.js), are never
+   stored here, and are never written to disk. The brand's own writes live in campaign-select.js.
+
    Rules this file keeps:
      - Every route is behind requireStaff. A brand token is not a session.
      - The team payload is built from the SAME list of creators as the brand
@@ -29,12 +37,16 @@
 
 const CV = require("./client-views.js");
 const F = require("./campaign-fields.js");
+const SEL = require("./campaign-select.js");
 
 const ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const WEBSITE_ID_RE = /^[a-f0-9]{24}$/;
+/* applicants are read a page at a time (50 each); this many pages at most per request */
+const APPLICANT_PAGES = 10;
 
 /* the only fields an edit may carry */
-const EDIT_FIELDS = ["brief", "deliverables", "start", "end", "venue", "target"];
+const EDIT_FIELDS = ["brief", "deliverables", "start", "end", "venue", "target", "websiteCampaignId"];
 const LIMITS = { brief: 4000, deliverables: 1000, venue: 200 };
 
 const ctl = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -72,6 +84,11 @@ function validateDetails(body, current) {
     } else if (k === "start" || k === "end") {
       if (!realDay(b[k])) errors[k] = "Choose a real date.";
       else patch[k] = b[k];
+    } else if (k === "websiteCampaignId") {
+      /* "" unlinks. The route also checks the website knows the id, and that no other campaign uses it. */
+      if (typeof b.websiteCampaignId !== "string") errors.websiteCampaignId = "Pick a website campaign from the list.";
+      else if (b.websiteCampaignId !== "" && !WEBSITE_ID_RE.test(b.websiteCampaignId)) errors.websiteCampaignId = "Pick a website campaign from the list.";
+      else patch.websiteCampaignId = b.websiteCampaignId;
     } else if (k === "target") {
       const n = typeof b.target === "number" ? b.target : (typeof b.target === "string" && /^\d{1,6}$/.test(b.target.trim()) ? Number(b.target.trim()) : NaN);
       if (!Number.isInteger(n) || n < 1 || n > 100000) errors.target = "Enter a whole number, 1 or more.";
@@ -111,7 +128,8 @@ function buildTeamView(db, campaignId, h) {
   return {
     campaign: Object.assign({ id: campaignId, brand: CV.plainText(cp.brand, 100) }, CV.campaignCore(cp), {
       brief: text(cp.brief, LIMITS.brief), deliverables: oneLine(cp.deliverables, LIMITS.deliverables),
-      venue: oneLine(cp.venue, LIMITS.venue), kind: CV.clean(cp.kind, 60)
+      venue: oneLine(cp.venue, LIMITS.venue), kind: CV.clean(cp.kind, 60),
+      websiteCampaignId: WEBSITE_ID_RE.test(String(cp.websiteCampaignId || "")) ? cp.websiteCampaignId : ""
     }),
     counts,
     regions: CV.regionCounts(items, false),
@@ -119,10 +137,45 @@ function buildTeamView(db, campaignId, h) {
   };
 }
 
+/* One applicant for the TEAM table: every detail the team may see, from the website's own
+   application list (already cut to a fixed field list by the relay). The website's id is not
+   sent to the browser; the opaque key stands in for it. Pure. */
+function teamApplicantRow(r, ring) {
+  const bare = CV.igHandle(r.instagram);
+  const key = ring.keyOf(r.id);
+  const followers = Math.floor(Number(r.instagramFollowers));
+  const types = Array.isArray(r.creatorContentTypes) && r.creatorContentTypes.length ? r.creatorContentTypes.join(", ") : r.contentType;
+  return {
+    key,
+    submitted: CV.clean(r.appliedAt, 40),
+    status: CV.clean(r.status, 30),
+    fullName: CV.clean(r.fullName, 120),
+    nationality: CV.clean(r.nationality, 100),
+    gender: CV.clean(r.gender, 40),
+    email: CV.clean(r.email, 200),
+    phone: CV.clean(r.phone, 40),
+    kakao: CV.clean(r.kakaoId, 100),
+    instagram: CV.clean(r.instagram, 200),
+    igUrl: bare ? "https://www.instagram.com/" + bare + "/" : "",
+    followers: Number.isFinite(followers) && followers > 0 && followers < 1e10 ? followers : 0,
+    tiktok: CV.clean(r.tiktok, 100),
+    youtube: CV.clean(r.youtube, 100),
+    otherSns: CV.clean(r.otherSns, 300),
+    contentTypes: CV.clean(types, 200),
+    preferredDate: /^\d{4}-\d{2}-\d{2}$/.test(String(r.preferredVisitDate || "")) ? r.preferredVisitDate : "",
+    preferredTime: /^\d{1,2}:\d{2}$/.test(String(r.preferredVisitTime || "")) ? r.preferredVisitTime : "",
+    secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null,
+    onBrandList: SEL.brandEligible(r),
+    brandChoice: key ? ring.choiceOf(key) : "none"
+  };
+}
+
 function createCampaignDash(deps) {
   const log = deps.log || console;
   const now = deps.now || (() => Date.now());
   const h = deps.helpers;
+  const select = deps.select || null;                    /* campaign-select.js: brand list and choices */
+  const website = () => (deps.getWebsite ? deps.getWebsite() : null);   /* the website relay, or null */
 
   function teamHeaders(req, res, next) {
     res.set({
@@ -177,7 +230,14 @@ function createCampaignDash(deps) {
         const doc = await deps.loadWorkspaceDoc();
         const view = doc && doc.db ? buildTeamView(doc.db, id, h) : null;
         if (!view) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
+        /* the brand link's state and the brand's recommendation (counts only; a failure shows as "unknown", not an error) */
+        let selection = null;
+        if (select) {
+          const names = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.plainText(c.name, 100)]));
+          try { selection = await select.summary(id, (cid) => names.get(cid) || ""); } catch (e) { log.error("selection summary failed:", e && e.message); }
+        }
         return res.json(Object.assign({ ok: true, team: true, revision: Number(doc.revision || 0), updatedAt: doc.savedAt || null }, view,
+          { selection, applicants: { available: !!(website() && view.campaign.websiteCampaignId) } },
           { edit: { fields: EDIT_FIELDS.slice(), scope: "dashboard", note: "Changes the dashboard record only. The live website listing is not changed." } }));
       } catch (err) {
         log.error("GET /api/campaign-dash failed:", err && err.message);
@@ -203,6 +263,17 @@ function createCampaignDash(deps) {
         }
         const changed = Object.keys(v.patch).filter((k) => String(cp[k] === undefined ? "" : cp[k]) !== String(v.patch[k]));
         if (!changed.length) return res.json({ ok: true, unchanged: true, revision: rev });
+        /* a new website link: the website must know the id, and no other dashboard campaign may use it */
+        const link = v.patch.websiteCampaignId;
+        if (changed.indexOf("websiteCampaignId") !== -1 && link) {
+          if (db.campaigns.some((c) => c && c.id !== id && c.websiteCampaignId === link)) {
+            return res.status(400).json({ error: "Some fields need attention.", errors: { websiteCampaignId: "Another dashboard campaign already uses that website campaign." } });
+          }
+          const w = website();
+          if (!w) return res.status(503).json({ error: "The website connection is not set up on the dashboard server, so a website campaign cannot be linked yet." });
+          const found = await w.read(req, "campaign", { id: link });
+          if (!found.ok) return res.status(found.status === 403 ? 403 : 502).json({ error: found.status === 403 ? found.error : "The website could not confirm that campaign. Nothing was saved. " + (found.error || "") });
+        }
         /* The audit row is written BEFORE the save, and a failed audit write stops the
            edit: no record, no change. If the save then fails, a second row says so
            (best effort; the first row alone already shows an attempt was made). */
@@ -230,12 +301,114 @@ function createCampaignDash(deps) {
       const kind = b.kind === "csv" ? "csv" : b.kind === "copy" ? "copy" : "";
       const rows = Number.isInteger(b.rows) && b.rows >= 0 && b.rows <= 100000 ? b.rows : -1;
       if (!kind || rows < 0) return res.status(400).json({ error: "Say how the table left and how many rows." });
-      const ok = await audit({ action: "campaign.export", campaignId: id, by: actorOf(req), kind, rows });
+      const table = b.table === "applicants" ? "applicants" : "creators";
+      const ok = await audit({ action: "campaign.export", campaignId: id, by: actorOf(req), kind, rows, table });
       return ok ? res.json({ ok: true }) : res.status(502).json({ error: "Could not record the export." });
+    }));
+
+    /* ---------------- slice 3: website link, applicants, brand list ---------------- */
+    const relayFail = (res, r) => res.status(r.status >= 400 && r.status < 600 ? r.status : 502).json({ ok: false, code: r.code, error: r.error || "The website data could not be loaded." });
+    const noWebsite = (res) => res.status(503).json({ ok: false, code: "not_configured", error: "The website connection is not set up on the dashboard server." });
+
+    /* the website campaigns the Edit tab may pick from (titles only, no personal data) */
+    app.get("/api/campaign-dash/:id/website-campaigns", deps.requireStaff(async (req, res) => {
+      const id = okId(req, res); if (!id) return;
+      const w = website(); if (!w) return noWebsite(res);
+      const items = [];
+      let source = "website";
+      for (let page = 1; page <= 4; page++) {
+        const r = await w.read(req, "campaigns", { page: String(page), sort: "created_desc" });
+        if (!r.ok) return relayFail(res, r);
+        source = r.source || source;
+        r.data.items.forEach((c) => { if (WEBSITE_ID_RE.test(c.id)) items.push({ id: c.id, title: c.title, brand: c.brand, status: c.status, applicants: c.applicants }); });
+        if (page >= r.data.totalPages) break;
+      }
+      return res.json({ ok: true, source, items });
+    }));
+
+    /* every page of this campaign's applications, read through the gated people relay.
+       Nothing is stored or cached here. Returns { ok, items, truncated } or { ok:false, ...fail }. */
+    async function readApplicants(req, wid) {
+      const w = website();
+      if (!w) return { ok: false, status: 503, code: "not_configured", error: "The website connection is not set up on the dashboard server." };
+      const items = [];
+      let truncated = false;
+      for (let page = 1; page <= APPLICANT_PAGES; page++) {
+        const r = await w.people(req, { action: "applications", forCampaign: wid, includeTest: false, sort: "created_asc", page });
+        if (!r.ok) return r;
+        items.push(...r.data.items);
+        if (page >= r.data.totalPages) break;
+        if (page === APPLICANT_PAGES) truncated = true;
+      }
+      return { ok: true, items, truncated };
+    }
+    async function applicantCampaign(req, res) {
+      if (needDb(res)) return null;
+      const id = okId(req, res); if (!id) return null;
+      const doc = await deps.loadWorkspaceDoc();
+      const same = doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.filter((c) => c && c.id === id) : [];
+      if (same.length !== 1) { res.status(404).json({ error: "That campaign was not found, or its id is not unique." }); return null; }
+      const wid = String(same[0].websiteCampaignId || "");
+      if (!WEBSITE_ID_RE.test(wid)) { res.status(409).json({ ok: false, code: "no_link", error: "Choose the website campaign on the Edit tab first." }); return null; }
+      return { id, wid };
+    }
+
+    /* STAFF ONLY, approvers only (the relay checks). The full applicants table. A record is
+       written BEFORE any personal detail is read; if it cannot be written, nothing is read. */
+    app.get("/api/campaign-dash/:id/applicants", deps.requireStaff(async (req, res) => {
+      try {
+        const ctx = await applicantCampaign(req, res); if (!ctx) return;
+        if (!website()) return noWebsite(res);
+        if (!await audit({ action: "campaign.applicants.view", campaignId: ctx.id, by: actorOf(req) })) {
+          return res.status(502).json({ error: "The access could not be recorded, so no personal details were read. Try again." });
+        }
+        const got = await readApplicants(req, ctx.wid);
+        if (!got.ok) return relayFail(res, got);
+        const ring = select ? await select.keyring(ctx.id) : { keyOf: () => "", choiceOf: () => "none", hasLink: false };
+        const rows = got.items.map((r) => teamApplicantRow(r, ring));
+        return res.json({ ok: true, rows, truncated: got.truncated, brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString() });
+      } catch (err) {
+        log.error("GET /api/campaign-dash applicants failed:", err && err.message);
+        return res.status(502).json({ error: "Could not load applicants." });
+      }
+    }));
+
+    /* STAFF ONLY, approvers only. Rebuild the brand-safe list (handles and public numbers) the
+       brand link shows. The personal details are read here, used, and dropped. */
+    app.post("/api/campaign-dash/:id/applicants/refresh", deps.requireStaff(async (req, res) => {
+      try {
+        if (!select) return res.status(503).json({ error: "Brand selection is not set up." });
+        const ctx = await applicantCampaign(req, res); if (!ctx) return;
+        if (!website()) return noWebsite(res);
+        if (!await audit({ action: "campaign.applicants.refresh", campaignId: ctx.id, by: actorOf(req) })) {
+          return res.status(502).json({ error: "The access could not be recorded, so no personal details were read. Try again." });
+        }
+        const got = await readApplicants(req, ctx.wid);
+        if (!got.ok) return relayFail(res, got);
+        const out = await select.writeSnapshot(ctx.id, got.items, actorOf(req));
+        return res.status(out.status).json(Object.assign({}, out.json, out.status === 200 ? { truncated: got.truncated } : {}));
+      } catch (err) {
+        log.error("POST /api/campaign-dash applicants refresh failed:", err && err.message);
+        return res.status(502).json({ error: "Could not refresh the brand list." });
+      }
+    }));
+
+    /* STAFF: let the brand change a list it already sent (after a change request, or on request) */
+    app.post("/api/campaign-dash/:id/selection/reopen", deps.requireStaff(async (req, res) => {
+      try {
+        if (!select) return res.status(503).json({ error: "Brand selection is not set up." });
+        if (needDb(res)) return;
+        const id = okId(req, res); if (!id) return;
+        const out = await select.reopen(id, actorOf(req));
+        return res.status(out.status).json(out.json);
+      } catch (err) {
+        log.error("POST /api/campaign-dash selection reopen failed:", err && err.message);
+        return res.status(502).json({ error: "Could not reopen the list." });
+      }
     }));
   }
 
   return { mount, buildTeamView, validateDetails, audit };
 }
 
-module.exports = { createCampaignDash, buildTeamView, validateDetails, EDIT_FIELDS, ID_RE };
+module.exports = { createCampaignDash, buildTeamView, validateDetails, teamApplicantRow, EDIT_FIELDS, ID_RE };

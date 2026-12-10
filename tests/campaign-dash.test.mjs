@@ -248,7 +248,7 @@ test('TEAM routes: GET returns the team payload with the edit block and no-store
     const r = await h.call('/api/campaign-dash/' + CAMP);
     assert.equal(r.status, 200);
     assert.equal(r.json.team, true); assert.equal(r.json.revision, 7);
-    assert.deepEqual(r.json.edit.fields, ['brief', 'deliverables', 'start', 'end', 'venue', 'target']);
+    assert.deepEqual(r.json.edit.fields, ['brief', 'deliverables', 'start', 'end', 'venue', 'target', 'websiteCampaignId']);
     assert.match(r.json.edit.note, /dashboard record only/i);
     assert.match(r.headers.get('cache-control'), /no-store/);
     assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
@@ -435,8 +435,8 @@ test('EXPORT LOG: one audit row per export with the kind and the row count; anyt
   try { assert.equal((await down.call('/api/campaign-dash/' + CAMP + '/export-log', { method: 'POST', body: { kind: 'csv', rows: 1 } })).status, 502, 'if the record cannot be written, the answer is a refusal'); } finally { down.close(); }
 });
 
-test('VALIDATE (pure): the edit list is exactly six fields', () => {
-  assert.deepEqual([...CD.EDIT_FIELDS], ['brief', 'deliverables', 'start', 'end', 'venue', 'target']);
+test('VALIDATE (pure): the edit list is exactly seven fields', () => {
+  assert.deepEqual([...CD.EDIT_FIELDS], ['brief', 'deliverables', 'start', 'end', 'venue', 'target', 'websiteCampaignId']);
   assert.equal(CD.validateDetails({ revision: 1, brief: 'ok', target: '12' }, {}).patch.targetCreators, 12);
   assert.equal(CD.validateDetails({ revision: 1, target: ' 12 ' }, {}).ok, true);
 });
@@ -470,10 +470,11 @@ test('PAGE (brand door): fed a payload that WRONGLY carries personal details, th
   for (const s of planted) assert.ok(!flat.includes(s), 'the brand export held: ' + s);
   assert.deepEqual(m[0], ['Status', 'Instagram link', 'Instagram followers', 'Visit date', 'Content link', 'Other active SNS', 'Type of content']);
   assert.equal(m.length, 1 + 7);
-  /* the brand door asked only for the brand API, with no cookies, and never loaded the team script */
-  assert.equal(run.fetches.length, 1);
+  /* the brand door asked only for its own two read addresses, with no cookies, and never loaded the team script */
+  assert.equal(run.fetches.length, 2);
   assert.match(run.fetches[0].url, /^\/api\/client\/abcdefgh12345678$/);
-  assert.equal(run.fetches[0].init.credentials, 'omit');
+  assert.match(run.fetches[1].url, /^\/api\/client\/abcdefgh12345678\/selection$/);
+  run.fetches.forEach((f) => { assert.equal(f.init.credentials, 'omit'); assert.ok(!f.init.method || f.init.method === 'GET'); });
 });
 
 test('PAGE (brand door): the Creators table has the brand columns only, and the Korean words are there', async () => {
@@ -555,7 +556,7 @@ test('PAGE (team door): not signed in is a plain message, not a blank page', asy
   assert.ok((await runPage({ path: '/campaign/' + CAMP, status: 403, payload: {} })).out().includes('No access'));
 });
 
-test('PAGE (team door): with the team script loaded the Edit tab appears, hostile text is escaped, and Save sends only the six fields plus the revision', async () => {
+test('PAGE (team door): with the team script loaded the Edit tab appears, hostile text is escaped, and Save sends only the seven fields plus the revision', async () => {
   const p = teamPayload(); p.campaign.brief = '<script>alert(1)</script>"x';
   const run = await runPage({ path: '/campaign/' + CAMP, payload: p, teamScript: true, writeReply: () => ({ status: 200, json: { ok: true, revision: 8, audited: true } }) });
   const t = run.out();
@@ -577,7 +578,7 @@ test('PAGE (team door): with the team script loaded the Edit tab appears, hostil
   assert.ok(call, 'a PUT was sent');
   assert.equal(call.init.method, 'PUT'); assert.equal(call.init.credentials, 'same-origin');
   const sent = JSON.parse(call.init.body);
-  assert.deepEqual(Object.keys(sent).sort(), ['brief', 'deliverables', 'end', 'revision', 'start', 'target', 'venue']);
+  assert.deepEqual(Object.keys(sent).sort(), ['brief', 'deliverables', 'end', 'revision', 'start', 'target', 'venue', 'websiteCampaignId']);
   assert.equal(sent.revision, 8 - 1 + 0, 'the revision the page loaded');
   assert.equal(typeof sent.target, 'number');
   assert.ok(announced.some((m) => /Saved/.test(m)), 'saved message announced: ' + announced.join('|'));
@@ -615,7 +616,7 @@ test('PAGE (team door): Copy and CSV are recorded first; if the record fails not
   await vm.runInContext('downloadCsv()', run.ctx);
   const log = run.fetches.filter((f) => /export-log/.test(f.url));
   assert.equal(log.length, 1);
-  assert.deepEqual(JSON.parse(log[0].init.body), { kind: 'csv', rows: 7 });
+  assert.deepEqual(JSON.parse(log[0].init.body), { kind: 'csv', rows: 7, table: 'creators' });
   assert.equal(blobs, 0, 'nothing was exported');
   assert.ok(run.out().includes('could not be recorded'));
   const okRun = await runPage({ path: '/campaign/' + CAMP, payload: teamPayload(), teamScript: true, writeReply: () => ({ status: 200, json: { ok: true } }) });
@@ -639,9 +640,17 @@ test('FILES: the public pages and new server files hold no email address and no 
   assert.doesNotMatch(page, /example\.(com|test)|sample_|SERVICE_KEY|Bearer /i, 'no sample or secret text in the shipped page');
 });
 
-test('FILES: the brand page script has no write call, no form, no storage, no eval', () => {
+test('FILES: the page script writes only to the brand link\'s own selection address (three POSTs), has no other write call, no form, no storage, no eval', () => {
   const s = pageScript();
-  assert.doesNotMatch(s, /method:\s*'(POST|PUT|PATCH|DELETE)'|XMLHttpRequest|<form|localStorage|sessionStorage|sendBeacon|document\.cookie|eval\(|new Function|\.innerHTML\s*=\s*location/);
+  assert.doesNotMatch(s, /method:\s*'(PUT|PATCH|DELETE)'|XMLHttpRequest|<form|localStorage|sessionStorage|sendBeacon|document\.cookie|eval\(|new Function|\.innerHTML\s*=\s*location/);
+  /* the one POST is inside selWrite, builds its address from the link's own key, and sends no cookies */
+  assert.equal((s.match(/method:\s*'POST'/g) || []).length, 1);
+  assert.match(s, /fetch\(selUrl\(tail\), \{ method: 'POST', credentials: 'omit'/);
+  assert.match(s, /const selUrl = \(tail\) => '\/api\/client\/' \+ encodeURIComponent\(KEY\) \+ '\/selection' \+ tail \+ tabQ\(\);/);
+  assert.match(s, /const tabQ = \(\) => \(TAB \? '\?tab=' \+ encodeURIComponent\(TAB\) : ''\);/, 'the campaign tab rides in the address, never in the body');
+  assert.deepEqual([...s.matchAll(/selWrite\('([^']*)'/g)].map((m) => m[1]).sort(), ['', '/request-change', '/send'], 'only choose, send and request-change write');
+  /* and no team route is ever called from the shared page code */
+  assert.doesNotMatch(s, /campaign-dash\/[^']*'\s*,\s*\{\s*method/);
   /* the only script it can load is the team one, and only on the team door */
   assert.equal((s.match(/\.src = /g) || []).length, 1);
   assert.match(s, /if \(TEAM && DATA\.edit\) TEAMX = await loadTeamScript\(\)/);
