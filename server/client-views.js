@@ -26,11 +26,30 @@
    EXTENSION POINT (passcode, not built in v1): resolveLink() is the one
    place that decides whether a token may read. A passcode or magic-link
    check belongs there, after the token matches and before the view loads.
+
+   ONE LINK, SEVERAL CAMPAIGNS. A brand that runs several campaigns gets one
+   link with one TAB per campaign. A link row carries `campaigns`: a list of
+   { campaignId, tab, name, open }. The team chooses which campaigns belong to
+   a link and OPENS each one. A new campaign is LOCKED until opened. A locked
+   campaign has NO stored view (it is deleted on lock and never built while
+   locked), and the read route checks `open` on every request, so a locked
+   campaign's data is never sent; only its tab name is. A link made before this
+   feature has no `campaigns` list; it is read as one open campaign (tab "main").
+
+   COPY LINK AT ANY TIME. The server stores only a sha256 of a token. A token
+   made by this version is DERIVED, not stored: HMAC(subkey, linkId | seed),
+   where the subkey comes from an existing server secret (the 32-byte key the
+   two-step sign-in already needs) and the seed is a random value kept on the
+   link row. Copy recomputes it and checks it against the stored hash. If the
+   secret is missing or was changed, or the link is older than this feature,
+   Copy says so and the team regenerates once. The secret never leaves the server.
    =================================================================== */
 
 const crypto = require("crypto");
 const fields = require("./campaign-fields.js");
 
+const TAB_RE = /^[A-Za-z0-9_-]{4,16}$/;
+const LEGACY_TAB = "main";
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const LINK_ID_RE = /^lnk_[A-Za-z0-9_-]{6,40}$/;
 const DAY = 86400000;
@@ -46,6 +65,10 @@ const CLIENT_CAMPAIGN_FIELDS = ["name", "start", "end", "status", "headcount", "
 const CLIENT_COUNT_FIELDS = ["confirmed", "waiting", "posted", "total"];
 const CLIENT_REGION_FIELDS = ["key", "count"];
 const CLIENT_TOP_FIELDS = ["ok", "updatedAt", "campaign", "counts", "rows", "regions"];
+/* added to every answer: the tabs (name and open/locked only) and which one this is. A locked
+   campaign's answer is ONLY ok, these three fields. */
+const CLIENT_TAB_FIELDS = ["tab", "tabs", "locked"];
+const CLIENT_TAB_ITEM_FIELDS = ["tab", "name", "open"];
 
 /* per-creator bucket, from the partner status label the server already uses.
    Anything else (contacted, waiting approval, rejected, declined) is not
@@ -72,6 +95,30 @@ function digestEq(aHex, bHex) {
 }
 const newToken = () => crypto.randomBytes(24).toString("base64url");
 const newLinkId = () => "lnk_" + crypto.randomBytes(9).toString("base64url");
+const newTab = () => crypto.randomBytes(6).toString("base64url");
+const newSeed = () => crypto.randomBytes(12).toString("base64url");
+
+/* The campaigns of a link, primary first. A link made before tabs existed is one open campaign. */
+function membersOf(l) {
+  if (Array.isArray(l.campaigns) && l.campaigns.length) return l.campaigns;
+  return [{ campaignId: l.campaignId, tab: LEGACY_TAB, name: "", open: true, legacy: true }];
+}
+/* the id of the stored view (and of the applicant list and the selection) of one member; the
+   primary keeps the link id, so a view stored before tabs existed is still found */
+const viewIdOf = (l, m) => (m.campaignId === l.campaignId ? l._id : l._id + ":" + m.campaignId);
+function pickMember(l, tab) {
+  const ms = membersOf(l);
+  if (tab === undefined) return ms[0];
+  if (typeof tab !== "string" || !TAB_RE.test(tab)) return null;
+  return ms.find((m) => m.tab === tab) || null;
+}
+
+/* A token that can be recomputed. `key` is a 32-byte Buffer. Returns "" when there is no key. */
+function deriveToken(key, linkId, seed) {
+  if (!Buffer.isBuffer(key) || key.length !== 32 || !linkId || !seed) return "";
+  const sub = Buffer.from(crypto.hkdfSync("sha256", key, Buffer.alloc(0), "vively/client-link-token/v1", 32));
+  return crypto.createHmac("sha256", sub).update(String(linkId) + "|" + String(seed)).digest("base64url").slice(0, 32);
+}
 
 const clean = (v, max) => typeof v === "string"
   ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max) : "";
@@ -298,8 +345,18 @@ function createClientViews(deps) {
         await links.createIndex({ campaignId: 1 }, { unique: true });
       } catch (e) { indexed = false; log.error("client_links index not ensured:", e && e.message); }
     }
-    return { links, views };
+    return { links, views, events: d.collection("client_link_events") };
   }
+
+  /* One append-only row per change of who can see what, and per Copy (which reveals a link).
+     Returns false when it could not be written; callers that must not proceed without a record stop. */
+  async function record(c, req, row) {
+    try {
+      await c.events.insertOne(Object.assign({ at: new Date(now()).toISOString(), by: String((req && req.session && req.session.email) || "").slice(0, 120) }, row));
+      return true;
+    } catch (err) { log.error("client link event not written:", err && err.message); return false; }
+  }
+  const linkKey = () => { try { const k = deps.linkKey ? deps.linkKey() : null; return Buffer.isBuffer(k) && k.length === 32 ? k : null; } catch (e) { return null; } };
 
   /* One view write. The filter makes a slow older save unable to replace a
      newer view: when the stored builtRevision is higher, nothing matches and
@@ -337,13 +394,17 @@ function createClientViews(deps) {
     for (const l of links) {
       try {
         const live = linkStatus(l, now()) === "active";
-        const built = live ? buildClientView(db, l.campaignId, h) : null;
-        if (!built) { stale.push(l); continue; }
-        built.campaignId = l.campaignId;
-        let ahead = false;
-        if (reset) { const old = await c.views.findOne({ _id: l._id }); ahead = !!(old && old.builtRevision > revision); }
-        if (await writeView(c.views, l._id, built, revision, savedAt, force, reset)) { out.written++; if (ahead) out.reset++; }
-        else out.skipped++;                                 /* a newer view is already stored */
+        /* one view per OPEN campaign of the link; a locked campaign is never built */
+        for (const m of membersOf(l)) {
+          const vid = viewIdOf(l, m);
+          const built = live && m.open ? buildClientView(db, m.campaignId, h) : null;
+          if (!built) { stale.push({ _id: vid, dead: !live }); continue; }
+          built.campaignId = m.campaignId;
+          let ahead = false;
+          if (reset) { const old = await c.views.findOne({ _id: vid }); ahead = !!(old && old.builtRevision > revision); }
+          if (await writeView(c.views, vid, built, revision, savedAt, force, reset)) { out.written++; if (ahead) out.reset++; }
+          else out.skipped++;                               /* a newer view is already stored */
+        }
       } catch (err) { out.failed++; }
     }
     /* pass 2: stale views go only after every upsert succeeded. (A revoked
@@ -352,7 +413,10 @@ function createClientViews(deps) {
        "no longer buildable" may only be old news: keep every view then. */
     if (out.failed || out.skipped) { out.deferred = stale.length; return out; }
     for (const l of stale) {
-      try { await c.views.deleteOne({ _id: l._id }); out.removed++; } catch (err) { out.failed++; }
+      try { await c.views.deleteOne({ _id: l._id }); out.removed++; } catch (err) { out.failed++; continue; }
+      /* a DEAD link's applicant list goes with its view; a merely locked campaign keeps it (hidden, not deleted).
+         A failure here is not a failed rebuild. */
+      if (l.dead && deps.onLinkGone) { try { await deps.onLinkGone(l._id); } catch (err) { log.error("Client views: applicant list not removed."); } }
     }
     return out;
   }
@@ -429,6 +493,9 @@ function createClientViews(deps) {
       id: l._id, campaignId: l.campaignId, status: linkStatus(l, now()),
       createdAt: l.createdAt || null, expiresAt: l.expiresAt || null, revokedAt: l.revokedAt || null,
       lastOpenedAt: l.lastOpenedAt || null,
+      /* which campaigns the link covers and whether each is open; Copy works only on links made with a recomputable token */
+      campaigns: membersOf(l).map((m) => ({ campaignId: m.campaignId, name: m.name || "", open: !!m.open, primary: m.campaignId === l.campaignId })),
+      copyable: !!l.tokenSeed,
       viewBuiltAt: view ? view.builtAt || null : null,
       viewRevision: view ? view.builtRevision : null,
       stale: linkStatus(l, now()) === "active" && Number.isFinite(wsRevision) &&
@@ -448,7 +515,14 @@ function createClientViews(deps) {
         const c = await cols();
         const link = c && await resolveLink(c, req.params.token);
         if (!link) return res.status(404).json(NOT_FOUND);
-        const view = await c.views.findOne({ _id: link._id });
+        const ms = membersOf(link), m = pickMember(link, req.query.tab);
+        if (!m) return res.status(404).json(NOT_FOUND);
+        /* the tabs: a name and open/locked, nothing else (a legacy link names its one tab from its view) */
+        const tabsFor = (fallback) => ms.map((x) => pick({ tab: x.tab, name: plainText(x.name, 100) || (x.tab === m.tab ? fallback : "") || "Campaign", open: !!x.open }, CLIENT_TAB_ITEM_FIELDS));
+        /* LOCKED: nothing about the campaign is read, let alone sent. The check is on the link row,
+           on every request, not on whether a stored copy happens to exist. */
+        if (!m.open) return res.json({ ok: true, locked: true, tab: m.tab, tabs: tabsFor("") });
+        const view = await c.views.findOne({ _id: viewIdOf(link, m) });
         if (!view || !view.payload) return res.status(404).json(NOT_FOUND);
         const t = now();
         if (!link.lastOpenedAt || t - Date.parse(link.lastOpenedAt) > 60000) {
@@ -458,7 +532,8 @@ function createClientViews(deps) {
         const p = view.payload;
         /* a view stored before regions existed has none: an empty list, not an error */
         return res.json({ ok: true, updatedAt: view.builtAt || null,
-          campaign: p.campaign, counts: p.counts, rows: p.rows, regions: Array.isArray(p.regions) ? p.regions : [] });
+          campaign: p.campaign, counts: p.counts, rows: p.rows, regions: Array.isArray(p.regions) ? p.regions : [],
+          tab: m.tab, tabs: tabsFor(p.campaign && p.campaign.name) });
       } catch (err) {
         log.error("GET /api/client failed:", err && err.message);
         return res.status(502).json({ error: "Could not reach the database." });
@@ -527,32 +602,43 @@ function createClientViews(deps) {
       const built = buildClientView((doc && doc.db) || {}, campaignId, h);
       if (!built) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
       built.campaignId = campaignId;
-      const token = newToken();
       const nowIso = new Date(now()).toISOString();
       const expiresAt = new Date(now() + ttlDays * DAY).toISOString();
+      /* a new campaign starts LOCKED: the team opens it when it is ready (or says open:true here) */
+      const startOpen = !existing && req.body && req.body.open === true;
+      const key = linkKey();
+      const id = existing ? existing._id : newLinkId();
+      const seed = key ? newSeed() : "";
+      const token = (key && deriveToken(key, id, seed)) || newToken();
+      const derivable = !!(key && seed && token === deriveToken(key, id, seed));
       let link;
       if (existing) {
-        await c.links.updateOne({ _id: existing._id }, { $set: { tokenHash: sha256Hex(token), rotatedAt: nowIso,
+        /* the seed is replaced (or cleared when there is no key), so the old token and the old Copy both stop */
+        await c.links.updateOne({ _id: existing._id }, { $set: { tokenHash: sha256Hex(token), tokenSeed: derivable ? seed : null, rotatedAt: nowIso,
           expiresAt, revokedAt: null, lastOpenedAt: null } });
-        link = Object.assign({}, existing, { tokenHash: sha256Hex(token), rotatedAt: nowIso, expiresAt, revokedAt: null, lastOpenedAt: null });
+        link = Object.assign({}, existing, { tokenHash: sha256Hex(token), tokenSeed: derivable ? seed : null, rotatedAt: nowIso, expiresAt, revokedAt: null, lastOpenedAt: null });
       } else {
-        link = { _id: newLinkId(), tokenHash: sha256Hex(token), campaignId, createdAt: nowIso, expiresAt,
-          revokedAt: null, lastOpenedAt: null,
+        link = { _id: id, tokenHash: sha256Hex(token), tokenSeed: derivable ? seed : null, campaignId, createdAt: nowIso, expiresAt,
+          revokedAt: null, lastOpenedAt: null, mv: 0,
+          campaigns: [{ campaignId, tab: newTab(), name: plainText(built.campaign.name, 100), open: startOpen, addedAt: nowIso }],
           createdBy: String((req.session && req.session.email) || "").slice(0, 120) };
         try { await c.links.insertOne(link); } catch (err) {
           if (err && err.code === 11000) return res.status(409).json({ error: "That campaign already has a link. Use Regenerate." });
           throw err;
         }
+        await record(c, req, { action: "create", linkId: id, campaignId, open: startOpen });
       }
-      /* the copy is written now, so the first open is not empty. If this
-         write fails the link exists and Rebuild now fills it in. */
+      if (existing) await record(c, req, { action: "regenerate", linkId: id });
+      /* the copy is written now (for an OPEN campaign), so the first open is not empty. If this
+         write fails the link exists and Rebuild now fills it in. A locked campaign has no copy at all. */
       let viewReady = true;
+      const prim = membersOf(link).find((m) => m.campaignId === link.campaignId);
       try {
         /* a view for a re-issued link must replace the old one whatever its revision */
         await c.views.deleteOne({ _id: link._id });
-        await writeView(c.views, link._id, built, Number((doc && doc.revision) || 0), doc && doc.savedAt);
+        if (prim && prim.open) await writeView(c.views, link._id, built, Number((doc && doc.revision) || 0), doc && doc.savedAt);
       } catch (err) { viewReady = false; log.error("Client views: first view write failed."); }
-      return res.json({ ok: true, token, path: "/c/" + token, viewReady,
+      return res.json({ ok: true, token, path: "/c/" + token, viewReady, copyable: derivable,
         link: publicLink(link, null, NaN) });
     }
 
@@ -561,7 +647,7 @@ function createClientViews(deps) {
       try {
         const c = await cols();
         const cid = clean(req.body && req.body.campaignId, 120);
-        if (cid && await c.links.findOne({ campaignId: cid })) {
+        if (cid && (await c.links.findOne({ campaignId: cid }) || await holderOf(c, cid))) {
           return res.status(409).json({ error: "That campaign already has a link. Use Regenerate." });
         }
         return await issue(req, res, null);
@@ -600,11 +686,129 @@ function createClientViews(deps) {
         const f = await byId(req, res);
         if (!f) return;
         if (!f.l.revokedAt) await f.c.links.updateOne({ _id: f.l._id }, { $set: { revokedAt: new Date(now()).toISOString() } });
-        await f.c.views.deleteOne({ _id: f.l._id });
+        for (const m of membersOf(f.l)) {
+          const vid = viewIdOf(f.l, m);
+          await f.c.views.deleteOne({ _id: vid });
+          if (deps.onLinkGone) { try { await deps.onLinkGone(vid); } catch (err) { log.error("Client views: applicant list not removed."); } }
+        }
+        await record(f.c, req, { action: "revoke", linkId: f.l._id });
         return res.json({ ok: true });
       } catch (err) {
         log.error("POST /api/client-links revoke failed:", err && err.message);
         return res.status(502).json({ error: "Could not revoke the link." });
+      }
+    }));
+
+    /* ---- Copy link at any time ----
+       Recomputes the token (see the top of this file) and checks it against the stored hash.
+       A record is written FIRST: revealing a bearer link leaves a trace, and no trace means no link. */
+    app.post("/api/client-links/:id/copy", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      try {
+        const f = await byId(req, res);
+        if (!f) return;
+        const l = f.l;
+        if (linkStatus(l, now()) !== "active") return res.status(409).json({ ok: false, code: "inactive", error: "This link is turned off or has expired. Regenerate it to get a working link." });
+        const key = linkKey();
+        if (!key) return res.status(409).json({ ok: false, code: "no_key", error: "Copy is not available on this server yet (its sign-in key is not set). Regenerate shows a new link once." });
+        const token = l.tokenSeed ? deriveToken(key, l._id, l.tokenSeed) : "";
+        if (!token || !digestEq(sha256Hex(token), l.tokenHash)) {
+          return res.status(409).json({ ok: false, code: "regenerate", error: "This link was made before Copy existed (or the server key changed). Regenerate it once; after that Copy works any time." });
+        }
+        if (!await record(f.c, req, { action: "copy", linkId: l._id })) return res.status(502).json({ error: "The copy could not be recorded, so no link was shown. Try again." });
+        return res.json({ ok: true, token, path: "/c/" + token });
+      } catch (err) {
+        log.error("POST /api/client-links copy failed:", err && err.message);
+        return res.status(502).json({ error: "Could not copy the link." });
+      }
+    }));
+
+    /* ---- which campaigns a link covers, and which are open ---- */
+    const holderOf = async (c, cid) => {
+      const all = await c.links.find({}).toArray();
+      return all.find((x) => membersOf(x).some((m) => m.campaignId === cid)) || null;
+    };
+    /* the members list is replaced as a whole, guarded by a counter, so two staff changing two
+       campaigns at once cannot overwrite each other */
+    async function saveMembers(c, l, members) {
+      const filter = { _id: l._id, mv: l.mv === undefined ? { $exists: false } : l.mv };
+      const r = await c.links.updateOne(filter, { $set: { campaigns: members }, $inc: { mv: 1 } });
+      return !!(r && r.matchedCount === 1);
+    }
+    const CID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
+    const strictBody = (req, keys) => {
+      const b = req.body;
+      return b && typeof b === "object" && !Array.isArray(b) && Object.keys(b).every((k) => keys.indexOf(k) !== -1) ? b : null;
+    };
+    const conflictMsg = { error: "This link was changed by someone else just now. Reload and try again." };
+
+    /* Open or lock one campaign of a link. Audited first. Locking deletes the stored copy at once. */
+    app.post("/api/client-links/:id/open", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      try {
+        const f = await byId(req, res); if (!f) return;
+        const b = strictBody(req, ["campaignId", "open"]);
+        if (!b || typeof b.open !== "boolean" || typeof b.campaignId !== "string" || !CID_RE.test(b.campaignId)) return res.status(400).json({ error: "That request was not understood." });
+        const ms = membersOf(f.l), m = ms.find((x) => x.campaignId === b.campaignId);
+        if (!m) return res.status(404).json({ error: "That campaign is not on this link." });
+        if (m.open === b.open) return res.json({ ok: true, unchanged: true, open: m.open });
+        let built = null, doc = null;
+        if (b.open) {
+          doc = await deps.loadWorkspaceDoc();
+          built = buildClientView((doc && doc.db) || {}, b.campaignId, h);
+          if (!built) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
+          built.campaignId = b.campaignId;
+        }
+        if (!await record(f.c, req, { action: b.open ? "open" : "lock", linkId: f.l._id, campaignId: b.campaignId })) {
+          return res.status(502).json({ error: "The change could not be recorded, so nothing was changed. Try again." });
+        }
+        const next = ms.map((x) => (x === m ? Object.assign({}, x, { open: b.open, name: built ? plainText(built.campaign.name, 100) : x.name, tab: x.tab || LEGACY_TAB }) : x));
+        if (!await saveMembers(f.c, f.l, next)) return res.status(409).json(conflictMsg);
+        const vid = viewIdOf(f.l, m);
+        let viewReady = true;
+        try {
+          if (b.open) { await f.c.views.deleteOne({ _id: vid }); await writeView(f.c.views, vid, built, Number((doc && doc.revision) || 0), doc && doc.savedAt); }
+          else await f.c.views.deleteOne({ _id: vid });
+        } catch (err) { viewReady = false; log.error("Client views: view write after open/lock failed."); }
+        /* when locking, a failed delete changes nothing for the brand: the read route checks `open` on every request */
+        return res.json({ ok: true, open: b.open, viewReady });
+      } catch (err) {
+        log.error("POST /api/client-links open failed:", err && err.message);
+        return res.status(502).json({ error: "Could not change the campaign." });
+      }
+    }));
+
+    /* Add a campaign to a link (locked), or take one off it. The primary campaign cannot be removed:
+       turn the link off instead. A campaign belongs to at most one link. */
+    app.post("/api/client-links/:id/campaigns", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      try {
+        const f = await byId(req, res); if (!f) return;
+        const b = strictBody(req, ["campaignId", "remove"]);
+        if (!b || typeof b.campaignId !== "string" || !CID_RE.test(b.campaignId) || (b.remove !== undefined && typeof b.remove !== "boolean")) return res.status(400).json({ error: "That request was not understood." });
+        const ms = membersOf(f.l);
+        if (b.remove === true) {
+          const m = ms.find((x) => x.campaignId === b.campaignId);
+          if (!m) return res.status(404).json({ error: "That campaign is not on this link." });
+          if (m.campaignId === f.l.campaignId) return res.status(400).json({ error: "The first campaign of a link cannot be taken off. Turn the link off instead." });
+          if (!await record(f.c, req, { action: "remove_campaign", linkId: f.l._id, campaignId: b.campaignId })) return res.status(502).json({ error: "The change could not be recorded, so nothing was changed. Try again." });
+          if (!await saveMembers(f.c, f.l, ms.filter((x) => x !== m))) return res.status(409).json(conflictMsg);
+          const vid = viewIdOf(f.l, m);
+          try { await f.c.views.deleteOne({ _id: vid }); if (deps.onLinkGone) await deps.onLinkGone(vid); } catch (err) { log.error("Client views: copy not removed."); }
+          return res.json({ ok: true, removed: true });
+        }
+        if (ms.some((x) => x.campaignId === b.campaignId)) return res.json({ ok: true, unchanged: true });
+        if (await holderOf(f.c, b.campaignId)) return res.status(409).json({ error: "That campaign is already on a brand link." });
+        const doc = await deps.loadWorkspaceDoc();
+        const built = buildClientView((doc && doc.db) || {}, b.campaignId, h);
+        if (!built) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
+        if (!await record(f.c, req, { action: "add_campaign", linkId: f.l._id, campaignId: b.campaignId })) return res.status(502).json({ error: "The change could not be recorded, so nothing was changed. Try again." });
+        const added = { campaignId: b.campaignId, tab: newTab(), name: plainText(built.campaign.name, 100), open: false, addedAt: new Date(now()).toISOString() };
+        if (!await saveMembers(f.c, f.l, ms.concat([added]))) return res.status(409).json(conflictMsg);
+        return res.json({ ok: true, added: true, open: false });
+      } catch (err) {
+        log.error("POST /api/client-links campaigns failed:", err && err.message);
+        return res.status(502).json({ error: "Could not change the link." });
       }
     }));
 
@@ -638,12 +842,13 @@ function createClientViews(deps) {
     }));
   }
 
-  return { mount, afterSave, rebuildFromDb, resolveLink, state, clientHeaders };
+  return { mount, afterSave, rebuildFromDb, resolveLink, state, clientHeaders, collections: cols };
 }
 
 module.exports = {
   createClientViews, buildClientView, linkStatus, sha256Hex,
   collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
+  membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
   CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_REGION_FIELDS, CLIENT_TOP_FIELDS,
   BUCKET_BY_STATUS_EN, CAMPAIGN_BUCKET, TOKEN_RE
 };

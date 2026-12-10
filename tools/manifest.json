@@ -698,8 +698,8 @@
   "file": "sync/gcal.js",
   "ranges": [
    [
-    13958,
-    14309
+    14009,
+    14360
    ]
   ],
   "imports": [
@@ -715,8 +715,8 @@
   "file": "views/calendar.js",
   "ranges": [
    [
-    14312,
-    14562
+    14363,
+    14613
    ]
   ],
   "imports": [
@@ -749,7 +749,7 @@
   "ranges": [
    [
     13353,
-    13710
+    13761
    ]
   ],
   "imports": [
@@ -763,14 +763,14 @@
    "import { toast } from '../ui/overlay.js';",
    "import { showParticipant } from './campaigns.js';"
   ],
-  "sha256": "fb5e81bc2b6c3354cf4b38b64e7a7f2f685884bc83dcf5420f68fe7275e65dbe"
+  "sha256": "5d63229473a11e9107a356de6493d98a1bf2d9c35108d9ec0de9d7c73a4b92f5"
  },
  {
   "file": "views/autocreatePanel.js",
   "ranges": [
    [
-    13711,
-    13957
+    13762,
+    14008
    ]
   ],
   "imports": [
@@ -815,8 +815,8 @@
   "file": "model/socialStats.js",
   "ranges": [
    [
-    14564,
-    14863
+    14615,
+    14914
    ]
   ],
   "imports": [
@@ -828,8 +828,8 @@
   "file": "charts/socialViz.js",
   "ranges": [
    [
-    14864,
-    14961
+    14915,
+    15012
    ]
   ],
   "imports": [
@@ -843,8 +843,8 @@
   "file": "views/socialOverview.js",
   "ranges": [
    [
-    14962,
-    16953
+    15013,
+    17004
    ]
   ],
   "imports": [
@@ -865,8 +865,8 @@
   "file": "model/homeStats.js",
   "ranges": [
    [
-    16955,
-    17374
+    17006,
+    17425
    ]
   ],
   "imports": [
@@ -881,8 +881,8 @@
   "file": "views/home.js",
   "ranges": [
    [
-    17376,
-    17745
+    17427,
+    17796
    ]
   ],
   "imports": [
@@ -904,8 +904,8 @@
   "file": "views/booking.js",
   "ranges": [
    [
-    17748,
-    19554
+    17799,
+    19605
    ]
   ],
   "imports": [
@@ -925,8 +925,8 @@
   "file": "views/desk.js",
   "ranges": [
    [
-    19557,
-    20372
+    19608,
+    20423
    ]
   ],
   "imports": [
@@ -946,8 +946,8 @@
   "file": "sync/sheetMetrics.js",
   "ranges": [
    [
-    20375,
-    21089
+    20426,
+    21140
    ]
   ],
   "imports": [

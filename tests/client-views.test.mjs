@@ -156,7 +156,8 @@ async function harness(opts) {
     return { status: r.status, headers: r.headers, text, json };
   };
   const brand = (path, o) => call(path, Object.assign({ staff: false }, o));
-  const create = async (campaignId) => (await call('/api/client-links', { method: 'POST', body: { campaignId: campaignId || CAMP } }));
+  /* these tests are about what an OPEN campaign shows; locking has its own tests (campaign-tabs.test.mjs) */
+  const create = async (campaignId, extra) => (await call('/api/client-links', { method: 'POST', body: Object.assign({ campaignId: campaignId || CAMP, open: true }, extra || {}) }));
   return { m, cv, counts, call, brand, create, base, server,
     setDb: (d) => { db = d; }, getDb: () => db, setRev: (r) => { revision = r; }, getRev: () => revision,
     tick: (ms) => { clock += ms; }, close: () => server.close() };
@@ -195,7 +196,10 @@ test('LEAK: the response keys equal the allow-list exactly', async () => {
   try {
     const c = await h.create();
     const api = (await h.brand('/api/client/' + c.json.token)).json;
-    assert.deepEqual(Object.keys(api).sort(), [...CV.CLIENT_TOP_FIELDS].sort());
+    /* the data fields, plus the tab fields (an open campaign answers with "tab" and "tabs", never "locked") */
+    assert.deepEqual(Object.keys(api).sort(), [...CV.CLIENT_TOP_FIELDS, 'tab', 'tabs'].sort());
+    assert.deepEqual([...CV.CLIENT_TAB_FIELDS], ['tab', 'tabs', 'locked']);
+    api.tabs.forEach((t) => assert.deepEqual(Object.keys(t).sort(), [...CV.CLIENT_TAB_ITEM_FIELDS].sort()));
     assert.deepEqual(Object.keys(api.campaign).sort(), [...CV.CLIENT_CAMPAIGN_FIELDS].sort());
     assert.deepEqual(Object.keys(api.counts).sort(), [...CV.CLIENT_COUNT_FIELDS].sort());
     assert.deepEqual(Object.keys(api.campaign.status).sort(), ['en', 'key', 'ko']);
@@ -578,8 +582,9 @@ test('PAGE: hostile values are escaped and only https links open (client.html ru
   assert.ok(/rel="noopener noreferrer"/.test(text));
   const m = text.match(/<[^>]*son[a-z]+=/i);
   assert.equal(m, null, 'an event handler attribute got in: ' + (m && m[0]));
-  /* the brand page has no write path at all */
-  assert.ok(!/method:\s*'(POST|PUT|PATCH|DELETE)'|XMLHttpRequest|<form|localStorage|sendBeacon/.test(pageScript()), 'the brand page must be read-only');
+  /* the brand page writes only to its own link's selection address (one POST, inside selWrite): nothing else */
+  assert.ok(!/method:\s*'(PUT|PATCH|DELETE)'|XMLHttpRequest|<form|localStorage|sendBeacon/.test(pageScript()), 'the brand page must not write anywhere else');
+  assert.equal((pageScript().match(/method:\s*'POST'/g) || []).length, 1);
 });
 
 test('TOKEN: revoke holds even if a brand copy somehow still exists (the link row is checked on every request)', async () => {

@@ -51,15 +51,30 @@ a.link{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(
 a.link:hover{text-decoration-thickness:2px}
 
 /* shell: tabs on top on phones, left sidebar from 1024px */
-.shell{padding:0 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "nav" "main"}
+.shell{padding:0 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "ctabs" "nav" "main"}
 header{grid-area:head;display:flex;gap:16px;align-items:flex-start;padding:24px 0 16px}
 header>div{flex:1;min-width:0}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;color:var(--text-2)}
 .pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--hair);color:var(--text-2);font-size:13px}
 .nav{grid-area:nav;min-width:0}
 .wm{display:none}
-.wordmark{display:block;font-weight:700;letter-spacing:.18em;font-size:15px;color:var(--accent)}
+/* the Vively logo is inline SVG (no image request, so the strict policy needs no change); it takes the text colour */
+.logo{display:block;height:22px;width:auto;color:var(--accent);fill:currentColor}
 .mobile-logo{margin-bottom:12px}
+/* one tab per campaign along the top (brand link only) */
+.ctabs{grid-area:ctabs;min-width:0;display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--hair);margin-bottom:16px}
+.ctabs[hidden]{display:none}
+.ctab{flex:none;max-width:240px;min-height:44px;padding:8px 16px;border:0;background:none;color:var(--text-3);cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+ box-shadow:inset 0 -2px 0 transparent;transition:color .12s ease-out,box-shadow .12s ease-out}
+.ctab .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctab:hover{color:var(--text)}
+.ctab[aria-current=true]{color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.ctab:focus-visible{outline-offset:-2px}
+.stats{display:grid;gap:12px 16px;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 24px}
+.stats .card{padding:16px}
+.stats dt{font-size:13px;color:var(--text-3)}.stats dd{margin:4px 0 0}
+.locked{display:flex;gap:12px;align-items:flex-start;padding:8px 0}
+.locked svg.i{width:20px;height:20px;margin-top:2px}
 main{grid-area:main;min-width:0}
 [role=tablist]{display:flex;border-bottom:1px solid var(--hair);margin-bottom:24px}
 [role=tab]{flex:1 1 auto;min-width:0;min-height:48px;padding:8px 4px;border:0;background:none;color:var(--text-3);font-size:14px;line-height:18px;cursor:pointer;text-align:center;
@@ -72,10 +87,10 @@ main{grid-area:main;min-width:0}
 [role=tabpanel]:focus-visible{outline-offset:4px}
 @media (min-width:640px){[role=tab]{flex:0 0 auto;padding:8px 16px}}
 @media (min-width:1024px){
- .shell{grid-template-columns:200px minmax(0,1fr);column-gap:clamp(24px, 2.5vw, 40px);grid-template-areas:"nav head" "nav main";grid-template-rows:auto 1fr;padding:0 32px 64px}
+ .shell{grid-template-columns:200px minmax(0,1fr);column-gap:clamp(24px, 2.5vw, 40px);grid-template-areas:"nav head" "nav ctabs" "nav main";grid-template-rows:auto auto 1fr;padding:0 32px 64px}
  header{padding:32px 0 24px}
  .nav{position:sticky;top:0;align-self:start;padding-top:32px}
- .wm{display:block;margin-bottom:24px}.wm .wordmark{margin-bottom:4px}
+ .wm{display:block;margin-bottom:24px}.wm .logo{margin-bottom:8px;height:26px}
  .mobile-logo{display:none}
  [role=tablist]{flex-direction:column;gap:4px;border:0;margin:0}
  [role=tab]{justify-content:flex-start;text-align:left;min-height:44px;padding:0 12px;border-radius:8px;box-shadow:none}
@@ -260,21 +275,67 @@ button.month-cell:focus-visible{outline-offset:-3px}
 .seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-2)}
 .seg .btn{min-height:40px;border-color:transparent;background:none;font-weight:400;color:var(--text-2)}
 .seg .btn[aria-pressed=true]{background:var(--surface);border-color:var(--hair);font-weight:600;color:var(--text);box-shadow:var(--shadow)}
+/* creator selection (brand Creators tab) and the team's applicants table */
+.recnote{display:flex;gap:8px;align-items:flex-start;background:var(--tint);border-radius:8px;padding:12px 16px;font-size:13px;line-height:20px;color:var(--text)}
+.recnote svg.i{margin-top:2px;color:var(--accent-ink)}
+.sumbar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:16px 0;padding:12px 16px;background:var(--surface);border:1px solid var(--hair);border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
+.sumtx b{font-weight:600}
+.warnline{flex-basis:100%;display:flex;gap:8px;align-items:flex-start;color:var(--warn);font-size:13px;line-height:20px}
+.warnline svg.i{margin-top:2px}
+.panel2{border:1px solid var(--edge-soft);border-radius:12px;padding:16px;margin-bottom:16px;background:var(--surface-2)}
+.panel2 h3{margin-bottom:4px}.panel2 .row{margin-top:16px}
+.panel2 h3:focus-visible,.panel2 p:focus-visible{outline-offset:4px}
+.tools{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.filters{flex-wrap:wrap}.filters .btn{min-height:40px;padding:0 12px}.cnt{color:var(--text-3);font-weight:400}
+.creator-db{min-width:700px;white-space:normal;line-height:17px}
+.creator-db :is(th,td){height:38px;padding:4px 8px;border-right:1px solid var(--grid-line);border-bottom-color:var(--grid-line);overflow-wrap:normal}
+.creator-db :is(th,td):last-child{border-right:0}
+.creator-db th{font-size:12px;font-weight:600;color:var(--text-2)}
+.creator-db tbody tr:hover td{background:var(--surface-2)}
+.creator-db .link{min-height:30px;white-space:nowrap;gap:3px}
+.creator-db .link svg{width:12px;height:12px}
+.creator-status-text,.usage-text{font-weight:600}
+.creator-status-text[data-status=none]{color:#174b88}
+.creator-status-text[data-status=accept],.usage-text.agreed{color:#18643d}
+.creator-status-text[data-status=optional]{color:var(--text)}
+.creator-status-text[data-status=reject],.usage-text.declined{color:#a12632}
+@media (prefers-color-scheme:dark){
+ .creator-status-text[data-status=none]{color:#9ac5ff}
+ .creator-status-text[data-status=accept],.usage-text.agreed{color:#90ddb0}
+ .creator-status-text[data-status=reject],.usage-text.declined{color:#ffa7ae}
+}
+.creator-status{--status-bg:#dcecff;--status-text:#12427a;--status-edge:#8bb5e9;
+ display:inline-flex;align-items:center;min-height:28px;border:1px solid var(--status-edge);border-radius:999px;padding:0 10px;
+ background:var(--status-bg);color:var(--status-text);font-size:13px;font-weight:600}
+select.creator-status{appearance:none;height:30px;min-height:30px;width:152px;max-width:100%;padding:0 24px 0 10px;border-radius:6px;color-scheme:light}
+select.creator-status:disabled{opacity:.6;cursor:wait}
+.creator-status-control{position:relative;display:inline-block}
+.creator-status-control svg{position:absolute;right:6px;top:50%;width:12px;height:12px;transform:translateY(-50%);pointer-events:none;color:var(--status-text)}
+.creator-status-control:has([data-status=none]){--status-text:#12427a}
+.creator-status-control:has([data-status=accept]){--status-text:#14532d}
+.creator-status-control:has([data-status=optional]){--status-text:#fff}
+.creator-status-control:has([data-status=reject]){--status-text:#861d25}
+.creator-status[data-status=accept]{--status-bg:#d8f3e2;--status-text:#14532d;--status-edge:#86c59d}
+.creator-status[data-status=optional]{--status-bg:#272727;--status-text:#fff;--status-edge:#767676;color-scheme:dark}
+.creator-status[data-status=reject]{--status-bg:#fce2e2;--status-text:#861d25;--status-edge:#df9a9e}
 footer{margin-top:40px;color:var(--text-3);font-size:13px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.btn:active{transform:none}}
 </style>
 </head>
 <body>
+<!--LOGO-DEFS--><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="vively-logo"><path d="M101.364 112.296C98.491 108.621 97.054 103.571 97.054 97.148C97.054 95.799 97.462 94.716 98.277 93.901C99.093 93.085 100.175 92.678 101.524 92.678C102.820 92.678 103.840 93.062 104.585 93.830C105.319 94.587 105.686 95.590 105.686 96.840L105.686 102.079C105.686 104.937 106.435 107.205 107.932 108.882C109.477 110.612 111.553 111.477 114.160 111.477C116.767 111.477 118.843 110.612 120.388 108.882C121.885 107.205 122.634 104.937 122.634 102.079L122.634 96.840C122.634 95.590 123.001 94.587 123.735 93.830C124.480 93.062 125.500 92.678 126.796 92.678C128.145 92.678 129.227 93.085 130.043 93.901C130.858 94.716 131.266 95.799 131.266 97.148C131.266 103.571 129.829 108.621 126.956 112.296C124.008 116.067 119.743 117.952 114.160 117.952C108.577 117.952 104.312 116.067 101.364 112.296M94.138 89.762C92.180 91.720 91.201 94.182 91.201 97.148C91.201 104.916 93.052 111.167 96.753 115.901C100.873 121.170 106.675 123.805 114.160 123.805C121.645 123.805 127.447 121.170 131.567 115.901C135.268 111.167 137.119 104.916 137.119 97.148C137.119 94.182 136.140 91.720 134.182 89.762C132.223 87.804 129.761 86.825 126.796 86.825C123.849 86.825 121.428 87.802 119.533 89.756C117.698 91.648 116.781 94.009 116.781 96.840L116.781 102.079C116.781 103.449 116.528 104.417 116.022 104.984C115.641 105.411 115.020 105.625 114.160 105.625C113.300 105.625 112.679 105.411 112.298 104.984C111.792 104.417 111.539 103.449 111.539 102.079L111.539 96.840C111.539 94.009 110.622 91.648 108.787 89.756C106.892 87.802 104.471 86.825 101.524 86.825C98.559 86.825 96.097 87.804 94.138 89.762"/><path d="M312.849 135.281C311.969 135.281 311.252 135.059 310.702 134.614C310.163 134.180 309.844 133.598 309.743 132.867C309.656 132.148 309.788 131.385 310.140 130.581L314.764 120.657L314.764 123.626L302.197 95.616C301.834 94.769 301.714 93.986 301.834 93.266C301.954 92.535 302.319 91.953 302.923 91.519C303.529 91.075 304.366 90.852 305.433 90.852C306.337 90.852 307.058 91.053 307.598 91.456C308.147 91.858 308.637 92.599 309.067 93.679L318.959 117.195L317.010 117.195L327.067 93.615C327.497 92.567 328.003 91.847 328.587 91.456C329.171 91.053 329.957 90.852 330.949 90.852C331.829 90.852 332.522 91.075 333.029 91.519C333.536 91.953 333.844 92.525 333.954 93.234C334.075 93.943 333.937 94.716 333.541 95.552L316.779 132.566C316.284 133.614 315.738 134.328 315.144 134.709C314.560 135.090 313.796 135.281 312.849 135.281M293.851 123.705C290.284 123.705 287.587 122.710 285.760 120.720C283.942 118.719 283.034 115.808 283.034 111.987L283.034 80.293C283.034 79.128 283.342 78.245 283.959 77.641C284.587 77.038 285.490 76.736 286.668 76.736C287.834 76.736 288.738 77.038 289.377 77.641C290.026 78.245 290.351 79.128 290.351 80.293L290.351 111.574C290.351 113.702 290.807 115.279 291.721 116.306C292.646 117.333 293.966 117.846 295.685 117.846C296.058 117.846 296.406 117.836 296.726 117.814C297.043 117.793 297.358 117.761 297.666 117.719C298.250 117.656 298.651 117.804 298.872 118.164C299.091 118.513 299.202 119.228 299.202 120.307C299.202 121.271 298.993 122.017 298.574 122.546C298.168 123.076 297.483 123.404 296.526 123.531C296.098 123.573 295.658 123.610 295.206 123.642C294.755 123.684 294.303 123.705 293.851 123.705M260.707 123.705C257.063 123.705 253.925 123.038 251.294 121.705C248.662 120.371 246.632 118.476 245.201 116.020C243.769 113.564 243.053 110.648 243.053 107.271C243.053 103.979 243.748 101.099 245.135 98.633C246.532 96.156 248.459 94.219 250.915 92.821C253.380 91.424 256.188 90.725 259.337 90.725C261.637 90.725 263.702 91.090 265.529 91.821C267.356 92.551 268.914 93.599 270.202 94.965C271.502 96.330 272.486 97.992 273.159 99.951C273.841 101.899 274.183 104.095 274.183 106.540C274.183 107.282 273.935 107.843 273.440 108.224C272.943 108.605 272.228 108.795 271.293 108.795L248.867 108.795L248.867 104.572L269.145 104.572L268.039 105.508C268.039 103.391 267.714 101.607 267.065 100.157C266.416 98.696 265.469 97.580 264.224 96.807C262.991 96.023 261.450 95.632 259.601 95.632C257.553 95.632 255.814 96.092 254.382 97.013C252.952 97.924 251.862 99.199 251.113 100.840C250.375 102.481 250.005 104.413 250.005 106.636L250.005 107.064C250.005 110.780 250.925 113.580 252.763 115.464C254.602 117.338 257.278 118.275 260.789 118.275C262.089 118.275 263.481 118.116 264.967 117.799C266.454 117.481 267.875 116.925 269.228 116.131C270.053 115.665 270.786 115.459 271.425 115.512C272.063 115.554 272.581 115.766 272.978 116.147C273.373 116.518 273.615 116.978 273.704 117.529C273.803 118.079 273.709 118.645 273.423 119.228C273.137 119.799 272.630 120.302 271.904 120.736C270.363 121.731 268.567 122.477 266.519 122.975C264.473 123.462 262.534 123.705 260.707 123.705M221.524 123.578C220.523 123.578 219.654 123.324 218.916 122.816C218.178 122.308 217.567 121.530 217.082 120.482L205.952 95.616C205.600 94.769 205.472 93.986 205.572 93.266C205.671 92.535 206.024 91.953 206.630 91.519C207.234 91.075 208.072 90.852 209.139 90.852C210.043 90.852 210.762 91.053 211.303 91.456C211.853 91.858 212.343 92.599 212.773 93.679L222.665 117.179L220.716 117.179L230.822 93.615C231.262 92.578 231.764 91.858 232.325 91.456C232.886 91.053 233.662 90.852 234.654 90.852C235.535 90.852 236.228 91.075 236.733 91.519C237.240 91.953 237.548 92.525 237.659 93.234C237.779 93.943 237.642 94.716 237.245 95.552L225.966 120.482C225.526 121.530 224.931 122.308 224.183 122.816C223.445 123.324 222.560 123.578 221.524 123.578M193.863 84.421C192.454 84.421 191.353 84.077 190.560 83.389C189.779 82.701 189.389 81.748 189.389 80.531C189.389 79.282 189.779 78.329 190.560 77.673C191.353 77.006 192.454 76.673 193.863 76.673C195.317 76.673 196.423 77.006 197.183 77.673C197.954 78.329 198.339 79.282 198.339 80.531C198.339 81.748 197.954 82.701 197.183 83.389C196.423 84.077 195.317 84.421 193.863 84.421M193.863 123.483C192.685 123.483 191.782 123.150 191.156 122.483C190.538 121.805 190.231 120.868 190.231 119.672L190.231 94.758C190.231 93.520 190.538 92.578 191.156 91.932C191.782 91.276 192.685 90.948 193.863 90.948C195.031 90.948 195.933 91.276 196.572 91.932C197.221 92.578 197.546 93.520 197.546 94.758L197.546 119.672C197.546 120.868 197.233 121.805 196.605 122.483C195.988 123.150 195.075 123.483 193.863 123.483M166.195 123.578C165.192 123.578 164.322 123.324 163.585 122.816C162.847 122.308 162.237 121.530 161.751 120.482L150.621 95.616C150.269 94.769 150.143 93.986 150.242 93.266C150.341 92.535 150.694 91.953 151.298 91.519C151.905 91.075 152.742 90.852 153.809 90.852C154.712 90.852 155.433 91.053 155.972 91.456C156.523 91.858 157.012 92.599 157.441 93.679L167.334 117.179L165.386 117.179L175.492 93.615C175.933 92.578 176.433 91.858 176.994 91.456C177.555 91.053 178.332 90.852 179.323 90.852C180.203 90.852 180.898 91.075 181.404 91.519C181.910 91.953 182.219 92.525 182.328 93.234C182.450 93.943 182.311 94.716 181.916 95.552L170.637 120.482C170.197 121.530 169.601 122.308 168.852 122.816C168.115 123.324 167.230 123.578 166.195 123.578"/></g></defs></svg><!--/LOGO-DEFS-->
 <div class="shell">
   <header>
-    <div><span class="wordmark mobile-logo" aria-hidden="true">VIVELY</span><h1 id="title">VIVELY</h1><p class="meta" id="sub"></p></div>
+    <div><svg class="logo mobile-logo" viewBox="88.2 73.67 248.8 64.61" role="img" aria-label="Vively"><use href="#vively-logo"/></svg><h1 id="title">Vively</h1><p class="meta" id="sub"></p></div>
     <button class="btn" id="lang" type="button"></button>
   </header>
+  <nav class="ctabs" id="ctabs" aria-label="Campaigns" hidden></nav>
   <div class="nav">
-    <p class="wm"><span class="wordmark" aria-hidden="true">VIVELY</span><span class="muted" id="wm"></span></p>
+    <p class="wm"><svg class="logo" viewBox="88.2 73.67 248.8 64.61" role="img" aria-label="Vively"><use href="#vively-logo"/></svg><span class="muted" id="wm"></span></p>
     <div role="tablist" id="tabs" aria-label="Campaign sections"></div>
   </div>
   <main>
+    <dl class="stats" id="stats" hidden></dl>
     <div id="panels"></div>
     <div id="fail" hidden></div>
     <footer id="foot"></footer>
@@ -284,11 +345,14 @@ footer{margin-top:40px;color:var(--text-3);font-size:13px}
 
 <script>
 /* One page, two doors.
-     /c/<token>        the brand link: no login, handles only, READ ONLY. This page has
-                       no write path at all; the Edit tab and every write live in a
-                       separate file that only the team door loads.
+     /c/<token>        the brand link: no login, handles only. Read only, except three
+                       writes to the link's OWN address: choose Accept / Optional / Reject,
+                       send the selection, ask for a change. The server enforces every rule
+                       (which creators, locking, versions); this page only mirrors them.
      /campaign/<id>    the Vively team, signed in: the same page with full creator
-                       details, plus the Edit tab from campaign-team.js.
+                       details, plus the Edit tab and the applicants table from
+                       campaign-team.js, which holds every team write. The brand door never
+                       loads that file.
    The server decides what each door receives. Every value below is escaped before it
    goes into the page, and a link only ever opens as https with rel="noopener noreferrer". */
 const PATH = location.pathname.split('/').filter(Boolean);
@@ -360,7 +424,32 @@ const T = {
   signin: ['Sign in first', 'Open the Vively dashboard, sign in, then reload this page.'], noaccess: ['No access', 'This account does not have access to the team view.'],
   retry: 'Try again', updated: 'Last updated', teamPill: 'Team view',
   foot: 'View only. Changes are made by Vively. Please do not forward this link.', footTeam: 'Team view. The brand link shows Instagram handles only, never the details shown here.',
-  schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.'
+  schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.',
+  sel: {
+   lockedText: 'This page is locked. Contact Vively for more details.', campaigns: 'Campaigns', lockedTab: 'Locked',
+   stat: { applied: 'Creators applied', confirmed: 'Confirmed by Vively', needed: 'Spots needed' },
+   choose: 'Choose creators', sub: (a, n) => a + ' applied' + (n ? ' · ' + n + ' needed' : ''),
+   rec: 'Your choices are recommendations. Vively reviews them and confirms the final list. Creators hear nothing until Vively confirms.',
+   optHint: 'Optional (backup) keeps a creator in reserve if a place opens.',
+   dec: { none: 'Choose', accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected' },
+   st: { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' },
+   ofN: (n) => n ? 'of ' + n + ' needed' : '',
+   over: (a, n) => 'You chose ' + a + ' as Confirmed, which is ' + (a - n) + ' more than the ' + n + ' needed. Move some to Optional (backup) or Rejected, or ask Vively about more places.',
+   show: 'Show', all: 'All',
+   cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
+   agreed: 'Agreed', notAgreed: 'Not agreed', notAsked: 'Not asked',
+   send: 'Send to Vively', needOne: 'Choose at least one creator as Confirmed before sending.',
+   sendTitle: 'Send your selection to Vively?',
+   sendBody: (c) => c.accept + ' confirmed, ' + c.optional + ' optional (backup), ' + c.reject + ' rejected. The ' + c.none + ' not decided count as not chosen. After sending, the list locks; you can request a change.',
+   sendNow: 'Send selection', back: 'Go back',
+   sent: (w) => 'Sent to Vively on ' + w + ' (Korea time). Locked while Vively reviews.', ask: 'Request a change',
+   asked: 'Change requested. Vively will reopen the list for you.',
+   decFor: (h) => 'Choice for ' + h,
+   noApps: ['No applications yet', 'Applicants appear here as they apply.'], noMatch: ['No creators in this group', 'Choose another filter above.'],
+   saved: 'Saved.', locked: 'This list is locked. Ask Vively to reopen it if you need to change it.', stale: 'This list changed in another window. It has been reloaded.',
+   busy: 'Too many changes in a minute. Please wait and try again.', fail: 'That did not work. Please try again.',
+   loadFail: ['Creator choices could not be loaded', 'Reload the page to try again.']
+  }
  },
  ko: {
   other: 'English', otherLabel: '영어로 보기', wm: '캠페인 대시보드',
@@ -402,12 +491,42 @@ const T = {
   signin: ['Sign in first', 'Open the Vively dashboard, sign in, then reload this page.'], noaccess: ['No access', 'This account does not have access to the team view.'],
   retry: '다시 시도', updated: '마지막 업데이트', teamPill: 'Team view',
   foot: '보기 전용입니다. 변경은 Vively에서 합니다. 이 링크를 다른 분께 전달하지 말아 주세요.', footTeam: 'Team view. The brand link shows Instagram handles only, never the details shown here.',
-  schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.'
+  schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.',
+  sel: {
+   lockedText: '이 페이지는 잠겨 있습니다. 자세한 내용은 Vively에 문의해 주세요.', campaigns: '캠페인', lockedTab: '잠김',
+   stat: { applied: '지원한 크리에이터', confirmed: 'Vively 확정', needed: '필요 인원' },
+   choose: '크리에이터 선택', sub: (a, n) => '지원 ' + a + '명' + (n ? ' · 필요 ' + n + '명' : ''),
+   rec: '선택하신 내용은 추천입니다. Vively가 검토한 뒤 최종 명단을 확정하며, 확정 전에는 크리에이터에게 연락하지 않습니다.',
+   optHint: '예비는 자리가 생길 때를 위한 후보입니다.',
+   dec: { none: '선택', accept: '확정', optional: '예비', reject: '거절' },
+   st: { accept: '확정', optional: '예비', reject: '거절', none: '미정' },
+   ofN: (n) => n ? '/ 필요 ' + n + '명' : '',
+   over: (a, n) => '확정으로 ' + a + '명을 선택해 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. 일부를 예비나 거절로 옮기거나, 자리를 늘릴 수 있는지 Vively에 문의해 주세요.',
+   show: '보기', all: '전체',
+   cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
+   agreed: '동의', notAgreed: '미동의', notAsked: '확인 안 함',
+   send: 'Vively에 보내기', needOne: '보내기 전에 한 명 이상을 확정으로 선택해 주세요.',
+   sendTitle: '선택 내용을 Vively에 보낼까요?',
+   sendBody: (c) => '수락 ' + c.accept + '명, 예비 ' + c.optional + '명, 거절 ' + c.reject + '명. 미정 ' + c.none + '명은 선택하지 않은 것으로 처리됩니다. 보낸 뒤에는 목록이 잠기며, Vively에 다시 열어 달라고 요청할 수 있습니다.',
+   sendNow: '선택 보내기', back: '돌아가기',
+   sent: (w) => w + '(한국 시간)에 Vively에 보냈습니다. Vively가 검토하는 동안 잠겨 있습니다.', ask: '변경 요청',
+   asked: '변경을 요청했습니다. Vively가 목록을 다시 열어 드립니다.',
+   decFor: (h) => h + ' 선택 상태',
+   noApps: ['아직 지원자가 없습니다', '지원이 들어오면 여기에 표시됩니다.'], noMatch: ['이 그룹에 해당하는 크리에이터가 없습니다', '위에서 다른 보기를 선택해 주세요.'],
+   saved: '저장했습니다.', locked: '목록이 잠겨 있습니다. 변경이 필요하면 Vively에 다시 열어 달라고 요청해 주세요.', stale: '다른 창에서 목록이 바뀌어 새로 불러왔습니다.',
+   busy: '1분 안에 변경이 너무 많습니다. 잠시 후 다시 시도해 주세요.', fail: '처리하지 못했습니다. 다시 시도해 주세요.',
+   loadFail: ['크리에이터 선택을 불러오지 못했습니다', '페이지를 새로고침해 주세요.']
+  }
  }
 };
 
 let lang = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
 let DATA = null, TEAMX = null, problem = '', current = 'overview', view = 0;
+/* brand door only: the creators who applied, the brand's own choices, and the state of its list */
+let SEL = null, selFail = false, selBusy = false, selMsg = '', selFilter = 'all', sendStep = false;
+/* brand door: one tab per campaign of the link. A locked campaign sends nothing but its name. */
+let TABS = [], TAB = '', LOCKED = false;
+const TAB_OK = /^[A-Za-z0-9_-]{4,16}$/;
 let scheduleDate = TODAY, scheduleMode = 'weekly', picked = null;
 const tv = new Set(); /* cards currently shown as tables */
 const creatorSort = { key: '', order: '' };
@@ -459,7 +578,9 @@ const P = {
   left: 'm15 6-6 6 6 6', right: 'm9 6 6 6-6 6', table: 'M4 5h16v14H4ZM4 10h16M4 15h16M10 5v14',
   grid: 'M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z', pencil: 'M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4', person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM5 20a7 7 0 0 1 14 0',
   image: 'M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15 9h.01', copy: 'M8 8h11v12H8ZM5 16V4h11', down: 'M12 4v11M7 10l5 5 5-5M5 20h14',
-  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z'
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z',
+  chev: 'm4 6 4 4 4-4', check: 'm5 12 5 5L20 7', send: 'M4 12 20 4l-6 16-3-7-7-1Z', lock: 'M6 11h12v9H6ZM8 11V8a4 4 0 0 1 8 0v3',
+  warn: 'M12 4 2 20h20L12 4ZM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01'
 };
 const TAB_ICON = { overview: 'grid', creators: 'person', schedule: 'cal', content: 'image', edit: 'pencil' };
 const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
@@ -589,7 +710,122 @@ function sortHeader(key, label, cls) {
   const ind = order === 'ascending' ? 'sortUp' : order === 'descending' ? 'sortDown' : 'sort';
   return '<th scope="col" class="' + cls + '"' + (order ? ' aria-sort="' + order + '"' : '') + '><button type="button" class="creator-sort" data-sort-key="' + key + '">' + icon(COL_ICON[key]) + esc(label) + icon(ind) + '</button></th>';
 }
+/* ---------- brand: choose creators (the brand door only; the server enforces every rule) ---------- */
+const CHOICE_KEYS = ['accept', 'optional', 'reject'];
+const selRows = () => (SEL && Array.isArray(SEL.applicants) ? SEL.applicants : []).map((a) => ({
+  key: /^[A-Za-z0-9_-]{16}$/.test(String(a.key || '')) ? String(a.key) : '', handle: str(a.handle, 80), ig: str(a.igUrl, 300),
+  followers: Math.max(0, Math.floor(whole(a.followers))), pref: isoOk(a.preferredDate),
+  type: Array.isArray(a.contentTypes) ? a.contentTypes.map((x) => str(x, 30)).join(', ') : '',
+  sns: Array.isArray(a.otherSns) ? a.otherSns.map((x) => str(x, 30)).join(', ') : '',
+  usage: a.secondaryUsage === true ? true : a.secondaryUsage === false ? false : null,
+  choice: CHOICE_KEYS.indexOf(a.choice) >= 0 ? a.choice : 'none'
+})).filter((a) => a.key);
+const selCounts = (list) => { const c = { accept: 0, optional: 0, reject: 0, none: 0 }; list.forEach((a) => { c[a.choice]++; }); return c; };
+const selLocked = () => !SEL || SEL.state !== 'open';
+const kstTime = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(locale(), { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+
+function selection(t) {
+  const s = t.sel;
+  if (selFail) return empty(s.loadFail);
+  if (!SEL) return '';
+  const all = selRows(), need = Math.max(0, Math.floor(whole(SEL.headcount))), c = selCounts(all), locked = selLocked();
+  if (!all.length) return empty(s.noApps);
+  const over = need > 0 && c.accept > need, shown = selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter);
+  const offline = campaign().type === 'offline';
+  const action = locked ? '<span class="pill">' + icon('lock') + esc(SEL.state === 'change_requested' ? s.asked : kstTime(SEL.sentAt)) + '</span>'
+    : '<button type="button" class="btn primary" id="send"' + (c.accept && !selBusy ? '' : ' aria-disabled="true"' + (c.accept ? '' : ' aria-describedby="needHint"')) + '>' + icon('send') + s.send + '</button>';
+  const sum = '<div class="sumbar"><p class="sumtx"><b>' + s.st.accept + ' ' + c.accept + '</b> ' + s.ofN(need) + ' · ' + s.st.optional + ' ' + c.optional + ' · ' + s.st.reject + ' ' + c.reject + ' · ' + s.st.none + ' ' + c.none + '</p>' + action +
+    (over ? '<p class="warnline">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
+    (!locked && !c.accept ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
+    '<p class="muted" id="selMsg" role="status" style="flex-basis:100%"' + (selMsg ? '' : ' hidden') + '>' + esc(selMsg) + '</p></div>';
+  const sendPanel = sendStep && !locked ? '<div class="panel2" role="group" aria-labelledby="cf-h"><h3 id="cf-h" tabindex="-1">' + s.sendTitle + '</h3><p>' + s.sendBody(c) + '</p>' +
+    (over ? '<p class="warnline" style="margin-top:8px">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
+    '<div class="row"><button type="button" class="btn primary" id="sendNow"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + icon('send') + s.sendNow + '</button><button type="button" class="btn" id="cancelSend">' + s.back + '</button></div></div>' : '';
+  const sentPanel = locked ? '<div class="panel2"><p id="sent-p" tabindex="-1" style="display:flex;gap:8px">' + icon('lock') + '<span>' + esc(s.sent(kstTime(SEL.sentAt))) + '</span></p>' +
+    (SEL.state === 'change_requested' ? '<p class="muted" id="asked-p" tabindex="-1" style="margin-top:8px">' + s.asked + '</p>'
+      : '<div class="row"><button type="button" class="btn" id="askChange"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + s.ask + '</button></div>') + '</div>' : '';
+  const fbtn = (k, label, n) => '<button type="button" class="btn" data-filter="' + k + '" aria-pressed="' + (selFilter === k) + '">' + label + ' <span class="cnt">' + n + '</span></button>';
+  const filters = '<div class="seg filters" role="group" aria-label="' + s.show + '">' + fbtn('all', s.all, all.length) + ['accept', 'optional', 'reject', 'none'].map((k) => fbtn(k, s.st[k], c[k])).join('') + '</div>';
+  const columns = ['status', 'ig', 'followers', 'sns', 'type'].concat(offline ? ['pref'] : [], ['usage']);
+  const cell = (a, k) => k === 'status'
+    ? (locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
+      : '<span class="creator-status-control"><select class="creator-status" data-status="' + a.choice + '" data-pick="' + esc(a.key) + '" aria-label="' + esc(s.decFor(a.handle)) + '"' + (selBusy ? ' disabled' : '') + '>' +
+        ['none'].concat(CHOICE_KEYS).map((d) => '<option value="' + d + '"' + (d === a.choice ? ' selected' : '') + '>' + s.dec[d] + '</option>').join('') + '</select>' + icon('chev') + '</span>')
+    : k === 'ig' ? (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>')
+    : k === 'followers' ? num(a.followers)
+    : k === 'sns' ? esc(a.sns || '–') : k === 'type' ? esc(a.type || '–')
+    : k === 'pref' ? (a.pref ? day(a.pref, { weekday: 'short' }) : '–')
+    : a.usage === null ? '<span class="muted">' + s.notAsked + '</span>' : '<span class="usage-text ' + (a.usage ? 'agreed' : 'declined') + '">' + (a.usage ? s.agreed : s.notAgreed) + '</span>';
+  const table = '<div class="scroll creator-scroll" role="region" tabindex="0" aria-labelledby="h-choose"><table class="creator-db" aria-labelledby="h-choose"><thead><tr>' +
+    columns.map((k) => '<th scope="col">' + s.cols[k] + '</th>').join('') + '</tr></thead><tbody>' +
+    shown.map((a) => '<tr>' + columns.map((k) => '<td>' + cell(a, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+  return '<section class="card" aria-labelledby="h-choose"><div class="ch"><div><h2 id="h-choose">' + s.choose + '</h2><p class="muted">' + s.sub(all.length, need) + '</p></div></div>' +
+    '<p class="recnote">' + icon('info') + '<span>' + s.rec + ' ' + s.optHint + '</span></p>' + sum + sendPanel + sentPanel + '<div class="tools">' + filters + '</div>' +
+    (shown.length ? table : inset(s.noMatch)) + '</section>';
+}
+
+/* The brand's ONLY writes: one choice at a time, send, and ask for a change. They go to this
+   link's own address; the link decides the campaign, the body never names one. */
+const tabQ = () => (TAB ? '?tab=' + encodeURIComponent(TAB) : '');
+const selUrl = (tail) => '/api/client/' + encodeURIComponent(KEY) + '/selection' + tail + tabQ();
+async function selWrite(tail, body) {
+  try {
+    const res = await fetch(selUrl(tail), { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: res.status, json: (await res.json().catch(() => ({}))) || {} };
+  } catch (e) { return { status: 0, json: {} }; }
+}
+async function loadSel() {
+  if (TEAM) return;
+  try {
+    const res = await fetch(selUrl(''), { cache: 'no-store', credentials: 'omit' });
+    if (res.status === 404) { SEL = null; selFail = false; return; }
+    const b = await res.json().catch(() => ({}));
+    if (!res.ok || !b || b.ok !== true) { SEL = null; selFail = true; return; }
+    SEL = b; selFail = false;
+  } catch (e) { SEL = null; selFail = true; }
+}
+async function selFailed(r) {
+  const s = tt().sel;
+  if (r.status === 423 || r.status === 409) { await loadSel(); selMsg = r.status === 423 ? s.locked : s.stale; }
+  else selMsg = r.status === 429 ? s.busy : s.fail;
+}
+async function doPick(key, choice) {
+  if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
+  if (!/^[A-Za-z0-9_-]{16}$/.test(String(key)) || ['none'].concat(CHOICE_KEYS).indexOf(choice) < 0) return;
+  selBusy = true; selMsg = ''; redo('[data-pick="' + key + '"]');
+  const r = await selWrite('', { version: SEL.version, changes: [{ key, choice }] });
+  selBusy = false;
+  if (r.status === 200 && r.json.ok) {
+    const a = (SEL.applicants || []).find((x) => x.key === key); if (a) a.choice = choice;
+    SEL.version = Math.floor(whole(r.json.version)); selMsg = tt().sel.saved;
+  } else await selFailed(r);
+  redo('[data-pick="' + key + '"]'); $('live').textContent = selMsg;
+}
+async function doSend() {
+  if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
+  selBusy = true; selMsg = ''; redo('#sendNow');
+  const r = await selWrite('/send', { version: SEL.version });
+  selBusy = false;
+  if (r.status === 200 && r.json.ok) { sendStep = false; await loadSel(); } else await selFailed(r);
+  redo(r.status === 200 ? '#sent-p' : '#cf-h'); $('live').textContent = selMsg;
+}
+async function doAsk() {
+  if (TEAM || selBusy || !SEL || SEL.state !== 'sent') return;
+  selBusy = true; selMsg = ''; redo('#askChange');
+  const r = await selWrite('/request-change', {});
+  selBusy = false;
+  if (r.status === 200 && r.json.ok) await loadSel(); else await selFailed(r);
+  redo('#asked-p'); $('live').textContent = selMsg;
+}
+
+/* ---------- creators tab ---------- */
 function creators(t) {
+  const lead = TEAM ? (TEAMX && TEAMX.applicantsHtml ? TEAMX.applicantsHtml(editCtx()) : '') : selection(t);
+  return lead ? lead + '<div class="section">' + confirmedTable(t) + '</div>' : confirmedTable(t);
+}
+
+/* ---------- confirmed creators table and export ---------- */
+function confirmedTable(t) {
   const list = sortedRows(t);
   if (!list.length) return empty(t.eCreators);
   const names = COL_NAME[lang], pinned = TEAM ? 'fullName' : 'ig';
@@ -730,7 +966,7 @@ function content(t) {
 const hasEdit = () => !!(TEAM && TEAMX && DATA && DATA.edit && TEAMX.editHtml);
 const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, schedule, content };
 const ids = () => hasEdit() ? ['edit', 'overview', 'creators', 'schedule', 'content'] : ['overview', 'creators', 'schedule', 'content'];
-const editCtx = () => ({ data: DATA, esc, announce: (m) => { $('live').textContent = m; }, rerender: () => render() });
+const editCtx = () => ({ data: DATA, esc, safeUrl, safeCell, icon, num, announce: (m) => { $('live').textContent = m; }, rerender: () => render() });
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width:1024px)') : { matches: false, addEventListener() {} };
 const orient = () => $('tabs').setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
 function select(id, focus) {
@@ -784,10 +1020,20 @@ function onPanelClick(e) {
     const key = b.dataset.sortKey;
     creatorSort.order = creatorSort.key === key && creatorSort.order === 'ascending' ? 'descending' : 'ascending'; creatorSort.key = key;
     redo('[data-sort-key="' + key + '"]');
-  } else if (closest(e, '#copy')) copyTable();
+  } else if ((b = closest(e, '[data-filter]'))) { selFilter = b.dataset.filter; redo('[data-filter="' + selFilter + '"]'); }
+  else if ((b = closest(e, '#send'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) { sendStep = true; redo('#cf-h'); } }
+  else if (closest(e, '#cancelSend')) { sendStep = false; redo('#send'); }
+  else if ((b = closest(e, '#sendNow'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) doSend(); }
+  else if ((b = closest(e, '#askChange'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) doAsk(); }
+  else if (closest(e, '#copy')) copyTable();
   else if (closest(e, '#csv')) downloadCsv();
 }
+function onPanelChange(e) {
+  const b = closest(e, '[data-pick]');
+  if (b && !TEAM) doPick(String(b.dataset.pick || ''), String(b.value || ''));
+}
 $('panels').addEventListener('click', onPanelClick);
+$('panels').addEventListener('change', onPanelChange);
 $('panels').addEventListener('keydown', chartKeys);
 $('panels').addEventListener('focusout', (e) => { const el = closest(e, '.hit'); if (el) el.classList.remove('off'); });
 $('tabs').addEventListener('click', (e) => { const b = closest(e, '[role=tab]'); if (b) select(b.dataset.tab); });
@@ -798,6 +1044,13 @@ $('tabs').addEventListener('keydown', (e) => {
   e.preventDefault(); select(list[to], true);
 });
 $('fail').addEventListener('click', (e) => { if (closest(e, '#retry')) load(); });
+/* switching campaign: the server answers for that tab only (a locked one answers with its name and nothing else) */
+$('ctabs').addEventListener('click', (e) => {
+  const b = closest(e, '[data-ctab]');
+  if (!b || TEAM || !TAB_OK.test(String(b.dataset.ctab || '')) || b.dataset.ctab === TAB) return;
+  sendStep = false; selFilter = 'all'; selMsg = '';
+  load(b.dataset.ctab);
+});
 if (wide.addEventListener) wide.addEventListener('change', orient);
 $('lang').addEventListener('click', () => { lang = lang === 'en' ? 'ko' : 'en'; render(); });
 
@@ -812,9 +1065,10 @@ function render() {
   const st = cp.status ? (cp.status[lang] || cp.status.en || '') : '';
   const upd = ready && DATA.updatedAt ? new Date(DATA.updatedAt) : null;
   const updTxt = upd && !isNaN(upd) ? upd.toLocaleString(locale(), { timeZone: 'Asia/Seoul' }) : '';
-  const title = !ready ? 'VIVELY' : (TEAM && cp.brand ? cp.brand : cp.name) || 'VIVELY';
+  const lockedName = LOCKED ? ((TABS.find((x) => x.tab === TAB) || {}).name || '') : '';
+  const title = !ready ? 'Vively' : (LOCKED ? lockedName : TEAM && cp.brand ? cp.brand : cp.name) || 'Vively';
   $('title').textContent = title;
-  document.title = ready ? title + ' · VIVELY' : 'VIVELY';
+  document.title = ready ? title + ' · Vively' : 'Vively';
   const sub = ready ? [TEAM && cp.brand ? cp.name : '', str(st, 40), cp.start ? day(cp.start) + (cp.end ? ' – ' + day(cp.end) : '') : '', updTxt ? t.updated + ' ' + updTxt : ''].filter(Boolean).join(' · ') : '';
   $('sub').innerHTML = sub ? '<span>' + esc(sub) + '</span>' + (TEAM ? '<span class="pill" lang="en">' + t.teamPill + '</span>' : '') : '';
   $('wm').textContent = t.wm;
@@ -822,6 +1076,23 @@ function render() {
   $('foot').textContent = TEAM ? t.footTeam : t.foot;
   $('tabs').hidden = $('panels').hidden = !!problem;
   $('fail').hidden = !problem;
+  /* campaign tabs along the top (brand door) and the three numbers of an open campaign */
+  const showCt = !TEAM && TABS.length > 0 && !problem;
+  $('ctabs').hidden = !showCt;
+  $('ctabs').setAttribute('aria-label', t.sel.campaigns);
+  $('ctabs').innerHTML = showCt ? TABS.map((x) => '<button type="button" class="ctab" data-ctab="' + esc(x.tab) + '" aria-current="' + (x.tab === TAB) + '">' +
+    (x.open ? '' : icon('lock')) + '<span class="nm">' + esc(x.name) + '</span>' + (x.open ? '' : '<span class="sr"> (' + esc(t.sel.lockedTab) + ')</span>') + '</button>').join('') : '';
+  const showStats = !TEAM && ready && !LOCKED;
+  $('stats').hidden = !showStats;
+  $('stats').innerHTML = showStats ? [['applied', SEL ? String(selRows().length) : '–'], ['confirmed', String(rows().length)], ['needed', cp.target ? String(cp.target) : '–']]
+    .map((s) => '<div class="card"><dt>' + t.sel.stat[s[0]] + '</dt><dd class="xl2">' + esc(s[1]) + '</dd></div>').join('') : '';
+  if (LOCKED) {
+    $('tabs').hidden = true; $('tabs').innerHTML = '';
+    $('panels').setAttribute('aria-busy', 'false');
+    $('panels').innerHTML = '<div role="tabpanel" id="panel-locked" tabindex="0"><section class="card"><div class="locked">' + icon('lock') + '<p>' + esc(t.sel.lockedText) + '</p></div></section></div>';
+    $('fail').innerHTML = ''; $('live').textContent = '';
+    return;
+  }
   $('tabs').innerHTML = ready ? ids().map((id) => '<button type="button" role="tab" data-tab="' + id + '" id="tab-' + id + '" aria-controls="panel-' + id + '">' + icon(TAB_ICON[id]) + '<span class="tx">' + t.tabs[id] + (id === 'edit' ? '<small lang="en">' + t.teamOnly + '</small>' : '') + '</span></button>').join('') : '';
   orient();
   $('panels').setAttribute('aria-busy', String(loading));
@@ -831,6 +1102,7 @@ function render() {
     (problem === 'signin' ? '<a class="btn" href="/">Open the dashboard</a>' : '<button type="button" class="btn" id="retry">' + t.retry + '</button>') + '</div></div>' : '';
   $('live').textContent = loading ? t.loading : '';
   if (ready && hasEdit() && TEAMX.bindEdit && $('panel-edit')) TEAMX.bindEdit($('panel-edit'), editCtx());
+  if (ready && hasEdit() && TEAMX.bindApplicants && $('panel-creators')) TEAMX.bindApplicants($('panel-creators'), editCtx());
   if (ready) select(current);
 }
 
@@ -845,17 +1117,25 @@ function loadTeamScript() {
   });
 }
 
-async function load() {
-  problem = ''; DATA = null; render();
+async function load(tab) {
+  if (typeof tab === 'string' && TAB_OK.test(tab)) TAB = tab;
+  problem = ''; DATA = null; SEL = null; selFail = false; LOCKED = false; render();
   try {
-    const res = await fetch((TEAM ? '/api/campaign-dash/' : '/api/client/') + encodeURIComponent(KEY), { cache: 'no-store', credentials: TEAM ? 'same-origin' : 'omit' });
+    const res = await fetch((TEAM ? '/api/campaign-dash/' : '/api/client/') + encodeURIComponent(KEY) + (TEAM ? '' : tabQ()), { cache: 'no-store', credentials: TEAM ? 'same-origin' : 'omit' });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body || !body.ok) {
       problem = res.status === 429 ? 'busy' : res.status === 404 ? 'bad' : TEAM && res.status === 401 ? 'signin' : TEAM && res.status === 403 ? 'noaccess' : 'err';
       return render();
     }
     DATA = body;
+    if (!TEAM) {
+      TABS = (Array.isArray(body.tabs) ? body.tabs : []).filter((x) => x && TAB_OK.test(String(x.tab || ''))).slice(0, 30)
+        .map((x) => ({ tab: String(x.tab), name: str(x.name, 100) || 'Campaign', open: x.open === true }));
+      TAB = TAB_OK.test(String(body.tab || '')) ? String(body.tab) : (TABS[0] ? TABS[0].tab : '');
+      LOCKED = body.locked === true;
+    }
     if (TEAM && DATA.edit) TEAMX = await loadTeamScript();
+    if (!TEAM && !LOCKED) await loadSel();
     render();
   } catch (e) { problem = 'err'; render(); }
 }

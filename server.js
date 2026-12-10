@@ -112,6 +112,7 @@ const notionApplicants = require("./server/notion-applicants.js");
 const notionApplicantsPilot = require("./server/pilot-allowlist.js");
 const clientViewsLib = require("./server/client-views.js");
 const campaignDashLib = require("./server/campaign-dash.js");
+const campaignSelectLib = require("./server/campaign-select.js");
 
 /* ------------------------------------------------------------------
    Who is allowed into the workspace.
@@ -696,6 +697,18 @@ app.use("/api/partner/:token/comment", (req, res, next) => {
   });
 });
 
+/* The brand's selection writes are unauthenticated (the link is the key), so their bodies are
+   capped at 4 KB by their own parser, registered BEFORE the global 10 MB one (same pattern as
+   the partner comment above). */
+const selectionParser = express.json({ limit: "4kb" });
+app.use("/api/client/:token/selection", (req, res, next) => {
+  selectionParser(req, res, (err) => {
+    if (!err) return next();
+    const tooBig = err.type === "entity.too.large" || err.status === 413;
+    res.status(tooBig ? 413 : 400).json({ error: tooBig ? "That request is too large." : "That request could not be read." });
+  });
+});
+
 app.use(express.json({ limit: "10mb" }));
 
 /* The React build, served alongside the original single-file dashboard.
@@ -818,6 +831,9 @@ app.get("/api/workspace/meta", requireStaff(async (req, res) => {
 /* Set when the booking routes mount. The workspace save reads live
    bookings through it so a stale client cannot un-book anybody. */
 let bookingApi = null;
+/* set later in this file: the brand selection store, and the website relay (mounted last) */
+let campaignSelect = null;
+let websiteRelay = null;
 
 /* The brand-view projection (server/client-views.js). Mounted with the partner
    routes below; null until then. */
@@ -1976,14 +1992,28 @@ clientViews = clientViewsLib.createClientViews({
   rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp,
   helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
   pageFile: path.join(__dirname, "client.html"),
-  ttlDays: process.env.CLIENT_LINK_TTL_DAYS || PARTNER_LINK_TTL_DAYS
+  ttlDays: process.env.CLIENT_LINK_TTL_DAYS || PARTNER_LINK_TTL_DAYS,
+  onLinkGone: (linkId) => (campaignSelect ? campaignSelect.onLinkGone(linkId) : Promise.resolve()),
+  /* "Copy link" re-derives a link's token from this existing 32-byte key (the one two-step sign-in
+     already needs). No new setting. When it is absent or invalid, Copy answers "not available" and
+     new links are random as before. Read at request time: twoFactorConfig is defined further down. */
+  linkKey: () => (twoFactorConfig && twoFactorConfig.key) || null
 });
 clientViews.mount(app);
+
+/* The brand's creator choices (Accept / Optional / Reject, send, change request) on the same
+   link. Its own collections; never the workspace, never the website. See server/campaign-select.js. */
+campaignSelect = campaignSelectLib.createCampaignSelect({
+  getMongoClient, MONGODB_DB, MONGODB_URI, clientViews,
+  rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp
+});
+campaignSelect.mountBrand(app);
 
 /* The team half of the campaign dashboard: the same page at /campaign/:id, behind
    the staff session, with full creator details and an Edit tab for the dashboard
    record. See server/campaign-dash.js. */
 campaignDashLib.createCampaignDash({
+  select: campaignSelect, getWebsite: () => websiteRelay,
   getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, saveWorkspaceDoc, requireStaff,
   helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
   pageFile: path.join(__dirname, "client.html")
@@ -2706,7 +2736,7 @@ sheetProxy.mountSheetProxy(app, { requireStaff });
 
 /* Website section (read-only): the browser calls /api/website/*, this server
    calls the website with its own key. See server/website-api.js. */
-websiteApi.mountWebsiteApi(app, { requireStaff });
+websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff });
 
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
