@@ -73,9 +73,10 @@ test('TABS: choosing another tab asks the server for THAT tab (address only), ne
 test('CHOICES: the three choices are Confirmed, Optional (backup) and Rejected; the count is against the spots needed; the note says it is a recommendation (English and Korean)', async () => {
   const r = await page({ selection: sel({ counts: { accept: 1, optional: 1, reject: 0, none: 1 }, applicants: [ap(K1, '@sample_one', { choice: 'accept' }), ap(K2, '@sample_two', { choice: 'optional' }), ap(K3, '@sample_three')] }) });
   const t = r.out();
-  for (const w of ['>Confirmed<', '>Optional (backup)<', '>Rejected<', 'Send to Vively', 'recommendations', 'Confirmed 1', 'of 4 needed', 'Optional (backup) 1', 'Not decided 1']) assert.ok(t.includes(w), 'missing ' + w);
+  for (const w of ['>Confirmed</button>', '>Optional</button>', '>Rejected</button>', 'Send to Vively', 'recommendations', 'Confirmed <span class="cnt">1</span>', 'Picked 1 of 4 needed', 'Optional (backup) <span class="cnt">1</span>', 'Not decided <span class="cnt">1</span>']) assert.ok(t.includes(w), 'missing ' + w);
   assert.match(t, /data-pick="AAAAAAAAAAAAAAAA"/);
-  assert.match(t, /<option value="accept" selected>Confirmed</);
+  assert.match(t, /data-pick="AAAAAAAAAAAAAAAA" data-choice="accept" aria-pressed="true"/);
+  assert.ok(t.includes('Only your choices can be changed here') && !t.includes('View only'));
   const ko = await page({ lang: 'ko-KR' });
   for (const w of ['확정', '예비', '거절', 'Vively에 보내기', '추천']) assert.ok(ko.out().includes(w), w);
 });
@@ -87,22 +88,22 @@ test('CHOICES: a payload that wrongly carries personal details or an unknown cho
   assert.ok(t.includes('&lt;img') && !/<img/i.test(t));
   for (const s of ['SENT_name', 'SENT_mail', 'SENT_phone', 'SENT_nat']) assert.ok(!t.includes(s), s);
   assert.ok(!/href="http:/.test(t));
-  assert.ok(/<option value="none" selected>/.test(t), 'an unknown choice reads as not chosen');
+  assert.ok(t.includes('data-pick="' + K1 + '"') && !/aria-pressed="true"[^>]*>(<svg[\s\S]{0,200}<\/svg>)?(Confirmed|Optional|Rejected)</.test(t), 'an unknown choice reads as not chosen');
 });
 
 test('CHOICES: picking sends one small POST to this link\'s selection address for this tab, with the version; the page then shows the new count', async () => {
   const posts = [];
   const r = await page({ selReply: (url, init) => { posts.push({ url, body: JSON.parse(init.body), init }); return { status: 200, json: { ok: true, version: 1, state: 'open', counts: { accept: 0, optional: 1, reject: 0, none: 2 } } }; } });
-  run(r, "onPanelChange({ target: { closest: () => ({ dataset: { pick: 'AAAAAAAAAAAAAAAA' }, value: 'optional' }) } })");
+  run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'AAAAAAAAAAAAAAAA', choice: 'optional' }, getAttribute: () => null } : null) } })");
   await wait();
   assert.equal(posts.length, 1);
   assert.equal(posts[0].url, '/api/client/' + TOKEN + '/selection?tab=' + T1);
   assert.deepEqual(posts[0].body, { version: 0, changes: [{ key: K1, choice: 'optional' }] });
   assert.equal(posts[0].init.method, 'POST'); assert.equal(posts[0].init.credentials, 'omit'); assert.equal(posts[0].init.headers['Content-Type'], 'application/json');
-  assert.match(r.out(), /Optional \(backup\) 1/);
+  assert.ok(r.out().includes('Optional (backup) <span class="cnt">1</span>'));
   /* a bad key or choice from a hostile event sends nothing */
-  run(r, "onPanelChange({ target: { closest: () => ({ dataset: { pick: 'short' }, value: 'optional' }) } })");
-  run(r, "onPanelChange({ target: { closest: () => ({ dataset: { pick: 'BBBBBBBBBBBBBBBB' }, value: 'confirmed' }) } })");
+  run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'short', choice: 'optional' }, getAttribute: () => null } : null) } })");
+  run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'BBBBBBBBBBBBBBBB', choice: 'confirmed' }, getAttribute: () => null } : null) } })");
   await wait();
   assert.equal(posts.length, 1);
 });
@@ -111,7 +112,7 @@ test('CHOICES: a stale version (409) reloads the list and says so; a locked list
   for (const [status, text] of [[409, /changed in another window/], [423, /locked/], [429, /Too many changes/], [500, /did not work/]]) {
     const r = await page({ selReply: () => ({ status, json: { error: 'x' } }) });
     const before = r.fetches.filter((f) => /selection/.test(f.url) && (!f.init.method || f.init.method === 'GET')).length;
-    run(r, "onPanelChange({ target: { closest: () => ({ dataset: { pick: 'AAAAAAAAAAAAAAAA' }, value: 'accept' }) } })");
+    run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'AAAAAAAAAAAAAAAA', choice: 'accept' }, getAttribute: () => null } : null) } })");
     await wait();
     assert.match(r.out(), text, String(status));
     const after = r.fetches.filter((f) => /selection/.test(f.url) && (!f.init.method || f.init.method === 'GET')).length;
@@ -135,7 +136,7 @@ test('SEND: needs a Confirmed creator; asks first; sends only the version; then 
   assert.deepEqual(posts.map((p) => [p.url, p.body]), [['/api/client/' + TOKEN + '/selection/send?tab=' + T1, { version: 0 }]]);
   const t = r.out();
   assert.match(t, /Sent to Vively on/); assert.match(t, /Request a change/);
-  assert.ok(!/<select class="creator-status"/.test(t), 'locked: no select boxes any more');
+  assert.ok(!/data-pick=/.test(t), 'locked: no choice buttons any more');
   run(r, "onPanelClick({ target: { closest: (s) => (s === '#askChange' ? { getAttribute: () => null } : null) } })");
   await wait(80);
   assert.deepEqual(posts[1], { url: '/api/client/' + TOKEN + '/selection/request-change?tab=' + T1, body: {} });

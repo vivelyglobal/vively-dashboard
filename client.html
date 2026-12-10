@@ -7,19 +7,21 @@
 <meta name="referrer" content="no-referrer" />
 <title>VIVELY</title>
 <style>
-/* Vively monochrome palette. Grays tell surfaces and chart series apart. */
+/* Plain document look: white page, near-black text, hairlines, small controls, soft colour tags. */
 :root{color-scheme:light dark;
- --bg:#f7f7f7;--surface:#fff;--surface-2:#f2f2f2;--track:#ebebeb;--hair:#e1e1e1;--edge:#858585;--edge-soft:#d2d2d2;
- --text:#141414;--text-2:#454545;--text-3:#5c5c5c;
- --accent:#141414;--accent-ink:#303030;--on-accent:#fff;--tint:#ededed;--fill:rgba(0,0,0,.07);
- --s2:#646464;--s3:#ababab;--s4:#d6d6d6;--line2:#727272;
- --warn:#505050;--danger:#262626;--tip:#141414;--tip-ink:#fff;--shadow:0 1px 2px rgba(0,0,0,.04)}
+ --bg:#fff;--surface:#fff;--surface-2:#f7f6f3;--track:#efeeec;--hair:#e9e9e7;--edge:#8f8e8a;--edge-soft:#dfdfdc;
+ --text:#37352f;--text-2:#55534e;--text-3:#73726e;
+ --accent:#37352f;--accent-ink:#37352f;--on-accent:#fff;--fill:rgba(55,53,47,.06);--focus:#2383e2;
+ --s2:#73726e;--s3:#b3b2ae;--s4:#dad9d5;--line2:#8f8e8a;
+ --warn:#37352f;--danger:#b3261e;--tip:#37352f;--tip-ink:#fff;
+ --gray-bg:#ebeae7;--gray:#4b4a46;--green-bg:#dbeddb;--green:#1c4a2c;--yellow-bg:#fbecc2;--yellow:#5c4400;--red-bg:#ffe2dd;--red:#7a1f16;--blue-bg:#d9ebf6;--blue:#14415e}
 @media (prefers-color-scheme:dark){:root{
- --bg:#101010;--surface:#191919;--surface-2:#222;--track:#292929;--hair:#303030;--edge:#767676;--edge-soft:#404040;
- --text:#f4f4f4;--text-2:#c4c4c4;--text-3:#aaa;
- --accent:#f4f4f4;--accent-ink:#d4d4d4;--on-accent:#141414;--tint:#303030;--fill:rgba(255,255,255,.10);
- --s2:#b3b3b3;--s3:#737373;--s4:#454545;--line2:#aaa;
- --warn:#c4c4c4;--danger:#f4f4f4;--tip:#f4f4f4;--tip-ink:#141414;--shadow:none}}
+ --bg:#191919;--surface:#191919;--surface-2:#222;--track:#2c2c2c;--hair:#2f2f2f;--edge:#767676;--edge-soft:#3a3a3a;
+ --text:#e3e2df;--text-2:#bfbeba;--text-3:#9b9a97;
+ --accent:#e3e2df;--accent-ink:#e3e2df;--on-accent:#191919;--fill:rgba(255,255,255,.08);--focus:#5aa7f0;
+ --s2:#9b9a97;--s3:#6b6a67;--s4:#44433f;--line2:#9b9a97;
+ --warn:#e3e2df;--danger:#ff9a91;--tip:#e3e2df;--tip-ink:#191919;
+ --gray-bg:#33322f;--gray:#d6d5d1;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
@@ -31,20 +33,22 @@ strong,b{font-weight:600}
 p{margin:0;text-wrap:pretty}
 .muted{color:var(--text-3);font-size:13px;line-height:20px}
 button,select,input,textarea{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:8px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-radius:3px}
 svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* controls */
-.btn{min-height:44px;padding:0 16px;border:1px solid var(--edge-soft);border-radius:8px;background:var(--surface);cursor:pointer}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:14px;transition:transform .12s ease-out,background-color .12s ease-out,border-color .12s ease-out}
-.btn:hover{background:var(--surface-2);border-color:var(--edge)}.btn:active{transform:scale(.97)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.primary:hover{background:var(--accent-ink)}
-.btn[aria-disabled=true],.btn:disabled{opacity:.55;cursor:not-allowed}
-.ib{position:relative;flex:none;width:36px;height:36px;margin:-6px -6px 0 0;display:inline-grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--text-3);cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out}
+/* controls: small and quiet; one primary per view */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 10px;border:1px solid var(--edge-soft);border-radius:4px;background:var(--surface);font-weight:500;font-size:13px;white-space:nowrap;cursor:pointer;text-decoration:none;transition:background-color .12s ease-out}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.primary:hover{opacity:.9}
+.btn[aria-disabled=true],.btn:disabled{opacity:.45;cursor:not-allowed}
+.ib{position:relative;flex:none;width:32px;height:32px;margin:-4px -4px 0 0;display:inline-grid;place-items:center;border:0;border-radius:4px;background:none;color:var(--text-3);cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out}
 .ib::after{content:"";position:absolute;inset:-4px}
 .ib:hover{background:var(--surface-2);color:var(--text)}
-.ib[aria-pressed=true]{background:var(--tint);color:var(--accent-ink)}
+.ib[aria-pressed=true]{background:var(--fill);color:var(--accent-ink)}
+.input{min-height:32px;max-width:100%;padding:0 8px;border:1px solid var(--edge-soft);border-radius:4px;background-color:var(--surface);font-size:13px}
+select.input{appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--text-3) 50%),linear-gradient(135deg,var(--text-3) 50%,transparent 50%);background-position:right 13px center,right 9px center;background-size:4px 4px;background-repeat:no-repeat}
+input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:var(--accent)}
 .lnk{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:var(--accent-ink);font-weight:600;cursor:pointer}
 .lnk:hover{text-decoration:underline;text-underline-offset:4px}
 a.link{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--accent-ink);text-underline-offset:4px;text-decoration-thickness:1px}
@@ -55,7 +59,7 @@ a.link:hover{text-decoration-thickness:2px}
 header{grid-area:head;display:flex;gap:16px;align-items:flex-start;padding:24px 0 16px}
 header>div{flex:1;min-width:0}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;color:var(--text-2)}
-.pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--hair);color:var(--text-2);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 6px;border-radius:3px;background:var(--gray-bg);color:var(--gray);font-size:12px}
 .nav{grid-area:nav;min-width:0}
 .wm{display:none}
 /* the Vively logo is inline SVG (no image request, so the strict policy needs no change); it takes the text colour */
@@ -70,8 +74,8 @@ header>div{flex:1;min-width:0}
 .ctab:hover{color:var(--text)}
 .ctab[aria-current=true]{color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
 .ctab:focus-visible{outline-offset:-2px}
-.stats{display:grid;gap:12px 16px;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 24px}
-.stats .card{padding:16px}
+.stats{display:grid;gap:0 24px;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 16px}
+.stats .card{padding:12px 0}
 .stats dt{font-size:13px;color:var(--text-3)}.stats dd{margin:4px 0 0}
 .locked{display:flex;gap:12px;align-items:flex-start;padding:8px 0}
 .locked svg.i{width:20px;height:20px;margin-top:2px}
@@ -92,11 +96,11 @@ main{grid-area:main;min-width:0}
  .nav{position:sticky;top:0;align-self:start;padding-top:32px}
  .wm{display:block;margin-bottom:24px}.wm .logo{margin-bottom:8px;height:26px}
  .mobile-logo{display:none}
- [role=tablist]{flex-direction:column;gap:4px;border:0;margin:0}
- [role=tab]{justify-content:flex-start;text-align:left;min-height:44px;padding:0 12px;border-radius:8px;box-shadow:none}
+ [role=tablist]{flex-direction:column;gap:2px;border:0;margin:0}
+ [role=tab]{justify-content:flex-start;text-align:left;min-height:34px;padding:4px 8px;border-radius:4px;box-shadow:none}
  [role=tab] svg.i{display:block}
  [role=tab]:hover{background:var(--surface-2)}
- [role=tab][aria-selected=true]{background:var(--accent);color:var(--on-accent);box-shadow:none}
+ [role=tab][aria-selected=true]{background:var(--fill);color:var(--text);box-shadow:none}
  [role=tab][aria-selected=true] small{color:inherit}
  [role=tab][data-tab=edit]{margin-bottom:16px;position:relative}
  [role=tab][data-tab=edit]::before{content:"";position:absolute;left:12px;right:12px;bottom:-10px;border-top:1px solid var(--hair)}
@@ -107,20 +111,19 @@ main{grid-area:main;min-width:0}
 .in{animation:pin .18s cubic-bezier(.2,.8,.2,1)}
 @keyframes pin{from{opacity:0;transform:translateY(4px)}}
 
-/* cards */
-.card{display:flex;flex-direction:column;min-width:0;background:var(--surface);border:1px solid var(--hair);border-radius:12px;padding:24px;box-shadow:var(--shadow)}
-@media (max-width:379px){.card{padding:16px}}
+/* sections: no boxes, a hairline above each one */
+.card{display:flex;flex-direction:column;min-width:0;border-top:1px solid var(--hair);padding:20px 0}
 .ch{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
 .ch>div{min-width:0}.ch.wrap{flex-wrap:wrap}
 .foot{margin-top:auto;padding-top:16px}
-.inset{background:var(--surface-2);border-radius:8px;padding:24px;text-align:center}
-.inset strong{display:block;margin-bottom:4px}
+.inset{padding:8px 0;font-size:13px}
+.inset strong{font-weight:500;margin-right:8px}
 .section{margin-top:24px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.sk{height:16px;border-radius:8px;background:var(--surface-2);margin:0 0 16px;animation:pulse 1.4s ease-in-out infinite}
+.sk{height:16px;border-radius:4px;background:var(--surface-2);margin:0 0 16px;animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.55}}
-.xl{font-size:40px;line-height:48px;font-weight:600;letter-spacing:-.02em}
-.xl2{font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.01em}
+.xl{font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.02em}
+.xl2{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.01em}
 
 /* overview grid: one dominant card, smaller supporting cards */
 .ov{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
@@ -192,44 +195,43 @@ ul.list li:last-child{border-bottom:0}
 ul.list li>div:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .side{display:flex;align-items:center;justify-content:flex-end;gap:8px;text-align:right;flex:none}
 
-/* tables */
-.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--hair);border-radius:8px;scroll-padding-left:176px}
+/* tables: row hairlines only, sticky header and first column */
+.scroll{overflow:auto;max-height:70vh;scroll-padding-left:200px}
 table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap;font-size:13px}
-th,td{height:48px;padding:0 16px;text-align:left;border-bottom:1px solid var(--hair);background:var(--surface)}
-tbody tr:last-child>*{border-bottom:0}
-thead th{height:40px;font-weight:400;color:var(--text-3);background:var(--surface-2)}thead th span{display:inline-flex;align-items:center;gap:8px}
-tbody th{font-weight:600}tbody tr:hover>*{background:var(--surface-2)}
-.pin{position:sticky;left:0;z-index:1;border-right:1px solid var(--hair);box-shadow:4px 0 8px -6px rgba(0,0,0,.18)}tbody td.pin{font-weight:600}
+th,td{height:36px;padding:0 12px;text-align:left;border-bottom:1px solid var(--hair);background:var(--surface)}
+:is(th,td):first-child{padding-left:4px}
+thead th{position:sticky;top:0;z-index:2;height:32px;font-size:12px;font-weight:500;color:var(--text-3)}thead th span{display:inline-flex;align-items:center;gap:8px}
+tbody th{font-weight:500}tbody tr:hover>*{background:var(--surface-2)}
+.pin{position:sticky;left:0;z-index:1;border-right:1px solid var(--hair)}thead .pin{z-index:3}tbody .pin{font-weight:500}
 .n{text-align:right}
 .t{display:inline-block;max-width:136px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
-.status{display:inline-flex;align-items:center;gap:8px}
-.status::before{content:"";width:8px;height:8px;border-radius:50%;border:1px solid var(--text-2)}
-.status.up::before{background:var(--accent);border-color:var(--accent)}.status.wait::before{border:2px solid var(--warn)}.status.nodate::before{border-style:dashed}
-.creator-scroll{--grid-line:color-mix(in srgb,var(--text) 4%,transparent);scroll-padding-left:0;margin-top:8px;border-color:var(--grid-line)}
-.creator-grid{--grid-line:color-mix(in srgb,var(--text) 4%,transparent);border-color:var(--grid-line)}
-.creator-grid :is(th,td){border-bottom-color:var(--grid-line);border-right:1px solid var(--grid-line)}
-.creator-grid :is(th,td):last-child{border-right:0}
+/* text tags */
+.status,.creator-status,.creator-status-text,.usage-text{display:inline-flex;align-items:center;min-height:20px;padding:0 6px;border-radius:3px;background:var(--gray-bg);color:var(--gray);font-size:12px;line-height:18px;white-space:nowrap}
+.status.up,.usage-text.agreed,:is(.creator-status,.creator-status-text)[data-status=accept]{background:var(--green-bg);color:var(--green)}
+.status.wait,:is(.creator-status,.creator-status-text)[data-status=optional]{background:var(--yellow-bg);color:var(--yellow)}
+.status.before{background:var(--blue-bg);color:var(--blue)}
+.usage-text.declined,:is(.creator-status,.creator-status-text)[data-status=reject]{background:var(--red-bg);color:var(--red)}
 .creator-sort{display:inline-flex;align-items:center;gap:5px;border:0;padding:3px 0;background:none;font:inherit;text-align:inherit;cursor:pointer}
 .creator-sort .i{width:12px;height:12px;opacity:.45}
 [aria-sort] .creator-sort .i,.creator-sort:hover .i{opacity:1}
+.creator-sort>.i:first-child{display:none}
 
 /* edit (team only; the markup comes from campaign-team.js) */
 .editbox{display:grid;gap:24px;max-width:640px}
 .field label{display:block;font-weight:600;font-size:14px;margin-bottom:8px}
-.field input,.field textarea{display:block;width:100%;min-width:0;min-height:48px;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--surface);font-size:16px}
+.field input,.field textarea,.field select{display:block;width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--edge-soft);border-radius:4px;background-color:var(--surface);font-size:16px}
+.field select{appearance:auto}
 .field textarea{min-height:96px;resize:vertical}
 .field [aria-invalid=true]{border:2px solid var(--danger)}
 .err{color:var(--danger);font-size:13px;margin-top:4px}
 .pair{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-.note{background:var(--surface-2);border-radius:8px;padding:12px 16px;color:var(--text-2);margin:8px 0 24px;max-width:640px;font-size:13px}
+.note{color:var(--text-3);margin:0 0 12px;font-size:13px}.note strong{color:var(--text)}
 
 /* calendar */
 .schedule-layout{display:grid;gap:16px}
 .schedule-layout>*{min-width:0}
 .schedule-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
 .schedule-controls{display:flex;align-items:center;gap:6px}
-.schedule-controls .btn{min-height:36px;padding:0 10px}
-.schedule-switch .btn{min-height:36px;padding:0 12px}
 .calendar-scroll{overflow-x:auto;margin-top:16px;border:1px solid var(--hair);border-radius:8px}
 .week-grid,.month-grid{display:grid;min-width:760px;background:var(--hair);gap:1px}
 .week-grid{grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:68px;min-width:880px}
@@ -251,7 +253,6 @@ button.month-cell:hover{background:#d8f3e2}
 button.month-cell:focus-visible{outline-offset:-3px}
 .month-count{font-size:12px;line-height:16px}
 .visit-list .ch{align-items:center;margin-bottom:12px}
-.visit-list .ch .btn{min-height:36px;padding:0 10px;font-size:13px}
 .agenda-scroll{scroll-padding-left:0}
 .agenda-table{min-width:510px;white-space:normal}
 .agenda-table :is(th,td){padding:8px 14px}
@@ -263,7 +264,7 @@ button.month-cell:focus-visible{outline-offset:-3px}
 .agenda-table tbody + tbody tr:first-child > *{border-top:1px solid var(--hair)}
 .agenda-table tbody tr:last-child > *{border-bottom:0}
 .agenda-table tbody tr:hover td{background:var(--surface-2)}
-.agenda-empty{padding:14px 10px;background:var(--surface-2);border-radius:8px}
+.agenda-empty{padding:8px 0}
 .agenda-scroll + .agenda-empty{margin-top:8px}
 .visit-handle{font-weight:400}
 
@@ -272,53 +273,85 @@ button.month-cell:focus-visible{outline-offset:-3px}
 @media (min-width:640px){.nums{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .nums dt{font-size:13px;color:var(--text-3)}
 .nums dd{margin:4px 0 0;font-size:16px;line-height:24px;font-weight:600}
-.seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-2)}
-.seg .btn{min-height:40px;border-color:transparent;background:none;font-weight:400;color:var(--text-2)}
-.seg .btn[aria-pressed=true]{background:var(--surface);border-color:var(--hair);font-weight:600;color:var(--text);box-shadow:var(--shadow)}
+/* view tabs: underlined text */
+.seg{display:flex;gap:16px;max-width:100%;overflow-x:auto;border-bottom:1px solid var(--hair)}
+.seg .btn{flex:none;min-height:32px;padding:0 2px;border:0;border-radius:0;background:none;font-weight:400;color:var(--text-3);box-shadow:inset 0 -2px 0 transparent}
+.seg .btn[aria-pressed=true]{font-weight:500;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+.seg .btn:focus-visible{outline-offset:-2px}
+.cnt{color:var(--text-3);font-weight:400}
 /* creator selection (brand Creators tab) and the team's applicants table */
-.recnote{display:flex;gap:8px;align-items:flex-start;background:var(--tint);border-radius:8px;padding:12px 16px;font-size:13px;line-height:20px;color:var(--text)}
-.recnote svg.i{margin-top:2px;color:var(--accent-ink)}
-.sumbar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:16px 0;padding:12px 16px;background:var(--surface);border:1px solid var(--hair);border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
+.recnote{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:20px;color:var(--text-3)}
+.recnote svg.i{margin-top:2px}
+.sumbar{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin:12px 0;padding:8px 0;background:var(--surface);border-bottom:1px solid var(--hair);font-size:13px}
 .sumtx b{font-weight:600}
-.warnline{flex-basis:100%;display:flex;gap:8px;align-items:flex-start;color:var(--warn);font-size:13px;line-height:20px}
+.warnline{flex-basis:100%;display:flex;gap:8px;align-items:flex-start;color:var(--danger);font-size:13px;line-height:20px}
 .warnline svg.i{margin-top:2px}
-.panel2{border:1px solid var(--edge-soft);border-radius:12px;padding:16px;margin-bottom:16px;background:var(--surface-2)}
-.panel2 h3{margin-bottom:4px}.panel2 .row{margin-top:16px}
+.panel2{padding:4px 0 16px;font-size:13px}
+.panel2[role=group]{border-left:2px solid var(--accent);padding:4px 0 4px 12px;margin-bottom:16px}
+.panel2 h3{margin-bottom:4px}.panel2 .row{margin-top:8px}
+.panel2 .divider{margin:16px 0}
+.panel2 ul.list{margin-top:8px;padding:4px 0;border-bottom:1px solid var(--hair)}.panel2 ul.list li{min-height:26px;padding:2px 0;border:0}
+.panel2 ul.list li .muted{display:inline-block;min-width:96px}
 .panel2 h3:focus-visible,.panel2 p:focus-visible{outline-offset:4px}
 .tools{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:8px}
-.filters{flex-wrap:wrap}.filters .btn{min-height:40px;padding:0 12px}.cnt{color:var(--text-3);font-weight:400}
-.creator-db{min-width:700px;white-space:normal;line-height:17px}
-.creator-db :is(th,td){height:38px;padding:4px 8px;border-right:1px solid var(--grid-line);border-bottom-color:var(--grid-line);overflow-wrap:normal}
-.creator-db :is(th,td):last-child{border-right:0}
-.creator-db th{font-size:12px;font-weight:600;color:var(--text-2)}
-.creator-db tbody tr:hover td{background:var(--surface-2)}
-.creator-db tbody tr.picked td{background:var(--tint)}
-.creator-db .link{min-height:30px;white-space:nowrap;gap:3px}
+.creator-db .link{min-height:28px;gap:3px}
 .creator-db .link svg{width:12px;height:12px}
-.creator-status-text,.usage-text{font-weight:600}
-.creator-status-text[data-status=none]{color:#174b88}
-.creator-status-text[data-status=accept],.usage-text.agreed{color:#18643d}
-.creator-status-text[data-status=optional]{color:var(--text)}
-.creator-status-text[data-status=reject],.usage-text.declined{color:#a12632}
-@media (prefers-color-scheme:dark){
- .creator-status-text[data-status=none]{color:#9ac5ff}
- .creator-status-text[data-status=accept],.usage-text.agreed{color:#90ddb0}
- .creator-status-text[data-status=reject],.usage-text.declined{color:#ffa7ae}
+.creator-db tbody td:first-child{font-weight:500}
+.creator-db .row{flex-wrap:nowrap}
+.creator-db .btn{min-height:28px;padding:0 8px;font-size:12px}
+a.btn{color:var(--text)}
+td .link{min-height:28px}
+.check-hit{display:inline-grid;place-items:center}
+.who-cell{display:flex;align-items:center;gap:8px}.who-cell .t{max-width:180px}
+@media (max-width:479px){.who-cell .t{max-width:110px}}
+.long{max-width:220px}
+.pickset{display:inline-flex;border:1px solid var(--edge-soft);border-radius:4px;overflow:hidden;vertical-align:middle}
+.pickset button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:76px;min-height:28px;padding:0 8px;border:0;border-left:1px solid var(--edge-soft);background:var(--surface);color:var(--text-2);font-size:12px;cursor:pointer}
+.pickset button:first-child{border-left:0}.pickset button:hover{background:var(--surface-2)}
+.pickset button:focus-visible{outline-offset:-3px}
+.pickset button svg{width:12px;height:12px}
+.pickset button[aria-pressed=true]{font-weight:600}
+.pickset button[data-choice=accept][aria-pressed=true]{background:var(--green-bg);color:var(--green)}
+.pickset button[data-choice=optional][aria-pressed=true]{background:var(--yellow-bg);color:var(--yellow)}
+.pickset button[data-choice=reject][aria-pressed=true]{background:var(--red-bg);color:var(--red)}
+.pickset button[aria-disabled=true]{opacity:.6;cursor:wait}
+.sumtx{font-size:15px}
+.meter{flex-basis:100%;order:3;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--green)}.meter.over i{background:var(--danger)}
+.sumbar>p:not(.sumtx){order:4}
+.morebtn{display:none}
+/* touch screens: 40px hit areas */
+@media (pointer:coarse),(max-width:639px){
+ .btn,.input,.creator-db .btn,.creator-db .link,.creator-sort{min-height:40px}
+ .pickset button,.seg .btn{min-height:44px;min-width:44px}.ib{width:40px;height:40px}
+ thead th{height:40px}
+ td .link{min-height:40px}
+ .check-hit{min-width:40px;min-height:40px}}
+/* phones: each creator row is a card, nothing scrolls sideways */
+@media (max-width:639px){
+ .seg.filters{flex-wrap:wrap;overflow:visible}
+ .hint{display:none}
+ .cards{max-height:none;overflow:visible}
+ .cards table{display:block;min-width:0;width:100%;white-space:normal}
+ .cards tbody{display:block}
+ .cards thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ .cards tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--hair)}
+ .cards tbody tr:hover>*{background:none}
+ .cards tbody td{display:block;order:2;position:static;height:auto;min-width:0;padding:0;border:0;text-align:left}
+ .cards tbody td.first{grid-column:1/-1;order:0}
+ .cards tbody td.act{grid-column:1/-1;order:3}
+ .cards tbody td[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:11px;line-height:14px;color:var(--text-3)}
+ .cards tbody td.nil,.cards tbody tr:not(.open)>td.more{display:none}
+ .cards .t,.cards .long{max-width:100%}
+ .cards .row{flex-wrap:wrap}
+ .cards .pickset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cards .who-cell .link,.cards .who-cell>.t{min-width:0}
+ .cards .who-cell .t{max-width:100%}
+ .cards .morebtn{display:inline-flex;margin-left:auto;flex:none}
+ .cards.sortable thead{position:static;width:auto;height:auto;overflow:visible;clip:auto;display:block}
+ .cards.sortable thead tr{display:flex;flex-wrap:wrap;gap:0 12px}
+ .cards.sortable thead th{position:static;height:auto;padding:0;border:0}
 }
-.creator-status{--status-bg:#dcecff;--status-text:#12427a;--status-edge:#8bb5e9;
- display:inline-flex;align-items:center;min-height:28px;border:1px solid var(--status-edge);border-radius:999px;padding:0 10px;
- background:var(--status-bg);color:var(--status-text);font-size:13px;font-weight:600}
-select.creator-status{appearance:none;height:30px;min-height:30px;width:152px;max-width:100%;padding:0 24px 0 10px;border-radius:6px;color-scheme:light}
-select.creator-status:disabled{opacity:.6;cursor:wait}
-.creator-status-control{position:relative;display:inline-block}
-.creator-status-control svg{position:absolute;right:6px;top:50%;width:12px;height:12px;transform:translateY(-50%);pointer-events:none;color:var(--status-text)}
-.creator-status-control:has([data-status=none]){--status-text:#12427a}
-.creator-status-control:has([data-status=accept]){--status-text:#14532d}
-.creator-status-control:has([data-status=optional]){--status-text:#fff}
-.creator-status-control:has([data-status=reject]){--status-text:#861d25}
-.creator-status[data-status=accept]{--status-bg:#d8f3e2;--status-text:#14532d;--status-edge:#86c59d}
-.creator-status[data-status=optional]{--status-bg:#272727;--status-text:#fff;--status-edge:#767676;color-scheme:dark}
-.creator-status[data-status=reject]{--status-bg:#fce2e2;--status-text:#861d25;--status-edge:#df9a9e}
 footer{margin-top:40px;color:var(--text-3);font-size:13px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.btn:active{transform:none}}
 </style>
@@ -425,18 +458,18 @@ const T = {
   err: ['Something went wrong', 'Please try again in a moment.'],
   signin: ['Sign in first', 'Open the Vively dashboard, sign in, then reload this page.'], noaccess: ['No access', 'This account does not have access to the team view.'],
   retry: 'Try again', updated: 'Last updated', teamPill: 'Team view',
-  foot: 'View only. Changes are made by Vively. Please do not forward this link.', footTeam: 'Team view. The brand link shows Instagram handles only, never the details shown here.',
+  foot: 'View only. Changes are made by Vively. Please do not forward this link.', footTeam: 'Team view. The brand link never shows names or contact details. It does show handles, followers, other SNS names, content type, visit details, usage consent and post links and numbers.', footPick: 'Only your choices can be changed here. Please do not forward this link.',
   schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.',
   sel: {
    lockedText: 'This page is locked. Contact Vively for more details.', campaigns: 'Campaigns', lockedTab: 'Locked',
    stat: { applied: 'Creators to choose from', confirmed: 'Confirmed by Vively', needed: 'Spots needed' },
-   choose: 'Choose creators', sub: (a, n) => a + ' to choose from' + (n ? ' · ' + n + ' needed' : ''),
+   choose: 'Choose creators', picked: (a, n) => n ? 'Picked ' + a + ' of ' + n + ' needed' : 'Picked ' + a,
+   btn: { accept: 'Confirmed', optional: 'Optional', reject: 'Rejected' },
    byVively: 'Confirmed by Vively',
    rec: 'Your choices are recommendations. Vively reviews them and confirms the final list. Creators hear nothing until Vively confirms.',
    optHint: 'Optional (backup) keeps a creator in reserve if a place opens.',
    dec: { none: 'Choose', accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected' },
    st: { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' },
-   ofN: (n) => n ? 'of ' + n + ' needed' : '',
    over: (a, n) => 'You chose ' + a + ' as Confirmed, which is ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. You cannot send until you move some to Optional (backup) or Rejected, or ask Vively about more places.',
    show: 'Show', all: 'All',
    cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
@@ -494,18 +527,18 @@ const T = {
   err: ['문제가 발생했습니다', '잠시 후 다시 시도해 주세요.'],
   signin: ['Sign in first', 'Open the Vively dashboard, sign in, then reload this page.'], noaccess: ['No access', 'This account does not have access to the team view.'],
   retry: '다시 시도', updated: '마지막 업데이트', teamPill: 'Team view',
-  foot: '보기 전용입니다. 변경은 Vively에서 합니다. 이 링크를 다른 분께 전달하지 말아 주세요.', footTeam: 'Team view. The brand link shows Instagram handles only, never the details shown here.',
+  foot: '보기 전용입니다. 변경은 Vively에서 합니다. 이 링크를 다른 분께 전달하지 말아 주세요.', footTeam: 'Team view. The brand link never shows names or contact details. It does show handles, followers, other SNS names, content type, visit details, usage consent and post links and numbers.', footPick: '이 화면에서는 선택만 변경할 수 있습니다. 이 링크를 다른 분께 전달하지 말아 주세요.',
   schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.',
   sel: {
    lockedText: '이 페이지는 잠겨 있습니다. 자세한 내용은 Vively에 문의해 주세요.', campaigns: '캠페인', lockedTab: '잠김',
    stat: { applied: '선택 대상 크리에이터', confirmed: 'Vively 확정', needed: '필요 인원' },
-   choose: '크리에이터 선택', sub: (a, n) => '선택 대상 ' + a + '명' + (n ? ' · 필요 ' + n + '명' : ''),
+   choose: '크리에이터 선택', picked: (a, n) => n ? '필요 인원 ' + n + '명 중 ' + a + '명 선택' : a + '명 선택',
+   btn: { accept: '확정', optional: '예비', reject: '거절' },
    byVively: 'Vively 확정',
    rec: '선택하신 내용은 추천입니다. Vively가 검토한 뒤 최종 명단을 확정하며, 확정 전에는 크리에이터에게 연락하지 않습니다.',
    optHint: '예비는 자리가 생길 때를 위한 후보입니다.',
    dec: { none: '선택', accept: '확정', optional: '예비', reject: '거절' },
    st: { accept: '확정', optional: '예비', reject: '거절', none: '미정' },
-   ofN: (n) => n ? '/ 필요 ' + n + '명' : '',
    over: (a, n) => '확정으로 ' + a + '명을 선택해 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. 일부를 예비나 거절로 옮기기 전에는 보낼 수 없습니다. 자리를 늘리려면 Vively에 문의해 주세요.',
    show: '보기', all: '전체',
    cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
@@ -759,8 +792,9 @@ function selection(t) {
   const over = overPlaces(all), shown = selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter);
   const offline = campaign().type === 'offline';
   const action = locked ? '<span class="pill">' + icon('lock') + esc(SEL.state === 'change_requested' ? s.asked : kstTime(SEL.sentAt)) + '</span>'
-    : '<button type="button" class="btn primary" id="send"' + (c.accept && !selBusy && !over ? '' : ' aria-disabled="true"' + (!c.accept ? ' aria-describedby="needHint"' : over ? ' aria-describedby="overHint"' : '')) + '>' + icon('send') + s.send + '</button>';
-  const sum = '<div class="sumbar"><p class="sumtx"><b>' + s.st.accept + ' ' + c.accept + '</b> ' + s.ofN(need) + ' · ' + s.st.optional + ' ' + c.optional + ' · ' + s.st.reject + ' ' + c.reject + ' · ' + s.st.none + ' ' + c.none + '</p>' + action +
+    : '<button type="button" class="btn' + (sendStep ? '' : ' primary') + '" id="send"' + (c.accept && !selBusy && !over ? '' : ' aria-disabled="true"' + (!c.accept ? ' aria-describedby="needHint"' : over ? ' aria-describedby="overHint"' : '')) + '>' + icon('send') + s.send + '</button>';
+  const meter = need ? '<div class="meter' + (c.accept > need ? ' over' : '') + '" role="progressbar" aria-label="' + esc(s.picked(c.accept, need)) + '" aria-valuemin="0" aria-valuemax="' + need + '" aria-valuenow="' + Math.min(c.accept, need) + '"><i style="width:' + Math.min(100, c.accept / need * 100) + '%"></i></div>' : '';
+  const sum = '<div class="sumbar"><p class="sumtx"><b>' + s.picked(c.accept, need) + '</b></p>' + action + meter +
     (over ? '<p class="warnline" id="overHint">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
     (!locked && !c.accept ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
     '<p class="muted" id="selMsg" role="status" style="flex-basis:100%"' + (selMsg ? '' : ' hidden') + '>' + esc(selMsg) + '</p></div>';
@@ -772,21 +806,21 @@ function selection(t) {
       : '<div class="row"><button type="button" class="btn" id="askChange"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + s.ask + '</button></div>') + '</div>' : '';
   const fbtn = (k, label, n) => '<button type="button" class="btn" data-filter="' + k + '" aria-pressed="' + (selFilter === k) + '">' + label + ' <span class="cnt">' + n + '</span></button>';
   const filters = '<div class="seg filters" role="group" aria-label="' + s.show + '">' + fbtn('all', s.all, all.length) + ['accept', 'optional', 'reject', 'none'].map((k) => fbtn(k, s.st[k], c[k])).join('') + '</div>';
-  const columns = ['status', 'ig', 'followers', 'sns', 'type'].concat(offline ? ['pref'] : [], ['usage']);
+  const columns = ['ig', 'status', 'followers', 'sns', 'type'].concat(offline ? ['pref'] : [], ['usage']);
   const cell = (a, k) => k === 'status'
     ? (a.confirmed ? '<span class="creator-status" data-status="accept">' + s.byVively + '</span>'
       : locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
-      : '<span class="creator-status-control"><select class="creator-status" data-status="' + a.choice + '" data-pick="' + esc(a.key) + '" aria-label="' + esc(s.decFor(a.handle)) + '"' + (selBusy ? ' disabled' : '') + '>' +
-        ['none'].concat(CHOICE_KEYS).map((d) => '<option value="' + d + '"' + (d === a.choice ? ' selected' : '') + '>' + s.dec[d] + '</option>').join('') + '</select>' + icon('chev') + '</span>')
+      : '<span class="pickset" role="group" aria-label="' + esc(s.decFor(a.handle)) + '">' + CHOICE_KEYS.map((d) => '<button type="button" data-pick="' + esc(a.key) + '" data-choice="' + d + '" aria-pressed="' + (d === a.choice) + '"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + (d === a.choice ? icon('check') : '') + s.btn[d] + '</button>').join('') + '</span>')
     : k === 'ig' ? (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>')
     : k === 'followers' ? num(a.followers)
     : k === 'sns' ? esc(a.sns || '–') : k === 'type' ? esc(a.type || '–')
     : k === 'pref' ? (a.pref ? day(a.pref, { weekday: 'short' }) : '–')
     : a.usage === null ? '<span class="muted">' + s.notAsked + '</span>' : '<span class="usage-text ' + (a.usage ? 'agreed' : 'declined') + '">' + (a.usage ? s.agreed : s.notAgreed) + '</span>';
-  const table = '<div class="scroll creator-scroll" role="region" tabindex="0" aria-labelledby="h-choose"><table class="creator-db" aria-labelledby="h-choose"><thead><tr>' +
-    columns.map((k) => '<th scope="col">' + s.cols[k] + '</th>').join('') + '</tr></thead><tbody>' +
-    shown.map((a) => '<tr>' + columns.map((k) => '<td>' + cell(a, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
-  return '<section class="card" aria-labelledby="h-choose"><div class="ch"><div><h2 id="h-choose">' + s.choose + '</h2><p class="muted">' + s.sub(all.length, need) + '</p></div></div>' +
+  const tdCls = { ig: 'pin first', status: 'act' };
+  const table = '<div class="scroll creator-scroll cards" role="region" tabindex="0" aria-labelledby="h-choose"><table class="creator-db" aria-labelledby="h-choose"><thead><tr>' +
+    columns.map((k) => '<th scope="col"' + (k === 'ig' ? ' class="pin"' : '') + '>' + s.cols[k] + '</th>').join('') + '</tr></thead><tbody>' +
+    shown.map((a) => '<tr role="row">' + columns.map((k) => '<td role="cell"' + (tdCls[k] ? ' class="' + tdCls[k] + '"' : '') + (tdCls[k] ? '' : ' data-label="' + s.cols[k] + '"') + '>' + cell(a, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+  return '<section class="card" aria-labelledby="h-choose"><div class="ch"><div><h2 id="h-choose">' + s.choose + '</h2></div></div>' +
     '<p class="recnote">' + icon('info') + '<span>' + s.rec + ' ' + s.optHint + '</span></p>' + sum + sendPanel + sentPanel + '<div class="tools">' + filters + '</div>' +
     (shown.length ? table : inset(s.noMatch)) + '</section>';
 }
@@ -817,17 +851,19 @@ async function selFailed(r) {
   else if (r.json && r.json.code === 'over_headcount') { await loadSel(); selMsg = s.over(Math.floor(whole(r.json.accept)), Math.floor(whole(r.json.headcount))); }
   else selMsg = r.status === 429 ? s.busy : s.fail;
 }
-async function doPick(key, choice) {
+async function doPick(key, choice, from) {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
   if (!/^[A-Za-z0-9_-]{16}$/.test(String(key)) || ['none'].concat(CHOICE_KEYS).indexOf(choice) < 0) return;
-  selBusy = true; selMsg = ''; redo('[data-pick="' + key + '"]');
+  const at = '[data-pick="' + key + '"][data-choice="' + (CHOICE_KEYS.indexOf(from) >= 0 ? from : 'accept') + '"]';
+  selBusy = true; selMsg = ''; redo(at);
   const r = await selWrite('', { version: SEL.version, changes: [{ key, choice }] });
   selBusy = false;
   if (r.status === 200 && r.json.ok) {
     const a = (SEL.applicants || []).find((x) => x.key === key); if (a) a.choice = choice;
     SEL.version = Math.floor(whole(r.json.version)); selMsg = tt().sel.saved;
   } else await selFailed(r);
-  redo('[data-pick="' + key + '"]'); $('live').textContent = selMsg;
+  /* in a filtered view the row may be gone: focus the filter instead */
+  redo(document.querySelector(at) ? at : '[data-filter="' + selFilter + '"]'); $('live').textContent = selMsg;
 }
 async function doSend() {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
@@ -865,11 +901,12 @@ function confirmedTable(t) {
     : k === 'date' ? (r.date ? day(r.date) : '–')
     : k === 'submitted' ? esc(r.submitted.slice(0, 16).replace('T', ' ') || '–')
     : esc(plain(r, k, t) || '–');
-  return '<section class="card"><div class="ch wrap"><div><h2>' + t.creators(list.length) + '</h2><p class="muted" id="copyMsg">' + t.scrollHint(cols().length) + '</p></div>' +
+  const shownCols = [pinned].concat(cols().filter((k) => k !== pinned));
+  return '<section class="card"><div class="ch wrap"><div><h2>' + t.creators(list.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(cols().length) + '</span></p></div>' +
     '<div class="row"><button type="button" class="btn" id="copy">' + icon('copy') + t.copy + '</button><button type="button" class="btn" id="csv">' + icon('down') + t.csv + '</button></div></div>' +
-    '<div class="scroll creator-grid" role="region" tabindex="0" aria-label="' + esc(t.creators(list.length)) + '"><table>' +
-    '<thead><tr>' + cols().map((k) => sortHeader(k, names[k], cls(k))).join('') + '</tr></thead>' +
-    '<tbody>' + list.map((r) => '<tr>' + cols().map((k) => '<td class="' + cls(k) + '">' + cell(r, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></section>';
+    '<div class="scroll creator-grid cards sortable" role="region" tabindex="0" aria-label="' + esc(t.creators(list.length)) + '"><table>' +
+    '<thead><tr>' + shownCols.map((k) => sortHeader(k, names[k], cls(k))).join('') + '</tr></thead>' +
+    '<tbody>' + list.map((r) => '<tr>' + shownCols.map((k) => { const v = cell(r, k); return '<td class="' + (cls(k) + (k === pinned ? ' first' : '') + (v === '–' ? ' nil' : '')).trim() + '"' + (k === pinned ? '' : ' data-label="' + esc(names[k]) + '"') + '>' + v + '</td>'; }).join('') + '</tr>').join('') + '</tbody></table></div></section>';
 }
 /* A cell that starts with = + - @ can run as a formula when the file is opened. */
 const safeCell = (v) => { const s = String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim(); return /^[=+\-@]/.test(s) ? "'" + s : s; };
@@ -966,7 +1003,7 @@ function schedule(t) {
   const agenda = '<section class="card visit-list" id="visit-agenda" aria-labelledby="visit-agenda-title"><div class="ch wrap"><div><h2 id="visit-agenda-title" tabindex="-1">' + t.list + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
     (picked ? '<button type="button" class="btn" id="all">' + t.all + '</button>' : '') + '</div>' + agendaTable +
     (!dates.length ? '<p class="muted agenda-empty">' + (list.length ? t.noMonthVisits : t.eSchedule[0]) + '</p>' : '') + '</section>';
-  const crowded = TEAM ? crowdedSlots(list).map((s) => '<p class="note" role="status">' + esc(t.crowded(s.count, day(s.date), s.time)) + '</p>').join('') : '';
+  const crowded = TEAM ? crowdedSlots(list).map((s) => '<p class="warnline" role="status">' + icon('warn') + '<span>' + esc(t.crowded(s.count, day(s.date), s.time)) + '</span></p>').join('') : '';
   return '<div class="schedule-layout">' + crowded + '<section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
     '<div class="schedule-controls"><button type="button" class="btn" data-move="-1" aria-label="' + t.previous + '">' + icon('left') + '</button><button type="button" class="btn" id="schedule-today">' + t.today + '</button>' +
     '<button type="button" class="btn" data-move="1" aria-label="' + t.following + '">' + icon('right') + '</button></div>' +
@@ -1003,6 +1040,8 @@ function select(id, focus) {
   current = id;
   document.querySelectorAll('[role=tab]').forEach((b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll('[role=tabpanel]').forEach((p) => { p.hidden = p.id !== 'panel-' + id; p.classList.remove('in'); });
+  drawStats();
+  if (id === 'creators' && !TEAM && selRows().length) $('stats').hidden = true;
   const p = $('panel-' + id);
   if (changed && p) { void p.offsetWidth; p.classList.add('in'); }
   if (typeof history === 'object' && history.replaceState) history.replaceState(null, '', '#' + id);
@@ -1022,11 +1061,36 @@ function chartKeys(e) {
 }
 /* re-render, then put focus back where the person was */
 function redo(sel) {
-  const scrolls = [...document.querySelectorAll('.creator-grid')].map((el) => el.scrollLeft);
   render();
-  document.querySelectorAll('.creator-grid').forEach((el, i) => { el.scrollLeft = scrolls[i] || 0; });
   const el = sel && document.querySelector(sel);
-  if (el) el.focus();
+  if (el) el.focus({ preventScroll: sel.indexOf('[data-pick') === 0 });
+}
+/* Every redraw rebuilds the tables, so their scroll position and the focused control are carried over
+   (the team script redraws through render() too). A control that is busy for a moment is remembered. */
+let keepFocus = '';
+const SCROLLERS = '.creator-grid, .creator-scroll';
+function focusKey(el) {
+  if (!el || !el.getAttribute) return '';
+  const attr = (n) => { const v = el.getAttribute(n); return v == null ? '' : '[' + n + '="' + String(v).replace(/["\\]/g, '\\$&') + '"]'; };
+  if (el.id && /^[A-Za-z][\w-]*$/.test(el.id)) return '#' + el.id;
+  if (attr('data-pick')) return attr('data-pick') + attr('data-choice');
+  if (attr('data-sel')) return attr('data-sel');
+  if (attr('data-more')) return attr('data-more');
+  if (attr('data-send')) return '[data-send]' + attr('data-id');
+  if (attr('data-decide')) return '[data-decide]' + attr('data-id');
+  return attr('data-apfilter') || attr('data-filter');
+}
+function holdPlace() {
+  const had = focusKey(document.activeElement);
+  if (had) keepFocus = had;
+  const at = [...document.querySelectorAll(SCROLLERS)].map((el) => [el.scrollTop, el.scrollLeft]);
+  return () => {
+    document.querySelectorAll(SCROLLERS).forEach((el, i) => { if (at[i]) { el.scrollTop = at[i][0]; el.scrollLeft = at[i][1]; } });
+    const now = document.activeElement;
+    if (!keepFocus || (now && now !== document.body)) return;
+    const el = document.querySelector(keepFocus);
+    if (el && !el.disabled) el.focus({ preventScroll: true });
+  };
 }
 const closest = (e, sel) => (e.target && e.target.closest) ? e.target.closest(sel) : null;
 function onPanelClick(e) {
@@ -1054,15 +1118,11 @@ function onPanelClick(e) {
   else if (closest(e, '#cancelSend')) { sendStep = false; redo('#send'); }
   else if ((b = closest(e, '#sendNow'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) doSend(); }
   else if ((b = closest(e, '#askChange'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) doAsk(); }
+  else if ((b = closest(e, '[data-pick]'))) { if (!TEAM && b.getAttribute('aria-disabled') !== 'true') doPick(String(b.dataset.pick || ''), b.getAttribute('aria-pressed') === 'true' ? 'none' : String(b.dataset.choice || ''), String(b.dataset.choice || '')); }
   else if (closest(e, '#copy')) copyTable();
   else if (closest(e, '#csv')) downloadCsv();
 }
-function onPanelChange(e) {
-  const b = closest(e, '[data-pick]');
-  if (b && !TEAM) doPick(String(b.dataset.pick || ''), String(b.value || ''));
-}
 $('panels').addEventListener('click', onPanelClick);
-$('panels').addEventListener('change', onPanelChange);
 $('panels').addEventListener('keydown', chartKeys);
 $('panels').addEventListener('focusout', (e) => { const el = closest(e, '.hit'); if (el) el.classList.remove('off'); });
 $('tabs').addEventListener('click', (e) => { const b = closest(e, '[role=tab]'); if (b) select(b.dataset.tab); });
@@ -1102,6 +1162,7 @@ function drawStats() {
 }
 
 function render() {
+  const restore = holdPlace();
   const t = tt(), ready = !!DATA && !problem, loading = !DATA && !problem;
   if (ready && !ids().includes(current)) current = 'overview';
   document.documentElement.lang = lang;
@@ -1117,7 +1178,7 @@ function render() {
   $('sub').innerHTML = sub ? '<span>' + esc(sub) + '</span>' + (TEAM ? '<span class="pill" lang="en">' + t.teamPill + '</span>' : '') : '';
   $('wm').textContent = t.wm;
   $('lang').innerHTML = icon('globe') + t.other; $('lang').setAttribute('aria-label', t.otherLabel);
-  $('foot').textContent = TEAM ? t.footTeam : t.foot;
+  $('foot').textContent = TEAM ? t.footTeam : !LOCKED && selRows().length ? t.footPick : t.foot;
   $('tabs').hidden = $('panels').hidden = !!problem;
   $('fail').hidden = !problem;
   /* campaign tabs along the top (brand door) and the three numbers of an open campaign */
@@ -1145,6 +1206,7 @@ function render() {
   if (ready && hasEdit() && TEAMX.bindEdit && $('panel-edit')) TEAMX.bindEdit($('panel-edit'), editCtx());
   if (ready && hasEdit() && TEAMX.bindApplicants && $('panel-creators')) TEAMX.bindApplicants($('panel-creators'), editCtx());
   if (ready) select(current);
+  restore();
 }
 
 /* the team door loads its own script (the Edit tab and the export record). The
