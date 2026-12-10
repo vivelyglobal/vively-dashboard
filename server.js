@@ -1993,6 +1993,7 @@ clientViews = clientViewsLib.createClientViews({
   helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
   pageFile: path.join(__dirname, "client.html"),
   ttlDays: process.env.CLIENT_LINK_TTL_DAYS || PARTNER_LINK_TTL_DAYS,
+  bookedVisits: (campaignId) => (campaignSelect ? campaignSelect.bookedVisits(campaignId) : Promise.resolve([])),
   onLinkGone: (linkId) => (campaignSelect ? campaignSelect.onLinkGone(linkId) : Promise.resolve()),
   /* "Copy link" re-derives a link's token from this existing 32-byte key (the one two-step sign-in
      already needs). No new setting. When it is absent or invalid, Copy answers "not available" and

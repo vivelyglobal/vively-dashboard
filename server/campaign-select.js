@@ -103,7 +103,10 @@ function brandItem(r) {
   const bare = CV.igHandle(r.instagram);
   const followers = Math.floor(Number(r.instagramFollowers));
   const types = Array.isArray(r.creatorContentTypes) && r.creatorContentTypes.length ? r.creatorContentTypes.join(", ") : r.contentType;
-  return {
+  /* a booked visit (date and time only), kept only for a confirmed creator */
+  const booked = CONFIRMED_STATUSES.indexOf(r.status) !== -1 && day(r.visitDate)
+    ? { visitDate: day(r.visitDate), visitTime: hhmm(r.visitTime) } : {};
+  return Object.assign(booked, {
     handle: bare ? "@" + bare : "",
     igUrl: bare ? "https://www.instagram.com/" + bare + "/" : "",
     followers: Number.isFinite(followers) && followers > 0 && followers < 1e10 ? followers : 0,
@@ -113,7 +116,7 @@ function brandItem(r) {
     secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null,
     otherSns: platformNames(r),
     vivelyConfirmed: CONFIRMED_STATUSES.indexOf(r.status) !== -1
-  };
+  });
 }
 
 /* numbered labels for a handle that could not be read, in the stored order */
@@ -364,7 +367,7 @@ function createCampaignSelect(deps) {
         const approved = (snap.items || []).filter((a) => a.vivelyConfirmed).length;
         if (places > 0 && counts.accept > places && counts.accept > approved) {
           return {
-            error: "You marked " + counts.accept + " as Confirmed but there are only " + places + " places. Move some to Optional (backup) or Rejected, then send.",
+            error: "You marked " + counts.accept + " as Confirmed but there " + (places === 1 ? "is only 1 place" : "are only " + places + " places") + ". Move some to Optional (backup) or Rejected, then send.",
             extra: { code: "over_headcount", accept: counts.accept, headcount: places,
               errorKo: "확정으로 선택한 인원(" + counts.accept + "명)이 모집 인원(" + places + "명)보다 많습니다. 일부를 예비나 거절로 옮긴 뒤 보내 주세요." }
           };
@@ -536,18 +539,39 @@ function createCampaignSelect(deps) {
     return new Set(c ? visible(await c.shortlist.findOne({ _id: campaignId })).map((e) => e.id) : []);
   }
 
+  /* Booked visits for the Visit schedule: handle, date and time, nothing else. The brand gets only
+     creators on its sent list; the team (give `wid`) gets every applicant last read for that
+     website campaign. As fresh as the last time staff loaded the applicants. */
+  async function bookedVisits(campaignId, wid) {
+    const c = await cols();
+    if (!c) return [];
+    let items;
+    if (wid) {
+      const pool = await c.pool.findOne({ _id: campaignId });
+      items = pool && pool.wid === wid ? labelled(pool.items.filter((p) => p.eligible).map((p) => p.item)) : [];
+    } else items = labelled(visible(await c.shortlist.findOne({ _id: campaignId })).map((e) => e.item));
+    return items.filter((a) => a.vivelyConfirmed && day(a.visitDate))
+      .map((a) => ({ handle: a.handle, igUrl: a.igUrl || "", visitDate: a.visitDate, visitTime: hhmm(a.visitTime) }));
+  }
+
   /* an approve / reject made from this dashboard reaches the brand list at once */
   async function onDecision(applicationId, status) {
     const c = await cols();
     if (!c || !APP_ID_RE.test(String(applicationId))) return;
     const eligible = status !== "rejected" && status !== "withdrawn";
     const confirmed = CONFIRMED_STATUSES.indexOf(status) !== -1;
+    /* the website removes a booked visit when an approval is taken back */
+    const decided = (item) => {
+      const next = Object.assign({}, item, { vivelyConfirmed: confirmed });
+      if (!confirmed) { delete next.visitDate; delete next.visitTime; }
+      return next;
+    };
     const apply = (list) => list.map((e) => (e.id === applicationId
-      ? Object.assign({}, e, { hidden: !eligible, item: Object.assign({}, e.item, { vivelyConfirmed: confirmed }) }) : e));
+      ? Object.assign({}, e, { hidden: !eligible, item: decided(e.item) }) : e));
     for (const pool of await c.pool.find({}).toArray()) {
       if (!pool.items.some((p) => p.id === applicationId)) continue;
       await c.pool.updateOne({ _id: pool._id }, { $set: { items: pool.items.map((p) => (p.id === applicationId
-        ? { id: p.id, eligible, item: Object.assign({}, p.item, { vivelyConfirmed: confirmed }) } : p)) } });
+        ? { id: p.id, eligible, item: decided(p.item) } : p)) } });
     }
     for (const doc of await c.shortlist.find({}).toArray()) {
       if (!doc.entries.some((e) => e.id === applicationId)) continue;
@@ -592,7 +616,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, bookedVisits, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {

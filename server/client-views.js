@@ -530,10 +530,13 @@ function createClientViews(deps) {
             .catch(() => { /* a missed timestamp is not worth a failed page */ });
         }
         const p = view.payload;
+        /* visits creators booked on the website, for the creators on this brand's list only */
+        let booked = [];
+        if (deps.bookedVisits) { try { booked = await deps.bookedVisits(m.campaignId); } catch (e) { log.error("booked visits not read:", e && e.message); } }
         /* a view stored before regions existed has none: an empty list, not an error */
         return res.json({ ok: true, updatedAt: view.builtAt || null,
           campaign: p.campaign, counts: p.counts, rows: p.rows, regions: Array.isArray(p.regions) ? p.regions : [],
-          tab: m.tab, tabs: tabsFor(p.campaign && p.campaign.name) });
+          ...(booked.length ? { booked } : {}), tab: m.tab, tabs: tabsFor(p.campaign && p.campaign.name) });
       } catch (err) {
         log.error("GET /api/client failed:", err && err.message);
         return res.status(502).json({ error: "Could not reach the database." });

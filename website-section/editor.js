@@ -116,6 +116,9 @@
   const FIELDS = [
     ['title', 'Title', 'text', 200], ['brand', 'Brand', 'text', 200], ['category', 'Category', 'select', 100], ['description', 'Description', 'textarea', 5000],
     ['location', 'Location', 'text', 200], ['venueAddress', 'Venue address (required for offline visit and hybrid)', 'text', 300], ['experienceType', 'Experience type', 'select', 200], ['contentType', 'Content type', 'select', 200], ['platform', 'Platforms (choose at least one)', 'platforms', 100],
+    ['visitSlots', 'Visit dates without a time (one per line: YYYY-MM-DD)', 'visitdates', 0, 'Approved creators book one of these. Times are Korea time. With no dates and no times, they cannot book.'],
+    ['visitTimeSlots', 'Visit date and time slots (one per line: YYYY-MM-DD HH:mm)', 'visittimes', 0, 'If a date has time slots here, creators choose a time for that date.'],
+    ['allowVisitReschedule', 'Booked visits', 'toggle', 0, 'Changes to the dates of a live campaign wait for approval, like any other edit.'],
     ['minFollowers', 'Minimum followers', 'text', 50], ['budget', 'Budget or reward', 'text', 100], ['spots', 'Number of spots', 'number'], ['deadline', 'Application deadline', 'date'],
     ['imageUrl', 'Image', 'image', 500, 'Upload a file (JPEG, PNG, WebP or GIF, up to 5 MB), or paste a link from an approved image host. Other links are refused.'],
     ['guidelines', 'Guidelines (one per line)', 'lines'], ['targetAudience', 'Target audience (one per line: Label | Value)', 'pairs'],
@@ -129,6 +132,22 @@
   const defaultQuestions = () => Object.fromEntries(QUESTIONS.map((q) => [q[0], q[2]]));
   const VISIT_TYPES = ['Offline Visit Needed', 'Hybrid Model'];
   const venueNeeded = (type, venue) => VISIT_TYPES.indexOf(type) !== -1 && !String(venue || '').trim();
+
+  const VISIT_FIELDS = ['visitSlots', 'visitTimeSlots', 'allowVisitReschedule'];
+  const VISIT_MAX = { visitSlots: 60, visitTimeSlots: 120 };
+  const realDate = (d) => { const t = new Date(d + 'T00:00:00Z'); return !isNaN(t) && t.toISOString().slice(0, 10) === d; };
+  /* typed lines to the website's stored form (sorted, no repeats); undefined means "not valid" */
+  const visitLines = (name, text) => {
+    const timed = name === 'visitTimeSlots', out = [];
+    for (const line of String(text).split('\n').map((s) => s.trim()).filter(Boolean)) {
+      const m = (timed ? /^(\d{4}-\d{2}-\d{2})[ T]+([01]?\d|2[0-3]):([0-5]\d)$/ : /^(\d{4}-\d{2}-\d{2})$/).exec(line);
+      if (!m || !realDate(m[1])) return undefined;
+      const v = timed ? m[1] + 'T' + m[2].padStart(2, '0') + ':' + m[3] : m[1];
+      if (out.indexOf(v) === -1) out.push(v);
+    }
+    return out.length > VISIT_MAX[name] ? undefined : out.sort();
+  };
+  const VISIT_ERR = { visitSlots: 'Use one real date per line, like 2026-12-21 (up to 60).', visitTimeSlots: 'Use one date and time per line, like 2026-12-21 14:00 (up to 120).' };
 
   /* dropdown choices as [stored value, label shown here]. The stored values are
      the ones the website already filters and schedules by. */
@@ -223,6 +242,7 @@
     if (v === undefined || v === null) return '';
     if (name === 'guidelines') return Array.isArray(v) ? v.join('\n') : '';
     if (name === 'targetAudience') return Array.isArray(v) ? v.map((r) => r.label + ' | ' + r.value).join('\n') : '';
+    if (name === 'visitSlots' || name === 'visitTimeSlots') return Array.isArray(v) ? v.map((s) => String(s).replace('T', ' ')).join('\n') : '';
     if (name === 'applyQuestions') return QUESTIONS.filter((q) => v[q[0]] === true).map((q) => q[0]).join(',');
     return String(v);
   };
@@ -234,6 +254,8 @@
       return rows;
     }
     if (name === 'applyQuestions') { const on = text.split(','); return Object.fromEntries(QUESTIONS.map((q) => [q[0], on.indexOf(q[0]) !== -1])); }
+    if (name === 'visitSlots' || name === 'visitTimeSlots') return visitLines(name, text);
+    if (name === 'allowVisitReschedule') return text === 'true';
     if (name === 'spots') { const t = text.trim(); if (t === '') return null; const n = Number(t); return Number.isInteger(n) && n >= 0 ? n : undefined; }
     return text;
   };
@@ -258,7 +280,7 @@
     /* what the form starts from: for a live campaign, its pending edit sits on top of the live text */
     const merged = Object.assign({}, cur.fields, cur.revision && cur.revision.kind === 'edit' ? cur.revision.fields : {});
     const base = {};
-    NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'guidelines' || n === 'targetAudience' ? [] : n === 'spots' ? null : n === 'applyQuestions' ? defaultQuestions() : '') : merged[n]; });
+    NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'allowVisitReschedule' ? false : ['guidelines', 'targetAudience', 'visitSlots', 'visitTimeSlots'].indexOf(n) !== -1 ? [] : n === 'spots' ? null : n === 'applyQuestions' ? defaultQuestions() : '') : merged[n]; });
     base.campaignKind = merged.campaignKind || '';
     const was = { type: cur.fields.experienceType || '', kind: cur.fields.campaignKind || '' };
     const legacyDeadline = typeof base.deadline === 'string' && base.deadline !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(base.deadline);
@@ -279,7 +301,11 @@
       if (type === 'questions') {
         return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend>${QUESTIONS.map((q) => `<label class="wb-check"><input type="checkbox" data-aq="${q[0]}"${base[name][q[0]] === true ? ' checked' : ''}${off}>${esc(q[1])}</label>`).join('')}<input type="hidden" data-f="${name}" value="${esc(val)}"><span class="small">${esc(hint)}</span><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
       }
-      if (type === 'select') ctl =`<select id="${id}" data-f="${name}"${off}><option value="">Choose…</option>${optionsFor(name, [cur.fields[name], base[name]]).map((o) => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+      if (type === 'toggle') {
+        return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend><label class="wb-check"><input type="checkbox" data-toggle="${name}"${base[name] === true ? ' checked' : ''}${off}>Creators may change a visit date after booking it</label><input type="hidden" data-f="${name}" value="${base[name] === true}"><span class="small">${esc(hint)}</span><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
+      }
+      if (type === 'visitdates' || type === 'visittimes') ctl = `<textarea id="${id}" data-f="${name}" rows="4"${ro}>${esc(val)}</textarea>`;
+      else if (type === 'select') ctl =`<select id="${id}" data-f="${name}"${off}><option value="">Choose…</option>${optionsFor(name, [cur.fields[name], base[name]]).map((o) => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
       else if (type === 'image') ctl = `<input id="${id}" data-f="${name}" type="text" maxlength="${max}" value="${esc(val)}"${ro}>${canEdit ? `<label class="small" for="ed_file">Or upload a file from this computer</label><input id="ed_file" type="file" accept="${IMAGE_TYPES.join(',')}" data-ed="file"><span class="small" data-ed="upstate" role="status" aria-live="polite"></span>` : ''}<img class="wb-preview" data-ed="preview" alt="Campaign picture" referrerpolicy="no-referrer"${pictureSrc(val) ? ` src="${esc(pictureSrc(val))}"` : ' hidden'}><span class="small" data-ed="picnote">${val ? '' : 'No picture yet.'}</span>`;
       else if (type === 'textarea' || type === 'lines' || type === 'pairs') ctl = `<textarea id="${id}" data-f="${name}" rows="${type === 'textarea' ? 7 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
       else if (type === 'number') ctl = `<input id="${id}" data-f="${name}" type="number" min="0" step="1" value="${esc(val)}"${ro}>`;
@@ -324,7 +350,7 @@
         showErr(n, '');
         if (n === 'deadline' && legacyDeadline && el.value === '') return;
         const v = fromForm(n, el.value);
-        if (v === undefined) { showErr(n, 'Use a whole number, or leave it empty.'); bad = true; return; }
+        if (v === undefined) { showErr(n, VISIT_ERR[n] || 'Use a whole number, or leave it empty.'); bad = true; return; }
         if (sameVal(v, base[n])) return;
         if (n === 'platform') {
           if (platformKey(v) === platformKey(base[n])) return;
@@ -400,11 +426,20 @@
       const questions = Array.from(form.querySelectorAll('[data-aq]'));
       questions.forEach((b) => b.addEventListener('input', () => { asked.value = questions.filter((x) => x.checked).map((x) => x.dataset.aq).join(','); }));
 
-      /* the venue address shows for visit and hybrid (or when one is already typed) */
+      const toggle = form.querySelector('[data-toggle="allowVisitReschedule"]');
+      if (toggle) toggle.addEventListener('input', () => { form.querySelector('input[data-f="allowVisitReschedule"]').value = String(toggle.checked); });
+
+      /* the venue address and the visit dates show for visit and hybrid (or when already filled in) */
       const type = form.querySelector('[data-f="experienceType"]'), venue = form.querySelector('[data-f="venueAddress"]');
       const showVenue = () => { venue.closest('.wb-row').style.display = VISIT_TYPES.indexOf(type.value) !== -1 || venue.value.trim() ? '' : 'none'; };
       type.addEventListener('change', showVenue);
       showVenue();
+      const showVisits = () => {
+        const on = VISIT_TYPES.indexOf(type.value) !== -1 || VISIT_FIELDS.some((n) => { const v = form.querySelector(`[data-f="${n}"]`).value; return v.trim() !== '' && v !== 'false'; });
+        VISIT_FIELDS.forEach((n) => { form.querySelector(`[data-f="${n}"]`).closest('.wb-row').style.display = on ? '' : 'none'; });
+      };
+      type.addEventListener('change', showVisits);
+      showVisits();
 
       const file = form.querySelector('[data-ed="file"]');
       if (file) {
@@ -546,6 +581,7 @@
       if (n === 'campaignKind' && v === '') return 'Automatic';
       if (n === 'category') { const o = OPTIONS.category.find((x) => x[0] === v); if (o) return o[1]; }
       if (n === 'applyQuestions' && v) return QUESTIONS.filter((q) => v[q[0]] === true).map((q) => q[1]).join(', ') || 'None';
+      if (n === 'allowVisitReschedule') return v === true ? 'Creators may change a booked date' : 'A booked date cannot be changed';
       return toForm(n, v);
     };
     const cell = (n, v) => (n === 'imageUrl' ? thumb(v) : '') + (esc(shown(n, v)) || '—');

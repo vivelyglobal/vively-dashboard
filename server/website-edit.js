@@ -92,6 +92,10 @@ const FIELDS = {
   },
   imageUrl: text(500),
   venueAddress: text(300),
+  /* bookable visit dates; the same caps as the website's own rules */
+  visitSlots: (v) => (Array.isArray(v) && v.length <= 60 && v.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? v : undefined),
+  visitTimeSlots: (v) => (Array.isArray(v) && v.length <= 120 && v.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(d)) ? v : undefined),
+  allowVisitReschedule: (v) => (typeof v === "boolean" ? v : undefined),
   /* which optional questions the website's application form asks */
   applyQuestions: (v) => (isObj(v) && Object.keys(v).length === 3 && ["secondaryUsage", "contentTypes", "otherSns"].every((k) => typeof v[k] === "boolean")
     ? { secondaryUsage: v.secondaryUsage, contentTypes: v.contentTypes, otherSns: v.otherSns } : undefined),
