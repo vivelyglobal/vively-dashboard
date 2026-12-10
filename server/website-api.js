@@ -561,6 +561,35 @@ function mountWebsiteApi(app, deps) {
     if (req.method === "GET" || req.method === "HEAD") return res.status(404).json({ ok: false, code: "not_found", error: "No such website view." });
     res.set("Allow", "GET").status(405).json({ ok: false, code: "read_only", error: "Changes go through POST /api/website/edit only." });
   }));
+
+  /* The same relay, callable from other SERVER code (the campaign dashboard). The caller is
+     already behind requireStaff; this applies the section's own named list, the same route
+     allow-list, parameter checks, field allow-list, timeout, cache and fail-closed rules as the
+     routes above. It never reaches the website's write routes and never returns a key.
+     Returns { ok: true, data } or { ok: false, status, code, error }. */
+  async function read(req, name, query) {
+    const who = String((req.session && req.session.email) || "").trim().toLowerCase();
+    if (!who || allowed.indexOf(who) === -1) return { ok: false, status: 403, code: "no_access", error: MESSAGES.no_access };
+    if (!Object.prototype.hasOwnProperty.call(ROUTES, name)) return { ok: false, status: 400, code: "bad_request", error: MESSAGES.bad_request };
+    const q = parseParams(query || {}, ROUTES[name].params);
+    if (!q.ok || (ROUTES[name].required || []).some((k) => !q.value[k])) return { ok: false, status: 400, code: "bad_request", error: MESSAGES.bad_request };
+    if (cfg.mode === "off") return { ok: false, status: 503, code: "not_configured", error: MESSAGES.not_configured };
+    try {
+      const r = await obtain(name, q.value, q.force);
+      return { ok: true, data: r.data, source: cfg.mode === "mock" ? "sample" : "website" };
+    } catch (e) {
+      if (e instanceof UpstreamError) { console.error("Website read failed: %s (%s)", name, e.code); return { ok: false, status: e.status, code: e.code, error: MESSAGES[e.code] || "The website data could not be loaded." }; }
+      console.error("Website read crashed: %s: %s", name, e && e.message);
+      return { ok: false, status: 500, code: "upstream_error", error: MESSAGES.upstream_error };
+    }
+  }
+  /* personal details: the section's list first (as the route's guard does), then the approver check inside */
+  async function people(req, raw) {
+    const who = String((req.session && req.session.email) || "").trim().toLowerCase();
+    if (!who || allowed.indexOf(who) === -1) return { ok: false, status: 403, code: "no_access", error: MESSAGES.no_access };
+    return edit.people(req, raw);
+  }
+  return { read, people };
 }
 
 module.exports = { mountWebsiteApi, readConfig, parseParams, parseAllowList, ROUTES, KEY_HEADER,

@@ -403,7 +403,27 @@ function mount(app, deps) {
     return fail(res, r.status, r.code);
   }));
 
+  /* The same read-only questions as /api/website/person, asked by other SERVER code (the
+     campaign dashboard). Same order of checks: approver, allow-list, sample mode, settings,
+     per-person limit, signed note. Decisions are refused outright: this entry point reads only.
+     Returns { ok: true, data } or { ok: false, status, code, error }. */
+  async function people_(req, raw) {
+    const err = (status, code, error) => ({ ok: false, status, code, error: error || MESSAGES[code] || "The website data could not be loaded." });
+    if (!isApprover(req)) return err(403, "not_approver");
+    const p = people.parsePerson(raw);
+    if (!p.ok || people.DECISION_ACTIONS.indexOf(p.body.action) !== -1) return err(400, "bad_request");
+    if (sample()) return err(503, "mock_read_only", "Sample mode has no personal details. They need the real website connection.");
+    if (cfg.mode !== "live") return err(503, "not_configured");
+    if (limited("person:" + who(req), PEOPLE_PER_MINUTE)) return err(429, "too_many");
+    const r = await send(p.body, who(req), people.PATH, people.shapePerson(p.body.action), PEOPLE_TIMEOUT_MS);
+    if (r.result) return { ok: true, data: r.result };
+    console.error("Website person request failed: %s (%s)", p.body.action, r.code);
+    if (r.code === "conflict" || r.code === "rejected") return err(r.status, r.code, r.reason || "The website did not accept that.");
+    return err(r.status, r.code);
+  }
+
   return {
+    people: people_,
     on: cfg.mode === "live" && !sample(),
     info: (req) => ({ edit: cfg.mode === "live" && !sample() ? "on" : "off", approver: isApprover(req) })
   };
