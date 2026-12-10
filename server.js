@@ -2736,7 +2736,9 @@ sheetProxy.mountSheetProxy(app, { requireStaff });
 
 /* Website section (read-only): the browser calls /api/website/*, this server
    calls the website with its own key. See server/website-api.js. */
-websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff });
+websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff,
+  /* an approve or reject made here reaches the brand's list at once */
+  onDecision: (applicationId, status) => campaignSelect.onDecision(applicationId, status) });
 
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));

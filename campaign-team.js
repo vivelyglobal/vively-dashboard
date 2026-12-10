@@ -1,6 +1,6 @@
 /* Team-only half of the campaign page (client.html at /campaign/<id>).
    This file holds EVERY write the TEAM side of the page can make: the Edit tab, the record of
-   an export, the applicants table, the brand-list refresh and the reopen button. The brand page
+   an export, the applicants table, Send to brand / Remove, the status check and the reopen button. The brand page
    (/c/<token>) never loads it. (The brand's own three writes, choose / send / ask for a change,
    are in client.html and go to the brand's own link, never to a team route.)
    Loading this file does nothing by itself; the page calls the functions at the bottom, and the
@@ -15,7 +15,9 @@
   var FIELDS = ['brief', 'deliverables', 'start', 'end', 'venue', 'target', 'websiteCampaignId'];
   var draft = null, draftRevision = -1, errors = {}, saved = '', conflict = false, busy = false;
   var wc = { state: 'idle', items: [], msg: '' };                 /* the website campaigns the Edit tab picks from */
-  var ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '' };   /* applicants (personal details) */
+  var ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '' };   /* applicants (personal details) */
+
+  var wl = { state: 'idle', wid: '', listing: null, edit: false, approver: false, msg: '' };   /* the website listing and what this account may do */
 
   function fromData(data) {
     var c = data.campaign || {};
@@ -128,7 +130,7 @@
           ctx.data.revision = r.json.revision === undefined ? ctx.data.revision : r.json.revision;
           draftRevision = ctx.data.revision;
           saved = r.json.unchanged ? 'Nothing changed.' : 'Saved to the dashboard record.';
-          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '' }; }   /* another website campaign: old rows must go */
+          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '' }; }   /* another website campaign: old rows must go */
         } else if (r.status === 400 && r.json.errors) {
           errors = {}; Object.keys(r.json.errors).forEach(function (k) { errors[k] = String(r.json.errors[k]); });
           saved = errors._ || '';
@@ -157,7 +159,7 @@
     ['submitted', 'Submission time'], ['brandChoice', "Brand's choice"], ['status', 'Status'], ['fullName', 'Full name'], ['nationality', 'Nationality'],
     ['gender', 'Gender'], ['email', 'Email address'], ['phone', 'Phone'], ['kakao', 'Kakao ID'], ['instagram', 'Instagram'], ['followers', 'Instagram followers'],
     ['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['otherSns', 'Other SNS'], ['contentTypes', 'Type of content'], ['preferred', 'Preferred visit'],
-    ['usage', 'Secondary usage'], ['onBrandList', 'On brand list']
+    ['usage', 'Secondary usage'], ['sent', 'Sent to brand']
   ];
   function apCell(r, k) {
     if (k === 'submitted') return String(r.submitted || '').slice(0, 16).replace('T', ' ');
@@ -165,12 +167,26 @@
     if (k === 'followers') return r.followers ? String(r.followers) : '';
     if (k === 'preferred') return r.preferredDate ? r.preferredDate + (r.preferredTime ? ' ' + r.preferredTime : '') : '';
     if (k === 'usage') return r.secondaryUsage === true ? 'Agreed' : r.secondaryUsage === false ? 'Not agreed' : 'Not asked';
-    if (k === 'onBrandList') return r.onBrandList ? 'Yes' : 'No';
+    if (k === 'sent') return r.sent ? 'Yes' : 'No';
     return String(r[k] == null ? '' : r[k]);
   }
   function when(iso, esc) {
     var d = new Date(iso);
     return isNaN(d) ? '' : esc(d.toLocaleString('en-GB', { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+  }
+
+  /* the brand's picks, among the creators on its list */
+  var APPROVED = ['approved', 'done', 'confirmed'];
+  function picks(choice) { return ap.rows.filter(function (r) { return r.sent && r.brandChoice === choice; }); }
+  var isPick = function (r) { return r.sent && (r.brandChoice === 'accept' || r.brandChoice === 'optional'); };
+  function shownRows() {
+    return ap.rows.filter(function (r) { return ap.filter === 'sent' ? r.sent : ap.filter === 'picked' ? isPick(r) : true; });
+  }
+  /* the brand link, written out, with its own copy button (a fresh click, so the browser allows it) */
+  function linkLine(esc) {
+    if (!ap.link) return '';
+    return '<div class="row" style="margin-top:8px"><input type="text" readonly id="blUrl" aria-label="Brand link" value="' + esc(ap.link) + '" style="flex:1;min-width:220px;min-height:44px;padding:0 8px">' +
+      '<button type="button" class="btn" id="blUrlCopy">Copy</button></div><p class="muted" role="status" id="blUrlNote">' + esc(ap.linkNote) + '</p>';
   }
 
   /* which brand link this campaign is on, whether the brand can see it, and the buttons that change that */
@@ -192,7 +208,8 @@
       '<ul class="list" aria-label="Campaigns on this brand link">' + members + '</ul>' +
       '<div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="blToggle" data-open="' + (s.open ? '0' : '1') + '"' + (ap.busy ? ' disabled' : '') + '>' + (s.open ? 'Lock this campaign' : 'Open this campaign for the brand') + '</button>' +
       '<button type="button" class="btn" id="blCopy"' + (ap.busy || !s.linkActive ? ' disabled' : '') + '>Copy brand link</button>' +
-      (s.primary ? '' : '<button type="button" class="btn" id="blLeave"' + (ap.busy ? ' disabled' : '') + '>Take off this link</button>') + '</div>';
+      '<button type="button" class="btn" id="blRegen"' + (ap.busy ? ' disabled' : '') + '>Regenerate link</button>' +
+      (s.primary ? '' : '<button type="button" class="btn" id="blLeave"' + (ap.busy ? ' disabled' : '') + '>Take off this link</button>') + '</div>' + linkLine(esc);
   }
 
   function brandPanel(ctx) {
@@ -201,16 +218,81 @@
     var out = linkBox(ctx, s);
     if (!s.hasLink) return '<div class="panel2">' + out + '</div>';
     out += '<div class="divider"></div>';
-    if (!s.hasSnapshot) out += '<p>The brand link has no applicant list for this campaign yet. Press "Refresh brand list" to build it. The brand sees Instagram handles only.</p>';
+    if (!s.hasSnapshot) out += '<p>Nothing has been sent to the brand for this campaign. Load applicants, then press "Send to brand" (usually more than the places). The brand sees Instagram handles only.</p>';
     else {
       var c = s.counts || {};
-      out += '<p>Brand list built ' + when(s.snapshotAt, esc) + ' (Korea time). The brand\'s choice is a recommendation: Confirmed ' + (c.accept | 0) + ' of ' + (ctx.data.campaign.headcount | 0) +
-        ' needed, Optional (backup) ' + (c.optional | 0) + ', Rejected ' + (c.reject | 0) + ', Not decided ' + (c.none | 0) + '. Nothing is confirmed and no creator is emailed from here.</p>' +
+      out += '<p><strong>' + (s.sentCount | 0) + ' sent to the brand</strong> for ' + (ctx.data.campaign.headcount | 0) + ' places. List updated ' + when(s.snapshotAt, esc) + ' (Korea time). The brand\'s choice is a recommendation: Confirmed ' + (c.accept | 0) + ' of ' + (ctx.data.campaign.headcount | 0) +
+        ' needed, Optional (backup) ' + (c.optional | 0) + ', Rejected ' + (c.reject | 0) + ', Not decided ' + (c.none | 0) + '. Creators Vively has approved count as Confirmed. Sending and removing email nobody.</p>' +
         '<p style="margin-top:8px"><strong>' + (s.state === 'open' ? 'The brand has not sent its selection yet.' : s.state === 'sent' ? 'The brand sent its selection on ' + when(s.sentAt, esc) + ' (Korea time). It is locked.'
           : 'The brand asked to change its selection' + (s.changeRequestedAt ? ' on ' + when(s.changeRequestedAt, esc) : '') + '. It is locked until you reopen it.') + '</strong></p>' +
         (s.state !== 'open' ? '<div class="row"><button type="button" class="btn" id="apReopen"' + (ap.busy ? ' disabled' : '') + '>Reopen for brand</button></div>' : '');
     }
+    if (ap.state === 'ready' && s.hasSnapshot) {
+      var names = function (list) { return list.length ? list.map(function (r) { return esc(r.instagram || r.fullName || 'applicant'); }).join(', ') : 'none'; };
+      var yes = picks('accept'), maybe = picks('optional');
+      out += '<div style="margin-top:12px"><p><strong>' + (s.state === 'open' ? 'Brand draft, not sent yet' : 'Brand picked') + ': Confirmed (' + yes.length + ')</strong> ' + names(yes) + '</p>' +
+        '<p><strong>Optional (' + maybe.length + ')</strong> ' + names(maybe) + '</p></div>';
+    }
     return '<div class="panel2">' + out + '</div>';
+  }
+
+  /* Approve and Reject use the Website section's own route (approvers only, the server checks). An
+     account that may not decide sees the status and a link to the application page. */
+  function approveCell(r, esc) {
+    if (r.status === 'withdrawn' || r.status === 'done' || !/^[a-f0-9]{24}$/.test(r.id || '')) return r.status === 'done' ? 'Done' : '–';
+    var was = r.status === 'approved' ? 'Approved' : r.status === 'rejected' ? 'Rejected' : '';
+    if (!(wl.edit && wl.approver)) return was || '<a class="link" href="/#/website/application/' + esc(r.id) + '" target="_blank" rel="noopener">Open application</a>';
+    var btn = function (d, label) { return '<button type="button" class="btn" data-decide="' + d + '" data-id="' + esc(r.id) + '" data-status="' + esc(r.status) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
+    return (was ? was + ' ' : '') + '<div class="row">' + (r.status === 'approved' ? '' : btn('approved', 'Approve')) + (r.status === 'rejected' ? '' : btn('rejected', 'Reject')) + '</div>';
+  }
+
+  /* the website listing: what is public now, and the actions the website already has */
+  function listingBox(ctx) {
+    var esc = ctx.esc, wid = (ctx.data.campaign || {}).websiteCampaignId;
+    var head = '<p><a class="link" href="/#/website/campaigns">Back to website campaigns</a></p><h3>Website listing</h3>';
+    var edit = '<a class="btn" href="/#/website/edit/' + esc(wid) + '">Edit website listing</a>';
+    if (wl.state !== 'ok') return '<div class="panel2">' + head + '<p class="muted" role="status">' + esc(wl.state === 'err' ? wl.msg : 'Loading the website listing.') + '</p><div class="row">' + edit + '</div></div>';
+    var l = wl.listing, f = l.fields || {};
+    var state = String(l.state || '').replace(/_/g, ' ') + (l.hidden ? ', hidden' : '') + (l.closed ? ', applications closed' : '');
+    var facts = [['Title', f.title], ['Brand', f.brand], ['State', state], ['Deadline', String(f.deadline || '').slice(0, 10)], ['Spots', f.spots], ['Type', f.experienceType], ['Location', f.location], ['Platform', f.platform]]
+      .filter(function (x) { return x[1] !== undefined && x[1] !== null && x[1] !== ''; })
+      .map(function (x) { return '<li><div><span class="muted">' + x[0] + '</span> ' + esc(String(x[1])) + '</div></li>'; }).join('');
+    var buttons = edit;
+    if (wl.edit && l.state === 'live' && l.closed && !l.hidden) buttons += '<button type="button" class="btn" data-listing="hide">Hide from website</button>';
+    if (wl.edit && (l.state === 'live' || l.state === 'hidden')) buttons += '<button type="button" class="btn" data-listing="unpublish">Take off the website (stops applications)</button>';
+    return '<div class="panel2">' + head + '<ul class="list">' + facts + '</ul>' + (f.description ? '<details><summary>Description</summary><p style="white-space:pre-wrap">' + esc(f.description) + '</p></details>' : '') +
+      (l.revision ? '<p><strong>A change is waiting:</strong> ' + esc(String(l.revision.kind) + ', ' + String(l.revision.state).replace(/_/g, ' ')) + '.</p>' : '') +
+      '<div class="row" style="margin-top:8px">' + buttons + '</div><p class="muted">Edits to a live campaign wait for approval. To close applications but keep the page up, change the deadline in the editor.</p>' +
+      (wl.msg ? '<p role="status">' + esc(wl.msg) + '</p>' : '') + '</div>';
+  }
+
+  function loadListing(ctx, wid) {
+    wl = { state: 'loading', wid: wid, listing: null, edit: false, approver: false, msg: wl.wid === wid ? wl.msg : '' };
+    var mine = wl;
+    Promise.all([getJson('/api/website/status'), getJson('/api/website/campaign?fresh=1&id=' + encodeURIComponent(wid))]).then(function (r) {
+      if (wl !== mine) return;
+      mine.edit = r[0].json.edit === 'on'; mine.approver = r[0].json.approver === true;
+      if (r[1].status === 200 && r[1].json.ok && r[1].json.data) { mine.listing = r[1].json.data; mine.state = 'ok'; }
+      else { mine.state = 'err'; mine.msg = failText(r[1], 'The website listing could not be loaded.'); }
+      ctx.rerender();
+    }).catch(function () { if (wl !== mine) return; mine.state = 'err'; mine.msg = 'The website listing could not be loaded.'; ctx.rerender(); });
+  }
+
+  function listBar(ctx) {
+    var s = ctx.data.selection || {}, locked = s.state && s.state !== 'open';
+    var n = Object.keys(ap.picked).length, off = ap.busy || locked || !n ? ' disabled' : '';
+    var tab = function (k, label) { return '<button type="button" class="btn" data-apfilter="' + k + '" aria-pressed="' + (ap.filter === k) + '">' + label + '</button>'; };
+    return '<p class="note">Send to brand and Remove only change the brand list: no email, no change on the website. <strong>Approve emails the creator immediately.</strong> After approving, press Reload applicants.' +
+      (locked ? ' <strong>The brand has sent its selection: press Reopen for brand before changing the list.</strong>' : '') + '</p>' +
+      '<div class="tools"><div class="seg filters" role="group" aria-label="Show">' + tab('all', 'All ' + ap.rows.length) + tab('sent', 'Sent to brand ' + ap.rows.filter(function (r) { return r.sent; }).length) + tab('picked', 'Brand picked ' + ap.rows.filter(isPick).length) + '</div>' +
+      '<div class="row"><button type="button" class="btn" id="apAll">Select all shown</button><button type="button" class="btn primary" id="apSend"' + off + '>Send selected to brand (' + n + ')</button>' +
+      '<button type="button" class="btn" id="apUnsend"' + off + '>Remove selected</button></div></div>';
+  }
+
+  function listCell(ctx, r) {
+    var s = ctx.data.selection || {}, locked = s.state && s.state !== 'open', esc = ctx.esc;
+    if (!r.sent && !r.canSend) return '–';
+    return '<button type="button" class="btn" data-send="' + (r.sent ? '0' : '1') + '" data-id="' + esc(r.id) + '"' + (ap.busy || locked ? ' disabled' : '') + '>' + (r.sent ? 'Remove' : 'Send to brand') + '</button>';
   }
 
   function applicantsHtml(ctx) {
@@ -218,15 +300,17 @@
     var ready = ap.state === 'ready';
     var head = '<div class="ch wrap"><div><h2>Applicants</h2><p class="muted" id="apMsg" role="status">' + esc(ap.msg || (ready ? ap.rows.length + ' applicants. Scroll sideways inside the table to see every column.' : 'Team only. Full details, read from the website on request. The brand link shows handles only.')) + '</p></div>' +
       '<div class="row"><button type="button" class="btn" id="apLoad"' + (!linked || ap.busy ? ' disabled' : '') + '>' + (ready ? 'Reload applicants' : 'Load applicants') + '</button>' +
-      '<button type="button" class="btn" id="apRefresh"' + (!linked || ap.busy ? ' disabled' : '') + '>Refresh brand list</button>' +
+      '<button type="button" class="btn" id="apRefresh"' + (!linked || ap.busy ? ' disabled' : '') + '>Check brand list statuses</button>' +
       (ready ? '<button type="button" class="btn" id="apCopy">' + ctx.icon('copy') + 'Copy table</button><button type="button" class="btn" id="apCsv">' + ctx.icon('down') + 'Download CSV</button>' : '') + '</div></div>';
     var note = linked ? '' : '<p class="note">Choose the website campaign on the Edit tab first. Applicants are read from it.</p>';
     var table = '';
     if (ready) {
-      table = ap.rows.length ? '<div class="scroll creator-scroll" role="region" tabindex="0" aria-label="Applicants"><table class="creator-db"><thead><tr>' +
+      table = ap.rows.length ? listBar(ctx) + '<div class="scroll creator-scroll" role="region" tabindex="0" aria-label="Applicants"><table class="creator-db"><thead><tr>' +
+        '<th scope="col">Select</th><th scope="col">Brand list</th><th scope="col">Approve / Reject (emails now)</th>' +
         AP_COLS.map(function (c) { return '<th scope="col">' + esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        ap.rows.map(function (r) {
-          return '<tr>' + AP_COLS.map(function (c) {
+        shownRows().map(function (r) {
+          return '<tr' + (isPick(r) ? ' class="picked"' : '') + '><td><input type="checkbox" data-sel="' + esc(r.id) + '" aria-label="' + esc('Select ' + (r.instagram || r.fullName || 'applicant')) + '"' + (ap.picked[r.id] ? ' checked' : '') + '></td>' +
+            '<td>' + listCell(ctx, r) + '</td><td>' + approveCell(r, esc) + '</td>' + AP_COLS.map(function (c) {
             var k = c[0];
             if (k === 'instagram') {
               var u = ctx.safeUrl(r.igUrl);
@@ -238,7 +322,7 @@
         }).join('') + '</tbody></table></div>' + (ap.truncated ? '<p class="muted" style="margin-top:8px">Only the first 500 applicants are shown.</p>' : '')
         : '<div class="inset"><strong>No applicants yet</strong><span class="muted">Applications appear here once creators apply on the website.</span></div>';
     }
-    return '<section class="card" lang="en" aria-labelledby="h-applicants">' + head.replace('<h2>', '<h2 id="h-applicants">') + note + brandPanel(ctx) + table + '</section>';
+    return '<section class="card" lang="en" aria-labelledby="h-applicants">' + head.replace('<h2>', '<h2 id="h-applicants">') + note + (linked ? listingBox(ctx) : '') + brandPanel(ctx) + table + '</section>';
   }
 
   /* the team payload carries the brand link's state; ask again after a change */
@@ -262,6 +346,63 @@
   function bindApplicants(root, ctx) {
     var on = function (id, fn) { var el = root.querySelector(id); if (el) el.addEventListener('click', fn); };
     var done = function (msg) { ap.busy = false; ap.msg = msg; ctx.rerender(); ctx.announce(msg); };
+    var all = function (sel, type, fn) { root.querySelectorAll(sel).forEach(function (el) { el.addEventListener(type, function () { fn(el); }); }); };
+    /* Send to brand / Remove, for one row or for the selected rows */
+    var sendList = function (ids, sent) {
+      if (ap.busy || !ids.length) return;
+      ap.busy = true; ap.msg = sent ? 'Sending to the brand list.' : 'Removing from the brand list.'; ctx.rerender();
+      getJson(BASE + '/shortlist', { method: 'POST', headers: JSON_HEAD, body: JSON.stringify({ applicationIds: ids, sent: sent }) }).then(function (r) {
+        if (r.status === 200 && r.json.ok) {
+          var now = r.json.sentIds || [];
+          ap.rows.forEach(function (x) { x.sent = now.indexOf(x.id) !== -1; });
+          ap.picked = {};
+          return refreshSummary(ctx).then(function () {
+            done((sent ? 'Sent to the brand list: ' : 'Removed from the brand list: ') + (r.json.changed | 0) + (r.json.skipped ? '. Skipped ' + (r.json.skipped | 0) + ' (rejected, withdrawn or test)' : '') + '. Nobody was emailed.');
+          });
+        }
+        return refreshSummary(ctx).then(function () { done(failText(r, 'The brand list could not be changed. Try again.')); });
+      }).catch(function () { done('The brand list could not be changed. Check your connection and try again.'); });
+    };
+    var wid = (ctx.data.campaign || {}).websiteCampaignId || '';
+    if (wid && (wl.state === 'idle' || wl.wid !== wid)) loadListing(ctx, wid);
+    var post = function (url, body) { return getJson(url, { method: 'POST', headers: JSON_HEAD, body: JSON.stringify(body) }); };
+    all('[data-decide]', 'click', function (el) {
+      var decision = el.getAttribute('data-decide'), id = el.getAttribute('data-id'), was = el.getAttribute('data-status');
+      if (ap.busy) return;
+      if (!confirm(decision === 'approved' ? 'Approve this application? The creator is emailed immediately.'
+        : 'Reject this application? The creator is emailed immediately.' + (was === 'approved' ? ' Any confirmed visit or delivery date is removed.' : ''))) return;
+      ap.busy = true; ap.msg = 'Working.'; ctx.rerender();
+      post('/api/website/person', { action: 'decide', applicationId: id, decision: decision, expectedStatus: was }).then(function (r) {
+        if (!(r.status === 200 && r.json.ok)) return done(failText(r, 'Not done. Reload applicants and try again.'));
+        var msg = !r.json.changed ? 'Nothing changed. No email was sent.' : (decision === 'approved' ? 'Approved. ' : 'Rejected. ') + (r.json.emailSent ? 'The creator was emailed.' : 'The email could NOT be sent. Contact the creator yourself.');
+        return getJson(BASE + '/applicants').then(function (a) {
+          if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; }
+          return refreshSummary(ctx).then(function () { done(msg); });
+        });
+      }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
+    });
+    all('[data-listing]', 'click', function (el) {
+      var act = el.getAttribute('data-listing');
+      if (!confirm(act === 'hide' ? 'Hide this closed campaign from the website?' : 'Take this campaign off the website? It goes back to draft and stops taking applications. Putting it back needs approval.')) return;
+      el.disabled = true;
+      post('/api/website/edit', { action: act, campaignId: wid }).then(function (r) {
+        wl.msg = r.status === 200 && r.json.ok ? 'Done.' : failText(r, 'Not done.');
+        loadListing(ctx, wid); ctx.rerender(); ctx.announce(wl.msg);
+      }).catch(function () { wl.msg = 'No answer. Reload the page to check.'; ctx.rerender(); });
+    });
+    all('[data-send]', 'click', function (el) { sendList([el.getAttribute('data-id')], el.getAttribute('data-send') === '1'); });
+    all('[data-sel]', 'change', function (el) { var id = el.getAttribute('data-sel'); if (el.checked) ap.picked[id] = true; else delete ap.picked[id]; ctx.rerender(); });
+    all('[data-apfilter]', 'click', function (el) { ap.filter = el.getAttribute('data-apfilter'); ap.picked = {}; ctx.rerender(); });
+    on('#apAll', function () { shownRows().forEach(function (r) { if (r.id && (r.sent || r.canSend)) ap.picked[r.id] = true; }); ctx.rerender(); });
+    on('#apSend', function () { sendList(Object.keys(ap.picked), true); });
+    on('#apUnsend', function () { sendList(Object.keys(ap.picked), false); });
+    on('#blUrlCopy', function () {
+      var input = root.querySelector('#blUrl'), note = root.querySelector('#blUrlNote');
+      copyLink(function (msg) { if (note) note.textContent = msg; ctx.announce(msg); });
+      if (input) { input.focus(); input.select(); }
+    });
+    var urlBox = root.querySelector('#blUrl');
+    if (urlBox) urlBox.addEventListener('focus', function () { urlBox.select(); });
     on('#apLoad', function () {
       if (ap.busy) return;
       ap.busy = true; ap.msg = 'Loading applicants.'; ctx.rerender();
@@ -276,7 +417,10 @@
       ap.busy = true; ap.msg = 'Refreshing the brand list.'; ctx.rerender();
       getJson(BASE + '/applicants/refresh', { method: 'POST', headers: JSON_HEAD, body: '{}' }).then(function (r) {
         if (r.status === 200 && r.json.ok) {
-          return refreshSummary(ctx).then(function () { done('Brand list refreshed: ' + (r.json.count | 0) + ' applicants. The brand sees handles only.'); });
+          return getJson(BASE + '/applicants').then(function (a) {
+            if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; ap.state = 'ready'; }
+            return refreshSummary(ctx).then(function () { done('Statuses checked: ' + (r.json.count | 0) + ' on the brand list. The brand sees handles only.'); });
+          });
         }
         done(failText(r, 'The brand list could not be refreshed. Try again in a moment.'));
       }).catch(function () { done('The brand list could not be refreshed. Check your connection and try again.'); });
@@ -294,14 +438,19 @@
         done(failText(r, 'That did not work. Nothing was changed.'));
       }).catch(function () { done('That did not work. Check your connection and try again.'); });
     };
+    /* the link is always shown; copying says whether it worked */
+    var copyLink = function (say) {
+      var fail = function () { ap.linkNote = 'Could not copy. Select the link and press Ctrl+C (Cmd+C on Mac).'; say(ap.linkNote); };
+      if (!navigator.clipboard || !navigator.clipboard.writeText) return fail();
+      navigator.clipboard.writeText(ap.link).then(function () { ap.linkNote = 'Brand link copied.'; say(ap.linkNote); }, fail);
+    };
     var toClipboard = function (path) {
-      var url = location.origin + path;
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { ctx.announce('Brand link copied.'); }, function () { ctx.announce('Copy did not work. The link is ' + url); });
-      else ctx.announce('Copy did not work. The link is ' + url);
+      ap.link = location.origin + path; ap.linkNote = '';
+      copyLink(function (msg) { ctx.rerender(); ctx.announce(msg); });
     };
     var sel = ctx.data.selection || {};
     on('#blCreate', function () {
-      linkCall('/api/client-links', { campaignId: ID }, 'Creating the brand link.', 'Brand link created and copied. It is LOCKED until you open this campaign.',
+      linkCall('/api/client-links', { campaignId: ID }, 'Creating the brand link.', 'Brand link created. It is LOCKED until you open this campaign.',
         function (j) { if (j.path) toClipboard(j.path); return ''; });
     });
     on('#blJoin', function () {
@@ -321,17 +470,15 @@
       if (ap.busy) return;
       ap.busy = true; ap.msg = 'Copying the brand link.'; ctx.rerender();
       getJson('/api/client-links/' + encodeURIComponent(sel.linkId || '') + '/copy', { method: 'POST', headers: JSON_HEAD, body: '{}' }).then(function (r) {
-        if (r.status === 200 && r.json.ok && r.json.path) { toClipboard(r.json.path); return done('Brand link copied.'); }
-        if (r.status === 409 && r.json.code === 'regenerate') {
-          /* an older link cannot be shown again: one Regenerate, after a clear question, and Copy works from then on */
-          if (!confirm('This replaces the link you sent before. Continue?')) return done('Nothing was changed.');
-          return getJson('/api/client-links/' + encodeURIComponent(sel.linkId || '') + '/regenerate', { method: 'POST', headers: JSON_HEAD, body: '{}' }).then(function (g) {
-            if (g.status === 200 && g.json.ok && g.json.path) { toClipboard(g.json.path); return refreshSummary(ctx).then(function () { done('New brand link copied. The one sent before no longer works.'); }); }
-            done(failText(g, 'Could not make a new link.'));
-          });
-        }
-        done(failText(r, 'The brand link could not be copied.'));
+        if (r.status === 200 && r.json.ok && r.json.path) { done(''); return toClipboard(r.json.path); }
+        /* Copy never makes a new link: that is the Regenerate button only */
+        done(failText(r, 'The brand link could not be copied.') + ' The link you already sent still works.');
       }).catch(function () { done('The brand link could not be copied. Check your connection and try again.'); });
+    });
+    on('#blRegen', function () {
+      if (ap.busy || !confirm('Make a new brand link? The one you sent before stops working immediately.')) return;
+      linkCall('/api/client-links/' + encodeURIComponent(sel.linkId || '') + '/regenerate', {}, 'Making a new link.', 'New brand link made. The one sent before no longer works.',
+        function (j) { if (j.path) toClipboard(j.path); return ''; });
     });
     on('#apReopen', function () {
       if (ap.busy) return;

@@ -155,7 +155,21 @@ async function harness(opts) {
   const st = (path, o) => call(path, Object.assign({ user: 'staff' }, o));
   /* opened at creation unless a test says otherwise: these tests are about the choosing; locking is in campaign-tabs.test.mjs */
   const mintLink = async (cid, extra) => (await st('/api/client-links', { method: 'POST', body: Object.assign({ campaignId: cid || CAMP, open: true }, extra || {}) })).json;
-  const refresh = (cid) => st('/api/campaign-dash/' + (cid || CAMP) + '/applicants/refresh', { method: 'POST', body: {} });
+  const check = (cid) => st('/api/campaign-dash/' + (cid || CAMP) + '/applicants/refresh', { method: 'POST', body: {} });
+  const load = (cid) => st('/api/campaign-dash/' + (cid || CAMP) + '/applicants');
+  const send = (ids, sent, cid) => st('/api/campaign-dash/' + (cid || CAMP) + '/shortlist', { method: 'POST', body: { applicationIds: ids, sent: sent !== false } });
+  /* the "ready" step of most tests: the status check (for its refusals), then Send to brand for every
+     applicant still undecided */
+  const refresh = async (cid) => {
+    const first = await check(cid); if (first.status !== 200) return first;
+    const a = await load(cid); if (a.status !== 200) return a;
+    const s = await send(a.json.rows.filter((r) => r.canSend && r.status !== 'confirmed').map((r) => r.id), true, cid);
+    if (s.status !== 200) return s;
+    /* the list lock moves the version; tests count versions from a fresh brand list */
+    const sels = m.cols.campaign_selections;
+    if (sels) for (const [id, d] of sels.docs) if (d.state === 'open' && !Object.keys(d.choices || {}).length) sels.docs.delete(id);
+    return check(cid);
+  };
   /* a ready brand: link, refreshed list; returns the token and the brand's list */
   const ready = async () => {
     const link = await mintLink(); assert.ok(link.token, 'link minted');
@@ -165,7 +179,7 @@ async function harness(opts) {
     return { token: link.token, linkId: link.link.id, list: g.json };
   };
   const put = (token, tail, body, o) => call('/api/client/' + token + '/selection' + (tail || ''), Object.assign({ method: 'POST', body }, o || {}));
-  return { m, order, relayCalls, call, st, mintLink, refresh, ready, put, select, cv, clock: (ms) => { clock += ms; }, getDb: () => db, close: () => listener.close() };
+  return { m, order, relayCalls, call, st, mintLink, refresh, check, load, send, ready, put, select, cv, clock: (ms) => { clock += ms; }, getDb: () => db, close: () => listener.close() };
 }
 const json = (x) => JSON.stringify(x);
 const leaked = (x) => { const t = typeof x === 'string' ? x : json(x); return SENT.filter((s) => t.includes(s)); };
@@ -182,11 +196,11 @@ test('KEY: opaque, stable, per link; it does not contain or reveal the website i
   assert.ok(!a.includes(hex(1).slice(0, 8)));
 });
 
-test('BRAND LIST (pure): handles and public numbers only, nothing else; test, rejected, withdrawn, confirmed and removed are not on it', () => {
+test('BRAND LIST (pure): handles and public numbers only, nothing else; test, rejected, withdrawn and removed are not on it; approved is marked', () => {
   SENT.length = 0;
   const items = sampleApps().concat([app(9, { campaignRemoved: true }), app(1)]);   /* a removed one, and a duplicate id */
   const list = SEL.buildBrandApplicants(items, 'salt');
-  assert.deepEqual(list.map((a) => a.handle), ['@sample_handle1', '@sample_handle2', '@sample_handle3', 'Applicant 4'], 'unreadable handle becomes a numbered label, duplicates dropped');
+  assert.deepEqual(list.map((a) => a.handle), ['@sample_handle1', '@sample_handle2', '@sample_handle3', '@sample_handle7', 'Applicant 5'], 'unreadable handle becomes a numbered label, duplicates dropped');
   list.forEach((a) => { assert.deepEqual(Object.keys(a).sort(), SEL.BRAND_APPLICANT_FIELDS.filter((k) => k !== 'choice').sort()); });
   assert.deepEqual(leaked(list), [], 'no personal sentinel reached the brand list');
   const keys = keysDeep(list); NO_PERSONAL.forEach((k) => assert.ok(!keys.has(k), 'personal key on the brand list: ' + k));
@@ -194,7 +208,8 @@ test('BRAND LIST (pure): handles and public numbers only, nothing else; test, re
   assert.deepEqual(list[0].contentTypes, ['Reel', 'Story']);
   assert.equal(list[0].secondaryUsage, false); assert.equal(list[1].secondaryUsage, true);
   assert.equal(list[0].igUrl, 'https://www.instagram.com/sample_handle1/');
-  assert.equal(list[3].igUrl, '', 'a label has no profile link');
+  assert.equal(list[4].igUrl, '', 'a label has no profile link');
+  assert.deepEqual(list.map((a) => a.vivelyConfirmed), [false, false, false, true, false]);
   assert.ok(!json(list).includes('SENT_notahandle') && !json(list).includes('SENT_realname'), 'text that is not a handle never becomes one');
 });
 
@@ -263,7 +278,7 @@ test('LINK: saving websiteCampaignId checks the format, asks the website, refuse
 });
 
 /* ================= slice 3: staff applicants table ================= */
-test('APPLICANTS (staff table): staff only; the access record is written BEFORE any personal detail is read; full details, no website id', async () => {
+test('APPLICANTS (staff table): staff only; the access record is written BEFORE any personal detail is read; full details', async () => {
   const h = await harness();
   try {
     const link = await h.mintLink();
@@ -281,10 +296,10 @@ test('APPLICANTS (staff table): staff only; the access record is written BEFORE 
     const row = r.json.rows[0];
     assert.match(row.fullName, /^SENT_full1/); assert.match(row.email, /@example\.test$/); assert.match(row.phone, /^SENT_phone1/); assert.match(row.nationality, /^SENT_nat1/);
     assert.match(row.kakao, /^SENT_kakao1/); assert.equal(row.followers, 1000); assert.equal(row.preferredDate, '2026-12-11'); assert.equal(row.secondaryUsage, false);
-    assert.ok(!('id' in row) && !json(r.json).includes(hex(1)), 'the website id is not sent to the browser');
+    assert.equal(row.id, hex(1), 'staff get the application id: Send to brand and the approval page use it');
     assert.match(row.key, SEL.KEY_RE);
-    assert.equal(r.json.rows.find((x) => x.status === 'rejected').onBrandList, false);
-    assert.equal(r.json.rows[0].onBrandList, true);
+    assert.equal(r.json.rows.find((x) => x.status === 'rejected').canSend, false);
+    assert.deepEqual([r.json.rows[0].canSend, r.json.rows[0].sent], [true, false]);
     /* the call to the relay: this campaign only, test applications hidden, a read action only */
     const c = h.relayCalls.find((x) => x.kind === 'people').raw;
     assert.deepEqual(c, { action: 'applications', forCampaign: WID, includeTest: false, sort: 'created_asc', page: 1 });
@@ -358,14 +373,14 @@ test('REFRESH: the stored list is the brand-safe list (sentinels absent from eve
     const r = await h.refresh();
     assert.equal(r.status, 200, r.text);
     assert.equal(r.json.count, 4);
-    const stored = [...h.m.cols.campaign_applicants.docs.values()];
-    assert.equal(stored.length, 1);
-    assert.deepEqual(leaked(stored), [], 'no personal sentinel in the stored list');
-    const keys = keysDeep(stored); NO_PERSONAL.forEach((k) => assert.ok(!keys.has(k), 'personal key stored: ' + k));
-    for (const col of Object.values(h.m.cols)) if (col.name !== 'campaign_applicants') assert.deepEqual(leaked([...col.docs.values()].map((d) => { const c = structuredClone(d); return c; })).filter((s) => !/SENT_brand/.test(s)), [], col.name + ' holds personal data');
-    const first = stored[0].items.map((a) => a.key);
+    const stored = [...h.m.cols.campaign_shortlist.docs.values(), ...h.m.cols.campaign_pool.docs.values()];
+    assert.equal(stored.length, 2);
+    assert.deepEqual(leaked(stored), [], 'no personal sentinel in the stored lists');
+    const keys = keysDeep(stored); NO_PERSONAL.filter((k) => k !== 'id').forEach((k) => assert.ok(!keys.has(k), 'personal key stored: ' + k));
+    for (const col of Object.values(h.m.cols)) assert.deepEqual(leaked([...col.docs.values()]).filter((s) => !/SENT_brand/.test(s)), [], col.name + ' holds personal data');
+    const first = stored[0].entries.map((e) => e.id);
     await h.refresh();
-    assert.deepEqual([...h.m.cols.campaign_applicants.docs.values()][0].items.map((a) => a.key), first, 'keys survive a refresh');
+    assert.deepEqual([...h.m.cols.campaign_shortlist.docs.values()][0].entries.map((e) => e.id), first, 'the sent list survives a second check');
     const lk = [...h.m.cols.client_links.docs.values()][0];
     assert.ok(lk.keySalt && lk.keySalt.length >= 40, 'the salt lives on the link row only');
     const pub = await h.st('/api/client-links');
@@ -454,7 +469,7 @@ test('BRAND WRITE: refused for a creator not on THIS link\'s list, a bad enum, e
     /* an unknown token writes nothing and says the same thing as every other bad link */
     const u = await h.put('x'.repeat(30), '', { version: 0, changes: [{ key: a, choice: 'accept' }] });
     assert.equal(u.status, 404);
-    assert.ok(!h.m.cols.selection_events || h.m.cols.selection_events.docs.size === 0, 'refused writes leave no attempt row');
+    assert.ok(!h.m.cols.selection_events || ![...h.m.cols.selection_events.docs.values()].some((e) => e.by === 'brand'), 'refused writes leave no attempt row');
   } finally { h.close(); }
 });
 
@@ -607,7 +622,7 @@ test('WIRING: server.js gives the brand selection routes their own 4 KB parser B
   assert.match(t, /app\.use\("\/api\/client\/:token\/selection"/);
   assert.match(t, /campaignSelect\.mountBrand\(app\)/);
   assert.match(t, /getWebsite: \(\) => websiteRelay/);
-  assert.match(t, /websiteRelay = websiteApi\.mountWebsiteApi\(app, \{ requireStaff \}\)/);
+  assert.match(t, /websiteRelay = websiteApi\.mountWebsiteApi\(app, \{ requireStaff,/);
 });
 
 test('FILES: the new server code and the page hold no email address, no hard-coded site address and no website write route', () => {
@@ -640,7 +655,7 @@ test('TABS + CHOICES: each campaign of a link has its own list, choices and vers
     assert.equal(lockedGet.status, 423); assert.deepEqual(leaked(lockedGet.text), []); assert.ok(!lockedGet.text.includes('applicants'));
     const lockedPut = await h.call(tq('/api/client/' + one.token + '/selection'), { method: 'POST', body: { version: 0, changes: [{ key: 'AAAAAAAAAAAAAAAA', choice: 'accept' }] } });
     assert.equal(lockedPut.status, 423);
-    assert.ok(!h.m.cols.selection_events || h.m.cols.selection_events.docs.size === 0, 'a refused write on a locked tab left no trace of a change');
+    assert.ok(!h.m.cols.selection_events || ![...h.m.cols.selection_events.docs.values()].some((e) => e.by === 'brand'), 'a refused write on a locked tab left no trace of a change');
     assert.equal((await h.call('/api/client/' + one.token + '/selection?tab=nope')).status, 404);
     /* open B: its own list, version 0, headcount 2 */
     assert.equal((await h.st('/api/client-links/' + one.link.id + '/open', { method: 'POST', body: { campaignId: CAMP2, open: true } })).status, 200);

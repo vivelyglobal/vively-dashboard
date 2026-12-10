@@ -2,18 +2,23 @@
 /* ===================================================================
    Brand selection (slices 3 and 4 of the campaign dashboard).
 
-   The brand sees the creators who APPLIED for its campaign, by Instagram
-   handle only, and marks each one Accept / Optional / Reject. That choice is a
+   The brand sees the applicants the team has SENT to it ("Send to brand"), by
+   Instagram handle only, and marks each one Accept / Optional / Reject. That choice is a
    RECOMMENDATION shown to the Vively team. Nothing here confirms a creator,
    writes to the website or sends an email (the team confirms later).
 
-   Three small collections of its own. None is the workspace document and none
+   Small collections of its own. None is the workspace document and none
    holds a name, email, phone, Kakao, gender, nationality or address:
 
-     campaign_applicants   one per brand link: the brand-safe list of applicants
-                           (an opaque key, handle, public numbers) plus when it
-                           was refreshed. Built by staff only, from the website
-                           applications read through the existing gated relay.
+     campaign_pool         one per campaign: the brand-safe fields of every
+                           applicant, kept when staff load the applicants, so
+                           "Send to brand" needs no second read of the website.
+     campaign_shortlist    one per campaign: the applicants the team sent to the
+                           brand. THE BRAND LIST IS EXACTLY THIS (minus rejected
+                           and withdrawn). Sending changes nothing on the website
+                           and emails nobody.
+     campaign_applicants   lists made before "Send to brand" existed. Read only
+                           when such a list was already sent by the brand.
      campaign_selections   one per brand link: the brand's choices by key, a
                            version number and the state below.
      selection_events      append-only: one row per attempt to change anything.
@@ -25,6 +30,10 @@
         +----- staff reopen (from sent or change_requested) --+
 
      - brand choice writes and send need state "open"; anything else is 423
+     - the team can send or remove applicants only while the list is "open"; after
+       the brand has sent, the team must press Reopen first (409). A rejection or
+       withdrawal still drops that creator, in any state.
+     - send is refused when Confirmed is more than the places (0 = no limit)
      - brand request-change needs state "sent" (a repeat is a harmless 200)
      - every write names the version the page last saw; a stale page is 409
      - the version check and the state check are ONE atomic update, so a send
@@ -48,14 +57,18 @@ const CHOICES = ["accept", "optional", "reject"];
 const KEY_RE = /^[A-Za-z0-9_-]{16}$/;
 const MAX_CHANGES = 50;
 const MAX_APPLICANTS = 500;
-/* Website application statuses a brand may still choose between. Anything
-   already decided (approved, rejected, done, confirmed) or withdrawn is not on
-   the brand's list. ASSUMED: "selected" has not been confirmed yet. */
+/* Website application statuses a brand may still choose between, and those Vively has already
+   approved (shown as confirmed, not changeable). Rejected and withdrawn are never on the list.
+   ASSUMED: "selected" has not been confirmed yet. */
 const OPEN_STATUSES = ["pending", "applied", "under_review", "shortlisted", "selected"];
+const CONFIRMED_STATUSES = ["approved", "done", "confirmed"];
+const APP_ID_RE = /^[a-f0-9]{24}$/;
+/* a list change that is still being written blocks brand writes for at most this long */
+const BUSY_MS = 30000;
 const STATES = ["open", "sent", "change_requested"];
 
 /* exactly what a brand may receive. Pinned by tests. */
-const BRAND_APPLICANT_FIELDS = ["key", "handle", "igUrl", "followers", "preferredDate", "preferredTime", "contentTypes", "secondaryUsage", "otherSns", "choice"];
+const BRAND_APPLICANT_FIELDS = ["key", "handle", "igUrl", "followers", "preferredDate", "preferredTime", "contentTypes", "secondaryUsage", "otherSns", "vivelyConfirmed", "choice"];
 const BRAND_SELECTION_FIELDS = ["ok", "version", "state", "headcount", "builtAt", "sentAt", "changeRequestedAt", "counts", "applicants"];
 const BRAND_COUNT_FIELDS = ["accept", "optional", "reject", "none"];
 
@@ -75,7 +88,7 @@ function applicantKey(salt, applicationId) {
   return crypto.createHmac("sha256", String(salt)).update("applicant|" + String(applicationId)).digest("base64url").slice(0, 16);
 }
 
-const brandEligible = (r) => r && r.isTest !== true && r.campaignRemoved !== true && OPEN_STATUSES.indexOf(r.status) !== -1;
+const brandEligible = (r) => !!r && r.isTest !== true && r.campaignRemoved !== true && (OPEN_STATUSES.indexOf(r.status) !== -1 || CONFIRMED_STATUSES.indexOf(r.status) !== -1);
 
 function platformNames(item) {
   const names = F.snsPlatforms(item.otherSns);
@@ -84,39 +97,46 @@ function platformNames(item) {
   return names.slice(0, 8);
 }
 
-/* One applicant as a brand may receive it. `items` come from the website
-   relay (already cut down to a fixed field list); everything not named here is
-   dropped, so a name or number cannot ride along. */
+/* The brand-safe fields of one application. Everything not named here is dropped, so a name or
+   number cannot ride along. */
+function brandItem(r) {
+  const bare = CV.igHandle(r.instagram);
+  const followers = Math.floor(Number(r.instagramFollowers));
+  const types = Array.isArray(r.creatorContentTypes) && r.creatorContentTypes.length ? r.creatorContentTypes.join(", ") : r.contentType;
+  return {
+    handle: bare ? "@" + bare : "",
+    igUrl: bare ? "https://www.instagram.com/" + bare + "/" : "",
+    followers: Number.isFinite(followers) && followers > 0 && followers < 1e10 ? followers : 0,
+    preferredDate: day(r.preferredVisitDate),
+    preferredTime: hhmm(r.preferredVisitTime),
+    contentTypes: F.contentFormats(types),
+    secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null,
+    otherSns: platformNames(r),
+    vivelyConfirmed: CONFIRMED_STATUSES.indexOf(r.status) !== -1
+  };
+}
+
+/* numbered labels for a handle that could not be read, in the stored order */
+const labelled = (list) => list.map((a, i) => (a.handle ? a : Object.assign({}, a, { handle: "Applicant " + (i + 1) })));
+
+/* Applications as a brand may receive them. `items` come from the website relay. */
 function buildBrandApplicants(items, salt) {
   const list = (Array.isArray(items) ? items : []).filter(brandEligible).slice(0, MAX_APPLICANTS);
   const seen = new Set(), out = [];
   list.forEach((r) => {
     if (!r.id || seen.has(r.id)) return;
     seen.add(r.id);
-    const bare = CV.igHandle(r.instagram);
-    const followers = Math.floor(Number(r.instagramFollowers));
-    const types = Array.isArray(r.creatorContentTypes) && r.creatorContentTypes.length ? r.creatorContentTypes.join(", ") : r.contentType;
-    out.push({
-      key: applicantKey(salt, r.id),
-      handle: bare ? "@" + bare : "",
-      igUrl: bare ? "https://www.instagram.com/" + bare + "/" : "",
-      followers: Number.isFinite(followers) && followers > 0 && followers < 1e10 ? followers : 0,
-      preferredDate: day(r.preferredVisitDate),
-      preferredTime: hhmm(r.preferredVisitTime),
-      contentTypes: F.contentFormats(types),
-      secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null,
-      otherSns: platformNames(r)
-    });
+    out.push(Object.assign({ key: applicantKey(salt, r.id) }, brandItem(r)));
   });
-  /* numbered labels for a handle that could not be read, in the stored order */
-  out.forEach((a, i) => { if (!a.handle) a.handle = "Applicant " + (i + 1); });
-  return out;
+  return labelled(out);
 }
 
 const emptyCounts = () => ({ accept: 0, optional: 0, reject: 0, none: 0 });
+/* a creator Vively has already approved takes a place whatever the brand marked */
+const choiceFor = (a, choices) => (a.vivelyConfirmed ? "accept" : choices && CHOICES.indexOf(choices[a.key]) !== -1 ? choices[a.key] : "none");
 function countChoices(applicants, choices) {
   const c = emptyCounts();
-  (applicants || []).forEach((a) => { const k = choices && CHOICES.indexOf(choices[a.key]) !== -1 ? choices[a.key] : "none"; c[k]++; });
+  (applicants || []).forEach((a) => { c[choiceFor(a, choices)]++; });
   return c;
 }
 
@@ -124,7 +144,7 @@ function countChoices(applicants, choices) {
 function brandSelection(snap, sel, headcount) {
   const choices = (sel && isObj(sel.choices)) ? sel.choices : {};
   const state = sel && STATES.indexOf(sel.state) !== -1 ? sel.state : "open";
-  const applicants = (snap.items || []).map((a) => pick(Object.assign({}, pick(a, BRAND_APPLICANT_FIELDS), { choice: CHOICES.indexOf(choices[a.key]) !== -1 ? choices[a.key] : "none" }), BRAND_APPLICANT_FIELDS));
+  const applicants = (snap.items || []).map((a) => pick(Object.assign({}, pick(a, BRAND_APPLICANT_FIELDS), { vivelyConfirmed: !!a.vivelyConfirmed, choice: choiceFor(a, choices) }), BRAND_APPLICANT_FIELDS));
   return pick({
     ok: true,
     version: sel && Number.isInteger(sel.version) ? sel.version : 0,
@@ -175,7 +195,8 @@ function createCampaignSelect(deps) {
     const client = await deps.getMongoClient();
     const d = client.db(deps.MONGODB_DB);
     return { links: base.links, views: base.views, applicants: d.collection("campaign_applicants"),
-      selections: d.collection("campaign_selections"), events: d.collection("selection_events") };
+      selections: d.collection("campaign_selections"), events: d.collection("selection_events"),
+      pool: d.collection("campaign_pool"), shortlist: d.collection("campaign_shortlist") };
   }
 
   async function event(c, row) {
@@ -191,9 +212,9 @@ function createCampaignSelect(deps) {
     return (again && again.keySalt) || null;
   }
 
-  /* `ctx` is { link, member, rid }: every stored list and choice is keyed by rid (the primary
+  /* `ctx` is { link, member, rid }: every stored choice is keyed by rid (the primary
      campaign keeps the link id; the others are "<link id>:<campaign id>"), so two campaigns of
-     one link never share a list. */
+     one link never share choices. */
   async function loadSelection(c, ctx) {
     let sel = await c.selections.findOne({ _id: ctx.rid });
     if (!sel) {
@@ -202,6 +223,21 @@ function createCampaignSelect(deps) {
       sel = await c.selections.findOne({ _id: ctx.rid });
     }
     return sel;
+  }
+
+  const visible = (doc) => (doc && Array.isArray(doc.entries) ? doc.entries.filter((e) => !e.hidden) : []);
+
+  /* the list a brand sees for one campaign of a link, or null when there is none */
+  async function listFor(c, ctx, sel) {
+    const doc = await c.shortlist.findOne({ _id: ctx.member.campaignId });
+    if (doc) {
+      const salt = await ensureSalt(c, ctx.link);
+      if (!salt) return null;
+      return { builtAt: doc.updatedAt || null, items: labelled(visible(doc).map((e) => Object.assign({ key: applicantKey(salt, e.id) }, e.item))) };
+    }
+    if (!sel || sel.state === "open") return null;
+    const old = await c.applicants.findOne({ _id: ctx.rid });
+    return old && Array.isArray(old.items) ? old : null;
   }
 
   /* ---------------- brand side ---------------- */
@@ -232,9 +268,12 @@ function createCampaignSelect(deps) {
     /* LOCKED: checked here on every request. Nothing about a locked campaign is read or sent. */
     if (!member.open) { res.status(423).json({ locked: true, error: "This page is locked. Contact Vively for more details." }); return null; }
     const rid = CV.viewIdOf(link, member);
-    const snap = await c.applicants.findOne({ _id: rid });
-    if (!snap || !Array.isArray(snap.items)) { res.status(404).json(NOT_FOUND); return null; }
-    return { c, link, member, rid, snap };
+    /* choices are read BEFORE the list: if the team changes the list in between, the page holds an
+       old version and its next write is refused as stale */
+    const sel = await c.selections.findOne({ _id: rid });
+    const snap = await listFor(c, { link, member, rid }, sel);
+    if (!snap) { res.status(404).json(NOT_FOUND); return null; }
+    return { c, link, member, rid, snap, sel };
   }
 
   async function headcountOf(c, rid) {
@@ -256,11 +295,12 @@ function createCampaignSelect(deps) {
     } else if (sel.state !== "open") {
       return res.status(423).json({ error: "This list is locked. Ask Vively to reopen it if you need to change it.", state: sel.state, version: sel.version });
     }
-    if (action !== "request_change" && parsed.version !== sel.version) {
+    const busy = sel.listBusyAt && now() - Date.parse(sel.listBusyAt) < BUSY_MS;
+    if (action !== "request_change" && (busy || parsed.version !== sel.version)) {
       return res.status(409).json({ error: "This list changed in another window. Reload the page.", version: sel.version, state: sel.state });
     }
-    const built = build(sel, snap);
-    if (built.error) return res.status(400).json({ error: built.error });
+    const built = await build(sel, snap, ctx);
+    if (built.error) return res.status(400).json(Object.assign({ error: built.error }, built.extra || {}));
     const base = { linkId: link._id, campaignId: ctx.member.campaignId, by: "brand", action, fromVersion: sel.version, ipHash: ipHash(req) };
     if (!await event(c, Object.assign(base, built.eventExtra || {}, { outcome: "attempt" }))) {
       return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
@@ -292,9 +332,8 @@ function createCampaignSelect(deps) {
     app.get("/api/client/:token/selection", json(async (req, res) => {
       const ctx = await brandContext(req, res);
       if (!ctx) return;
-      /* a read never creates anything: no stored choices yet means an open, empty list */
-      const sel = await ctx.c.selections.findOne({ _id: ctx.rid });
-      return res.json(brandSelection(ctx.snap, sel, await headcountOf(ctx.c, ctx.rid)));
+      /* no stored choices yet means an open, empty list */
+      return res.json(brandSelection(ctx.snap, ctx.sel, await headcountOf(ctx.c, ctx.rid)));
     }));
 
     app.post("/api/client/:token/selection", json(async (req, res) => {
@@ -304,6 +343,8 @@ function createCampaignSelect(deps) {
       return brandWrite(req, res, "set", p, (sel, snap) => {
         const keys = new Set((snap.items || []).map((a) => a.key));
         if (p.changes.some((x) => !keys.has(x.key))) return { error: "That creator is not on this list." };
+        const fixed = new Set((snap.items || []).filter((a) => a.vivelyConfirmed).map((a) => a.key));
+        if (p.changes.some((x) => fixed.has(x.key))) return { error: "Vively has already confirmed this creator." };
         const choices = Object.assign({}, isObj(sel.choices) ? sel.choices : {});
         p.changes.forEach((x) => { if (x.choice === "none") delete choices[x.key]; else choices[x.key] = x.choice; });
         return { set: { choices }, eventExtra: { changes: p.changes } };
@@ -314,9 +355,20 @@ function createCampaignSelect(deps) {
       if (!needJson(req, res)) return;
       const p = parseVersionOnly(req.body);
       if (!p.ok) return res.status(400).json({ error: "That request was not understood." });
-      return brandWrite(req, res, "send", p, (sel, snap) => {
+      return brandWrite(req, res, "send", p, async (sel, snap, ctx) => {
         const counts = countChoices(snap.items, sel.choices);
         if (!counts.accept) return { error: "Accept at least one creator before sending." };
+        /* places: 0 or unknown means no limit. Creators Vively already approved take places, but
+           they alone never stop a send: only the brand's own Confirmed can be taken back. */
+        const places = await headcountOf(ctx.c, ctx.rid);
+        const approved = (snap.items || []).filter((a) => a.vivelyConfirmed).length;
+        if (places > 0 && counts.accept > places && counts.accept > approved) {
+          return {
+            error: "You marked " + counts.accept + " as Confirmed but there are only " + places + " places. Move some to Optional (backup) or Rejected, then send.",
+            extra: { code: "over_headcount", accept: counts.accept, headcount: places,
+              errorKo: "확정으로 선택한 인원(" + counts.accept + "명)이 모집 인원(" + places + "명)보다 많습니다. 일부를 예비나 거절로 옮긴 뒤 보내 주세요." }
+          };
+        }
         return { set: { state: "sent", sentAt: iso(), sentCounts: counts, changeRequestedAt: null }, eventExtra: { counts } };
       });
     }));
@@ -347,6 +399,7 @@ function createCampaignSelect(deps) {
     if (!c) return null;
     const nm = (id, stored) => CV.plainText(stored || (nameOf ? nameOf(id) : "") || "", 100) || "Campaign";
     const found = await findFor(c, campaignId);
+    const sentCount = visible(await c.shortlist.findOne({ _id: campaignId })).length;
     if (!found) {
       /* not on any link: which active links could it join? */
       const all = await c.links.find({}).toArray();
@@ -354,17 +407,17 @@ function createCampaignSelect(deps) {
         const ms = CV.membersOf(l), first = ms[0];
         return { linkId: l._id, label: nm(first.campaignId, first.name), campaigns: ms.length };
       });
-      return { hasLink: false, linkActive: false, hasSnapshot: false, state: "open", version: 0, counts: emptyCounts(), joinable };
+      return { hasLink: false, linkActive: false, hasSnapshot: false, sentCount, state: "open", version: 0, counts: emptyCounts(), joinable };
     }
     const { link, member, rid } = found;
-    const snap = await c.applicants.findOne({ _id: rid });
     const sel = await c.selections.findOne({ _id: rid });
+    const snap = await listFor(c, found, sel);
     const state = sel && STATES.indexOf(sel.state) !== -1 ? sel.state : "open";
     return {
       hasLink: true, linkId: link._id, linkActive: CV.linkStatus(link, now()) === "active", copyable: !!link.tokenSeed,
       open: !!member.open, primary: member.campaignId === link.campaignId,
       members: CV.membersOf(link).map((m) => ({ campaignId: m.campaignId, name: nm(m.campaignId, m.name), open: !!m.open, primary: m.campaignId === link.campaignId })),
-      hasSnapshot: !!snap, snapshotAt: (snap && snap.builtAt) || null,
+      hasSnapshot: !!snap, snapshotAt: (snap && snap.builtAt) || null, sentCount,
       state, version: sel && Number.isInteger(sel.version) ? sel.version : 0,
       sentAt: state === "open" ? null : (sel && sel.sentAt) || null,
       changeRequestedAt: state === "change_requested" ? (sel && sel.changeRequestedAt) || null : null,
@@ -384,22 +437,136 @@ function createCampaignSelect(deps) {
     return { hasLink: !!salt, keyOf: (id) => (salt ? applicantKey(salt, id) : ""), choiceOf: (k) => (CHOICES.indexOf(choices[k]) !== -1 ? choices[k] : "none") };
   }
 
-  /* Replace the brand-safe list for this campaign's link. `items` are website
-     applications from the relay. Returns { status, json }. */
-  async function writeSnapshot(campaignId, items, actor) {
+  /* ---------------- the sent list ---------------- */
+  const SENT_LOCKED = { status: 409, json: { ok: false, code: "brand_sent", error: "The brand has already sent its selection. Press Reopen for brand first, then change the list." } };
+  const NO_DB = { status: 503, json: { error: "Database not configured on the server yet." } };
+
+  /* changes one campaign's sent list; `change` returns the new entries. Retried when two staff
+     write at the same moment. */
+  async function mutate(c, campaignId, wid, change) {
+    for (let i = 0; i < 5; i++) {
+      const doc = await c.shortlist.findOne({ _id: campaignId });
+      const entries = change(doc && (!wid || doc.wid === wid) ? doc.entries.slice() : []);
+      const set = { entries, updatedAt: iso() };
+      if (wid) set.wid = wid;
+      if (doc) {
+        const r = await c.shortlist.updateOne({ _id: campaignId, rev: doc.rev }, { $set: set, $inc: { rev: 1 } });
+        if (r && r.matchedCount === 1) return entries;
+      } else {
+        try { await c.shortlist.insertOne(Object.assign({ _id: campaignId, rev: 1 }, set)); return entries; }
+        catch (err) { if (!(err && err.code === 11000)) throw err; }
+      }
+    }
+    throw new Error("sent list busy");
+  }
+
+  /* Runs a list change so that a brand send cannot slip in between: the version moves before and
+     after, and writes are refused while it runs. With `needOpen`, returns null (nothing done) when
+     the brand's list is not open. */
+  async function withListLock(c, found, needOpen, run) {
+    if (!found) return run();
+    await loadSelection(c, found);
+    const claim = await c.selections.updateOne({ _id: found.rid, state: "open" }, { $set: { listBusyAt: iso() }, $inc: { version: 1 } });
+    if (!claim || claim.matchedCount !== 1) return needOpen ? null : run();
+    try { return await run(); }
+    finally { await c.selections.updateOne({ _id: found.rid }, { $set: { listBusyAt: null }, $inc: { version: 1 } }); }
+  }
+
+  /* keeps the brand-safe fields of every applicant just read, then brings the sent list up to
+     date: rejected and withdrawn drop off, approved are marked. `items` come from the relay. */
+  async function sync(campaignId, wid, items, truncated) {
     const c = await cols();
-    if (!c) return { status: 503, json: { error: "Database not configured on the server yet." } };
+    if (!c) return NO_DB;
+    const rows = (Array.isArray(items) ? items : []).filter((r) => r && APP_ID_RE.test(r.id));
+    const pool = rows.slice(0, MAX_APPLICANTS).map((r) => ({ id: r.id, eligible: brandEligible(r), item: brandItem(r) }));
+    await c.pool.updateOne({ _id: campaignId }, { $set: { wid, at: iso(), items: pool } }, { upsert: true });
+    const byId = new Map(pool.map((p) => [p.id, p]));
+    const apply = (entries) => entries.map((e) => {
+      const p = byId.get(e.id);
+      if (!p) return truncated || e.hidden ? e : Object.assign({}, e, { hidden: true });
+      return Object.assign({}, e, { hidden: !p.eligible, item: p.item });
+    });
+    const doc = await c.shortlist.findOne({ _id: campaignId });
+    let entries = doc && doc.wid === wid ? doc.entries : [];
+    if (doc && (doc.wid !== wid || JSON.stringify(apply(doc.entries)) !== JSON.stringify(doc.entries))) {
+      entries = await withListLock(c, await findFor(c, campaignId), false, () => mutate(c, campaignId, wid, apply));
+    }
+    return { status: 200, json: { ok: true, count: entries.filter((e) => !e.hidden).length, builtAt: iso() } };
+  }
+
+  /* the "check statuses" button: the same sync, for a campaign that has a working brand link */
+  async function refreshCheck(campaignId) {
+    const c = await cols();
+    if (!c) return NO_DB;
     const found = await findFor(c, campaignId);
     if (!found) return { status: 409, json: { error: "This campaign has no brand link yet. Create one or add it to a link first." } };
-    const { link, rid } = found;
-    if (CV.linkStatus(link, now()) !== "active") return { status: 409, json: { error: "The brand link is turned off or has expired. Regenerate it first." } };
-    const salt = await ensureSalt(c, link);
-    if (!salt) return { status: 502, json: { error: "Could not prepare the brand list." } };
-    const list = buildBrandApplicants(items, salt);
-    const builtAt = iso();
-    /* allowed while the campaign is locked: the list is prepared, and still not served until the team opens it */
-    await c.applicants.updateOne({ _id: rid }, { $set: { campaignId, builtAt, builtBy: String(actor || "").slice(0, 120), items: list } }, { upsert: true });
-    return { status: 200, json: { ok: true, count: list.length, builtAt } };
+    if (CV.linkStatus(found.link, now()) !== "active") return { status: 409, json: { error: "The brand link is turned off or has expired. Regenerate it first." } };
+    return null;
+  }
+
+  /* STAFF "Send to brand" / "Remove". Dashboard only: no website write, no email. */
+  async function setSent(campaignId, wid, ids, on, actor) {
+    const c = await cols();
+    if (!c) return NO_DB;
+    const pool = await c.pool.findOne({ _id: campaignId });
+    if (!pool || pool.wid !== wid) return { status: 409, json: { ok: false, code: "not_loaded", error: "Load applicants first." } };
+    const byId = new Map(pool.items.map((p) => [p.id, p]));
+    const wanted = [...new Set(ids)].filter((id) => !on || (byId.has(id) && byId.get(id).eligible));
+    if (!wanted.length) return { status: 400, json: { ok: false, error: "None of those applicants can be sent. Rejected, withdrawn and test applications stay off the brand list." } };
+    const found = await findFor(c, campaignId);
+    const sel = found && await c.selections.findOne({ _id: found.rid });
+    if (sel && sel.state !== "open") return SENT_LOCKED;
+    const base = { linkId: found ? found.link._id : null, campaignId, by: String(actor || "").slice(0, 120), action: on ? "send_to_brand" : "remove_from_brand", applicationIds: wanted };
+    if (!await event(c, Object.assign({}, base, { outcome: "attempt" }))) return { status: 502, json: { error: "The change could not be recorded, so nothing was saved. Try again." } };
+    const entries = await withListLock(c, found, true, () => mutate(c, campaignId, wid, (list) => {
+      const rest = list.filter((e) => wanted.indexOf(e.id) === -1);
+      if (!on) return rest;
+      const had = new Map(list.map((e) => [e.id, e]));
+      /* an entry already there keeps its place */
+      const kept = list.map((e) => (wanted.indexOf(e.id) === -1 ? e : Object.assign({}, e, { hidden: false, item: byId.get(e.id).item })));
+      return kept.concat(wanted.filter((id) => !had.has(id)).map((id) => ({ id, hidden: false, item: byId.get(id).item }))).slice(0, MAX_APPLICANTS);
+    }));
+    if (!entries) { await event(c, Object.assign({}, base, { outcome: "refused" })); return SENT_LOCKED; }
+    const sentIds = entries.filter((e) => !e.hidden).map((e) => e.id);
+    return { status: 200, json: { ok: true, changed: wanted.length, skipped: new Set(ids).size - wanted.length, sentIds } };
+  }
+
+  async function sentIds(campaignId) {
+    const c = await cols();
+    return new Set(c ? visible(await c.shortlist.findOne({ _id: campaignId })).map((e) => e.id) : []);
+  }
+
+  /* an approve / reject made from this dashboard reaches the brand list at once */
+  async function onDecision(applicationId, status) {
+    const c = await cols();
+    if (!c || !APP_ID_RE.test(String(applicationId))) return;
+    const eligible = status !== "rejected" && status !== "withdrawn";
+    const confirmed = CONFIRMED_STATUSES.indexOf(status) !== -1;
+    const apply = (list) => list.map((e) => (e.id === applicationId
+      ? Object.assign({}, e, { hidden: !eligible, item: Object.assign({}, e.item, { vivelyConfirmed: confirmed }) }) : e));
+    for (const pool of await c.pool.find({}).toArray()) {
+      if (!pool.items.some((p) => p.id === applicationId)) continue;
+      await c.pool.updateOne({ _id: pool._id }, { $set: { items: pool.items.map((p) => (p.id === applicationId
+        ? { id: p.id, eligible, item: Object.assign({}, p.item, { vivelyConfirmed: confirmed }) } : p)) } });
+    }
+    for (const doc of await c.shortlist.find({}).toArray()) {
+      if (!doc.entries.some((e) => e.id === applicationId)) continue;
+      await withListLock(c, await findFor(c, doc._id), false, () => mutate(c, doc._id, doc.wid, apply));
+    }
+  }
+
+  /* the campaign was pointed at another website campaign: the old applicants must not stay listed.
+     Returns false (and changes nothing) when the brand has already sent that list. */
+  async function clearList(campaignId, dryRun) {
+    const c = await cols();
+    if (!c) return true;
+    const doc = await c.shortlist.findOne({ _id: campaignId });
+    if (!doc || !doc.entries.length) return true;
+    const found = await findFor(c, campaignId);
+    const sel = found && await c.selections.findOne({ _id: found.rid });
+    if (sel && sel.state !== "open") return false;
+    if (dryRun) return true;
+    return !!await withListLock(c, found, true, () => mutate(c, campaignId, null, () => []));
   }
 
   /* staff: let the brand change a sent list again */
@@ -425,11 +592,11 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, summary, keyring, writeSnapshot, reopen, onLinkGone, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {
   createCampaignSelect, applicantKey, buildBrandApplicants, brandSelection, countChoices, parseChange, parseVersionOnly, brandEligible,
-  CHOICES, STATES, OPEN_STATUSES, KEY_RE, MAX_CHANGES, MAX_APPLICANTS,
+  CHOICES, STATES, OPEN_STATUSES, CONFIRMED_STATUSES, KEY_RE, MAX_CHANGES, MAX_APPLICANTS,
   BRAND_APPLICANT_FIELDS, BRAND_SELECTION_FIELDS, BRAND_COUNT_FIELDS
 };

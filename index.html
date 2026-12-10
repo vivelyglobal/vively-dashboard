@@ -2905,14 +2905,23 @@ function copyTable(rows, what) {
   copyText(tsv, what);
 }
 
+/* Resolves true only when the text really reached the clipboard. execCommand
+   answers false without throwing, so its answer is checked: a "copied" toast
+   over an unchanged clipboard makes people paste whatever was there before. */
 function copyText(text, what) {
-  navigator.clipboard.writeText(text).then(() => toast((what || 'Copied') + ' copied to clipboard'))
-    .catch(() => {
-      const ta = document.createElement('textarea');
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); toast((what || 'Copied') + ' copied'); } catch (e) { toast('Copy failed'); }
-      ta.remove();
-    });
+  const done = () => { toast((what || 'Copied') + ' copied to clipboard'); return true; };
+  const older = () => {
+    let ok = false;
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy') === true; } catch (e) { ok = false; }
+    ta.remove();
+    if (ok) return done();
+    toast('Could not copy. Select the text and press Ctrl+C (Cmd+C on Mac).');
+    return false;
+  };
+  if (!navigator.clipboard || !navigator.clipboard.writeText) return Promise.resolve(older());
+  return navigator.clipboard.writeText(text).then(done, older);
 }
 function downloadFile(content, filename, mime) {
   const blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
@@ -13392,7 +13401,9 @@ function partnerLinkFor(partner) {
    collection), never in the workspace this page saves, so a stale tab
    cannot bring a revoked link back.
    ------------------------------------------------------------------ */
-const CLK = { links: [], projection: null, workspaceRevision: null, ttlDays: 90, loaded: false, error: '', busy: '', shown: null, msg: null };
+const CLK = { links: [], projection: null, workspaceRevision: null, ttlDays: 90, loaded: false, error: '', busy: '', shown: null, msg: null,
+  urls: {},    /* link id -> the full link, once it has been shown on this screen */
+  notes: {} }; /* campaign id -> what happened to the last Copy */
 
 /* one request to the staff API; never throws */
 async function clkCall(path, method, body) {
@@ -13498,9 +13509,48 @@ function clkBodyHtml() {
             '<button class="btn xs" data-clk="regen" data-id="' + esc(l.id) + '" data-cid="' + id + '"' + (CLK.busy ? ' disabled' : '') + '>Regenerate</button> ' +
             '<button class="btn xs" data-clk="revoke" data-id="' + esc(l.id) + '" data-cid="' + id + '"' + (CLK.busy || l.status === 'revoked' ? ' disabled' : '') + '>Revoke</button>'
           : '<button class="btn xs primary" data-clk="create" data-cid="' + id + '"' + (CLK.busy ? ' disabled' : '') + '>Create link</button>') +
-        '</td></tr>';
+        '<div data-linkbox="' + id + '"></div></td></tr>';
     }).join('') + '</tbody></table></div>');
   return parts.join('');
+}
+
+/* the link that covers a campaign: as its first campaign, or as a later tab */
+function clkCovering(cid) {
+  return CLK.links.find((l) => (l.campaigns || []).some((m) => m.campaignId === cid)) || CLK.links.find((l) => l.campaignId === cid) || null;
+}
+
+/* The full link, written out next to the Copy link button, with its own Copy.
+   That Copy runs straight from the click, so the browser allows it. */
+function clkBoxHtml(cid) {
+  const l = clkCovering(cid);
+  const url = l && l.status === 'active' ? CLK.urls[l.id] : '';
+  const note = CLK.notes[cid] || '';
+  if (!url && !note) return '';
+  const cp = DB.campaigns.find((c) => c.id === cid);
+  return '<div style="margin-top:6px;white-space:normal;text-align:left">' +
+    (url ? '<div style="display:flex;gap:6px;align-items:center"><textarea readonly rows="3" class="bl-url" aria-label="Brand link for ' + esc(cp ? cp.name : 'this campaign') + '" style="flex:1;min-width:150px;resize:none;word-break:break-all;font-size:12px">' + esc(url) + '</textarea>' +
+      '<button class="btn xs" data-linkcopy="1">Copy</button></div>' : '') +
+    '<div class="bl-note" role="status" style="font-size:11.5px;color:var(--text-3);max-width:360px">' + esc(note) + '</div></div>';
+}
+
+function clkDrawBoxes() {
+  $$('[data-linkbox]').forEach((el) => {
+    const cid = el.getAttribute('data-linkbox');
+    el.innerHTML = clkBoxHtml(cid);
+    /* assigned, not added: a redraw never stacks a second listener */
+    el.onclick = (e) => {
+      const input = el.querySelector('.bl-url');
+      if (!input || !e.target || !e.target.closest) return;
+      if (e.target.closest('[data-linkcopy]')) {
+        copyText(input.value, 'Brand link').then((ok) => {
+          CLK.notes[cid] = ok ? 'Copied.' : 'Could not copy. Select the link and press Ctrl+C (Cmd+C on Mac).';
+          const note = el.querySelector('.bl-note');
+          if (note) note.textContent = CLK.notes[cid];
+          if (!ok) { input.focus(); input.select(); }
+        });
+      } else if (e.target === input) input.select();
+    };
+  });
 }
 
 function clkDraw() {
@@ -13508,6 +13558,7 @@ function clkDraw() {
   if (body) body.innerHTML = clkBodyHtml();
   const ttl = $('#clkTtl');
   if (ttl) ttl.textContent = String(CLK.ttlDays);
+  clkDrawBoxes();
 }
 
 async function clkLoad() {
@@ -13526,7 +13577,7 @@ async function clkAction(kind, id, cid) {
   const name = cp ? cp.name : 'this campaign';
   CLK.msg = null;
   if (kind === 'copy') { if (CLK.shown) copyText(CLK.shown.url, 'Brand link'); return; }
-  if (kind === 'dismiss') { CLK.shown = null; return clkDraw(); }
+  if (kind === 'dismiss') { CLK.shown = null; CLK.urls = {}; CLK.notes = {}; return clkDraw(); }
   if (kind === 'regen' && !confirm('Make a new link for "' + name + '"? The old link stops working immediately.')) return;
   if (kind === 'revoke' && !confirm('Turn off the brand link for "' + name + '"? Anyone holding it stops being able to open the page, immediately.')) return;
   CLK.busy = kind; clkDraw();
@@ -13538,6 +13589,8 @@ async function clkAction(kind, id, cid) {
         : await clkCall('/api/client-links/' + encodeURIComponent(id) + '/regenerate', 'POST', {});
       if (res.status === 200 && res.body && res.body.token) {
         CLK.shown = { name, url: location.origin + res.body.path, copyable: res.body.copyable === true };
+        const made = (res.body.link && res.body.link.id) || id;
+        if (made) { CLK.urls[made] = CLK.shown.url; delete CLK.notes[cid]; }
         CLK.msg = res.body.viewReady === false
           ? { tone: 'warn', text: 'The link exists but its data is not ready. Press Rebuild now before sending it.' }
           : kind === 'create' ? { tone: 'warn', text: 'The link is LOCKED: the brand sees "This page is locked" until you open the campaign (campaign page, Creators tab).' } : null;
@@ -13546,7 +13599,7 @@ async function clkAction(kind, id, cid) {
     } else if (kind === 'revoke') {
       const res = await clkCall('/api/client-links/' + encodeURIComponent(id) + '/revoke', 'POST', {});
       CLK.msg = res.status === 200 ? { tone: 'ok', text: 'Link turned off. It stopped working immediately.' } : { tone: 'bad', text: clkProblem(res) };
-      if (CLK.shown && res.status === 200) CLK.shown = null;
+      if (res.status === 200) { CLK.shown = null; delete CLK.urls[id]; delete CLK.notes[cid]; }
       await clkLoad();
     } else if (kind === 'rebuild') {
       const res = await clkCall('/api/client-links/rebuild', 'POST', {});
@@ -13559,45 +13612,40 @@ async function clkAction(kind, id, cid) {
 }
 
 /* "Copy link" for one campaign (the Copy link button of a partner row, and of a row in the brand
-   links card): the brand link /c/<token>, copied at any time.
-   - a link made by this version is re-derived on the server, so Copy just works, with no question;
-   - a link made before that (or when the server cannot derive it) can only be replaced: after the
-     question "This replaces the link you sent before. Continue?", then Regenerate, then copy;
-   - a campaign with no link gets one made (LOCKED until it is opened on the campaign page).
+   links card). It shows the brand link /c/<token> next to the button and copies it.
+   It NEVER replaces a link: a link that cannot be shown again stays as it is, and only the
+   Regenerate button (which asks first) makes a new one. A campaign with no link gets one made
+   (LOCKED until it is opened on the campaign page).
    The older /partner/<token> page is not touched here and keeps working for links already sent. */
 async function copyBrandLink(cid) {
   if (CLK.busy) return;
   const cp = DB.campaigns.find((c) => c.id === cid);
   const name = cp ? cp.name : 'this campaign';
-  await clkLoad();
-  if (!CLK.loaded) { toast(CLK.error || 'Could not check for an existing link. Nothing was changed.'); return clkDraw(); }
-  const existing = CLK.links.find((l) => (l.campaigns || []).some((m) => m.campaignId === cid)) || CLK.links.find((l) => l.campaignId === cid);
-  CLK.busy = 'copy-brand'; CLK.msg = null; clkDraw();
+  const say = (text) => { CLK.notes[cid] = text; toast(text); };
+  CLK.busy = 'copy-brand'; CLK.msg = null; delete CLK.notes[cid]; clkDraw();
   try {
-    let res = null, replaced = false;
-    if (existing && existing.copyable && existing.status === 'active') {
-      res = await clkCall('/api/client-links/' + encodeURIComponent(existing.id) + '/copy', 'POST', {});   /* 409 means: cannot be re-derived */
-    }
-    if (existing && !(res && res.status === 200 && res.body && res.body.token)) {
-      /* nothing to copy: it can only be replaced, and only if the person agrees */
-      if (res && res.status !== 409) { CLK.msg = { tone: 'bad', text: clkProblem(res) }; toast(clkProblem(res)); return; }
-      CLK.busy = ''; clkDraw();
-      if (!confirm('This replaces the link you sent before. Continue?')) return;
-      CLK.busy = 'copy-brand'; clkDraw();
-      res = await clkCall('/api/client-links/' + encodeURIComponent(existing.id) + '/regenerate', 'POST', {});
-      replaced = true;
-    } else if (!existing) {
-      res = await clkCall('/api/client-links', 'POST', { campaignId: cid });
-    }
-    if (res && res.status === 200 && res.body && res.body.token) {
-      const url = location.origin + res.body.path;
-      CLK.shown = { name, url, copyable: replaced || !existing ? res.body.copyable === true : true };   /* a copied link is, by definition, copyable */
+    await clkLoad();
+    if (!CLK.loaded) return say(CLK.error || 'Could not check for an existing link. Nothing was changed.');
+    const existing = clkCovering(cid);
+    const stays = ' The link you already sent still works.';
+    if (existing && existing.status !== 'active') return say('This link is turned off or has expired. Press Regenerate in Brand campaign links to make a new one.');
+    if (existing && !existing.copyable) return say('This older link cannot be shown again.' + stays + ' Only if you need to see it, press Regenerate in Brand campaign links; that replaces it.');
+    const res = existing
+      ? await clkCall('/api/client-links/' + encodeURIComponent(existing.id) + '/copy', 'POST', {})
+      : await clkCall('/api/client-links', 'POST', { campaignId: cid });
+    if (!(res.status === 200 && res.body && res.body.token)) return say(clkProblem(res) + (existing ? stays : ''));
+    const linkId = existing ? existing.id : res.body.link && res.body.link.id;
+    const url = location.origin + res.body.path;
+    CLK.urls[linkId] = url;
+    if (!existing) {
+      CLK.shown = { name, url, copyable: res.body.copyable === true };
       CLK.msg = res.body.viewReady === false
         ? { tone: 'warn', text: 'The link exists but its data is not ready. Press Rebuild now before sending it.' }
-        : !existing ? { tone: 'warn', text: 'The link is LOCKED: the brand sees "This page is locked" until you open the campaign (campaign page, Creators tab).' } : null;
-      copyText(url, 'Brand link');
-    } else { CLK.msg = { tone: 'bad', text: clkProblem(res || { status: 0, body: {} }) }; toast(clkProblem(res || { status: 0, body: {} })); }
+        : { tone: 'warn', text: 'The link is LOCKED: the brand sees "This page is locked" until you open the campaign (campaign page, Creators tab).' };
+    }
     await clkLoad();
+    const ok = await copyText(url, 'Brand link');
+    CLK.notes[cid] = ok ? 'Copied.' : 'Could not copy. Select the link and press Ctrl+C (Cmd+C on Mac), or press Copy.';
   } finally { CLK.busy = ''; clkDraw(); }
 }
 
@@ -13684,6 +13732,7 @@ function settingsPartners(view) {
               : '<span style="color:var(--text-3)">not created</span>'}</td>
             <td style="text-align:right;white-space:nowrap">
               ${camps.map((c) => `<button class="btn xs" data-bl="${esc(c.id)}" title="Copies the brand's own link for this campaign">Copy link${camps.length > 1 ? ': ' + esc(c.name) : ''}</button>`).join(' ')}
+              ${camps.map((c) => `<div data-linkbox="${esc(c.id)}"></div>`).join('')}
               ${link
                 ? `<button class="btn xs" data-revoke="${esc(name)}">Revoke</button>`
                 : `<button class="btn xs primary" data-make="${esc(name)}">Create link</button>`}

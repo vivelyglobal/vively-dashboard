@@ -271,3 +271,19 @@ test('the partner and brand pages have no way to these columns', () => {
     assert.doesNotMatch(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /api\/website|website-section|website-people|admin-service-people/, f);
   }
 });
+
+test('a decision made here is reported to the brand list; a view is not', () => quiet(async () => {
+  const seen = [];
+  const app = express();
+  app.use(express.json());
+  api.mountWebsiteApi(app, { requireStaff, env: ENV, onDecision: async (...a) => { seen.push(a); },
+    fetchImpl: async (url, init) => jsonRes(JSON.parse(init.body).action === 'decide' ? { ok: true, id: AID, changed: true, status: 'approved', emailSent: true } : { ok: true, application: RECORD }) });
+  const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const post = (body) => fetch(origin + '/api/website/person', { method: 'POST', headers: { origin, 'x-test-user': 'approver', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal((await post({ action: 'application', applicationId: AID })).status, 200);
+    assert.equal((await post({ action: 'decide', applicationId: AID, decision: 'approved', expectedStatus: 'pending' })).status, 200);
+    assert.deepEqual(seen, [[AID, 'approved']]);
+  } finally { server.close(); }
+}));
