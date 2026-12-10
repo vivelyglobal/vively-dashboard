@@ -36,8 +36,8 @@
   "file": "lib/csv.js",
   "ranges": [
    [
-    10837,
-    10855
+    10849,
+    10867
    ]
   ],
   "imports": [],
@@ -69,8 +69,8 @@
   "file": "ui/dom.js",
   "ranges": [
    [
-    2704,
-    2709
+    2716,
+    2721
    ]
   ],
   "imports": [],
@@ -80,8 +80,8 @@
   "file": "ui/overlay.js",
   "ranges": [
    [
-    2710,
-    2774
+    2722,
+    2786
    ]
   ],
   "imports": [
@@ -93,8 +93,8 @@
   "file": "ui/html.js",
   "ranges": [
    [
-    2775,
-    2936
+    2787,
+    2948
    ]
   ],
   "imports": [
@@ -171,8 +171,8 @@
   "file": "model/calendar.js",
   "ranges": [
    [
-    4026,
-    4051
+    4038,
+    4063
    ]
   ],
   "imports": [
@@ -186,7 +186,7 @@
   "ranges": [
    [
     2465,
-    2703
+    2715
    ]
   ],
   "imports": [
@@ -194,14 +194,14 @@
    "import { kmb, num, pct } from '../lib/format.js';",
    "import { esc } from '../ui/dom.js';"
   ],
-  "sha256": "c946f7efd3f98de0fbaceca530e448a28cd8b2764af6c1240f62c4c095f8cc0f"
+  "sha256": "7071ee269b4e55bbb8efda65a94bed5c13a9b10ceecca711cd896b80afa8dd1f"
  },
  {
   "file": "lib/xlsx.js",
   "ranges": [
    [
-    8669,
-    8940
+    8681,
+    8952
    ]
   ],
   "imports": [
@@ -213,8 +213,8 @@
   "file": "model/brandSheet.js",
   "ranges": [
    [
-    8941,
-    9189
+    8953,
+    9201
    ]
   ],
   "imports": [
@@ -227,8 +227,8 @@
   "file": "import/excel.js",
   "ranges": [
    [
-    9190,
-    9411
+    9202,
+    9423
    ]
   ],
   "imports": [],
@@ -238,8 +238,8 @@
   "file": "import/notion.js",
   "ranges": [
    [
-    9412,
-    10148
+    9424,
+    10160
    ]
   ],
   "imports": [
@@ -257,8 +257,8 @@
   "file": "import/metrics.js",
   "ranges": [
    [
-    10149,
-    10345
+    10161,
+    10357
    ]
   ],
   "imports": [
@@ -280,8 +280,8 @@
   "file": "sync/sheets.js",
   "ranges": [
    [
-    11079,
-    11388
+    11091,
+    11400
    ]
   ],
   "imports": [
@@ -296,8 +296,8 @@
   "file": "docs/docx.js",
   "ranges": [
    [
-    11479,
-    11609
+    11491,
+    11621
    ]
   ],
   "imports": [
@@ -311,8 +311,8 @@
   "file": "docs/contracts.js",
   "ranges": [
    [
-    11610,
-    12081
+    11622,
+    12093
    ]
   ],
   "imports": [
@@ -325,8 +325,8 @@
   "file": "views/overview.js",
   "ranges": [
    [
-    2937,
-    3988
+    2949,
+    4000
    ]
   ],
   "imports": [
@@ -352,8 +352,8 @@
   "file": "views/calendarView.js",
   "ranges": [
    [
-    4052,
-    4184
+    4064,
+    4196
    ]
   ],
   "imports": [
@@ -373,12 +373,12 @@
   "file": "views/campaigns.js",
   "ranges": [
    [
-    3989,
-    4025
+    4001,
+    4037
    ],
    [
-    4185,
-    5808
+    4197,
+    5820
    ]
   ],
   "imports": [
@@ -420,8 +420,8 @@
   "file": "views/social.js",
   "ranges": [
    [
-    5825,
-    6088
+    5837,
+    6100
    ]
   ],
   "imports": [
@@ -439,12 +439,12 @@
   "file": "views/analytics.js",
   "ranges": [
    [
-    5809,
-    5823
+    5821,
+    5835
    ],
    [
-    6089,
-    6295
+    6101,
+    6307
    ]
   ],
   "imports": [
@@ -465,8 +465,8 @@
   "file": "views/messages.js",
   "ranges": [
    [
-    6296,
-    6717
+    6308,
+    6729
    ]
   ],
   "imports": [
@@ -488,8 +488,8 @@
   "file": "views/report.js",
   "ranges": [
    [
-    6718,
-    6873
+    6730,
+    6885
    ]
   ],
   "imports": [
@@ -507,8 +507,8 @@
   "file": "views/creators.js",
   "ranges": [
    [
-    6874,
-    7662
+    6886,
+    7674
    ]
   ],
   "imports": [
@@ -534,8 +534,8 @@
   "file": "views/planner.js",
   "ranges": [
    [
-    7663,
-    8667
+    7675,
+    8679
    ]
   ],
   "imports": [
@@ -558,8 +558,8 @@
   "file": "views/notionDiag.js",
   "ranges": [
    [
-    10346,
-    10477
+    10358,
+    10489
    ]
   ],
   "imports": [
@@ -576,8 +576,8 @@
   "file": "views/notionImport.js",
   "ranges": [
    [
-    10478,
-    10777
+    10490,
+    10789
    ]
   ],
   "imports": [
@@ -598,12 +598,12 @@
   "file": "views/excelImport.js",
   "ranges": [
    [
-    10778,
-    10836
+    10790,
+    10848
    ],
    [
-    10856,
-    11078
+    10868,
+    11090
    ]
   ],
   "imports": [
@@ -625,8 +625,8 @@
   "file": "views/sheetsSettings.js",
   "ranges": [
    [
-    11389,
-    11478
+    11401,
+    11490
    ]
   ],
   "imports": [
@@ -641,8 +641,8 @@
   "file": "views/contracts.js",
   "ranges": [
    [
-    12082,
-    12413
+    12094,
+    12425
    ]
   ],
   "imports": [
@@ -659,8 +659,8 @@
   "file": "views/settings.js",
   "ranges": [
    [
-    12414,
-    13020
+    12426,
+    13032
    ]
   ],
   "imports": [
@@ -698,8 +698,8 @@
   "file": "sync/gcal.js",
   "ranges": [
    [
-    13946,
-    14297
+    13958,
+    14309
    ]
   ],
   "imports": [
@@ -715,8 +715,8 @@
   "file": "views/calendar.js",
   "ranges": [
    [
-    14300,
-    14550
+    14312,
+    14562
    ]
   ],
   "imports": [
@@ -734,8 +734,8 @@
   "file": "sync/partner.js",
   "ranges": [
    [
-    13235,
-    13340
+    13247,
+    13352
    ]
   ],
   "imports": [
@@ -748,8 +748,8 @@
   "file": "views/partners.js",
   "ranges": [
    [
-    13341,
-    13698
+    13353,
+    13710
    ]
   ],
   "imports": [
@@ -769,8 +769,8 @@
   "file": "views/autocreatePanel.js",
   "ranges": [
    [
-    13699,
-    13945
+    13711,
+    13957
    ]
   ],
   "imports": [
@@ -782,8 +782,8 @@
   "file": "sync/notionWriteback.js",
   "ranges": [
    [
-    13119,
-    13234
+    13131,
+    13246
    ]
   ],
   "imports": [
@@ -798,8 +798,8 @@
   "file": "model/duplicates.js",
   "ranges": [
    [
-    13021,
-    13117
+    13033,
+    13129
    ]
   ],
   "imports": [
@@ -815,8 +815,8 @@
   "file": "model/socialStats.js",
   "ranges": [
    [
-    14552,
-    14851
+    14564,
+    14863
    ]
   ],
   "imports": [
@@ -828,8 +828,8 @@
   "file": "charts/socialViz.js",
   "ranges": [
    [
-    14852,
-    14949
+    14864,
+    14961
    ]
   ],
   "imports": [
@@ -843,8 +843,8 @@
   "file": "views/socialOverview.js",
   "ranges": [
    [
-    14950,
-    16797
+    14962,
+    16953
    ]
   ],
   "imports": [
@@ -859,14 +859,14 @@
    "import { ensureDeskStyles } from './desk.js';",
    "import { showSocialContent } from './social.js';"
   ],
-  "sha256": "4891a45d3c636ee31b967b103aca9250a0bfe25047b8a9942085d6cb89fa84ba"
+  "sha256": "117583c873b6fb237ad6427a9eeb862e009d313dcbf048a60d8f58b4678d0368"
  },
  {
   "file": "model/homeStats.js",
   "ranges": [
    [
-    16799,
-    17218
+    16955,
+    17374
    ]
   ],
   "imports": [
@@ -881,8 +881,8 @@
   "file": "views/home.js",
   "ranges": [
    [
-    17220,
-    17589
+    17376,
+    17745
    ]
   ],
   "imports": [
@@ -904,8 +904,8 @@
   "file": "views/booking.js",
   "ranges": [
    [
-    17592,
-    19398
+    17748,
+    19554
    ]
   ],
   "imports": [
@@ -925,8 +925,8 @@
   "file": "views/desk.js",
   "ranges": [
    [
-    19401,
-    20216
+    19557,
+    20372
    ]
   ],
   "imports": [
@@ -946,8 +946,8 @@
   "file": "sync/sheetMetrics.js",
   "ranges": [
    [
-    20219,
-    20933
+    20375,
+    21089
    ]
   ],
   "imports": [

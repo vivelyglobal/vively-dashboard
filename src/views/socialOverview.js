@@ -571,23 +571,112 @@ export function perfTimeline(posts, metric) {
   return { labels, values, leftOut, noDate };
 }
 
+/* ---- cards and small charts (every string goes through esc; each chart has its values as text) ---- */
+export function sxCard(cls, title, sub, body) {
+  return `<section class="sx-card ${cls}"><h4>${esc(title)}</h4>${sub ? `<p class="sx-subt">${esc(sub)}</p>` : ''}${body}</section>`;
+}
+export function sxNone(title, why) { return `<div class="sx-none"><b>${esc(title)}</b><span>${esc(why)}</span></div>`; }
+export function sxTable(head, rows) {
+  return `<details class="sx-details"><summary>View as table</summary><div class="tbl-wrap"><table class="tbl sx-tbl"><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+/* rows: { label, value (null = not read), text, note, attr, key } */
+export function sxBarsHtml(rows) {
+  const max = Math.max(1, ...rows.map((r) => r.value || 0));
+  return `<ul class="sx-bars">${rows.map((r) => {
+    const inner = `<span class="sx-name">${esc(r.label)}</span><span class="sx-n"><b>${esc(r.text)}</b>${r.note ? ' ' + esc(r.note) : ''}</span>
+      <span class="sx-track" aria-hidden="true">${r.value ? `<i style="width:${Math.max(1, r.value / max * 100).toFixed(1)}%"></i>` : ''}</span>`;
+    return `<li>${r.attr ? `<button type="button" class="sx-row" ${r.attr}="${esc(r.key)}">${inner}</button>` : `<div class="sx-row">${inner}</div>`}</li>`;
+  }).join('')}</ul>`;
+}
+export const SX_COLORS = ['var(--s3)', 'var(--s2)', 'var(--s1)', 'var(--s4)', 'var(--text-3)'];
+/* items: { label, value (null = not read) } */
+export function sxDonutHtml(items, unit) {
+  const total = items.reduce((a, i) => a + (i.value || 0), 0);
+  if (!total) return sxNone('Nothing to split yet', 'No ' + unit + ' are recorded in this selection.');
+  const R = 62, C = 2 * Math.PI * R;
+  let at = 0;
+  const arcs = items.map((it, i) => {
+    if (!it.value) return '';
+    const len = it.value / total * C;
+    const arc = `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${SX_COLORS[i % SX_COLORS.length]}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 80 80)"><title>${esc(it.label)}: ${esc(num(it.value))}</title></circle>`;
+    at += len;
+    return arc;
+  }).join('');
+  return `<svg class="sx-donut" viewBox="0 0 160 160" aria-hidden="true">${arcs}<text class="sx-mid" x="80" y="82" text-anchor="middle">${esc(kmb(total))}</text><text x="80" y="101" text-anchor="middle">${esc(unit)}</text></svg>
+    <ul class="sx-keys">${items.map((it, i) => `<li><i style="background:${SX_COLORS[i % SX_COLORS.length]}" aria-hidden="true"></i><span>${esc(it.label)}</span><span class="sx-n">${it.value == null ? 'not read' : `<b>${esc(num(it.value))}</b> ${esc(pct(it.value / total, 0))}`}</span></li>`).join('')}</ul>`;
+}
+/* a half circle: the total in the middle, the first part filled green */
+export function sxGaugeHtml(total, unit, first, rest) {
+  if (!total) return sxNone('Nothing to count yet', 'There are no posts in this selection.');
+  const len = Math.PI * 100, arc = 'M20 116 A100 100 0 0 1 220 116';
+  return `<svg class="sx-gauge" viewBox="0 0 240 128" aria-hidden="true"><path class="sx-rail" d="${arc}"/>
+      ${first.value ? `<path class="sx-fill" d="${arc}" stroke-dasharray="${(first.value / total * len).toFixed(2)} ${len.toFixed(2)}"/>` : ''}
+      <text class="sx-mid" x="120" y="94" text-anchor="middle">${esc(num(total))}</text><text x="120" y="116" text-anchor="middle">${esc(unit)}</text></svg>
+    <ul class="sx-keys">${[first, rest].map((p, i) => `<li><i style="background:${i ? 'var(--surface-3)' : 'var(--s3)'}" aria-hidden="true"></i><span>${esc(p.label)}</span><span class="sx-n"><b>${esc(num(p.value))}</b> ${esc(pct(p.value / total, 0))}</span></li>`).join('')}</ul>`;
+}
+/* a radar needs three or more categories with a number; with fewer it is a bar list */
+export function sxRadarHtml(items, head, unit) {
+  const live = items.filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
+  if (!live.length) return sxNone('Nothing to compare yet', 'No ' + unit + ' are recorded in this selection.');
+  const table = sxTable([head, unit], items.map((i) => [i.label, i.value == null ? 'not read' : num(i.value)]));
+  if (live.length < 3) return sxBarsHtml(live.map((i) => ({ label: i.label, value: i.value, text: num(i.value) }))) + table;
+  const axes = live.slice(0, 6), cx = 160, cy = 112, R = 72, max = axes[0].value;
+  const pt = (i, r) => { const t = -Math.PI / 2 + i * 2 * Math.PI / axes.length; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; };
+  const xy = (i, r) => pt(i, r).map((v) => v.toFixed(1)).join(',');
+  const web = [1, 0.5].map((f) => `<polygon class="sx-web" points="${axes.map((a, i) => xy(i, R * f)).join(' ')}"/>`).join('');
+  const spokes = axes.map((a, i) => { const [x, y] = pt(i, R); return `<line class="sx-web" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join('');
+  const labels = axes.map((a, i) => {
+    const [x, y0] = pt(i, R + 14);
+    const anchor = Math.abs(x - cx) < 8 ? 'middle' : x > cx ? 'start' : 'end';
+    const y = y0 + (y0 < cy - R * 0.9 ? -14 : y0 > cy + R * 0.9 ? 10 : -2);
+    const name = a.label.length > 13 ? a.label.slice(0, 12) + '…' : a.label;
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}">${esc(name)}</text><text class="sx-strong" x="${x.toFixed(1)}" y="${(y + 14).toFixed(1)}" text-anchor="${anchor}">${esc(kmb(a.value))}</text>`;
+  }).join('');
+  return `<svg class="sx-radar" viewBox="0 0 320 240" role="img" aria-label="${esc(unit + ' by ' + head + ': ' + axes.map((a) => a.label + ' ' + num(a.value)).join(', '))}">${web}${spokes}
+    <polygon class="sx-shape" points="${axes.map((a, i) => xy(i, a.value / max * R)).join(' ')}"/>${labels}</svg>
+    ${live.length > 6 ? `<p class="sx-subt">${esc('Top 6 of ' + live.length + '. All are in the table.')}</p>` : ''}${table}`;
+}
+
+/* The last whole month against the one before, by posted date, on the Korea calendar.
+   The running month is not finished, so it is never compared. */
+export function perfMonths(posts, nowMs) {
+  const k = new Date(nowMs + 9 * 3600000);
+  const at = (back) => new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
+  const of = (ym) => ({ name: PF_MONTHS[+ym.slice(5) - 1], s: perfStats(posts.filter((p) => p.posted.slice(0, 7) === ym)) });
+  return { last: of(at(1)), prev: of(at(2)) };
+}
+/* nothing is returned unless both months have posts and a number */
+export function perfChangeHtml(m, key) {
+  if (!m || !m.last.s.posts || !m.prev.s.posts) return '';
+  const a = m.last.s[key], b = m.prev.s[key];
+  if (a == null || b == null) return '';
+  const er = key === 'avgEr', diff = a - b;
+  const show = (v) => (er ? v.toFixed(2) + '%' : num(v));
+  const dir = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
+  const size = er ? Math.abs(diff).toFixed(2) + ' pts' : !b ? num(Math.abs(diff))
+    : Math.round(Math.abs(diff) / b * 100) < 1 ? '<1%' : Math.round(Math.abs(diff) / b * 100) + '%';
+  const word = dir === 'flat' ? 'No change' : (dir === 'up' ? '▲ Up ' : '▼ Down ') + size;
+  return `<div class="sx-vs"><span class="sx-chg ${dir}">${esc(word)}</span> ${esc('posted in ' + m.last.name + ' (' + show(a) + ') vs ' + m.prev.name + ' (' + show(b) + ')')}</div>`;
+}
+
 /* ---- HTML (every dynamic string goes through esc) ---- */
 export const PF_NA = (what) => `<span class="pf-na">—<span class="sr-only"> ${esc(what)}</span></span>`;
 export const perfN = (v, what) => (v == null ? PF_NA(what || 'did not read') : esc(num(v)));
 export const perfEr = (v) => (v == null ? PF_NA('no rate given') : esc(v.toFixed(2) + '%'));
 
-export function perfBandHtml(st) {
+export function perfBandHtml(st, months) {
   const none = st.posts === 0;
-  const cell = (lab, big, cap) => `<div class="dk-b"><div class="lab">${esc(lab)}</div><div class="big">${big}</div><div class="cap">${esc(cap)}</div></div>`;
-  const measured = (v, read, what) => (v == null
-    ? cell(what, '—', none ? 'no posts' : 'Not measured')
-    : cell(what, esc(num(v)), 'from ' + read + ' of ' + st.posts + ' post' + (st.posts === 1 ? '' : 's')));
+  const cell = (lab, big, cap, key) => `<div class="dk-b"><div class="lab">${esc(lab)}</div><div class="big">${big}</div><div class="cap">${esc(cap)}</div>${none ? '' : perfChangeHtml(months, key)}</div>`;
+  const measured = (v, read, what, key) => (v == null
+    ? cell(what, '—', none ? 'no posts' : 'Not measured', '')
+    : cell(what, esc(num(v)), 'from ' + read + ' of ' + st.posts + ' post' + (st.posts === 1 ? '' : 's'), key));
   return `<div class="dk-band pf-band">
-    ${cell('Posts', esc(num(st.posts)), st.withReading + ' have a reading')}
-    ${cell('Creators', esc(num(st.creators)), 'with a handle in the sheet')}
-    ${measured(st.views, st.viewsRead, 'Views')}
-    ${measured(st.likes, st.likesRead, 'Likes')}
-    ${st.avgEr == null ? cell('Average ER', '—', none ? 'no posts' : 'no rate given') : cell('Average ER', esc(st.avgEr.toFixed(2) + '%'), 'mean of ' + st.erCount + ' post' + (st.erCount === 1 ? '' : 's'))}
+    ${cell('Posts', esc(num(st.posts)), st.withReading + ' have a reading', 'posts')}
+    ${cell('Creators', esc(num(st.creators)), 'with a handle in the sheet', 'creators')}
+    ${measured(st.views, st.viewsRead, 'Views', 'views')}
+    ${measured(st.likes, st.likesRead, 'Likes', 'likes')}
+    ${st.avgEr == null ? cell('Average ER', '—', none ? 'no posts' : 'no rate given', '') : cell('Average ER', esc(st.avgEr.toFixed(2) + '%'), 'mean of ' + st.erCount + ' post' + (st.erCount === 1 ? '' : 's'), 'avgEr')}
   </div>
   <p class="pf-reading">${esc(st.withReading + ' of ' + st.posts + ' posts have a reading.')}${st.posts && !st.withReading ? ' <strong>Not measured.</strong>' : ''}</p>`;
 }
@@ -597,6 +686,7 @@ export function perfDefsHtml(snap) {
     <li>Average engagement rate is the plain average of the rates the sheet gives. A post with no rate is left out, not counted as zero.</li>
     <li>— means the scraper did not read a number. It is not zero.</li>
     <li>Top 3 is the most views. A tie goes to the newer posted date.</li>
+    <li>The change on a top card compares posts published in the last whole month with the month before, using their numbers today. Older posts have had longer to collect views. It is left off when either month has nothing to compare, or when a posted-date filter is on.</li>
     <li>${esc(perfText(snap && snap.timeZoneNote, 120) || 'Dates are posted dates from the sheet.')}</li>
     ${skipped ? `<li>${esc(skipped + (skipped === 1 ? ' campaign tab' : ' campaign tabs') + ' had no readable engagement rate, so those posts show — for rate.')}</li>` : ''}
   </ul>`;
@@ -747,6 +837,34 @@ export function perfBannerHtml(P, M) {
   return out.join('');
 }
 
+/* campaigns ranked by views, for the card beside the trend */
+export function perfRankHtml(M, base) {
+  const all = M.camps.map((c) => ({ c, s: perfStats(base.filter((p) => p.campaignId === c.id)) })).filter((x) => x.s.posts);
+  const read = all.filter((x) => x.s.views != null).sort((a, b) => b.s.views - a.s.views || a.c.name.localeCompare(b.c.name));
+  if (!read.length) return sxNone('No views to rank yet', 'No campaign in this selection has a views reading.');
+  const unread = all.length - read.length;
+  return sxBarsHtml(read.slice(0, 6).map((x) => ({ label: x.c.name, value: x.s.views, text: num(x.s.views), note: 'views', attr: 'data-pf-open', key: x.c.id })))
+    + `<p class="sx-subt">${esc((read.length > 6 ? 'Top 6 of ' + read.length + '. ' : '') + (unread ? unread + ' more with no views reading. ' : '') + 'All are in the Campaigns table below.')}</p>`;
+}
+/* posts: rbCleanPost rows, which keep comments, shares, saves and reposts */
+export function perfMixHtml(posts) {
+  const st = rbStats(posts);
+  const rows = [['Likes', st.likes, st.likesRead], ['Comments', st.comments.v, st.comments.read], ['Shares', st.shares.v, st.shares.read],
+    ['Saves', st.saves.v, st.saves.read], ['Reposts', st.reposts.v, st.reposts.read]];
+  if (rows.every((r) => r[1] == null)) return sxNone('No reactions read yet', 'Likes, comments, shares, saves and reposts appear once the sheet has them.');
+  return sxBarsHtml(rows.map(([label, v, n]) => ({ label, value: v, text: v == null ? '—' : num(v), note: v == null ? 'not read' : 'from ' + n + ' of ' + posts.length })));
+}
+export function perfShareCard(posts, st) {
+  const names = [...new Set(posts.map((p) => p.platform))].sort();
+  const byViews = st.views > 0;
+  const items = names.map((n) => {
+    const s = perfStats(posts.filter((p) => p.platform === n));
+    return { label: n || 'Unknown', value: byViews ? s.views : s.posts };
+  });
+  return sxCard('sx-s4', byViews ? 'Views by platform' : 'Posts by platform', byViews ? 'From posts with a views reading' : 'No views reading yet, so posts are counted',
+    sxDonutHtml(items, byViews ? 'views' : 'posts'));
+}
+
 /* the whole live section. P is PERF (or a stand-in in tests); ctx = { nowMs, dash: [{id, label}] } */
 export function perfHtml(P, ctx) {
   const resp = P.snapResp && typeof P.snapResp === 'object' ? P.snapResp : null;
@@ -785,12 +903,23 @@ export function perfHtml(P, ctx) {
       : blocked ? '' : '<p class="so-hint">No live readings are stored yet.</p>'}</section>`;
   }
 
+  const months = P.period === 'all' ? perfMonths(inScope, ctx.nowMs) : null;
+  const wide = perfFilterPosts(snap.posts.map(rbCleanPost).filter(Boolean), f, ctx.nowMs);
+  const rankBase = perfFilterPosts(M.posts, { platform: f.platform, period: f.period, campaign: '' }, ctx.nowMs);
   const back = cur ? `<button type="button" class="btn sm" data-pf-back="1">← All campaigns</button>` : '';
   const curMatch = cur ? `<p class="so-hint">${esc(perfMatchLabel(cur, nameOfDash))}</p>` : '';
-  const timeline = `<section class="pf-sec"><div class="so-chart-h"><h4>Timeline by posted date</h4>
+  const timeline = `<section class="sx-card ${cur ? 'sx-s12' : 'sx-s8'}"><div class="so-chart-h"><h4>Timeline by posted date</h4>
       <div class="so-seg" role="group" aria-label="Timeline metric">${PF_METRICS.map(([v, l]) =>
         `<button type="button" data-pf-metric="${v}" aria-pressed="${P.metric === v}">${esc(l)}</button>`).join('')}</div></div>
       <div id="pfTime"></div><p class="so-hint" id="pfTimeNote"></p></section>`;
+  const charts = `<div class="sx-q"><div class="sx-grid">
+    ${timeline}
+    ${cur ? '' : sxCard('sx-s4', 'Top campaigns', 'Ranked by views. Posts carry no country, so campaigns are ranked.', perfRankHtml(M, rankBase))}
+    ${sxCard('sx-s4', 'Reactions', 'A bar chart: the sizes differ too much for a radar', perfMixHtml(wide))}
+    ${perfShareCard(inScope, st)}
+    ${sxCard('sx-s4', 'Posts tracked', 'How many have a reading', sxGaugeHtml(st.posts, st.posts === 1 ? 'post' : 'posts',
+      { label: 'Have a reading', value: st.withReading }, { label: 'Not read yet', value: st.posts - st.withReading }))}
+  </div></div>`;
   const matchBlock = cur
     ? (cur.state === 'needs-match' || cur.state === 'sheet-only' ? perfMatchCardHtml({ needs: M.needs.filter((n) => n.id === cur.id), camps: M.camps.filter((c) => c.id === cur.id) }, ctx, P) : '')
     : perfMatchCardHtml(M, ctx, P);
@@ -798,12 +927,12 @@ export function perfHtml(P, ctx) {
   return `<section class="pf-wrap" aria-label="Live performance">${head}
     ${back}${curMatch}
     ${perfFiltersHtml(M, P)}
-    ${perfBandHtml(st)}
+    ${perfBandHtml(st, months)}
+    ${charts}
     ${perfDefsHtml(snap)}
     ${cur ? '' : `<section class="pf-sec"><h4>Campaigns</h4>${perfCampaignsHtml(M, f, ctx.nowMs, nameOfDash)}</section>
       <section class="pf-sec"><h4>Platforms</h4>${perfPlatformsHtml(inScope)}</section>`}
     <section class="pf-sec"><h4>Top 3 posts by views</h4>${perfTopHtml(inScope, nameOf)}</section>
-    ${timeline}
     <section class="pf-sec"><h4>All posts</h4>${perfTableHtml(inScope, P, ctx.nowMs, nameOf)}</section>
     ${matchBlock}
   </section>`;
@@ -865,7 +994,50 @@ export function ensurePerfStyles() {
   .pf-mmsg{grid-column:1/-1;font:400 var(--fs-caption,12px)/1.4 var(--font);color:var(--text-2)}
   .pf-quiet{margin-top:var(--sp-4,16px);color:var(--text-3)}
   .pf-quiet summary{cursor:pointer;min-height:var(--hit,40px);display:flex;align-items:center;font:500 var(--fs-caption,12px)/1.3 var(--font)}
-  @media(max-width:1000px){.pf-band .dk-b:last-child{grid-column:span 2}}
+  .pf-band.dk-band,.sx-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;background:none;border:0;overflow:visible}
+  .pf-band.dk-band .dk-b,.sx-stat{min-width:0;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+  .sx-stat h4,.sx-stat .so-lab{margin:0;font:500 12px/1.4 var(--font);color:var(--text-3)}
+  .sx-big,.sx-stat .so-big{margin:6px 0 4px;font:600 28px/1.15 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .sx-stat p{margin:0;font:400 12px/1.4 var(--font);color:var(--text-3)}
+  .sx-stat .so-lab .pf-asof{display:flex;width:fit-content;flex-wrap:wrap;column-gap:6px;margin:6px 0 0;border-radius:8px}
+  .sx-vs{margin-top:8px;font:400 12px/1.6 var(--font);color:var(--text-3)}
+  .sx-chg{display:inline-block;margin-right:4px;padding:1px 8px;border-radius:6px;font-weight:600;background:var(--surface-2);color:var(--text-2);white-space:nowrap}
+  .sx-chg.up{background:var(--success-bg);color:var(--success)}
+  .sx-chg.down{background:var(--warn-bg);color:var(--warn-ink)}
+  .sx-q{container-type:inline-size;margin-top:var(--sp-4,16px)}
+  .sx-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+  .sx-card{grid-column:span 12;min-width:0;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+  .sx-card h4{margin:0 0 4px;font:600 15px/1.35 var(--font)}
+  .sx-card .so-chart-h{flex-wrap:wrap}
+  .sx-card .so-seg{flex-wrap:wrap;border-radius:8px}
+  .sx-subt{margin:0 0 12px;font:400 12px/1.45 var(--font);color:var(--text-3)}
+  .sx-bars+.sx-subt{margin:8px 0 0}
+  @container (min-width:640px){.sx-s4{grid-column:span 6}}
+  @container (min-width:900px){.sx-s4{grid-column:span 4}.sx-s8{grid-column:span 8}}
+  .sx-bars,.sx-keys{list-style:none;margin:0;padding:0}
+  .sx-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;min-height:var(--hit,40px);align-content:center;padding:6px 0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+  button.sx-row{cursor:pointer;border-radius:6px}
+  button.sx-row:hover{background:var(--surface-2)}
+  .sx-row:focus-visible,.sx-details summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .sx-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+  .sx-n{font-size:12px;color:var(--text-3);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+  .sx-n b{color:var(--text);font-weight:600}
+  .sx-track{grid-column:1/-1;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+  .sx-track i{display:block;height:100%;border-radius:3px;background:var(--s3)}
+  .sx-keys li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:30px;font-size:13px}
+  .sx-keys i{width:10px;height:10px;border-radius:3px}
+  .sx-donut,.sx-gauge,.sx-radar{display:block;width:100%;height:auto;margin:4px auto 12px}
+  .sx-donut{max-width:170px}.sx-gauge{max-width:264px}.sx-radar{max-width:360px;overflow:visible}
+  .sx-card svg.sx-donut text,.sx-card svg.sx-gauge text,.sx-card svg.sx-radar text{fill:var(--text-3);font-size:12px}
+  .sx-card svg text.sx-mid{fill:var(--text);font-size:28px;font-weight:600}
+  .sx-card svg text.sx-strong{fill:var(--text);font-weight:600}
+  .sx-rail,.sx-fill{fill:none;stroke-width:14}.sx-rail{stroke:var(--surface-3)}.sx-fill{stroke:var(--s3)}
+  .sx-web{fill:none;stroke:var(--line-strong);stroke-width:1}
+  .sx-shape{fill:var(--s3);fill-opacity:.16;stroke:var(--s3);stroke-width:2;stroke-linejoin:round}
+  .sx-none{display:flex;flex-direction:column;gap:4px;justify-content:center;min-height:96px;padding:16px;border-radius:8px;background:var(--surface-2);font-size:13px}
+  .sx-none span{color:var(--text-3)}
+  .sx-details{margin-top:8px;font-size:12px}
+  .sx-details summary{cursor:pointer;color:var(--text-3)}
   @media(max-width:640px){
     .pf-top{grid-template-columns:1fr}
     .pf-mrow{grid-template-columns:1fr}
@@ -890,12 +1062,18 @@ export function perfDrawTimeline(root) {
     { campaign: camp, platform: PERF.platform, period: PERF.period }, Date.now());
   const t = perfTimeline(posts, PERF.metric);
   const label = (PF_METRICS.find((m) => m[0] === PERF.metric) || PF_METRICS[0])[1];
-  if (!t.labels.length) {
+  /* views are drawn with likes beside them: both are counts, so one axis serves both */
+  const likes = PERF.metric === 'views' ? perfTimeline(posts, 'likes') : null;
+  const days = likes ? [...new Set(t.labels.concat(likes.labels))].sort() : t.labels;
+  const on = (line) => { const by = new Map(line.labels.map((d, i) => [d, line.values[i]])); return days.map((d) => (by.has(d) ? by.get(d) : null)); };
+  const series = [{ name: label, values: on(t), color: PERF.metric === 'likes' ? 'var(--s2)' : 'var(--s3)', area: !(likes && likes.labels.length) }];
+  if (likes && likes.labels.length) series.push({ name: 'Likes', values: on(likes), color: 'var(--s2)' });
+  if (!days.length) {
     mount.innerHTML = '<div class="empty" style="padding:18px">No dated posts with a reading in this selection.</div>';
   } else {
     mount.innerHTML = '';
-    lineChart(mount, { labels: t.labels, series: [{ name: label, values: t.values, color: SERIES_HEX[0], area: true }], height: 220,
-      title: 'Timeline by posted date: ' + label, format: PERF.metric === 'er' ? (v) => v.toFixed(2) + '%' : PERF.metric === 'count' ? num : kmb });
+    lineChart(mount, { labels: days, series, height: 260, fit: true,
+      title: 'Timeline by posted date: ' + series.map((x) => x.name).join(' and '), format: PERF.metric === 'er' ? (v) => v.toFixed(2) + '%' : PERF.metric === 'count' ? num : kmb });
   }
   if (note) {
     const bits = [];
@@ -1597,95 +1775,56 @@ export function renderSocialOverviewLegacy(view) {
     .map(([v, l]) => `<button data-${key}="${v}" aria-pressed="${soOverview[key === 'm' ? 'metric' : 'dateMode'] === v}">${l}</button>`)
     .join('')}</div>`;
 
+  const stat = (label, value, foot) => `<section class="sx-stat"><h4>${esc(label)}</h4><div class="sx-big">${value}</div><p>${esc(foot)}</p></section>`;
+  const card = (cls, title, sub, id) => sxCard(cls, title, sub, `<div id="${id}"></div>`);
+
   view.innerHTML = `
-    <div class="so-band">
-      <div class="so-band-in">
-        <div>
-          <div class="so-lab">Total views ${perfLegacyChipHtml()}</div>
-          <div class="so-big">${num(k.views)}</div>
-          <div class="so-sub">${num(k.content)} total content · ${num(k.measuredCount)} measured
-            · ${pct(k.coverage, 0)} coverage${platformLine ? ' · ' + esc(platformLine) : ''}</div>
-          <div class="so-sats">
-            ${withHistory ? `<div class="so-sat"><div class="l">+24h</div><div class="v off">—</div>
-              <div class="s">${num(withHistory)} posts have history</div></div>` : ''}
-            <div class="so-sat"><div class="l">Avg eng. rate</div>
-              <div class="v">${k.rate == null ? '—' : k.rate.toFixed(2) + '%'}</div>
-              <div class="s">${num(k.engagements)} engagements</div></div>
-            <div class="so-sat"><div class="l">Avg views / post</div>
-              <div class="v">${k.avgViews == null ? '—' : num(k.avgViews)}</div>
-              <div class="s">measured only</div></div>
-            <div class="so-sat"><div class="l">Creators activated</div>
-              <div class="v">${num(k.creators)}</div>
-              <div class="s">of ${num((DB.creators || []).length)} on the roster</div></div>
-          </div>
-        </div>
-
-        <div>
-          <div class="so-chart-h"><span class="t">Performance over time</span>
-            ${seg('soMetricSeg', 'm', [['views', 'Views'], ['eng', 'Engagement'], ['content', 'Published']])}</div>
-          <div id="soTime"></div>
-          <div class="so-hint" id="soTimeNote" style="margin-top:9px"></div>
-          ${seg('soDateSeg', 'd', [['metrics', 'By measurement date'], ['posted', 'By publish date']],
-                ' style="margin-top:11px;width:max-content"')}
-        </div>
-      </div>
-
-      <div class="so-filters">
-        <input type="date" id="soFrom" value="${esc(soOverview.from)}" class="${soOverview.from ? 'on' : ''}" aria-label="From"/>
-        <input type="date" id="soTo" value="${esc(soOverview.to)}" class="${soOverview.to ? 'on' : ''}" aria-label="To"/>
-        ${sel('soCampaign', 'Campaign', soOverview.campaign, campaignOpts)}
-        ${sel('soPlatform', 'Platform', soOverview.platform, platformOpts.map((pl) => [pl, pl]))}
-        ${sel('soMarket', 'Market', soOverview.market, marketOpts.map((m) => [m, m]))}
-        <button class="btn sm" id="soReset">Reset</button>
-        <span class="so-hint">${num(rows.length)} of ${num(all.length)} posts</span>
-      </div>
+    <div class="so-filters">
+      <input type="date" id="soFrom" value="${esc(soOverview.from)}" class="${soOverview.from ? 'on' : ''}" aria-label="From"/>
+      <input type="date" id="soTo" value="${esc(soOverview.to)}" class="${soOverview.to ? 'on' : ''}" aria-label="To"/>
+      ${sel('soCampaign', 'Campaign', soOverview.campaign, campaignOpts)}
+      ${sel('soPlatform', 'Platform', soOverview.platform, platformOpts.map((pl) => [pl, pl]))}
+      ${sel('soMarket', 'Market', soOverview.market, marketOpts.map((m) => [m, m]))}
+      <button class="btn sm" id="soReset">Reset</button>
+      <span class="so-hint">${num(rows.length)} of ${num(all.length)} posts</span>
     </div>
 
-    <div class="so-flow">
-      <div>
-        <div>
-          <div class="so-sec"><h4>What's measured</h4><div class="ln"></div></div>
-          <div id="soCoverageViz"></div>
-        </div>
-      </div>
+    <div class="sx-stats">
+      <section class="sx-stat">
+          <div class="so-lab">Total views ${perfLegacyChipHtml()}</div>
+          <div class="so-big">${k.measuredCount ? num(k.views) : '—'}</div>
+          <p>${num(k.measuredCount)} measured · ${pct(k.coverage, 0)} coverage</p>
+      </section>
+      ${stat('Total content', num(k.content), platformLine || 'no posts')}
+      ${stat('Avg eng. rate', k.rate == null ? '—' : k.rate.toFixed(2) + '%', num(k.engagements) + ' engagements')}
+      ${stat('Avg views / post', k.avgViews == null ? '—' : num(k.avgViews), 'measured only')}
+      ${stat('Creators activated', num(k.creators), 'of ' + num((DB.creators || []).length) + ' on the roster')}
+    </div>
+    <p class="so-hint" style="margin:8px 0 0">No change vs last month here: the publish dates in the import are not reliable enough to compare months.</p>
 
-      <div>
-        <div class="so-sec"><h4>Top performing content</h4><div class="ln"></div>
-</div>
-        <div id="soTopViz"></div>
-      </div>
-
-      <div class="so-duo">
-        <div>
-          <div class="so-sec"><h4>Campaign performance</h4><div class="ln"></div>
-</div>
-          <div id="soCampaignViz"></div>
-        </div>
-        <div>
-          <div class="so-sec"><h4>Engagement breakdown</h4><div class="ln"></div></div>
-          <div id="soEngViz"></div>
-          <div class="so-sec" style="margin-top:28px"><h4>Needs review</h4><div class="ln"></div></div>
-          <div style="display:flex;flex-direction:column;gap:11px">
-            <div class="so-row"><span>Unassigned content</span>
-              <span style="font:500 12px/1 var(--font);color:${unassigned ? 'var(--warning)' : 'var(--text-3)'}">${num(unassigned)}</span></div>
-            <div class="so-row"><span>Suggested matches to confirm</span>
-              <span style="font:500 12px/1 var(--font);color:${suggested ? 'var(--warning)' : 'var(--text-3)'}">${num(suggested)}</span></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="so-duo flip">
-        <div>
-          <div class="so-sec"><h4>View distribution</h4><div class="ln"></div></div>
-          <div id="soDistViz"></div>
-        </div>
-        <div>
-          <div class="so-sec"><h4>Market performance</h4><div class="ln"></div>
-            <span class="so-hint">by creator nationality</span></div>
-          <div id="soMarketViz"></div>
-        </div>
-      </div>
-    </div>`;
+    <div class="sx-q"><div class="sx-grid">
+      <section class="sx-card sx-s8">
+        <div class="so-chart-h"><h4>Performance over time</h4>
+          ${seg('soMetricSeg', 'm', [['views', 'Views'], ['eng', 'Engagement'], ['content', 'Published']])}</div>
+        <div id="soTime"></div>
+        <div class="so-hint" id="soTimeNote" style="margin-top:9px"></div>
+        ${seg('soDateSeg', 'd', [['metrics', 'By measurement date'], ['posted', 'By publish date']],
+              ' style="margin-top:11px;width:max-content;max-width:100%"')}
+      </section>
+      ${card('sx-s4', 'Campaign performance', 'Ranked by the chosen measure. Choose a row to filter.', 'soCampaignViz')}
+      ${card('sx-s4', 'Views by market', 'By creator nationality', 'soMarketViz')}
+      ${card('sx-s4', 'Platforms', 'Share of this selection', 'soPlatViz')}
+      ${card('sx-s4', 'Posts measured', 'How many have a view count', 'soGaugeViz')}
+      ${card('sx-s12', 'Top performing content', '', 'soTopViz')}
+      ${card('sx-s4', 'View distribution', 'Posts by view count', 'soDistViz')}
+      ${card('sx-s4', 'Engagement breakdown', '', 'soEngViz')}
+      ${sxCard('sx-s4', 'Needs review', '', `<div style="display:flex;flex-direction:column;gap:11px">
+        <div class="so-row"><span>Unassigned content</span>
+          <span style="font:500 12px/1 var(--font);color:${unassigned ? 'var(--warning)' : 'var(--text-3)'}">${num(unassigned)}</span></div>
+        <div class="so-row"><span>Suggested matches to confirm</span>
+          <span style="font:500 12px/1 var(--font);color:${suggested ? 'var(--warning)' : 'var(--text-3)'}">${num(suggested)}</span></div></div>`)}
+      ${card('sx-s12', "What's measured", '', 'soCoverageViz')}
+    </div></div>`;
 
   /* ---- filters drive everything ---- */
   const bind = (id, key) => {
@@ -1707,7 +1846,9 @@ export function renderSocialOverviewLegacy(view) {
   }));
 
   /* ---- time ---- */
-  const series = overviewSeries(rows, soOverview.dateMode);
+  /* views and engagement are summed from measured posts only, so an unread post is never a zero */
+  const timeRows = soOverview.metric === 'content' ? rows : rows.filter((r) => r.measured);
+  const series = overviewSeries(timeRows, soOverview.dateMode);
   const withCurve = rows.filter((r) => (r.c.curve || []).length).length;
   const note = $('#soTimeNote');
   if (note) {
@@ -1721,14 +1862,12 @@ export function renderSocialOverviewLegacy(view) {
     if (!series.length) {
       timeMount.innerHTML = '<div class="empty" style="padding:26px">No dated posts in this selection.</div>';
     } else {
-      const key = soOverview.metric === 'eng' ? 'engagements' : soOverview.metric === 'content' ? 'content' : 'views';
-      lineChart(timeMount, {
-        labels: series.map((p) => p.date.slice(5)),
-        series: [{ name: OVERVIEW_METRICS[soOverview.metric === 'eng' ? 'eng' : soOverview.metric].label,
-                   values: series.map((p) => p[key]), color: SERIES_HEX[0], area: true }],
-        height: 240,
-        format: soOverview.metric === 'content' ? num : kmb
-      });
+      const line = (name, key, color, area) => ({ name, values: series.map((p) => p[key]), color, area });
+      const lines = soOverview.metric === 'content' ? [line(OVERVIEW_METRICS.content.label, 'content', 'var(--s3)', true)]
+        : soOverview.metric === 'eng' ? [line(OVERVIEW_METRICS.eng.label, 'engagements', 'var(--s2)', true)]
+        : [line(OVERVIEW_METRICS.views.label, 'views', 'var(--s3)'), line(OVERVIEW_METRICS.eng.label, 'engagements', 'var(--s2)')];
+      lineChart(timeMount, { labels: series.map((p) => p.date), series: lines, height: 260, fit: true,
+        format: soOverview.metric === 'content' ? num : kmb });
     }
   }
 
@@ -1736,25 +1875,34 @@ export function renderSocialOverviewLegacy(view) {
   const cMount = $('#soCampaignViz');
   if (cMount) {
     const metric = OVERVIEW_METRICS[soOverview.metric] || OVERVIEW_METRICS.views;
-    const groups = byCampaignRollup(rows).sort((a, b) => metric.of(b) - metric.of(a));
+    const needsViews = soOverview.metric !== 'content';
+    const val = (g) => (needsViews && !g.measured ? null : metric.of(g));
+    const groups = byCampaignRollup(rows).sort((a, b) => (val(b) == null ? -1 : val(b)) - (val(a) == null ? -1 : val(a)));
     if (!groups.length) {
       cMount.innerHTML = '<div class="empty" style="padding:18px">No campaigns in this selection.</div>';
     } else {
-      barsH(cMount, groups.map((g) => ({
-        label: g.label,
-        value: Math.round(metric.of(g) * (soOverview.metric === 'rate' ? 100 : 1)) / (soOverview.metric === 'rate' ? 100 : 1),
-        sub: g.measured ? '' : `${g.content} posts · no metrics entered`,
-        color: g.measured ? 'var(--s1)' : 'var(--surface-3)'
-      })), { labelWidth: '150px', labelHead: 'Campaign', valueHead: metric.label,
-             format: soOverview.metric === 'rate' ? (v) => v.toFixed(2) + '%' : kmb });
-      /* the bars are the navigation — clicking one filters the page to
-         that campaign, which is what a reader reaches for next */
-      [...cMount.querySelectorAll('div[title]')].forEach((row, i) => {
-        if (!groups[i]) return;
-        row.style.cursor = 'pointer';
-        row.addEventListener('click', () => { soOverview.campaign = groups[i].key; notify(); });
-      });
+      const text = (g) => (val(g) == null ? '—' : num(val(g)));
+      cMount.innerHTML = sxBarsHtml(groups.slice(0, 6).map((g) => ({ label: g.label, value: val(g), text: text(g),
+        note: val(g) == null ? 'not measured' : metric.label.toLowerCase(), attr: 'data-so-camp', key: g.key })))
+        + sxTable(['Campaign', metric.label], groups.map((g) => [g.label, val(g) == null ? 'not measured' : text(g)]));
+      /* the rows are the navigation: choosing one filters the page to that campaign */
+      cMount.querySelectorAll('[data-so-camp]').forEach((b) => b.addEventListener('click', () => {
+        soOverview.campaign = b.getAttribute('data-so-camp'); notify();
+      }));
     }
+  }
+
+  /* ---- platforms and how much is measured ---- */
+  const pMount = $('#soPlatViz');
+  if (pMount) {
+    const byViews = k.views > 0;
+    pMount.innerHTML = sxDonutHtml(byPlatformRollup(rows).sort((a, b) => b.content - a.content)
+      .map((g) => ({ label: g.label, value: byViews ? (g.measured ? g.views : null) : g.content })), byViews ? 'views' : 'posts');
+  }
+  const gMount = $('#soGaugeViz');
+  if (gMount) {
+    gMount.innerHTML = sxGaugeHtml(k.content, k.content === 1 ? 'post' : 'posts',
+      { label: 'Have a view count', value: k.measuredCount }, { label: 'Not measured', value: k.content - k.measuredCount });
   }
 
   /* ---- engagement ---- */
@@ -1823,15 +1971,11 @@ export function renderSocialOverviewLegacy(view) {
   /* ---- markets ---- */
   const mMount = $('#soMarketViz');
   if (mMount) {
-    const groups = byMarketRollup(rows).sort((a, b) => b.views - a.views).slice(0, 8);
+    const groups = byMarketRollup(rows).sort((a, b) => b.views - a.views);
     if (!groups.length) {
       mMount.innerHTML = '<div class="empty" style="padding:18px">No creator nationalities recorded.</div>';
     } else {
-      barsH(mMount, groups.map((g) => ({
-        label: g.label, value: g.views,
-        sub: g.measured ? '' : `${g.content} posts · no metrics entered`,
-        color: g.measured ? 'var(--s1)' : 'var(--surface-3)'
-      })), { labelWidth: '120px', labelHead: 'Market', valueHead: 'Views' });
+      mMount.innerHTML = sxRadarHtml(groups.map((g) => ({ label: g.label, value: g.measured ? g.views : null })), 'Market', 'views');
       const unmapped = unmappedCountries(DB.creators || []);
       if (unmapped.length) {
         const n = document.createElement('div');
