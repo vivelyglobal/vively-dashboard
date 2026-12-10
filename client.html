@@ -292,6 +292,7 @@ button.month-cell:focus-visible{outline-offset:-3px}
 .creator-db :is(th,td):last-child{border-right:0}
 .creator-db th{font-size:12px;font-weight:600;color:var(--text-2)}
 .creator-db tbody tr:hover td{background:var(--surface-2)}
+.creator-db tbody tr.picked td{background:var(--tint)}
 .creator-db .link{min-height:30px;white-space:nowrap;gap:3px}
 .creator-db .link svg{width:12px;height:12px}
 .creator-status-text,.usage-text{font-weight:600}
@@ -427,14 +428,15 @@ const T = {
   schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.',
   sel: {
    lockedText: 'This page is locked. Contact Vively for more details.', campaigns: 'Campaigns', lockedTab: 'Locked',
-   stat: { applied: 'Creators applied', confirmed: 'Confirmed by Vively', needed: 'Spots needed' },
-   choose: 'Choose creators', sub: (a, n) => a + ' applied' + (n ? ' · ' + n + ' needed' : ''),
+   stat: { applied: 'Creators to choose from', confirmed: 'Confirmed by Vively', needed: 'Spots needed' },
+   choose: 'Choose creators', sub: (a, n) => a + ' to choose from' + (n ? ' · ' + n + ' needed' : ''),
+   byVively: 'Confirmed by Vively',
    rec: 'Your choices are recommendations. Vively reviews them and confirms the final list. Creators hear nothing until Vively confirms.',
    optHint: 'Optional (backup) keeps a creator in reserve if a place opens.',
    dec: { none: 'Choose', accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected' },
    st: { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' },
    ofN: (n) => n ? 'of ' + n + ' needed' : '',
-   over: (a, n) => 'You chose ' + a + ' as Confirmed, which is ' + (a - n) + ' more than the ' + n + ' needed. Move some to Optional (backup) or Rejected, or ask Vively about more places.',
+   over: (a, n) => 'You chose ' + a + ' as Confirmed, which is ' + (a - n) + ' more than the ' + n + ' places. You cannot send until you move some to Optional (backup) or Rejected, or ask Vively about more places.',
    show: 'Show', all: 'All',
    cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
    agreed: 'Agreed', notAgreed: 'Not agreed', notAsked: 'Not asked',
@@ -445,7 +447,7 @@ const T = {
    sent: (w) => 'Sent to Vively on ' + w + ' (Korea time). Locked while Vively reviews.', ask: 'Request a change',
    asked: 'Change requested. Vively will reopen the list for you.',
    decFor: (h) => 'Choice for ' + h,
-   noApps: ['No applications yet', 'Applicants appear here as they apply.'], noMatch: ['No creators in this group', 'Choose another filter above.'],
+   noApps: ['No creators to choose yet', 'Creators appear here once Vively sends them to you.'], noMatch: ['No creators in this group', 'Choose another filter above.'],
    saved: 'Saved.', locked: 'This list is locked. Ask Vively to reopen it if you need to change it.', stale: 'This list changed in another window. It has been reloaded.',
    busy: 'Too many changes in a minute. Please wait and try again.', fail: 'That did not work. Please try again.',
    loadFail: ['Creator choices could not be loaded', 'Reload the page to try again.']
@@ -494,14 +496,15 @@ const T = {
   schedulerLink: 'Open in scheduler', teamOnly: 'Team only', exportFailed: 'The export could not be recorded, so nothing was exported. Try again.',
   sel: {
    lockedText: '이 페이지는 잠겨 있습니다. 자세한 내용은 Vively에 문의해 주세요.', campaigns: '캠페인', lockedTab: '잠김',
-   stat: { applied: '지원한 크리에이터', confirmed: 'Vively 확정', needed: '필요 인원' },
-   choose: '크리에이터 선택', sub: (a, n) => '지원 ' + a + '명' + (n ? ' · 필요 ' + n + '명' : ''),
+   stat: { applied: '선택 대상 크리에이터', confirmed: 'Vively 확정', needed: '필요 인원' },
+   choose: '크리에이터 선택', sub: (a, n) => '선택 대상 ' + a + '명' + (n ? ' · 필요 ' + n + '명' : ''),
+   byVively: 'Vively 확정',
    rec: '선택하신 내용은 추천입니다. Vively가 검토한 뒤 최종 명단을 확정하며, 확정 전에는 크리에이터에게 연락하지 않습니다.',
    optHint: '예비는 자리가 생길 때를 위한 후보입니다.',
    dec: { none: '선택', accept: '확정', optional: '예비', reject: '거절' },
    st: { accept: '확정', optional: '예비', reject: '거절', none: '미정' },
    ofN: (n) => n ? '/ 필요 ' + n + '명' : '',
-   over: (a, n) => '확정으로 ' + a + '명을 선택해 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. 일부를 예비나 거절로 옮기거나, 자리를 늘릴 수 있는지 Vively에 문의해 주세요.',
+   over: (a, n) => '확정으로 ' + a + '명을 선택해 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. 일부를 예비나 거절로 옮기기 전에는 보낼 수 없습니다. 자리를 늘리려면 Vively에 문의해 주세요.',
    show: '보기', all: '전체',
    cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
    agreed: '동의', notAgreed: '미동의', notAsked: '확인 안 함',
@@ -512,7 +515,7 @@ const T = {
    sent: (w) => w + '(한국 시간)에 Vively에 보냈습니다. Vively가 검토하는 동안 잠겨 있습니다.', ask: '변경 요청',
    asked: '변경을 요청했습니다. Vively가 목록을 다시 열어 드립니다.',
    decFor: (h) => h + ' 선택 상태',
-   noApps: ['아직 지원자가 없습니다', '지원이 들어오면 여기에 표시됩니다.'], noMatch: ['이 그룹에 해당하는 크리에이터가 없습니다', '위에서 다른 보기를 선택해 주세요.'],
+   noApps: ['아직 선택할 크리에이터가 없습니다', 'Vively가 보내 드리면 여기에 표시됩니다.'], noMatch: ['이 그룹에 해당하는 크리에이터가 없습니다', '위에서 다른 보기를 선택해 주세요.'],
    saved: '저장했습니다.', locked: '목록이 잠겨 있습니다. 변경이 필요하면 Vively에 다시 열어 달라고 요청해 주세요.', stale: '다른 창에서 목록이 바뀌어 새로 불러왔습니다.',
    busy: '1분 안에 변경이 너무 많습니다. 잠시 후 다시 시도해 주세요.', fail: '처리하지 못했습니다. 다시 시도해 주세요.',
    loadFail: ['크리에이터 선택을 불러오지 못했습니다', '페이지를 새로고침해 주세요.']
@@ -718,8 +721,10 @@ const selRows = () => (SEL && Array.isArray(SEL.applicants) ? SEL.applicants : [
   type: Array.isArray(a.contentTypes) ? a.contentTypes.map((x) => str(x, 30)).join(', ') : '',
   sns: Array.isArray(a.otherSns) ? a.otherSns.map((x) => str(x, 30)).join(', ') : '',
   usage: a.secondaryUsage === true ? true : a.secondaryUsage === false ? false : null,
-  choice: CHOICE_KEYS.indexOf(a.choice) >= 0 ? a.choice : 'none'
+  choice: CHOICE_KEYS.indexOf(a.choice) >= 0 ? a.choice : 'none', confirmed: a.vivelyConfirmed === true
 })).filter((a) => a.key);
+/* more Confirmed than places (and some of them are the brand's own): the server refuses to send */
+const overPlaces = (list) => { const need = Math.max(0, Math.floor(whole(SEL && SEL.headcount))), n = selCounts(list).accept; return need > 0 && n > need && n > list.filter((a) => a.confirmed).length; };
 const selCounts = (list) => { const c = { accept: 0, optional: 0, reject: 0, none: 0 }; list.forEach((a) => { c[a.choice]++; }); return c; };
 const selLocked = () => !SEL || SEL.state !== 'open';
 const kstTime = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(locale(), { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
@@ -730,17 +735,17 @@ function selection(t) {
   if (!SEL) return '';
   const all = selRows(), need = Math.max(0, Math.floor(whole(SEL.headcount))), c = selCounts(all), locked = selLocked();
   if (!all.length) return empty(s.noApps);
-  const over = need > 0 && c.accept > need, shown = selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter);
+  const over = overPlaces(all), shown = selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter);
   const offline = campaign().type === 'offline';
   const action = locked ? '<span class="pill">' + icon('lock') + esc(SEL.state === 'change_requested' ? s.asked : kstTime(SEL.sentAt)) + '</span>'
-    : '<button type="button" class="btn primary" id="send"' + (c.accept && !selBusy ? '' : ' aria-disabled="true"' + (c.accept ? '' : ' aria-describedby="needHint"')) + '>' + icon('send') + s.send + '</button>';
+    : '<button type="button" class="btn primary" id="send"' + (c.accept && !selBusy && !over ? '' : ' aria-disabled="true"' + (!c.accept ? ' aria-describedby="needHint"' : over ? ' aria-describedby="overHint"' : '')) + '>' + icon('send') + s.send + '</button>';
   const sum = '<div class="sumbar"><p class="sumtx"><b>' + s.st.accept + ' ' + c.accept + '</b> ' + s.ofN(need) + ' · ' + s.st.optional + ' ' + c.optional + ' · ' + s.st.reject + ' ' + c.reject + ' · ' + s.st.none + ' ' + c.none + '</p>' + action +
-    (over ? '<p class="warnline">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
+    (over ? '<p class="warnline" id="overHint">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
     (!locked && !c.accept ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
     '<p class="muted" id="selMsg" role="status" style="flex-basis:100%"' + (selMsg ? '' : ' hidden') + '>' + esc(selMsg) + '</p></div>';
   const sendPanel = sendStep && !locked ? '<div class="panel2" role="group" aria-labelledby="cf-h"><h3 id="cf-h" tabindex="-1">' + s.sendTitle + '</h3><p>' + s.sendBody(c) + '</p>' +
     (over ? '<p class="warnline" style="margin-top:8px">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
-    '<div class="row"><button type="button" class="btn primary" id="sendNow"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + icon('send') + s.sendNow + '</button><button type="button" class="btn" id="cancelSend">' + s.back + '</button></div></div>' : '';
+    '<div class="row"><button type="button" class="btn primary" id="sendNow"' + (selBusy || over ? ' aria-disabled="true"' : '') + '>' + icon('send') + s.sendNow + '</button><button type="button" class="btn" id="cancelSend">' + s.back + '</button></div></div>' : '';
   const sentPanel = locked ? '<div class="panel2"><p id="sent-p" tabindex="-1" style="display:flex;gap:8px">' + icon('lock') + '<span>' + esc(s.sent(kstTime(SEL.sentAt))) + '</span></p>' +
     (SEL.state === 'change_requested' ? '<p class="muted" id="asked-p" tabindex="-1" style="margin-top:8px">' + s.asked + '</p>'
       : '<div class="row"><button type="button" class="btn" id="askChange"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + s.ask + '</button></div>') + '</div>' : '';
@@ -748,7 +753,8 @@ function selection(t) {
   const filters = '<div class="seg filters" role="group" aria-label="' + s.show + '">' + fbtn('all', s.all, all.length) + ['accept', 'optional', 'reject', 'none'].map((k) => fbtn(k, s.st[k], c[k])).join('') + '</div>';
   const columns = ['status', 'ig', 'followers', 'sns', 'type'].concat(offline ? ['pref'] : [], ['usage']);
   const cell = (a, k) => k === 'status'
-    ? (locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
+    ? (a.confirmed ? '<span class="creator-status" data-status="accept">' + s.byVively + '</span>'
+      : locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
       : '<span class="creator-status-control"><select class="creator-status" data-status="' + a.choice + '" data-pick="' + esc(a.key) + '" aria-label="' + esc(s.decFor(a.handle)) + '"' + (selBusy ? ' disabled' : '') + '>' +
         ['none'].concat(CHOICE_KEYS).map((d) => '<option value="' + d + '"' + (d === a.choice ? ' selected' : '') + '>' + s.dec[d] + '</option>').join('') + '</select>' + icon('chev') + '</span>')
     : k === 'ig' ? (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>')
@@ -787,6 +793,7 @@ async function loadSel() {
 async function selFailed(r) {
   const s = tt().sel;
   if (r.status === 423 || r.status === 409) { await loadSel(); selMsg = r.status === 423 ? s.locked : s.stale; }
+  else if (r.json && r.json.code === 'over_headcount') { await loadSel(); selMsg = s.over(Math.floor(whole(r.json.accept)), Math.floor(whole(r.json.headcount))); }
   else selMsg = r.status === 429 ? s.busy : s.fail;
 }
 async function doPick(key, choice) {
@@ -1057,6 +1064,21 @@ $('lang').addEventListener('click', () => { lang = lang === 'en' ? 'ko' : 'en'; 
 const sk = (w, h) => '<div class="sk" style="width:' + w + ';height:' + (h || 16) + 'px"></div>';
 const SKELETON = '<div class="ov" aria-hidden="true"><div class="card hero">' + sk('32%') + sk('48%', 48) + sk('100%', 32) + sk('100%', 160) + '</div><div class="col"><div class="card">' + sk('40%') + sk('56%', 36) + '</div><div class="card">' + sk('40%') + sk('56%', 36) + '</div></div></div>';
 
+/* everyone this page marks as confirmed: the "Confirmed by Vively" rows of the choose list and the
+   confirmed table, each creator once */
+function confirmedCount() {
+  const list = rows(), key = (h) => String(h || '').trim().replace(/^@/, '').toLowerCase();
+  const seen = new Set(list.map((r) => key(r.handle)));
+  return list.length + selRows().filter((a) => a.confirmed && !seen.has(key(a.handle))).length;
+}
+/* the three numbers of an open campaign (brand door) */
+function drawStats() {
+  const t = tt(), show = !TEAM && !!DATA && !problem && !LOCKED;
+  $('stats').hidden = !show;
+  $('stats').innerHTML = show ? [['applied', SEL ? String(selRows().length) : '–'], ['confirmed', String(confirmedCount())], ['needed', campaign().target ? String(campaign().target) : '–']]
+    .map((s) => '<div class="card"><dt>' + t.sel.stat[s[0]] + '</dt><dd class="xl2">' + esc(s[1]) + '</dd></div>').join('') : '';
+}
+
 function render() {
   const t = tt(), ready = !!DATA && !problem, loading = !DATA && !problem;
   if (ready && !ids().includes(current)) current = 'overview';
@@ -1082,10 +1104,7 @@ function render() {
   $('ctabs').setAttribute('aria-label', t.sel.campaigns);
   $('ctabs').innerHTML = showCt ? TABS.map((x) => '<button type="button" class="ctab" data-ctab="' + esc(x.tab) + '" aria-current="' + (x.tab === TAB) + '">' +
     (x.open ? '' : icon('lock')) + '<span class="nm">' + esc(x.name) + '</span>' + (x.open ? '' : '<span class="sr"> (' + esc(t.sel.lockedTab) + ')</span>') + '</button>').join('') : '';
-  const showStats = !TEAM && ready && !LOCKED;
-  $('stats').hidden = !showStats;
-  $('stats').innerHTML = showStats ? [['applied', SEL ? String(selRows().length) : '–'], ['confirmed', String(rows().length)], ['needed', cp.target ? String(cp.target) : '–']]
-    .map((s) => '<div class="card"><dt>' + t.sel.stat[s[0]] + '</dt><dd class="xl2">' + esc(s[1]) + '</dd></div>').join('') : '';
+  drawStats();
   if (LOCKED) {
     $('tabs').hidden = true; $('tabs').innerHTML = '';
     $('panels').setAttribute('aria-busy', 'false');

@@ -125,14 +125,23 @@ export function copyTable(rows, what) {
   copyText(tsv, what);
 }
 
+/* Resolves true only when the text really reached the clipboard. execCommand
+   answers false without throwing, so its answer is checked: a "copied" toast
+   over an unchanged clipboard makes people paste whatever was there before. */
 export function copyText(text, what) {
-  navigator.clipboard.writeText(text).then(() => toast((what || 'Copied') + ' copied to clipboard'))
-    .catch(() => {
-      const ta = document.createElement('textarea');
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); toast((what || 'Copied') + ' copied'); } catch (e) { toast('Copy failed'); }
-      ta.remove();
-    });
+  const done = () => { toast((what || 'Copied') + ' copied to clipboard'); return true; };
+  const older = () => {
+    let ok = false;
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy') === true; } catch (e) { ok = false; }
+    ta.remove();
+    if (ok) return done();
+    toast('Could not copy. Select the text and press Ctrl+C (Cmd+C on Mac).');
+    return false;
+  };
+  if (!navigator.clipboard || !navigator.clipboard.writeText) return Promise.resolve(older());
+  return navigator.clipboard.writeText(text).then(done, older);
 }
 export function downloadFile(content, filename, mime) {
   const blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });

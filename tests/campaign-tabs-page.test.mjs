@@ -33,19 +33,19 @@ test('TABS: one tab per campaign, the open one marked, a locked one with a lock 
   assert.ok(t.includes('Shop &lt;b&gt;Beta&lt;/b&gt;') && !/<b>Beta/.test(t), 'a tab name is text');
   assert.ok(/\(Locked\)/.test(t));
   /* the three numbers: applied (the list), confirmed (the confirmed table), needed (headcount) */
-  assert.match(t, /Creators applied<\/dt><dd class="xl2">3</);
+  assert.match(t, /Creators to choose from<\/dt><dd class="xl2">3</);
   assert.match(t, /Confirmed by Vively<\/dt><dd class="xl2">1</);
   assert.match(t, /Spots needed<\/dt><dd class="xl2">4</);
   assert.deepEqual(r.fetches.map((f) => f.url), ['/api/client/' + TOKEN + '?tab=' + T1].slice(0, 0).concat(['/api/client/' + TOKEN, '/api/client/' + TOKEN + '/selection?tab=' + T1]));
   const ko = await page({ lang: 'ko-KR' });
-  for (const w of ['지원한 크리에이터', 'Vively 확정', '필요 인원', '캠페인']) assert.ok(ko.out().includes(w), w);
+  for (const w of ['선택 대상 크리에이터', 'Vively 확정', '필요 인원', '캠페인']) assert.ok(ko.out().includes(w), w);
 });
 
 test('TABS: a locked campaign shows only the lock message (English and Korean): no numbers, no sub-tabs, no creators, no selection request', async () => {
   const r = await page({ payload: locked(T2), selection: undefined });
   const t = r.out();
   assert.ok(t.includes('This page is locked. Contact Vively for more details.'));
-  for (const w of ['Creators applied', 'Spots needed', 'Visit schedule', 'Overview', '@sample', 'Choose creators', 'Send to Vively']) assert.ok(!t.includes(w), 'a locked page drew: ' + w);
+  for (const w of ['Creators to choose from', 'Spots needed', 'Visit schedule', 'Overview', '@sample', 'Choose creators', 'Send to Vively']) assert.ok(!t.includes(w), 'a locked page drew: ' + w);
   assert.equal(r.fetches.length, 1, 'no selection request for a locked campaign');
   assert.ok(t.includes('Shop &lt;b&gt;Beta&lt;/b&gt;'), 'its tab name is still shown (the title)');
   const ko = await page({ payload: locked(T2), selection: undefined, lang: 'ko-KR' });
@@ -177,7 +177,7 @@ const teamRun = async (selection, extra) => {
   const cx = { data: teamP(selection), esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), safeUrl: (u) => u, safeCell: String, icon: () => '', announce: () => {}, rerender: () => {} };
   const html = team.applicantsHtml(cx);
   /* a page re-render re-reads the box: keep the html in `last` for the root stub */
-  const bound = {}; team.bindApplicants({ querySelector: (s) => (html.includes('id="' + s.slice(1) + '"') ? { getAttribute: (a) => (a === 'data-open' ? (/id="blToggle" data-open="(\d)"/.exec(html) || [])[1] : null), value: 'lnk_other0001', addEventListener: (e, fn) => { bound[s.slice(1)] = fn; } } : null) }, cx);
+  const bound = {}; team.bindApplicants({ querySelector: (s) => (html.includes('id="' + s.slice(1) + '"') ? { getAttribute: (a) => (a === 'data-open' ? (/id="blToggle" data-open="(\d)"/.exec(html) || [])[1] : null), value: 'lnk_other0001', addEventListener: (e, fn) => { bound[s.slice(1)] = fn; } } : null), querySelectorAll: () => [] }, cx);
   void root; void handlers; void els;
   return { r, html, bound, cx };
 };
@@ -209,22 +209,40 @@ test('TEAM: Open sends the campaign id and the new state to the link; Lock likew
   assert.deepEqual(calls.find((c) => /campaigns$/.test(c.url)), { url: '/api/client-links/lnk_other0001/campaigns', method: 'POST', body: { campaignId: 'cmp_a' } });
 });
 
-test('TEAM: Copy brand link copies the address; an older link asks "This replaces the link you sent before. Continue?" and only then regenerates', async () => {
+test('TEAM: Copy brand link only copies; it never regenerates, not even for an older link; Regenerate is its own button and asks first', async () => {
   const sel1 = { hasLink: true, linkId: 'lnk_main00001', linkActive: true, open: true, primary: true, members: [member('cmp_a', 'Cafe Alpha', true, true)], hasSnapshot: false, state: 'open', counts: {} };
-  const copyOk = (url) => (/copy$/.test(url) ? { status: 200, json: { ok: true, token: 'tok_derived', path: '/c/tok_derived' } } : /campaign-dash\/cmp_a$/.test(url) ? { status: 200, json: { ok: true, selection: sel1 } } : null);
+  const copyOk = (url) => (/copy$/.test(url) ? { status: 200, json: { ok: true, token: 'tok_derived', path: '/c/tok_derived' } } : /cmp_a$/.test(url) ? { status: 200, json: { ok: true, selection: sel1 } } : null);
   const a = await teamRun(sel1, { route: copyOk });
   a.bound.blCopy(); await wait();
   assert.deepEqual(a.r.fetches.filter((f) => /copy$/.test(f.url)).map((f) => f.url), ['/api/client-links/lnk_main00001/copy']);
   assert.equal(a.r.fetches.filter((f) => /regenerate$/.test(f.url)).length, 0);
+  /* the link is written out next to the button */
+  assert.match(a.r.window.VivelyTeam.applicantsHtml(a.cx), /id="blUrl"[^>]*value="[^"]*tok_derived"/);
   const calls = [];
-  const older = (url) => { calls.push(url); return /copy$/.test(url) ? { status: 409, json: { ok: false, code: 'regenerate', error: 'x' } } : /regenerate$/.test(url) ? { status: 200, json: { ok: true, token: 'tok_new', path: '/c/tok_new' } } : /campaign-dash\/cmp_a$/.test(url) ? { status: 200, json: { ok: true, selection: sel1 } } : null; };
+  const older = (url) => { calls.push(url); return /copy$/.test(url) ? { status: 409, json: { ok: false, code: 'regenerate', error: 'x' } } : /regenerate$/.test(url) ? { status: 200, json: { ok: true, token: 'tok_new', path: '/c/tok_new' } } : /cmp_a$/.test(url) ? { status: 200, json: { ok: true, selection: sel1 } } : null; };
   const confirmSeen = [];
   const b = await teamRun(sel1, { route: older, confirmSeen });
-  b.bound.blCopy(); await wait();
-  assert.deepEqual(confirmSeen, ['This replaces the link you sent before. Continue?']);
-  assert.ok(calls.some((u) => /regenerate$/.test(u)));
-  const cNo = []; const confirmNo = [];
-  const c = await teamRun(sel1, { route: (u) => { cNo.push(u); return older(u); }, confirmAnswer: false, confirmSeen: confirmNo });
-  c.bound.blCopy(); await wait();
+  b.bound.blCopy(); await wait(); b.bound.blCopy(); await wait();
+  assert.deepEqual(confirmSeen, []);
+  assert.ok(!calls.some((u) => /regenerate$/.test(u)), 'Copy never regenerates');
+  b.bound.blRegen(); await wait();
+  assert.equal(confirmSeen.length, 1);
+  assert.equal(calls.filter((u) => /regenerate$/.test(u)).length, 1);
+  const cNo = [];
+  const c = await teamRun(sel1, { route: (u) => { cNo.push(u); return older(u); }, confirmAnswer: false, confirmSeen: [] });
+  c.bound.blRegen(); await wait();
   assert.ok(!cNo.some((u) => /regenerate$/.test(u)), 'a "no" regenerates nothing');
+});
+
+test('COUNT: the top "Confirmed by Vively" number counts the rows marked confirmed, and a creator in both tables once', async () => {
+  const marked = (handles) => sel({ applicants: [K1, K2, K3].map((k, i) => ap(k, ['@sample_one', '@sample_two', '@sample_three'][i], { vivelyConfirmed: handles.includes(i) })) });
+  const top = (r) => /Confirmed by Vively<\/dt><dd class="xl2">(\d+)</.exec(r.out())[1];
+  const none = open1({ rows: [] });
+  const two = await page({ payload: none, selection: marked([0, 1]) });
+  assert.equal(top(two), '2');
+  assert.equal(two.out().split('data-status="accept">Confirmed by Vively<').length - 1, 2);
+  assert.equal(top(await page({ payload: none, selection: marked([]) })), '0');
+  /* @sample_alpha is already in the confirmed table */
+  const both = sel({ applicants: [ap(K1, '@Sample_Alpha', { vivelyConfirmed: true }), ap(K2, '@sample_two', { vivelyConfirmed: true })] });
+  assert.equal(top(await page({ selection: both })), '2');
 });

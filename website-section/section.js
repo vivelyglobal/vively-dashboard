@@ -166,7 +166,7 @@
   }
 
   /* ------------------------------------------------------------ menu, titles */
-  const TITLES = { overview: 'Overview', campaigns: 'Website campaigns', applications: 'Applications', creators: 'Website creators',
+  const TITLES = { campaign: 'Campaign', overview: 'Overview', campaigns: 'Website campaigns', applications: 'Applications', creators: 'Website creators',
     approval: 'Needs approval', review: 'Review', edit: 'Edit campaign', trash: 'Trash', application: 'Application', creator: 'Creator profile',
     brands: 'Brands', brand: 'Brand sign-up' };
   const TABS = {
@@ -786,14 +786,14 @@
       empty: '<b>No website campaigns yet</b><br>They appear here once one is created on the website.',
       noMatch: 'No campaigns in this status.',
       filtered: () => tab !== 'all',
-      head: '<div class="wb-pagehead"><p>Nothing goes public until Vively approves it. Click a campaign to edit it. Spots left counts approved creators; the website stops taking applications once Applied reaches the number of spots. Removed campaigns are in Trash.</p><span class="sp"></span><button type="button" class="wb-btn" data-wb="reload">Refresh</button><a class="wb-btn primary" href="#/website/edit/new">New website campaign</a></div><div data-wb="removebox"></div>',
+      head: '<div class="wb-pagehead"><p>Nothing goes public until Vively approves it. Click a campaign to open its control page. Spots left counts approved creators; the website stops taking applications once Applied reaches the number of spots. Removed campaigns are in Trash.</p><span class="sp"></span><button type="button" class="wb-btn" data-wb="reload">Refresh</button><a class="wb-btn primary" href="#/website/edit/new">New website campaign</a></div><div data-wb="removebox"></div>',
       controls: () => `<select data-f="sort" aria-label="Sort">${options([['created_desc', 'Newest first'], ['created_asc', 'Oldest first'], ['title_asc', 'Title A to Z']], st.sort)}</select>${checkbox()}`,
       params: (hint) => {
         hint.textContent = S.showTest ? 'Applicant counts include test accounts.' : 'Applicant counts leave out test accounts.';
         return Object.assign({ page: st.page, pageSize: PAGE_SIZE, sort: st.sort }, tab !== 'all' ? { status: tab } : {}, testParam());
       },
       table: (d) => `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Title</th><th scope="col">Brand</th><th scope="col">Status</th><th scope="col" class="num">Applied</th><th scope="col" class="num">Approved</th><th scope="col" class="num">Spots left</th><th scope="col">Time left</th><th scope="col">Deadline</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${d.items.map((c) => `<tr>
-        <td class="t"><a href="#/website/edit/${esc(c.id)}"><b>${esc(c.title || '(untitled)')}</b></a></td><td class="t">${esc(c.brand) || '—'}</td><td>${pill(CAMPAIGN_STATUS, c.status)}</td>
+        <td class="t"><a href="#/website/campaign/${esc(c.id)}"><b>${esc(c.title || '(untitled)')}</b></a></td><td class="t">${esc(c.brand) || '—'}</td><td>${pill(CAMPAIGN_STATUS, c.status)}</td>
         <td class="num">${num(c.applicants)}</td><td class="num">${num(c.approved)}</td><td class="num">${esc(spotsLeft(c.spots, c.approved))}</td><td>${esc(timeLeft(c.deadline, c.status, koreaToday()))}</td><td>${esc(fmtDate(c.deadline))}</td>
         <td>${S.edit && REMOVABLE.indexOf(c.status) !== -1 ? `<button type="button" class="wb-btn xs danger" data-remove="${esc(c.id)}" data-title="${esc(c.title || '(untitled)')}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`,
       after: (body, d, res, run) => wireRemove(view, body, res, run),
@@ -908,6 +908,7 @@
       ${sheet(rows)}
       <div class="wb-actions">${closed ? `<span class="small">${esc(why)}</span>` : `${a.campaignRemoved ? '<span class="small">The campaign was removed from the website, so it cannot be approved. The creator sees "Campaign closed".</span>' : `<button type="button" class="wb-btn primary" data-decide="approved" ${a.status === 'approved' ? 'disabled' : ''}>Approve</button>`}<button type="button" class="wb-btn danger" data-decide="rejected" ${a.status === 'rejected' ? 'disabled' : ''}>Reject</button>`}
         ${link ? `<a class="wb-btn ghost" href="${link}">View creator profile</a>` : ''}</div>
+      ${closed || a.campaignRemoved || a.status === 'approved' ? '' : '<p class="small">Approve emails the creator immediately (after one confirmation).</p>'}
       <div data-wb="confirm"></div>
       <p class="small">Name, email, phone and social handles are what was sent with the application. Address is from the creator's profile today. ${a.termsVersion ? 'Nationality and the answers below were sent with the application.' : 'Nationality is from the profile too. This application did not ask for a Kakao ID.'}</p>`;
   }
@@ -954,6 +955,51 @@
       if (!r.ok) return personError(view, back, 'the application', r, load);
       a = r.application; note = '';
       draw();
+    };
+    return load();
+  }
+
+  /* ------------------------------------------- one website campaign's control page
+     The control page itself is the team campaign page (/campaign/<id>). This screen only
+     finds the dashboard record behind a website campaign, or offers to set one up. */
+  const controlUrl = (id) => '/campaign/' + encodeURIComponent(id) + '#creators';
+  function renderControl(view, mine, wid) {
+    const back = backBar('#/website/campaigns', 'Back to campaigns');
+    const alive = () => mine === S.seq && view.isConnected;
+    if (!/^[a-f0-9]{24}$/.test(wid || '')) { view.innerHTML = `<div class="wb">${back}<div class="wb-empty"><b>That campaign address is not valid.</b></div></div>`; return; }
+    /* replace, so Back from the control page returns to the list and not to this hand-over */
+    const go = (id) => root.location.replace(controlUrl(id));
+    const call = async (body) => {
+      try {
+        const res = await fetch('/api/campaign-dash/by-website/' + wid, body ? { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+          : { credentials: 'same-origin', cache: 'no-store' });
+        const j = await res.json().catch(() => ({}));
+        return res.ok && j.ok === true ? j : { ok: false, error: typeof j.error === 'string' ? j.error.slice(0, 200) : 'That did not work.' };
+      } catch (e) { return { ok: false, error: 'The dashboard server did not answer.' }; }
+    };
+    const load = async () => {
+      view.innerHTML = `<div class="wb">${back}${skeleton('Opening the campaign')}</div>`;
+      const r = await call();
+      if (!alive()) return;
+      if (!r.ok) return personError(view, back, 'the campaign', r, load);
+      if (r.campaignId) return go(r.campaignId);
+      const opts = (r.candidates || []).map((c) => `<option value="${esc(c.id)}">${esc(c.brand + ' - ' + c.name)}</option>`).join('');
+      view.innerHTML = `<div class="wb wb-form">${back}<h2>${esc(r.title)}</h2>
+        <div class="wb-note info" role="note"><b>Not set up in the dashboard yet.</b> Setting it up makes one dashboard campaign linked to this website campaign. Nothing changes on the website and nobody is emailed.</div>
+        <div class="wb-actions"><button type="button" class="wb-btn primary" data-setup="new">Set up and open</button>
+          <a class="wb-btn ghost" href="#/website/edit/${esc(wid)}">Edit website listing</a></div>
+        ${opts ? `<p class="small">Already on the dashboard under another record? Link that one, so there is no second copy.</p>
+        <div class="wb-actions"><select data-wb="pick" aria-label="Dashboard campaign to link">${opts}</select><button type="button" class="wb-btn" data-setup="link">Link and open</button></div>` : ''}
+        <p class="small" data-wb="msg" role="status"></p></div>`;
+      view.querySelectorAll('[data-setup]').forEach((b) => b.addEventListener('click', async () => {
+        const pick = view.querySelector('[data-wb="pick"]');
+        view.querySelectorAll('[data-setup]').forEach((x) => { x.disabled = true; });
+        const out = await call(b.dataset.setup === 'link' && pick ? { campaignId: pick.value } : {});
+        if (!alive()) return;
+        if (out.ok) return go(out.campaignId);
+        view.querySelector('[data-wb="msg"]').textContent = out.error;
+        view.querySelectorAll('[data-setup]').forEach((x) => { x.disabled = false; });
+      }));
     };
     return load();
   }
@@ -1178,6 +1224,7 @@
     if (item === 'creators') return renderCreators(view, mine);
     if (item === 'applications') return renderApplications(view, mine, tab || 'all');
     if (item === 'campaigns') return renderCampaigns(view, mine, tab || 'all');
+    if (item === 'campaign') return renderControl(view, mine, tab);
     if (item === 'application') return renderApplication(view, mine, tab);
     if (item === 'creator') return renderCreator(view, mine, tab);
     if (item === 'brands') return renderBrands(view, mine, tab || 'pending');

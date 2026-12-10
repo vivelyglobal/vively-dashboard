@@ -394,7 +394,14 @@ function mount(app, deps) {
     const action = p.body.action;
     const r = await send(p.body, who(req), people.PATH, people.shapePerson(action), PEOPLE_TIMEOUT_MS);
     const decision = people.DECISION_ACTIONS.indexOf(action) !== -1;
-    if (r.result) { if (decision) invalidate(); return res.json(r.result); }
+    if (r.result) {
+      if (decision) invalidate();
+      /* best effort: the decision is already made and must be reported either way */
+      if (action === "decide" && deps.onDecision) {
+        try { await deps.onDecision(p.body.applicationId, r.result.status); } catch (e) { console.error("Brand list not updated after a decision."); }
+      }
+      return res.json(r.result);
+    }
     if (r.code === "conflict" || r.code === "rejected") {
       return res.status(r.status).json({ ok: false, code: r.code, error: r.reason || "The website did not accept that." });
     }

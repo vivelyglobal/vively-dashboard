@@ -524,7 +524,7 @@ function mountWebsiteApi(app, deps) {
   /* R2: the one write route (POST /api/website/edit), in its own file. It is
      mounted here so it sits behind the same two guards and BEFORE the
      catch-all at the bottom. */
-  const edit = require("./website-edit.js").mount(app, { env, fetchImpl, now, guard, readCfg: cfg, invalidate: () => cache.clear() });
+  const edit = require("./website-edit.js").mount(app, { env, fetchImpl, now, guard, readCfg: cfg, invalidate: () => cache.clear(), onDecision: deps.onDecision });
 
   app.get("/api/website/status", guard((req, res) => {
     noStore(res);

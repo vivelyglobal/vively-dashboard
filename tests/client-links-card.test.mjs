@@ -30,7 +30,7 @@ const reset = () => {
   calls = []; script = []; confirmSeen = []; copied = []; confirmAnswer = true;
   els['#clkBody'] = mkEl(); els['#clkTtl'] = mkEl();
   els['#toast'] = { textContent: '', classList: { add() {}, remove() {} }, setAttribute() {} };
-  Object.assign(P.CLK, { links: [], projection: null, workspaceRevision: null, ttlDays: 90, loaded: false, error: '', busy: '', shown: null, msg: null });
+  Object.assign(P.CLK, { links: [], projection: null, workspaceRevision: null, ttlDays: 90, loaded: false, error: '', busy: '', shown: null, msg: null, urls: {}, notes: {} });
   DB.campaigns = [{ id: 'c1', brand: 'Brand One', name: 'Sushi Jongno', status: 'live' }, { id: 'c2', brand: HOSTILE, name: HOSTILE, status: 'planning' },
     { id: 'c3', brand: 'Old', name: 'Wrapped One', status: 'wrapped' }];
 };
@@ -181,21 +181,30 @@ test('Copy link (a link made by this version): copies at any time, with NO quest
   assert.ok(!JSON.stringify(P.CLK.links).includes(TOKEN), 'the list of links never holds a token');
 });
 
-test('Copy link (derivation refused: older link, key changed, link off): then and only then the question, then Regenerate, then copy', async () => {
+test('Copy link NEVER replaces a link: an older link, a refusal or a failed request asks nothing and regenerates nothing, and says why', async () => {
   for (const code of ['regenerate', 'no_key', 'inactive']) {
-    reset(); script = [list([link({ copyable: true })]), { status: 409, json: { ok: false, code, error: 'x' } }, madeCopyable('/c/' + TOKEN), list([link({ copyable: true })])];
-    await P.copyBrandLink('c1');
-    assert.deepEqual(confirmSeen, ['This replaces the link you sent before. Continue?'], code);
-    assert.deepEqual(calls.map((c) => c.method + ' ' + c.path), ['GET /api/client-links', 'POST /api/client-links/lnk_abc123456/copy', 'POST /api/client-links/lnk_abc123456/regenerate', 'GET /api/client-links'], code);
-    await new Promise((r) => setTimeout(r, 5));
-    assert.deepEqual(copied, ['https://dash.test/c/' + TOKEN], code);
+    reset(); script = [list([link({ copyable: true })]), { status: 409, json: { ok: false, code, error: 'Cannot show it: ' + code } }];
+    await P.copyBrandLink('c1'); await P.copyBrandLink('c1');
+    assert.equal(confirmSeen.length, 0, code);
+    assert.ok(!calls.some((c) => /regenerate/.test(c.path)), code);
+    assert.deepEqual(copied, [], code);
+    assert.match(P.CLK.notes.c1 || '', /./, code);
   }
-  reset(); confirmAnswer = false; script = [list([link({ copyable: true })]), { status: 409, json: { ok: false, code: 'regenerate' } }];
-  await P.copyBrandLink('c1');
-  assert.equal(calls.length, 2, 'a "no" sends no regenerate'); assert.deepEqual(copied, []); assert.equal(P.CLK.busy, '');
   reset(); script = [list([link({ copyable: true })]), { status: 502, json: { error: 'Could not copy the link.' } }];
   await P.copyBrandLink('c1');
-  assert.equal(confirmSeen.length, 0, 'a real error is shown, not turned into a question'); assert.deepEqual(copied, []); assert.equal(P.CLK.msg.tone, 'bad');
+  assert.match(P.CLK.notes.c1, /Could not copy the link\. The link you already sent still works\./); assert.deepEqual(copied, []);
+});
+
+test('the full link is kept for showing next to the button; a refused clipboard is said, never reported as copied', async () => {
+  const good = navigator.clipboard.writeText;
+  navigator.clipboard.writeText = async () => { throw new Error('NotAllowedError'); };
+  try {
+    reset(); script = [list([link({ copyable: true })]), { status: 200, json: { ok: true, token: TOKEN, path: '/c/' + TOKEN } }];
+    await P.copyBrandLink('c1');
+    assert.equal(P.CLK.urls.lnk_abc123456, 'https://dash.test/c/' + TOKEN);
+    assert.match(P.CLK.notes.c1, /^Could not copy/);
+    assert.ok(!/copied/i.test(els['#toast'].textContent), els['#toast'].textContent);
+  } finally { navigator.clipboard.writeText = good; }
 });
 
 test('the card row: a locked campaign says so in words; several campaigns on one link say how many; Copy link is off for a revoked link', async () => {
@@ -207,28 +216,17 @@ test('the card row: a locked campaign says so in words; several campaigns on one
   assert.ok(!/data-clk="recopy" data-id="lnk_abc123456"[^>]*disabled/.test(html));
 });
 
-test('Copy link (a link already exists): asks the exact question first; "no" changes and copies nothing; "yes" regenerates and copies the NEW address', async () => {
-  reset(); confirmAnswer = false; script = [list([link()])];
+test('Copy link on an older or turned-off link changes nothing; a failed request says why', async () => {
+  for (const row of [link(), link({ status: 'revoked', revokedAt: '2026-12-01T00:00:00Z', copyable: true })]) {
+    reset(); script = [list([row])];
+    await P.copyBrandLink('c1');
+    assert.equal(confirmSeen.length, 0);
+    assert.deepEqual(calls.map((c) => c.method + ' ' + c.path), ['GET /api/client-links'], 'no write at all');
+    assert.deepEqual(copied, []); assert.match(P.CLK.notes.c1, /Regenerate/);
+  }
+  reset(); script = [list([]), { status: 403, json: { error: 'No' } }];
   await P.copyBrandLink('c1');
-  assert.deepEqual(confirmSeen, ['This replaces the link you sent before. Continue?']);
-  assert.deepEqual(calls.map((c) => c.method + ' ' + c.path), ['GET /api/client-links'], 'a "no" sends no write');
-  assert.deepEqual(copied, []);
-  reset(); script = [list([link()]), made('/c/' + TOKEN), list([link()])];
-  await P.copyBrandLink('c1');
-  assert.deepEqual(confirmSeen, ['This replaces the link you sent before. Continue?']);
-  assert.deepEqual(calls.map((c) => c.method + ' ' + c.path), ['GET /api/client-links', 'POST /api/client-links/lnk_abc123456/regenerate', 'GET /api/client-links']);
-  await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(copied, ['https://dash.test/c/' + TOKEN]);
-});
-
-test('Copy link: a revoked or expired link row is replaced the same way (also after the question); a failed request copies nothing and says why', async () => {
-  reset(); script = [list([link({ status: 'revoked', revokedAt: '2026-12-01T00:00:00Z' })]), made('/c/' + TOKEN), list([link()])];
-  await P.copyBrandLink('c1');
-  assert.equal(confirmSeen.length, 1); assert.match(calls[1].path, /regenerate$/);
-  reset(); script = [list([]), { status: 403, json: { error: 'No' } }, list([])];
-  await P.copyBrandLink('c1');
-  await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(copied, []); assert.equal(P.CLK.msg.tone, 'bad'); assert.match(P.CLK.msg.text, /not allowed/);
+  assert.deepEqual(copied, []); assert.match(P.CLK.notes.c1, /not allowed/);
   reset(); script = [{ status: 401, json: {} }];
   await P.copyBrandLink('c1');
   assert.equal(calls.length, 1, 'if the list of links cannot be read, nothing is created or replaced');
@@ -248,7 +246,9 @@ test('FILES: neither src/ nor index.html copies a /partner/ address any more; th
   for (const [name, t] of [['index.html', idx], ['partners.js', part]]) {
     assert.ok(!/copyText\(location\.origin \+ '\/partner\//.test(t), name + ' still copies a partner address');
     assert.ok(!/data-copy=/.test(t), name + ' still has the old copy button');
-    assert.match(t, /data-bl="\$\{esc\(c\.id\)\}"/); assert.match(t, /This replaces the link you sent before\. Continue\?/);
+    assert.match(t, /data-bl="\$\{esc\(c\.id\)\}"/); assert.match(t, /data-linkbox=/);
+    const copyFn = t.slice(t.indexOf('async function copyBrandLink'), t.indexOf('function wireClkCard'));
+    assert.ok(copyFn.length > 200 && !/\/regenerate|confirm\(/.test(copyFn), name + ': Copy must not regenerate');
     assert.match(t, /\$\$\('\[data-bl\]'\)\.forEach/);
   }
   const server = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
