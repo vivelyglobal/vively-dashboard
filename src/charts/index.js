@@ -13,7 +13,11 @@ export const SERIES_COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'
    without re-rendering anything */
 export const SERIES_HEX    = SERIES_COLORS;
 
-export function hexOf(series, i) { return series.color || SERIES_COLORS[i % 7]; }
+/* goes into a style attribute: only a hex colour or one of our own CSS variables gets through */
+export function hexOf(series, i) {
+  const c = series.color;
+  return typeof c === 'string' && /^(#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|var\(--[a-z0-9-]+\))$/i.test(c) ? c : SERIES_COLORS[i % 7];
+}
 
 /* fill the space that's actually left below the KPI row */
 export function fitHeight(offset, min) {
@@ -59,7 +63,8 @@ export function tableFallback(headers, rows) {
 export function lineChart(mount, opt) {
   const { labels, series } = opt;
   const H = opt.height || 220, padL = opt.padL || 46, padR = opt.padR || (series.length <= 4 ? 56 : 12), padT = 12, padB = 26;
-  const W = 900; // viewBox width; svg is width:100%
+  /* viewBox width; svg is width:100%. With opt.fit it is the box's own width, so text stays readable on a phone */
+  const W = opt.fit && mount.clientWidth ? Math.max(300, Math.round(mount.clientWidth)) : 900;
   const innerW = W - padL - padR, innerH = H - padT - padB;
   const fmt = opt.format || kmb;
 
@@ -83,10 +88,11 @@ export function lineChart(mount, opt) {
   });
   svg.appendChild(el('line', { class: 'axisline', x1: padL, x2: padL + innerW, y1: y(0), y2: y(0) }));
 
-  const step = Math.max(1, Math.ceil(labels.length / 7));
+  /* a chart drawn at its own width has room for one date per 56px, no more */
+  const step = Math.max(1, Math.ceil(labels.length / (opt.fit ? Math.max(2, Math.min(7, Math.floor(innerW / 56))) : 7)));
   const last = labels.length - 1;
   labels.forEach((lb, i) => {
-    if (i !== last && (i % step !== 0 || last - i < step * 0.7)) return;
+    if (i !== last && (i % step !== 0 || last - i < step * (opt.fit ? 1 : 0.7))) return;
     const tx = el('text', { class: 'tick', x: x(i), y: H - 6, 'text-anchor': i === 0 ? 'start' : (i === labels.length - 1 ? 'end' : 'middle') });
     tx.textContent = opt.labelFormat ? opt.labelFormat(lb) : dLabel(lb);
     svg.appendChild(tx);
@@ -94,14 +100,19 @@ export function lineChart(mount, opt) {
 
   series.forEach((s, si) => {
     const color = s.color || SERIES_COLORS[si % 7];
-    if (s.area) {
+    /* a null value is a gap: it is never drawn as zero */
+    const gaps = s.values.some((v) => v == null);
+    if (s.area && !gaps) {
       const d = `M${x(0)},${y(0)} ` + s.values.map((v, i) => `L${x(i)},${y(v)}`).join(' ') + ` L${x(s.values.length - 1)},${y(0)} Z`;
       const g = el('path', { d, fill: hexOf(s, si), opacity: 0.12 });
       svg.appendChild(g);
     }
-    const d = s.values.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join(' ');
+    const d = s.values.map((v, i) => (v == null ? '' : `${i && s.values[i - 1] != null ? 'L' : 'M'}${x(i)},${y(v)}`)).filter(Boolean).join(' ');
     svg.appendChild(el('path', { class: 'serieline', d, stroke: color }));
-    if (series.length <= 4 && s.values.length) {
+    s.values.forEach((v, i) => {
+      if (v != null && s.values[i - 1] == null && s.values[i + 1] == null) svg.appendChild(el('circle', { r: 3, fill: color, cx: x(i), cy: y(v) }));
+    });
+    if (series.length <= 4 && s.values.length && s.values[s.values.length - 1] != null) {
       const lastV = s.values[s.values.length - 1];
       const t = el('text', { class: 'dlabel', x: x(s.values.length - 1) + 8, y: y(lastV) + 4 });
       t.textContent = fmt(lastV);
@@ -131,10 +142,11 @@ export function lineChart(mount, opt) {
     i = Math.max(0, Math.min(labels.length - 1, i));
     ch.setAttribute('x1', x(i)); ch.setAttribute('x2', x(i));
     dots.forEach((c, si) => {
-      c.setAttribute('cx', x(i)); c.setAttribute('cy', y(series[si].values[i])); c.setAttribute('opacity', 1);
+      const v = series[si].values[i];
+      c.setAttribute('cx', x(i)); c.setAttribute('cy', y(v == null ? 0 : v)); c.setAttribute('opacity', v == null ? 0 : 1);
     });
     tip.innerHTML = `<div class="t-h">${opt.labelFormat ? opt.labelFormat(labels[i]) : dLabel(labels[i])}</div>` +
-      series.map((s, si) => `<div class="t-r"><span class="sw" style="background:${hexOf(s, si)}"></span><span>${s.name}</span><span class="n">${fmt(s.values[i])}</span></div>`).join('');
+      series.map((s, si) => `<div class="t-r"><span class="sw" style="background:${hexOf(s, si)}"></span><span>${esc(s.name)}</span><span class="n">${s.values[i] == null ? '—' : fmt(s.values[i])}</span></div>`).join('');
     tip.classList.add('on');
     const left = Math.min(r.width - 160, Math.max(0, (x(i) / W) * r.width - 70));
     tip.style.left = left + 'px';
@@ -149,11 +161,11 @@ export function lineChart(mount, opt) {
   if (series.length >= 2) {
     const lg = document.createElement('div');
     lg.className = 'legend';
-    lg.innerHTML = series.map((s, si) => `<span class="li"><span class="sw" style="background:${hexOf(s, si)}"></span>${s.name}</span>`).join('');
+    lg.innerHTML = series.map((s, si) => `<span class="li"><span class="sw" style="background:${hexOf(s, si)}"></span>${esc(s.name)}</span>`).join('');
     wrap.appendChild(lg);
   }
-  wrap.appendChild(tableFallback(['Date', ...series.map((s) => s.name)],
-    labels.map((lb, i) => [opt.labelFormat ? opt.labelFormat(lb) : dLabel(lb), ...series.map((s) => num(s.values[i]))])));
+  wrap.appendChild(tableFallback(['Date', ...series.map((s) => esc(s.name))],
+    labels.map((lb, i) => [opt.labelFormat ? opt.labelFormat(lb) : dLabel(lb), ...series.map((s) => (s.values[i] == null ? '—' : num(s.values[i])))])));
 
   mount.appendChild(wrap);
   return wrap;
