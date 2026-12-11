@@ -68,6 +68,9 @@ const ACTIONS = {
   withdraw:          { keys: ["campaignId", "revisionId"], need: ["campaignId", "revisionId"] },
   unpublish:         { keys: ["campaignId"], need: ["campaignId"] },
   hide:              { keys: ["campaignId"], need: ["campaignId"] },
+  /* stop new applications (any editor, at once); reopening needs an approver */
+  pause:             { keys: ["campaignId"], need: ["campaignId"] },
+  resume:            { keys: ["campaignId"], need: ["campaignId"], approver: true },
   "request-show":    { keys: ["campaignId"], need: ["campaignId"] },
   trash:             { keys: ["campaignId"], need: ["campaignId"] },
   /* off the website (if on it) and into the trash, one step */
@@ -79,6 +82,7 @@ const ACTIONS = {
    rules; the website remains the authority. Who-can-apply (applyRules) is NOT
    offered here: it is stored by the website but waits for legal advice. */
 const text = (max, min) => (v) => (typeof v === "string" && v.length <= max && v.trim().length >= (min || 0) ? v : undefined);
+const date = (v) => (typeof v === "string" && (v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : undefined);
 const FIELDS = {
   title: text(200, 1), brand: text(200), category: text(100), description: text(5000),
   location: text(200), experienceType: text(200), contentType: text(200), platform: text(100),
@@ -91,6 +95,14 @@ const FIELDS = {
     return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : undefined;
   },
   imageUrl: text(500),
+  /* the rest of the listing (the same caps as the website's own rules) */
+  shippingDetails: text(1000), brandAvatar: text(1000), contentRequirement: text(200), rewardItems: text(4000),
+  rewardProducts: (v) => (Array.isArray(v) && v.length <= 20 && v.every((p) => isObj(p) && Object.keys(p).every((k) => ["name", "imageUrl", "option", "color"].indexOf(k) !== -1) &&
+    typeof p.name === "string" && p.name.trim() && p.name.length <= 200 && ["imageUrl", "option", "color"].every((k) => p[k] === undefined || (typeof p[k] === "string" && p[k].length <= 1000)))
+    ? v.map((p) => ({ name: p.name, imageUrl: p.imageUrl || "", option: p.option || "", color: p.color || "" })) : undefined),
+  selectionDate: (v) => date(v), shipmentDate: (v) => date(v), contentDueDate: (v) => date(v),
+  referenceUrl: text(1000), avoidGuidelines: text(4000), recommendedGuidelines: text(4000), tagAccounts: text(1000),
+  requiredHashtags: text(1000), captionGuidelines: text(4000), captionProhibitions: text(4000), captionRecommendations: text(4000),
   venueAddress: text(300),
   /* bookable visit dates; the same caps as the website's own rules */
   visitSlots: (v) => (Array.isArray(v) && v.length <= 60 && v.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? v : undefined),

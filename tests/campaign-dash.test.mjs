@@ -277,7 +277,9 @@ test('TEAM page: /campaign/<id> serves client.html with no-store, no-referrer, n
     const csp = r.headers.get('content-security-policy');
     assert.match(csp, /default-src 'none'/); assert.match(csp, /script-src 'self' 'unsafe-inline'/); assert.match(csp, /connect-src 'self'/);
     assert.match(csp, /frame-ancestors 'none'/); assert.match(csp, /form-action 'none'/);
-    assert.ok(!/https?:/.test(csp), 'the policy names no outside address');
+    /* one outside host, for campaign pictures only */
+    assert.match(csp, /img-src 'self' https:\/\/res\.cloudinary\.com;/);
+    assert.ok(!/https?:/.test(csp.replace('https://res.cloudinary.com', '')), 'the policy names no other outside address');
     for (const s of SENT) assert.ok(!r.text.includes(s));
   } finally { h.close(); }
 });
@@ -634,7 +636,7 @@ test('FILES: the public pages and new server files hold no email address and no 
   for (const f of ['client.html', 'campaign-team.js', 'server/campaign-dash.js', 'server/campaign-fields.js']) {
     const t = fs.readFileSync(ROOT + f, 'utf8');
     assert.doesNotMatch(t, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, f + ' has an email-like string');
-    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, f + ' has a hard-coded address');
+    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, f + ' has a hard-coded address');
   }
   const page = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.doesNotMatch(page, /example\.(com|test)|sample_|SERVICE_KEY|Bearer /i, 'no sample or secret text in the shipped page');

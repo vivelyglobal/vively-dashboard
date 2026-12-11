@@ -330,7 +330,9 @@ function shapeCampaigns(p) {
     deadline: day(r.deadline),
     applicants: int(r.applicationCount),
     approved: int(r.approvedCount),
-    spots: int(r.spots)
+    spots: int(r.spots),
+    live: r.live === true,
+    paused: r.paused === true
   }));
   return out;
 }
@@ -350,7 +352,11 @@ const REVISION_KINDS = ["listing", "edit", "show"];
 const REVISION_STATES = ["draft", "pending", "changes_requested"];
 const CONTENT_NAMES = ["title", "brand", "category", "description", "location", "experienceType", "contentType", "platform",
   "minFollowers", "budget", "deadline", "spots", "imageUrl", "guidelines", "targetAudience", "campaignKind", "venueAddress", "applyQuestions",
-  "visitSlots", "visitTimeSlots", "allowVisitReschedule"];
+  "visitSlots", "visitTimeSlots", "allowVisitReschedule", "rewardProducts",
+  "shippingDetails", "brandAvatar", "contentRequirement", "rewardItems", "selectionDate", "shipmentDate", "contentDueDate", "referenceUrl", "avoidGuidelines", "recommendedGuidelines", "tagAccounts", "requiredHashtags", "captionGuidelines", "captionProhibitions", "captionRecommendations"];
+/* the rest of the listing, with the website's own caps */
+const LONG_FIELDS = { shippingDetails: 1000, brandAvatar: 1000, contentRequirement: 200, rewardItems: 4000, selectionDate: 40, shipmentDate: 40, contentDueDate: 40,
+  referenceUrl: 1000, avoidGuidelines: 4000, recommendedGuidelines: 4000, tagAccounts: 1000, requiredHashtags: 1000, captionGuidelines: 4000, captionProhibitions: 4000, captionRecommendations: 4000 };
 
 function shapeFields(f) {
   const o = isPlainObj(f) ? f : {}, out = {};
@@ -362,6 +368,8 @@ function shapeFields(f) {
   if (Array.isArray(o.guidelines)) out.guidelines = o.guidelines.slice(0, 50).map((g) => plain(g, 500));
   if (Array.isArray(o.targetAudience)) out.targetAudience = o.targetAudience.slice(0, 30).filter(isPlainObj).map((r) => ({ label: plain(r.label, 100), value: plain(r.value, 300) }));
   s("venueAddress", 300);
+  for (const [k, max] of Object.entries(LONG_FIELDS)) if (typeof o[k] === "string") out[k] = longText(o[k], max);
+  if (Array.isArray(o.rewardProducts)) out.rewardProducts = o.rewardProducts.slice(0, 20).filter(isPlainObj).map((x) => ({ name: plain(x.name, 200), imageUrl: plain(x.imageUrl, 1000), option: plain(x.option, 200), color: plain(x.color, 20) }));
   if (Array.isArray(o.visitSlots)) out.visitSlots = o.visitSlots.slice(0, 60).map((v) => plain(v, 10));
   if (Array.isArray(o.visitTimeSlots)) out.visitTimeSlots = o.visitTimeSlots.slice(0, 120).map((v) => plain(v, 16));
   if (typeof o.allowVisitReschedule === "boolean") out.allowVisitReschedule = o.allowVisitReschedule;
@@ -384,7 +392,7 @@ function shapeDetail(p) {
       submittedAt: day(r.submittedAt), reviewNote: longText(r.reviewNote, 500) };
   }
   return {
-    id: p.id, state, status: plain(p.status, 30), isActive: p.isActive === true, hidden: p.hidden === true, closed: p.closed === true,
+    id: p.id, state, status: plain(p.status, 30), isActive: p.isActive === true, hidden: p.hidden === true, closed: p.closed === true, paused: p.paused === true,
     trashed: p.trashed === true, version: needInt(p.version, "version"), fields: shapeFields(p.fields), reviewNote: longText(p.reviewNote, 500),
     approvedBy: staff(p.approvedBy), approvedAt: day(p.approvedAt), submittedBy: staff(p.submittedBy), createdAt: day(p.createdAt), updatedAt: day(p.updatedAt), revision
   };

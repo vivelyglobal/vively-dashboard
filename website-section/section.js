@@ -608,6 +608,23 @@
   function wireRemove(view, body, res, run) {
     const box = view.querySelector('[data-wb="removebox"]');
     if (!box) return;
+    body.querySelectorAll('[data-pause]').forEach((b) => b.addEventListener('click', () => {
+      const act = b.dataset.pause, word = act === 'pause' ? 'Pause' : 'Resume';
+      box.innerHTML = `<div class="wb-note warn" role="alertdialog" aria-label="${word} campaign"><b>${word} "${esc(b.dataset.title)}"?</b> ${act === 'pause' ? 'The website stops taking new applications right away and shows the campaign as closed. Applicants and their details are kept and nobody is emailed. An approver can resume it.' : 'The website takes applications again right away, unless the deadline has passed or the spots are full.'}
+        <div class="wb-actions"><button type="button" class="wb-btn primary" data-ok="1">${word}</button><button type="button" class="wb-btn" data-cancel="1">Cancel</button></div></div>`;
+      box.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
+      box.querySelector('[data-ok]').addEventListener('click', async (e) => {
+        e.currentTarget.disabled = true;
+        const r = await post('edit', { action: act, campaignId: b.dataset.id });
+        if (r.ok) bust();
+        if (!box.isConnected) return;
+        box.innerHTML = r.ok ? `<p class="wb-note info" role="status"><b>${act === 'pause' ? 'Paused.' : 'Resumed.'}</b></p>`
+          : `<div class="wb-note bad" role="alert"><b>Not done.</b> ${esc(r.error || '')}</div>`;
+        if (r.ok) run(true);
+      });
+      box.querySelector('[data-ok]').focus();
+      box.scrollIntoView({ block: 'nearest' });
+    }));
     body.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.remove;
       box.innerHTML = `<div class="wb-note warn" role="alertdialog" aria-label="Remove campaign"><b>Remove "${esc(b.dataset.title)}"?</b> If it is on the website it disappears right away. It moves to Trash and any waiting edit is withdrawn. Applications are kept and creators get no email. You can restore it from Trash as a draft; putting it back on the website needs approval.
@@ -793,9 +810,9 @@
         return Object.assign({ page: st.page, pageSize: PAGE_SIZE, sort: st.sort }, tab !== 'all' ? { status: tab } : {}, testParam());
       },
       table: (d) => `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Title</th><th scope="col">Brand</th><th scope="col">Status</th><th scope="col" class="num">Applied</th><th scope="col" class="num">Approved</th><th scope="col" class="num">Spots left</th><th scope="col">Time left</th><th scope="col">Deadline</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${d.items.map((c) => `<tr>
-        <td class="t"><a href="#/website/campaign/${esc(c.id)}"><b>${esc(c.title || '(untitled)')}</b></a></td><td class="t">${esc(c.brand) || '—'}</td><td>${pill(CAMPAIGN_STATUS, c.status)}</td>
+        <td class="t"><a href="#/website/campaign/${esc(c.id)}"><b>${esc(c.title || '(untitled)')}</b></a></td><td class="t">${esc(c.brand) || '—'}</td><td>${pill(CAMPAIGN_STATUS, c.status)}${c.live && c.paused ? ' <span class="wb-pill orange">Paused</span>' : ''}</td>
         <td class="num">${num(c.applicants)}</td><td class="num">${num(c.approved)}</td><td class="num">${esc(spotsLeft(c.spots, c.approved))}</td><td>${esc(timeLeft(c.deadline, c.status, koreaToday()))}</td><td>${esc(fmtDate(c.deadline))}</td>
-        <td>${S.edit && REMOVABLE.indexOf(c.status) !== -1 ? `<button type="button" class="wb-btn xs danger" data-remove="${esc(c.id)}" data-title="${esc(c.title || '(untitled)')}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`,
+        <td>${S.edit && c.live && !c.paused ? `<button type="button" class="wb-btn xs" data-pause="pause" data-id="${esc(c.id)}" data-title="${esc(c.title || '(untitled)')}">Pause</button> ` : ''}${S.edit && S.approver && c.live && c.paused ? `<button type="button" class="wb-btn xs" data-pause="resume" data-id="${esc(c.id)}" data-title="${esc(c.title || '(untitled)')}">Resume</button> ` : ''}${S.edit && REMOVABLE.indexOf(c.status) !== -1 ? `<button type="button" class="wb-btn xs danger" data-remove="${esc(c.id)}" data-title="${esc(c.title || '(untitled)')}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`,
       after: (body, d, res, run) => wireRemove(view, body, res, run),
       wire: (wrap, run) => {
         wrap.querySelector('[data-f="sort"]').addEventListener('change', (e) => { st.sort = e.target.value; reset(st); run(false); });
