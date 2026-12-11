@@ -201,7 +201,7 @@ function createCampaignDash(deps) {
      origin, and talk only to this origin. No frames, no forms, no base tag. */
   function pageHeaders(req, res, next) {
     res.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; " +
-      "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+      "connect-src 'self'; img-src 'self' https://res.cloudinary.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     next();
   }
 

@@ -20,6 +20,60 @@
 
   var wl = { state: 'idle', wid: '', listing: null, edit: false, approver: false, msg: '' };   /* the website listing and what this account may do */
 
+  /* ---- Edit tab: empty fields start from the website listing ---------------
+     Only a field the dashboard record has never had a value for, and the person has not typed in.
+     Nothing is saved until "Save changes" is pressed, and the website is never written from here. */
+  var typed = {}, filled = {};
+  function listingFields(l) {
+    var rv = l && l.revision;
+    return Object.assign({}, l && l.fields, rv && rv.kind === 'edit' ? rv.fields : {});
+  }
+  function fromListing(f) {
+    var content = String(f.contentType || '').trim(), platform = String(f.platform || '').trim();
+    var kind = content && platform ? content + ' (' + platform + ')' : content;
+    return { brief: String(f.description || '').trim().slice(0, 4000), deliverables: [kind, String(f.contentRequirement || '').trim()].filter(Boolean).join('\n'),
+      /* the old admin page has no venue address box: its address is in Location */
+      venue: String(f.venueAddress || f.location || '').trim().slice(0, 200), target: f.spots > 0 ? String(f.spots) : '',
+      end: realDay(String(f.deadline || '')) ? String(f.deadline) : '' };
+  }
+  function prefill(data) {
+    filled = {};
+    var wid = (data.campaign || {}).websiteCampaignId;
+    if (!draft || wl.state !== 'ok' || !wid || wl.wid !== wid || draft.websiteCampaignId !== wid) return;
+    var stored = fromData(data), from = fromListing(listingFields(wl.listing));
+    Object.keys(from).forEach(function (k) {
+      if (stored[k] || typed[k] || !from[k]) return;
+      draft[k] = from[k]; filled[k] = true;
+    });
+  }
+
+  /* everything else the listing holds; it is changed in the listing editor, which opens filled in */
+  function listingSummary(esc, data) {
+    var wid = (data.campaign || {}).websiteCampaignId;
+    if (!wid) return '';
+    var head = '<div class="panel2"><h3>On the website listing</h3>';
+    var edit = '<div class="row" style="margin-top:8px"><a class="btn" href="/#/website/edit/' + esc(wid) + '">Edit website listing</a></div>';
+    if (wl.state !== 'ok' || wl.wid !== wid) return head + '<p class="muted" role="status">' + esc(wl.state === 'err' ? wl.msg : 'Loading the website listing.') + '</p>' + edit + '</div>';
+    var f = listingFields(wl.listing);
+    var list = function (v) { return Array.isArray(v) ? v.join('\n') : ''; };
+    var facts = [['Title', f.title], ['Brand', f.brand], ['Category', f.category], ['Type', f.experienceType], ['Content', f.contentType], ['Platforms', f.platform],
+      ['Reward or budget', f.budget], ['Spots', f.spots], ['Minimum followers', f.minFollowers], ['Application deadline', f.deadline], ['Location', f.location], ['Venue address', f.venueAddress],
+      ['Visit dates', list(f.visitSlots)], ['Visit time slots', list(f.visitTimeSlots).replace(/T/g, ' ')], ['Guidelines', list(f.guidelines)],
+      ['Target audience', Array.isArray(f.targetAudience) ? f.targetAudience.map(function (r) { return r.label + ': ' + r.value; }).join('\n') : ''],
+      ['Content requirement', f.contentRequirement], ['Reward items', f.rewardItems],
+      ['Reward products', Array.isArray(f.rewardProducts) ? f.rewardProducts.map(function (p) { return [p.name, p.option, p.color, p.imageUrl].filter(Boolean).join(' | '); }).join('\n') : ''],
+      ['Shipping details', f.shippingDetails], ['Brand avatar', f.brandAvatar], ['Selection announcement', f.selectionDate], ['Product shipment', f.shipmentDate],
+      ['Content upload deadline', f.contentDueDate], ['Reference link', f.referenceUrl], ['What to avoid', f.avoidGuidelines], ['Recommended approaches', f.recommendedGuidelines],
+      ['Accounts to tag', f.tagAccounts], ['Required hashtags', f.requiredHashtags], ['Caption requirements', f.captionGuidelines],
+      ['Caption prohibitions', f.captionProhibitions], ['Caption recommendations', f.captionRecommendations]]
+      .filter(function (x) { return x[1] !== undefined && x[1] !== null && x[1] !== ''; })
+      .map(function (x) { return '<li><div style="white-space:pre-wrap"><span class="muted">' + x[0] + '</span> ' + esc(String(x[1])) + '</div></li>'; }).join('');
+    /* only pictures on our own image host are shown, the same rule as the listing editor */
+    var img = /^https:\/\/res\.cloudinary\.com\//.test(String(f.imageUrl || '')) ? '<img src="' + esc(f.imageUrl) + '" alt="Campaign picture" referrerpolicy="no-referrer" style="max-width:220px;border-radius:8px">'
+      : f.imageUrl ? '<p class="muted">Picture: ' + esc(f.imageUrl) + '</p>' : '<p class="muted">No picture.</p>';
+    return head + img + '<ul class="list">' + facts + '</ul>' + edit + '</div>';
+  }
+
   function fromData(data) {
     var c = data.campaign || {};
     return { brief: String(c.brief || ''), deliverables: String(c.deliverables || ''), start: String(c.start || ''), end: String(c.end || ''),
@@ -69,16 +123,18 @@
 
   function editHtml(ctx) {
     var data = ctx.data, esc = ctx.esc;
-    if (!draft || draftRevision !== data.revision) { draft = fromData(data); draftRevision = data.revision; errors = {}; }
+    if (!draft || draftRevision !== data.revision) { draft = fromData(data); draftRevision = data.revision; errors = {}; typed = {}; }
+    prefill(data);
+    var fromSite = Object.keys(filled).length ? '<p class="note" role="status">Empty fields are filled in from the website listing. Edit them, then press Save changes. Nothing is saved or published until you do.</p>' : '';
     var note = (data.edit && data.edit.note) || 'Changes the dashboard record only.';
     return '<div class="card" lang="en"><h2>Campaign details</h2>' +
-      '<p class="note">Team only. ' + esc(note) + ' The brand link has no login, so brands cannot see or change this.</p>' +
+      '<p class="note">Team only. ' + esc(note) + ' The brand link has no login, so brands cannot see or change this.</p>' + fromSite +
       '<div class="editbox">' + field(esc, 'brief', 'Brief', 'area') + field(esc, 'deliverables', 'Deliverables', 'area') +
       '<div class="pair">' + field(esc, 'start', 'Start date', 'date') + field(esc, 'end', 'End date', 'date') + '</div>' +
       field(esc, 'venue', 'Venue address', 'text') + field(esc, 'target', 'Number of creators', 'number') + websiteField(esc) +
       '<div class="row"><button class="btn primary" type="button" id="editSave"' + (busy ? ' disabled' : '') + '>Save changes</button>' +
       (conflict ? '<button class="btn" type="button" id="editReload">Reload this page</button>' : '') +
-      '<span class="muted" id="savedMsg" role="status">' + esc(saved) + '</span></div></div></div>';
+      '<span class="muted" id="savedMsg" role="status">' + esc(saved) + '</span></div></div>' + listingSummary(esc, data) + '</div>';
   }
 
   function getJson(url, init) {
@@ -101,12 +157,16 @@
   function bindEdit(root, ctx) {
     var save = root.querySelector('#editSave');
     root.querySelectorAll('.field input, .field textarea, .field select').forEach(function (el) {
-      var on = function () { draft[el.name] = el.value; saved = ''; var m = root.querySelector('#savedMsg'); if (m) m.textContent = ''; };
+      var on = function () { draft[el.name] = el.value; typed[el.name] = true; saved = '';
+        /* another website campaign picked: values taken from the old listing must not be saved with it */
+        if (el.name === 'websiteCampaignId' && Object.keys(filled).length) { var was = fromData(ctx.data); Object.keys(filled).forEach(function (k) { draft[k] = was[k]; }); filled = {}; ctx.rerender(); return; } var m = root.querySelector('#savedMsg'); if (m) m.textContent = ''; };
       el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', on);
     });
     var reload = root.querySelector('#editReload');
     if (reload) reload.addEventListener('click', function () { location.reload(); });
     if (wc.state === 'idle') loadWebsiteCampaigns(ctx);
+    var linked = (ctx.data.campaign || {}).websiteCampaignId || '';
+    if (linked && (wl.state === 'idle' || wl.wid !== linked)) loadListing(ctx, linked);
     if (!save) return;
     save.addEventListener('click', function () {
       if (busy) return;
@@ -257,16 +317,18 @@
     var edit = '<a class="btn" href="/#/website/edit/' + esc(wid) + '">Edit website listing</a>';
     if (wl.state !== 'ok') return '<div class="panel2">' + head + '<p class="muted" role="status">' + esc(wl.state === 'err' ? wl.msg : 'Loading the website listing.') + '</p><div class="row">' + edit + '</div></div>';
     var l = wl.listing, f = l.fields || {};
-    var state = String(l.state || '').replace(/_/g, ' ') + (l.hidden ? ', hidden' : '') + (l.closed ? ', applications closed' : '');
+    var state = String(l.state || '').replace(/_/g, ' ') + (l.hidden ? ', hidden' : '') + (l.paused ? ', applications paused' : l.closed ? ', applications closed' : '');
     var facts = [['Title', f.title], ['Brand', f.brand], ['State', state], ['Deadline', String(f.deadline || '').slice(0, 10)], ['Spots', f.spots], ['Type', f.experienceType], ['Location', f.location], ['Platform', f.platform]]
       .filter(function (x) { return x[1] !== undefined && x[1] !== null && x[1] !== ''; })
       .map(function (x) { return '<li><div><span class="muted">' + x[0] + '</span> ' + esc(String(x[1])) + '</div></li>'; }).join('');
     var buttons = edit;
+    if (wl.edit && l.state === 'live' && !l.paused) buttons += '<button type="button" class="btn" data-listing="pause">Pause applications</button>';
+    if (wl.edit && wl.approver && l.state === 'live' && l.paused) buttons += '<button type="button" class="btn primary" data-listing="resume">Resume applications</button>';
     if (wl.edit && l.state === 'live' && l.closed && !l.hidden) buttons += '<button type="button" class="btn" data-listing="hide">Hide from website</button>';
     if (wl.edit && (l.state === 'live' || l.state === 'hidden')) buttons += '<button type="button" class="btn" data-listing="unpublish">Take off the website (stops applications)</button>';
     return '<div class="panel2">' + head + '<ul class="list">' + facts + '</ul>' + (f.description ? '<details><summary>Description</summary><p style="white-space:pre-wrap">' + esc(f.description) + '</p></details>' : '') +
       (l.revision ? '<p><strong>A change is waiting:</strong> ' + esc(String(l.revision.kind) + ', ' + String(l.revision.state).replace(/_/g, ' ')) + '.</p>' : '') +
-      '<div class="row" style="margin-top:8px">' + buttons + '</div><p class="muted">Edits to a live campaign wait for approval. To close applications but keep the page up, change the deadline in the editor.</p>' +
+      '<div class="row" style="margin-top:8px">' + buttons + '</div><p class="muted">Edits to a live campaign wait for approval. Pause applications closes sign-ups and keeps the page up.</p>' +
       (wl.msg ? '<p role="status">' + esc(wl.msg) + '</p>' : '') + '</div>';
   }
 
@@ -388,7 +450,7 @@
     });
     all('[data-listing]', 'click', function (el) {
       var act = el.getAttribute('data-listing');
-      if (!confirm(act === 'hide' ? 'Hide this closed campaign from the website?' : 'Take this campaign off the website? It goes back to draft and stops taking applications. Putting it back needs approval.')) return;
+      if (!confirm(act === 'pause' ? 'Pause applications? The website stops taking new applications right away. Applicants are kept.' : act === 'resume' ? 'Resume applications? The website takes applications again right away.' : act === 'hide' ? 'Hide this closed campaign from the website?' : 'Take this campaign off the website? It goes back to draft and stops taking applications. Putting it back needs approval.')) return;
       el.disabled = true;
       post('/api/website/edit', { action: act, campaignId: wid }).then(function (r) {
         wl.msg = r.status === 200 && r.json.ok ? 'Done.' : failText(r, 'Not done.');

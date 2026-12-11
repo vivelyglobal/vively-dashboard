@@ -122,7 +122,14 @@
     ['minFollowers', 'Minimum followers', 'text', 50], ['budget', 'Budget or reward', 'text', 100], ['spots', 'Number of spots', 'number'], ['deadline', 'Application deadline', 'date'],
     ['imageUrl', 'Image', 'image', 500, 'Upload a file (JPEG, PNG, WebP or GIF, up to 5 MB), or paste a link from an approved image host. Other links are refused.'],
     ['guidelines', 'Guidelines (one per line)', 'lines'], ['targetAudience', 'Target audience (one per line: Label | Value)', 'pairs'],
-    ['applyQuestions', 'Optional application questions', 'questions', 0, 'Used only when the website\'s new application form is switched on. Name, contact, Instagram and the agreements are always asked.']
+    ['applyQuestions', 'Optional application questions', 'questions', 0, 'Used only when the website\'s new application form is switched on. Name, contact, Instagram and the agreements are always asked.'],
+    ['contentRequirement', 'Content requirement', 'text', 200], ['rewardItems', 'Reward items (one product or variant per line)', 'note', 4000],
+    ['rewardProducts', 'Reward products (one per line: Name | Image URL | Option | Hex color)', 'products', 0, 'Up to 20. Only the name is required. These take precedence over the plain reward items.'],
+    ['shippingDetails', 'Shipping details', 'note', 1000], ['brandAvatar', 'Brand avatar image URL', 'text', 1000],
+    ['selectionDate', 'Selection announcement', 'date'], ['shipmentDate', 'Product shipment', 'date'], ['contentDueDate', 'Content upload deadline', 'date'],
+    ['referenceUrl', 'Reference link (a secure https address)', 'text', 1000], ['avoidGuidelines', 'What to avoid', 'note', 4000], ['recommendedGuidelines', 'Recommended approaches', 'note', 4000],
+    ['tagAccounts', 'Accounts to tag', 'note', 1000], ['requiredHashtags', 'Required hashtags', 'note', 1000], ['captionGuidelines', 'Caption requirements', 'note', 4000],
+    ['captionProhibitions', 'Caption prohibitions', 'note', 4000], ['captionRecommendations', 'Caption recommendations', 'note', 4000]
   ];
   const NAMES = FIELDS.map((f) => f[0]);
 
@@ -147,7 +154,14 @@
     }
     return out.length > VISIT_MAX[name] ? undefined : out.sort();
   };
-  const VISIT_ERR = { visitSlots: 'Use one real date per line, like 2026-12-21 (up to 60).', visitTimeSlots: 'Use one date and time per line, like 2026-12-21 14:00 (up to 120).' };
+  const productLines = (list) => (Array.isArray(list) ? list : []).map((p) => [p.name, p.imageUrl, p.option, p.color].join(' | ').replace(/(?:\s*\|\s*)+$/, '')).join('\n');
+  const fromProducts = (text) => {
+    const lines = String(text).split('\n').map((s) => s.trim()).filter(Boolean);
+    const rows = lines.map((l) => l.split('|').map((s) => s.trim()));
+    if (rows.length > 20 || rows.some((r) => !r[0] || r.length > 4)) return undefined;
+    return rows.map((r) => ({ name: r[0], imageUrl: r[1] || '', option: r[2] || '', color: r[3] || '' }));
+  };
+  const VISIT_ERR = { rewardProducts: 'One product per line: Name | Image URL | Option | Hex color (up to 20, name required).', visitSlots: 'Use one real date per line, like 2026-12-21 (up to 60).', visitTimeSlots: 'Use one date and time per line, like 2026-12-21 14:00 (up to 120).' };
 
   /* dropdown choices as [stored value, label shown here]. The stored values are
      the ones the website already filters and schedules by. */
@@ -243,6 +257,7 @@
     if (name === 'guidelines') return Array.isArray(v) ? v.join('\n') : '';
     if (name === 'targetAudience') return Array.isArray(v) ? v.map((r) => r.label + ' | ' + r.value).join('\n') : '';
     if (name === 'visitSlots' || name === 'visitTimeSlots') return Array.isArray(v) ? v.map((s) => String(s).replace('T', ' ')).join('\n') : '';
+    if (name === 'rewardProducts') return productLines(v);
     if (name === 'applyQuestions') return QUESTIONS.filter((q) => v[q[0]] === true).map((q) => q[0]).join(',');
     return String(v);
   };
@@ -256,6 +271,7 @@
     if (name === 'applyQuestions') { const on = text.split(','); return Object.fromEntries(QUESTIONS.map((q) => [q[0], on.indexOf(q[0]) !== -1])); }
     if (name === 'visitSlots' || name === 'visitTimeSlots') return visitLines(name, text);
     if (name === 'allowVisitReschedule') return text === 'true';
+    if (name === 'rewardProducts') return fromProducts(text);
     if (name === 'spots') { const t = text.trim(); if (t === '') return null; const n = Number(t); return Number.isInteger(n) && n >= 0 ? n : undefined; }
     return text;
   };
@@ -280,7 +296,7 @@
     /* what the form starts from: for a live campaign, its pending edit sits on top of the live text */
     const merged = Object.assign({}, cur.fields, cur.revision && cur.revision.kind === 'edit' ? cur.revision.fields : {});
     const base = {};
-    NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'allowVisitReschedule' ? false : ['guidelines', 'targetAudience', 'visitSlots', 'visitTimeSlots'].indexOf(n) !== -1 ? [] : n === 'spots' ? null : n === 'applyQuestions' ? defaultQuestions() : '') : merged[n]; });
+    NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'allowVisitReschedule' ? false : ['guidelines', 'targetAudience', 'visitSlots', 'visitTimeSlots', 'rewardProducts'].indexOf(n) !== -1 ? [] : n === 'spots' ? null : n === 'applyQuestions' ? defaultQuestions() : '') : merged[n]; });
     base.campaignKind = merged.campaignKind || '';
     const was = { type: cur.fields.experienceType || '', kind: cur.fields.campaignKind || '' };
     const legacyDeadline = typeof base.deadline === 'string' && base.deadline !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(base.deadline);
@@ -307,9 +323,9 @@
       if (type === 'visitdates' || type === 'visittimes') ctl = `<textarea id="${id}" data-f="${name}" rows="4"${ro}>${esc(val)}</textarea>`;
       else if (type === 'select') ctl =`<select id="${id}" data-f="${name}"${off}><option value="">Choose…</option>${optionsFor(name, [cur.fields[name], base[name]]).map((o) => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
       else if (type === 'image') ctl = `<input id="${id}" data-f="${name}" type="text" maxlength="${max}" value="${esc(val)}"${ro}>${canEdit ? `<label class="small" for="ed_file">Or upload a file from this computer</label><input id="ed_file" type="file" accept="${IMAGE_TYPES.join(',')}" data-ed="file"><span class="small" data-ed="upstate" role="status" aria-live="polite"></span>` : ''}<img class="wb-preview" data-ed="preview" alt="Campaign picture" referrerpolicy="no-referrer"${pictureSrc(val) ? ` src="${esc(pictureSrc(val))}"` : ' hidden'}><span class="small" data-ed="picnote">${val ? '' : 'No picture yet.'}</span>`;
-      else if (type === 'textarea' || type === 'lines' || type === 'pairs') ctl = `<textarea id="${id}" data-f="${name}" rows="${type === 'textarea' ? 7 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
+      else if (type === 'textarea' || type === 'lines' || type === 'pairs' || type === 'note' || type === 'products') ctl = `<textarea id="${id}" data-f="${name}" rows="${type === 'textarea' ? 7 : type === 'note' ? 3 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
       else if (type === 'number') ctl = `<input id="${id}" data-f="${name}" type="number" min="0" step="1" value="${esc(val)}"${ro}>`;
-      else if (type === 'date') ctl = `<input id="${id}" data-f="${name}" type="date" value="${esc(val)}"${ro}>${legacyDeadline ? `<span class="small">Existing deadline text: ${esc(base.deadline)} (not a date). Pick a date to replace it.</span>` : ''}`;
+      else if (type === 'date') ctl = `<input id="${id}" data-f="${name}" type="date" value="${esc(val)}"${ro}>${val && !/^\d{4}-\d{2}-\d{2}$/.test(val) || (name === 'deadline' && legacyDeadline) ? `<span class="small">Existing text: ${esc(base[name])} (not a date). It is kept unless you pick a date.</span>` : ''}`;
       else ctl = `<input id="${id}" data-f="${name}" type="text"${max ? ` maxlength="${max}"` : ''} value="${esc(val)}"${ro}>`;
       if (name === 'description' && canEdit) ctl += '<div class="wb-promptbar"><button type="button" class="wb-btn xs" data-ed="prompt">Copy prompt</button><span class="small" data-ed="promptstate" role="status" aria-live="polite"></span></div><textarea class="wb-promptbox" data-ed="promptbox" rows="6" readonly hidden aria-label="Prompt to copy"></textarea>';
       return `<div class="wb-row"><label for="${id}">${esc(label)}</label>${ctl}${hint ? `<span class="small">${esc(hint)}</span>` : ''}<span class="wb-err" data-err="${name}" role="alert"></span></div>`;
@@ -322,6 +338,7 @@
     if (cur.state === 'revision_requested' && cur.reviewNote) banners.push(`<p class="wb-note warn" role="note"><b>Changes were requested:</b> ${esc(cur.reviewNote)}</p>`);
     if (cur.state === 'rejected') banners.push(`<p class="wb-note bad" role="note"><b>This listing was rejected.</b> ${esc(cur.reviewNote || '')} It cannot be edited. You can move it to the trash.</p>`);
     if (cur.state === 'pending_review') banners.push('<p class="wb-note info" role="note"><b>Waiting for approval.</b> If you change it, it goes back to Draft and has to be sent again.</p>');
+    if (cur.state === 'live' && cur.paused) banners.push('<p class="wb-note warn" role="note"><b>Applications are paused.</b> The website shows this campaign as closed. An approver can resume it.</p>');
     if (cur.state === 'live') banners.push('<p class="wb-note info" role="note"><b>This campaign is live.</b> Your changes are saved as a pending edit. The website keeps showing the approved version until an approver approves the edit.</p>');
     if (cur.state === 'hidden') banners.push('<p class="wb-note info" role="note"><b>Hidden from the website.</b> Showing it again needs approval.</p>');
     if (rev && rev.kind === 'show') banners.push('<p class="wb-note info" role="note"><b>A show request is waiting for approval.</b> Withdraw it to edit the campaign.</p>');
@@ -341,14 +358,21 @@
     const setLabel = (t) => { S.label = t; saveState.textContent = t; };
     const showErr = (name, t) => { const el = wrap.querySelector(`[data-err="${name}"]`); if (el) el.textContent = t || ''; };
 
+    /* what each box showed at first (or at the last save): an untouched box is never sent,
+       so saving cannot rewrite or empty a value this screen shows differently */
+    const shownText = {};
+    NAMES.forEach((n) => { const el = form.querySelector(`[data-f="${n}"]`); if (el) shownText[n] = el.value; });
+    let readText = {};
     /* the fields that differ from what was last saved */
     function changes() {
       const out = {}; let bad = false;
+      readText = {};
       NAMES.forEach((n) => {
         const el = form.querySelector(`[data-f="${n}"]`);
         if (!el) return;
         showErr(n, '');
-        if (n === 'deadline' && legacyDeadline && el.value === '') return;
+        if (el.value === shownText[n]) return;
+        readText[n] = el.value;
         const v = fromForm(n, el.value);
         if (v === undefined) { showErr(n, VISIT_ERR[n] || 'Use a whole number, or leave it empty.'); bad = true; return; }
         if (sameVal(v, base[n])) return;
@@ -360,7 +384,7 @@
         out[n] = v;
       });
       const typeEl = form.querySelector('[data-f="experienceType"]');
-      if (typeEl) {
+      if (typeEl && typeEl.value !== shownText.experienceType) {
         const kind = kindFor(typeEl.value, was.type, was.kind);
         if (kind !== base.campaignKind) out.campaignKind = kind;
       }
@@ -376,6 +400,7 @@
       if (!Object.keys(ch).length && !isNew) { S.dirty = false; return { ok: true, nochange: true }; }
       if (isNew && !ch.title) { if (opts && opts.explicit) { showErr('title', 'A title is needed to save.'); setLabel('Not saved: add a title first.'); } return { ok: false }; }
       S.saving = true; setLabel('Saving…');
+      const sentText = Object.assign({}, readText);
       const body = isNew ? { action: 'create', fields: ch }
         : Object.assign({ action: 'save', campaignId: cur.id, expectedVersion: cur.version, fields: ch }, cur.revision && cur.revision.kind === 'edit' ? { expectedRevisionVersion: cur.revision.version } : {});
       const r = await send(body);
@@ -386,7 +411,7 @@
         else setLabel('Not saved: ' + (r.error || 'unknown problem') + ' Your text is still here.');
         return r;
       }
-      Object.keys(ch).forEach((n) => { base[n] = ch[n]; });
+      Object.keys(ch).forEach((n) => { base[n] = ch[n]; if (n in sentText) shownText[n] = sentText[n]; });
       S.dirty = !!changes() && Object.keys(changes()).length > 0;
       if (isNew && r.id) { go('#/website/edit/' + r.id); return r; }
       cur.version = r.version != null ? r.version : cur.version;
@@ -502,6 +527,8 @@
       }
       if (st.edit && !cur.sample && !isNew) {
         if (r && r.kind === 'show') a.push(btn('Withdraw show request', 'withdraw'));
+        if (state === 'live' && !cur.paused) a.push(btn('Pause applications…', 'pause'));
+        if (state === 'live' && cur.paused && st.approver) a.push(btn('Resume applications…', 'resume'));
         if (state === 'live' && cur.closed && !(r)) a.push(btn('Hide from website', 'hide'));
         if (state === 'hidden' && !r) a.push(btn('Request to show on website', 'request-show'));
         if (state === 'live' || state === 'hidden') a.push(btn('Unpublish…', 'unpublish', 'danger'));
@@ -516,6 +543,8 @@
 
     const CONFIRM = {
       unpublish: ['Unpublish this campaign?', 'It disappears from the website right away and goes back to Draft. Any waiting edit is withdrawn. Putting it back needs a new approval.', 'Unpublish'],
+      pause: ['Pause applications?', 'The website stops taking new applications right away and shows the campaign as closed. Applicants are kept.', 'Pause'],
+      resume: ['Resume applications?', 'The website takes applications again right away, unless the deadline has passed or the spots are full.', 'Resume'],
       hide: ['Hide this closed campaign?', 'It disappears from the website right away. Showing it again needs approval.', 'Hide'],
       trash: ['Move to trash?', 'It leaves your lists. You can restore it from Trash.', 'Move to trash']
     };
@@ -584,13 +613,15 @@
       if (n === 'allowVisitReschedule') return v === true ? 'Creators may change a booked date' : 'A booked date cannot be changed';
       return toForm(n, v);
     };
-    const cell = (n, v) => (n === 'imageUrl' ? thumb(v) : '') + (esc(shown(n, v)) || '—');
+    const cell = (n, v) => (n === 'imageUrl' || n === 'brandAvatar' ? thumb(v) : '') + (esc(shown(n, v)) || '—');
     let body;
     if (rev.kind === 'show') body = '<p>This campaign is hidden. Approving shows it on the website again, as it was.</p>';
     else {
-      const names = rev.kind === 'listing' ? NAMES.filter((n) => rev.fields[n] !== undefined && (n === 'applyQuestions' || toForm(n, rev.fields[n]) !== '')) : Object.keys(rev.fields).filter((n) => NAMES.indexOf(n) !== -1 || n === 'campaignKind');
+      /* a new listing shows everything it will publish, including what is already stored on it */
+      const listed = rev.kind === 'listing' ? Object.assign({}, d.fields, rev.fields) : rev.fields;
+      const names = rev.kind === 'listing' ? NAMES.filter((n) => listed[n] !== undefined && (n === 'applyQuestions' || toForm(n, listed[n]) !== '')) : Object.keys(rev.fields).filter((n) => NAMES.indexOf(n) !== -1 || n === 'campaignKind');
       body = `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Field</th>${rev.kind === 'edit' ? '<th scope="col">Live now</th>' : ''}<th scope="col">${rev.kind === 'edit' ? 'Proposed' : 'Content'}</th></tr></thead><tbody>${names.map((n) =>
-        `<tr><th scope="row">${esc(label(n))}</th>${rev.kind === 'edit' ? `<td class="wb-pre">${cell(n, d.fields[n])}</td>` : ''}<td class="wb-pre">${cell(n, rev.fields[n])}</td></tr>`).join('')}</tbody></table></div>`;
+        `<tr><th scope="row">${esc(label(n))}</th>${rev.kind === 'edit' ? `<td class="wb-pre">${cell(n, d.fields[n])}</td>` : ''}<td class="wb-pre">${cell(n, listed[n])}</td></tr>`).join('')}</tbody></table></div>`;
     }
     view.innerHTML = `<div class="wb wb-form">
       <div class="wb-pagehead"><a class="wb-btn ghost" href="#/website/approval">Back to Needs approval</a><span class="sp"></span>${pill(KIND, rev.kind)}</div>

@@ -629,7 +629,7 @@ test('FILES: the new server code and the page hold no email address, no hard-cod
   for (const f of ['server/campaign-select.js', 'server/campaign-dash.js', 'campaign-team.js', 'client.html']) {
     const t = fs.readFileSync(ROOT + f, 'utf8');
     assert.doesNotMatch(t, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, f + ' has an email-like string');
-    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, f + ' has a hard-coded address');
+    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, f + ' has a hard-coded address');
   }
   for (const f of ['server/campaign-select.js', 'server/campaign-dash.js']) {
     const t = fs.readFileSync(ROOT + f, 'utf8');
