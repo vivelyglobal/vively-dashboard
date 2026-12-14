@@ -64,8 +64,8 @@ const WID = 'a1b2c3d4e5f60718293a4b5c', WID2 = 'b1b2c3d4e5f60718293a4b5d';
 const hex = (n) => n.toString(16).padStart(24, '0');
 const workspace = () => ({
   campaigns: [
-    { id: CAMP, brand: S('brand'), name: 'Sample Cafe Moon', kind: 'Offline Visit', status: 'live', start: '2026-12-01', end: '2026-12-31', targetCreators: 3, websiteCampaignId: WID },
-    { id: CAMP2, brand: S('brand2'), name: 'Sample Shop Two', kind: 'Offline Visit', status: 'live', start: '2026-12-01', end: '2026-12-31', targetCreators: 2, websiteCampaignId: WID2 },
+    { id: CAMP, brand: 'Sample Brand', name: 'Sample Cafe Moon', kind: 'Offline Visit', status: 'live', start: '2026-12-01', end: '2026-12-31', targetCreators: 3, websiteCampaignId: WID },
+    { id: CAMP2, brand: 'Sample Brand', name: 'Sample Shop Two', kind: 'Offline Visit', status: 'live', start: '2026-12-01', end: '2026-12-31', targetCreators: 2, websiteCampaignId: WID2 },
     { id: 'cmp_nolink', brand: 'B', name: 'No link', kind: 'Offline Visit', status: 'live', start: '2026-12-01', end: '2026-12-31', targetCreators: 2 }
   ], creators: [], participants: [], socialContent: []
 });

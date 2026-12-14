@@ -255,3 +255,63 @@ test('FILES: neither src/ nor index.html copies a /partner/ address any more; th
   assert.match(server, /app\.get\("\/partner\/:token"/, 'links already sent keep working');
   assert.match(server, /app\.get\("\/api\/partner\/:token"/);
 });
+
+/* ---------- one link per brand ---------- */
+const two = () => { reset(); DB.campaigns = [{ id: 'c1', brand: 'Brand One', name: 'Sushi Jongno', status: 'live' }, { id: 'c2', brand: 'brand one', name: 'Second', status: 'live' }, { id: 'c3', brand: 'Other Co', name: 'Third', status: 'live' }]; };
+const one = (o) => link(Object.assign({ campaigns: [{ campaignId: 'c1', name: 'Sushi Jongno', open: true, primary: true }] }, o));
+const own = () => link({ id: 'lnk_own000001', campaignId: 'c2', campaigns: [{ campaignId: 'c2', name: 'Second', open: true, primary: true }] });
+
+test('brand groups: a brand with a link is offered "Add to the link" first; same-brand campaigns come first in the picker; another brand only gets Create link', async () => {
+  two(); script = [list([one()])];
+  await P.clkLoad();
+  const html = P.clkBodyHtml();
+  assert.match(html, /class="btn xs primary" data-clk="add" data-id="lnk_abc123456" data-cid="c2"[^>]*>Add to the Brand One link</);
+  assert.match(html, /class="btn xs" data-clk="create" data-cid="c2"[^>]*>Create separate link</);
+  assert.match(html, /class="btn xs primary" data-clk="create" data-cid="c3"[^>]*>Create link</);
+  assert.match(html, /<optgroup label="This brand"><option value="c2">Second<\/option><\/optgroup><optgroup label="Other brand names"><option value="c3">Third · Other Co<\/option>/);
+  assert.equal((html.match(/<h4/g) || []).length, 2);
+  assert.ok(!/do not share one brand name/.test(html));
+});
+
+test('brand groups: a second link of the same brand offers Move; a link that mixes brands is flagged', async () => {
+  two(); script = [list([one(), own()])];
+  await P.clkLoad();
+  let html = P.clkBodyHtml();
+  assert.match(html, /data-clk="move" data-id="lnk_abc123456" data-cid="c2"[^>]*>Move onto the Main link \(this link will stop working\)</);
+  assert.equal((html.match(/>Main link<\/span>/g) || []).length, 1);
+  assert.match(html, /keep the Main link, press Move on the other one/);
+  two(); script = [list([own(), one({ campaigns: [{ campaignId: 'c1', open: true, primary: true }, { campaignId: 'c3', open: false }] })])];
+  await P.clkLoad();
+  const swapped = P.clkBodyHtml();
+  assert.ok(swapped.indexOf('>Main link<') < swapped.indexOf('data-id="lnk_own000001"'), 'the main link is listed first');
+  two(); script = [list([one(), own()])];
+  await P.clkLoad(); html = P.clkBodyHtml();
+  assert.match(html, /\(has its own link\)/);
+  two(); script = [list([one({ campaigns: [{ campaignId: 'c1', open: true, primary: true }, { campaignId: 'c3', open: false }] })])];
+  await P.clkLoad();
+  assert.match(P.clkBodyHtml(), /do not share one brand name \(Brand One, Other Co\)/);
+});
+
+test('move: says what happens first; "no" sends nothing; "yes" posts move:true; an unsure brand is asked again with both names', async () => {
+  two(); script = [list([one(), own()])];
+  await P.clkLoad(); calls = [];
+  confirmAnswer = false;
+  await P.clkAction('move', 'lnk_abc123456', 'c2');
+  assert.equal(calls.length, 0);
+  assert.match(confirmSeen[0], /stops working immediately/);
+  confirmAnswer = true; confirmSeen = [];
+  script = [{ status: 409, json: { code: 'confirm_brand', linkBrand: 'Brand One', campaignBrand: 'Brand 0ne', error: 'Check the brand: "Brand One" and "Brand 0ne".' } },
+    { status: 200, json: { ok: true, added: true, moved: true, open: true } }, list([one()])];
+  await P.clkAction('add', 'lnk_abc123456', 'c2');
+  assert.match(confirmSeen[1], /"Brand One" and "Brand 0ne"/);
+  assert.deepEqual(calls.slice(0, 2).map((c) => [c.path, c.body]), [['/api/client-links/lnk_abc123456/campaigns', { campaignId: 'c2', move: true }],
+    ['/api/client-links/lnk_abc123456/campaigns', { confirmBrands: { linkBrand: 'Brand One', campaignBrand: 'Brand 0ne' }, campaignId: 'c2', move: true }]]);
+  assert.match(P.CLK.msg.text, /old link no longer works.*OPEN/);
+});
+
+test('Copy link for a campaign whose brand already has a link makes nothing and says to add it', async () => {
+  two(); script = [list([one()])];
+  await P.copyBrandLink('c2');
+  assert.deepEqual(calls.map((c) => c.method), ['GET']);
+  assert.match(P.CLK.notes.c2, /already has a brand link/);
+});

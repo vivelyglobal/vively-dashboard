@@ -43,7 +43,7 @@ export function partnerLinkFor(partner) {
 
 /* ------------------------------------------------------------------
    Setup → Partners → Brand campaign links (staff only).
-   One private, view-only link per campaign, for the brand. The token is
+   One private, view-only link per brand, with a tab per campaign. The token is
    shown ONCE, when it is made; the server keeps only a hash of it, so
    there is no "copy again": Regenerate makes a new link and the old one
    stops working at once. All state lives on the server (its own
@@ -75,7 +75,24 @@ export function clkProblem(res) {
   return b.error || 'Something went wrong. Nothing was changed.';
 }
 
-export function clkLinkFor(campaignId) { return CLK.links.find((l) => l.campaignId === campaignId) || null; }
+/* the campaigns on a link, first campaign first */
+export const clkMembers = (l) => (l.campaigns && l.campaigns.length ? l.campaigns : [{ campaignId: l.campaignId, primary: true }]);
+export const clkCamp = (id) => DB.campaigns.find((c) => c.id === id) || null;
+export function clkLinkFor(campaignId) { return clkCovering(campaignId); }
+
+/* grouping only; the server decides which brands may share a link */
+export const clkBrandKey = (v) => {
+  const k = String(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return k === 'untitledbrand' ? '' : k;
+};
+export const clkLinkCamps = (l) => clkMembers(l).map((m) => clkCamp(m.campaignId)).filter(Boolean);
+export const clkLinkBrand = (l) => { const c = clkLinkCamps(l).find((x) => clkBrandKey(x.brand)); return c ? c.brand : ''; };
+/* the link a brand's next campaign should join: active, most campaigns, then oldest */
+export function clkBrandHome(key) {
+  if (!key) return null;
+  return CLK.links.filter((l) => l.status === 'active' && clkBrandKey(clkLinkBrand(l)) === key)
+    .sort((a, b) => clkMembers(b).length - clkMembers(a).length || String(a.createdAt || '').localeCompare(String(b.createdAt || '')))[0] || null;
+}
 
 export const clkDate = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleDateString() : '-'; };
 export const clkTime = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleString() : ''; };
@@ -88,7 +105,7 @@ export function clkStatusPill(l) {
   return { tone: 'amber', label: 'Expired' };
 }
 
-export function clkDetail(l) {
+export function clkDetail(l, campaignId) {
   if (!l) return 'Not created';
   const parts = [];
   if (l.status === 'active') parts.push('Expires ' + clkDate(l.expiresAt));
@@ -97,8 +114,8 @@ export function clkDetail(l) {
   parts.push(l.lastOpenedAt ? 'Last opened ' + clkTime(l.lastOpenedAt) : 'Never opened');
   if (l.status === 'active') {
     /* a campaign on a link is LOCKED until the team opens it (campaign page, Creators tab) */
-    const first = (l.campaigns || []).find((m) => m.primary);
-    if (first && !first.open) parts.push('Locked: the brand sees "This page is locked" until you open it on the campaign page');
+    const mine = (l.campaigns || []).find((m) => (campaignId ? m.campaignId === campaignId : m.primary));
+    if (mine && !mine.open) parts.push('Locked: the brand sees "This page is locked" until you open it on the campaign page');
     else {
       parts.push(l.viewBuiltAt ? 'Brand sees data from ' + clkTime(l.viewBuiltAt) : 'No data prepared yet');
       if (l.stale) parts.push('behind your last save');
@@ -121,7 +138,7 @@ export function clkCardHtml() {
   return '<div class="card" id="clkCard">' +
     '<div class="card-head"><h3>Brand campaign links</h3><div class="sp"></div>' +
     '<button class="btn xs" data-clk="refresh">Refresh</button></div>' +
-    '<p class="card-sub" style="margin-top:10px">One private, view-only link per campaign. The brand sees the campaign name, status, ' +
+    '<p class="card-sub" style="margin-top:10px">One private, view-only link per brand. Each campaign on it has its own tab, locked until you open it. The brand sees the campaign name, status, ' +
     'headcount, each creator\'s Instagram handle and profile link, a status (confirmed, waiting to post, posted), the confirmed visit ' +
     'date and time, and the post link. Never names, contact details, fees, notes or bank details. Links expire after <span id="clkTtl">90</span> days ' +
     'and can be turned off at any time.</p><div id="clkBody"></div></div>';
@@ -132,7 +149,7 @@ export const CLK_REMINDER = 'Before sharing: open the link yourself and check ha
 
 export function clkBodyHtml() {
   const parts = [];
-  if (CLK.msg) parts.push('<div class="note ' + (CLK.msg.tone === 'bad' ? 'bad' : CLK.msg.tone === 'ok' ? '' : 'warn') + '" style="margin:10px 0">' + esc(CLK.msg.text) + '</div>');
+  if (CLK.msg) parts.push('<div class="note ' + (CLK.msg.tone === 'bad' ? 'bad' : CLK.msg.tone === 'ok' ? '' : 'warn') + '" id="clkMsg" role="' + (CLK.msg.tone === 'bad' ? 'alert' : 'status') + '" style="margin:10px 0">' + esc(CLK.msg.text) + '</div>');
   if (CLK.shown) {
     parts.push('<div class="note" style="margin:10px 0;border-color:var(--warning)"><strong>New link for ' + esc(CLK.shown.name) + '. Shown once.</strong>' +
       '<div style="margin:6px 0">Copy it now and send it yourself. ' + (CLK.shown.copyable ? 'You can copy it again any time with Copy link on its row.' : 'It cannot be shown again; if you lose it, use Regenerate.') + '</div>' +
@@ -145,22 +162,100 @@ export function clkBodyHtml() {
   parts.push('<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0"><span class="pill ' + s.tone + '">' + esc(s.text) + '</span>' +
     '<button class="btn xs" data-clk="rebuild"' + (CLK.busy ? ' disabled' : '') + '>Rebuild now</button>' +
     (CLK.busy ? '<span style="font-size:12px;color:var(--text-3)">Working…</span>' : '') + '</div>');
-  const camps = DB.campaigns.filter((c) => c.status !== 'wrapped' || clkLinkFor(c.id));
-  if (!camps.length) { parts.push('<p class="card-sub">No campaigns yet.</p>'); return parts.join(''); }
+  const groups = clkGroups();
+  if (!groups.length) { parts.push('<p class="card-sub">No campaigns yet.</p>'); return parts.join(''); }
   parts.push('<p class="card-sub" id="clkReminder" style="margin:10px 0">' + esc(CLK_REMINDER) + '</p>');
-  parts.push('<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Link</th><th></th></tr></thead><tbody>' +
-    camps.map((c) => {
-      const l = clkLinkFor(c.id), pill = clkStatusPill(l), id = esc(c.id);
-      return '<tr><td><strong>' + esc(c.name) + '</strong><br><span style="font-size:11.5px;color:var(--text-3)">' + esc(c.brand || '') + '</span></td>' +
-        '<td><span class="pill ' + pill.tone + '">' + esc(pill.label) + '</span><br><span style="font-size:11.5px;color:var(--text-3)">' + esc(clkDetail(l)) + '</span></td>' +
-        '<td style="text-align:right;white-space:nowrap">' + (l
-          ? '<button class="btn xs primary" data-clk="recopy" data-id="' + esc(l.id) + '" data-cid="' + id + '"' + (CLK.busy || l.status !== 'active' ? ' disabled' : '') + ' title="Copies this brand link again, any time">Copy link</button> ' +
-            '<button class="btn xs" data-clk="regen" data-id="' + esc(l.id) + '" data-cid="' + id + '"' + (CLK.busy ? ' disabled' : '') + '>Regenerate</button> ' +
-            '<button class="btn xs" data-clk="revoke" data-id="' + esc(l.id) + '" data-cid="' + id + '"' + (CLK.busy || l.status === 'revoked' ? ' disabled' : '') + '>Revoke</button>'
-          : '<button class="btn xs primary" data-clk="create" data-cid="' + id + '"' + (CLK.busy ? ' disabled' : '') + '>Create link</button>') +
-        '<div data-linkbox="' + id + '"></div></td></tr>';
-    }).join('') + '</tbody></table></div>');
+  parts.push(groups.map(clkGroupHtml).join(''));
   return parts.join('');
+}
+
+/* one group per brand: its link (or links) and the campaigns not yet on one */
+export function clkGroups() {
+  const groups = new Map(), covered = new Set();
+  const group = (key, name) => {
+    if (!groups.has(key)) groups.set(key, { key, name: name || 'No brand name', links: [], free: [] });
+    return groups.get(key);
+  };
+  CLK.links.forEach((l) => clkMembers(l).forEach((m) => covered.add(m.campaignId)));
+  DB.campaigns.forEach((c) => {
+    const l = clkCovering(c.id);
+    if (l) {
+      const brand = clkLinkBrand(l);
+      const g = group(clkBrandKey(brand) || 'link:' + l.id, brand);
+      if (g.links.indexOf(l) === -1) g.links.push(l);
+    } else if (!covered.has(c.id) && c.status !== 'wrapped') group(clkBrandKey(c.brand) || 'none', clkBrandKey(c.brand) ? c.brand : '').free.push(c);
+  });
+  return [...groups.values()];
+}
+
+export function clkGroupHtml(g) {
+  const home = clkBrandHome(g.key);
+  /* with two or more active links under one brand, say which one to keep, and list it first */
+  const twoLinks = !!home && g.links.filter((l) => l.status === 'active').length > 1;
+  const links = twoLinks ? [home].concat(g.links.filter((l) => l !== home)) : g.links;
+  const movable = twoLinks && links.some((l) => l !== home && l.status === 'active' && clkMembers(l).length === 1);
+  return '<div class="clk-brand" style="border-top:1px solid var(--line);padding:14px 0 4px">' +
+    '<h4 style="margin:0 0 8px;font-size:14px;overflow-wrap:anywhere">' + esc(g.name) + '</h4>' +
+    (movable ? '<p class="note warn" style="margin:0 0 12px">This brand has more than one link. To show the campaigns together: keep the Main link, press Move on the other one, then send the brand the Main link.</p>' : '') +
+    links.map((l) => clkLinkHtml(l, home, twoLinks)).join('') +
+    g.free.map((c) => clkFreeHtml(c, home, g.name)).join('') + '</div>';
+}
+
+export const clkSmall = 'font-size:11.5px;color:var(--text-3)';
+export const clkRow = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center';
+
+export function clkLinkHtml(l, home, twoLinks) {
+  const pill = clkStatusPill(l), lid = esc(l.id), members = clkMembers(l), primary = esc(l.campaignId);
+  const off = CLK.busy ? ' disabled' : '';
+  const btn = (kind, label, extra) => '<button class="btn xs' + (kind === 'recopy' ? ' primary' : '') + '" data-clk="' + kind + '" data-id="' + lid + '" data-cid="' + primary + '"' + (extra || off) + '>' + label + '</button>';
+  const brands = new Set(clkLinkCamps(l).map((c) => String(c.brand || '').replace(/\s+/g, ' ').trim().toLowerCase()));
+  const move = home && home.id !== l.id && members.length === 1 && clkCamp(l.campaignId);
+  return '<div style="margin-bottom:12px">' +
+    '<div style="' + clkRow + '">' + (twoLinks && home === l ? '<span class="pill blue">Main link</span>' : '') + '<span class="pill ' + pill.tone + '">' + esc(pill.label) + '</span>' +
+    '<span style="' + clkSmall + ';flex:1;min-width:180px">' + esc(clkDetail(l)) + '</span>' +
+    '<span style="' + clkRow + '">' + btn('recopy', 'Copy link', (CLK.busy || l.status !== 'active' ? ' disabled' : '') + ' title="Copies this brand link again, any time"') +
+    btn('regen', 'Regenerate') + btn('revoke', 'Revoke', CLK.busy || l.status === 'revoked' ? ' disabled' : '') + '</span></div>' +
+    (brands.size > 1 ? '<div class="note warn" style="margin:8px 0">Check this link: its campaigns do not share one brand name (' +
+      esc(clkLinkCamps(l).map((c) => c.brand || 'no brand name').filter((v, i, a) => a.indexOf(v) === i).join(', ')) + '). Whoever holds it sees every open campaign on it.</div>' : '') +
+    '<ul style="list-style:none;margin:6px 0;padding:0">' + members.map((m) => {
+      const c = clkCamp(m.campaignId);
+      return '<li style="' + clkRow + ';min-height:28px"><strong style="overflow-wrap:anywhere">' + esc(c ? c.name : m.name || 'Deleted campaign') + '</strong>' +
+        (l.campaigns ? '<span class="pill ' + (m.open ? 'green' : 'grey') + '">' + (m.open ? 'Open' : 'Locked') + '</span>' : '') + '</li>';
+    }).join('') + '</ul>' +
+    (move ? '<div style="margin:6px 0"><button class="btn xs" data-clk="move" data-id="' + esc(home.id) + '" data-cid="' + primary + '" style="white-space:normal;text-align:left"' + off + '>' + (l.status === 'active' ? 'Move onto the Main link (this link will stop working)' : 'Move onto the Main link') + '</button></div>' : '') +
+    (l.status === 'active' ? clkPickHtml(l) : '') +
+    '<div data-linkbox="' + primary + '"></div></div>';
+}
+
+/* "Add a campaign": this brand's campaigns first. One that has its own link can be moved here. */
+export function clkPickHtml(l) {
+  const here = new Set(clkMembers(l).map((m) => m.campaignId));
+  const key = clkBrandKey(clkLinkBrand(l));
+  const choices = DB.campaigns.filter((c) => {
+    if (here.has(c.id)) return false;
+    const other = clkCovering(c.id);
+    return other ? clkMembers(other).length === 1 : c.status !== 'wrapped';
+  });
+  if (!choices.length) return '';
+  const same = (c) => !!key && clkBrandKey(c.brand) === key;
+  const opt = (c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + (same(c) ? '' : ' · ' + esc(c.brand || 'no brand name')) +
+    (clkCovering(c.id) ? ' (has its own link)' : '') + '</option>';
+  const grp = (label, list) => (list.length ? '<optgroup label="' + label + '">' + list.map(opt).join('') + '</optgroup>' : '');
+  const id = 'clkPick-' + esc(l.id);
+  return '<div style="' + clkRow + '"><label for="' + id + '" style="' + clkSmall + '">Add a campaign</label>' +
+    '<select class="input" id="' + id + '" style="flex:1;min-width:160px;max-width:420px"><option value="">Choose a campaign</option>' +
+    grp('This brand', choices.filter(same)) + grp('Other brand names', choices.filter((c) => !same(c))) + '</select>' +
+    '<button class="btn xs" data-clk="add" data-id="' + esc(l.id) + '" data-pick="1"' + (CLK.busy ? ' disabled' : '') + '>Add to link</button></div>';
+}
+
+export function clkFreeHtml(c, home, brand) {
+  const id = esc(c.id), off = CLK.busy ? ' disabled' : '', desc = ' aria-describedby="clkName-' + id + '"';
+  return '<div style="margin-bottom:12px"><div style="' + clkRow + '"><span style="flex:1;min-width:180px"><strong id="clkName-' + id + '" style="overflow-wrap:anywhere">' + esc(c.name) + '</strong> ' +
+    '<span style="' + clkSmall + '">Not on a link</span></span><span style="' + clkRow + '">' +
+    (home ? '<button class="btn xs primary" data-clk="add" data-id="' + esc(home.id) + '" data-cid="' + id + '"' + desc + off + '>Add to the ' + esc(brand) + ' link</button>' +
+      '<button class="btn xs" data-clk="create" data-cid="' + id + '"' + desc + off + '>Create separate link</button>'
+      : '<button class="btn xs primary" data-clk="create" data-cid="' + id + '"' + desc + off + '>Create link</button>') +
+    '</span></div><div data-linkbox="' + id + '"></div></div>';
 }
 
 /* the link that covers a campaign: as its first campaign, or as a later tab */
@@ -208,6 +303,9 @@ export function clkDraw() {
   const ttl = $('#clkTtl');
   if (ttl) ttl.textContent = String(CLK.ttlDays);
   clkDrawBoxes();
+  /* the message is at the top of the card; bring a refusal into view from a button far below it */
+  const bad = CLK.msg && CLK.msg.tone === 'bad' && !CLK.busy ? $('#clkMsg') : null;
+  if (bad && bad.scrollIntoView) bad.scrollIntoView({ block: 'nearest' });
 }
 
 export async function clkLoad() {
@@ -227,8 +325,11 @@ export async function clkAction(kind, id, cid) {
   CLK.msg = null;
   if (kind === 'copy') { if (CLK.shown) copyText(CLK.shown.url, 'Brand link'); return; }
   if (kind === 'dismiss') { CLK.shown = null; CLK.urls = {}; CLK.notes = {}; return clkDraw(); }
-  if (kind === 'regen' && !confirm('Make a new link for "' + name + '"? The old link stops working immediately.')) return;
-  if (kind === 'revoke' && !confirm('Turn off the brand link for "' + name + '"? Anyone holding it stops being able to open the page, immediately.')) return;
+  if (kind === 'add' || kind === 'move') return clkJoin(id, cid);
+  const link = CLK.links.find((l) => l.id === id);
+  const more = link && clkMembers(link).length > 1 ? ' and ' + (clkMembers(link).length - 1) + ' more on the same link' : '';
+  if (kind === 'regen' && !confirm('Make a new link for "' + name + '"' + more + '? The old link stops working immediately.')) return;
+  if (kind === 'revoke' && !confirm('Turn off the brand link for "' + name + '"' + more + '? Anyone holding it stops being able to open the page, immediately.')) return;
   CLK.busy = kind; clkDraw();
   try {
     if (kind === 'refresh') await clkLoad();
@@ -260,6 +361,39 @@ export async function clkAction(kind, id, cid) {
   } finally { CLK.busy = ''; clkDraw(); }
 }
 
+/* Puts a campaign on a brand's link. A campaign with its own link is MOVED, after saying what
+   happens. The server refuses another brand and asks for a confirmation when unsure. */
+export async function clkJoin(linkId, cid) {
+  if (CLK.busy) return;
+  const cp = clkCamp(cid);
+  const target = CLK.links.find((l) => l.id === linkId);
+  if (!cp || !target) { CLK.msg = { tone: 'warn', text: 'Choose a campaign to add first.' }; return clkDraw(); }
+  const source = clkCovering(cid);
+  if (source && source.id === linkId) return;
+  const brand = clkLinkBrand(target) || 'this brand';
+  if (source && clkMembers(source).length > 1) { CLK.msg = { tone: 'bad', text: '"' + cp.name + '" shares its link with other campaigns, so it cannot be moved. Nothing was changed.' }; return clkDraw(); }
+  if (source && !confirm('Move "' + cp.name + '" onto the link for ' + brand + '?\n\nThe link this campaign has now stops working immediately. Anyone holding it can no longer open it.\n\n' +
+    'The creators sent to the brand and the brand\'s choices move with it. ' + (source.status === 'active' ? 'It stays open or locked as it is now.' : 'Its old link is off, so it arrives locked.') + ' Then send the brand the kept link.')) return;
+  CLK.busy = 'add'; clkDraw();
+  try {
+    const path = '/api/client-links/' + encodeURIComponent(linkId) + '/campaigns';
+    const body = source ? { campaignId: cid, move: true } : { campaignId: cid };
+    let res = await clkCall(path, 'POST', body);
+    if (res.status === 409 && res.body.code === 'confirm_brand') {
+      if (!confirm(res.body.error)) { CLK.msg = { tone: 'warn', text: 'Nothing was changed.' }; return; }
+      res = await clkCall(path, 'POST', Object.assign({ confirmBrands: { linkBrand: res.body.linkBrand, campaignBrand: res.body.campaignBrand } }, body));
+    }
+    if (res.status === 200 && res.body.ok) {
+      if (source) { delete CLK.urls[source.id]; CLK.shown = null; }
+      delete CLK.notes[cid];
+      CLK.msg = res.body.moved
+        ? { tone: 'ok', text: 'Moved. The old link no longer works. The campaign is ' + (res.body.open ? 'OPEN' : 'LOCKED') + ' on the ' + brand + ' link; send the brand that link.' }
+        : { tone: 'ok', text: 'Added to the ' + brand + ' link. It is LOCKED until you open it on the campaign page (Creators tab).' };
+    } else CLK.msg = { tone: 'bad', text: clkProblem(res) };
+    await clkLoad();
+  } finally { CLK.busy = ''; clkDraw(); }
+}
+
 /* "Copy link" for one campaign (the Copy link button of a partner row, and of a row in the brand
    links card). It shows the brand link /c/<token> next to the button and copies it.
    It NEVER replaces a link: a link that cannot be shown again stays as it is, and only the
@@ -277,6 +411,7 @@ export async function copyBrandLink(cid) {
     if (!CLK.loaded) return say(CLK.error || 'Could not check for an existing link. Nothing was changed.');
     const existing = clkCovering(cid);
     const stays = ' The link you already sent still works.';
+    if (!existing && cp && clkBrandHome(clkBrandKey(cp.brand))) return say(cp.brand + ' already has a brand link. In Brand campaign links, add this campaign to it (or create a separate link there). Nothing was made.');
     if (existing && existing.status !== 'active') return say('This link is turned off or has expired. Press Regenerate in Brand campaign links to make a new one.');
     if (existing && !existing.copyable) return say('This older link cannot be shown again.' + stays + ' Only if you need to see it, press Regenerate in Brand campaign links; that replaces it.');
     const res = existing
@@ -306,7 +441,9 @@ export function wireClkCard() {
   card.addEventListener('click', (e) => {
     const b = e.target && e.target.closest ? e.target.closest('[data-clk]') : null;
     if (!b || b.disabled) return;
-    clkAction(b.getAttribute('data-clk'), b.getAttribute('data-id') || '', b.getAttribute('data-cid') || '');
+    const id = b.getAttribute('data-id') || '';
+    const picked = b.getAttribute('data-pick') ? card.querySelector('#clkPick-' + id) : null;
+    clkAction(b.getAttribute('data-clk'), id, picked ? picked.value : b.getAttribute('data-cid') || '');
   });
   if (!CLK.loaded) clkLoad().then(clkDraw);
 }

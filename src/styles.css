@@ -922,6 +922,7 @@ tr.preferred-row td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 .note strong { color: var(--blue-hi); font-weight: 500; }
 .note.warn { background: rgba(250,178,25,.09); border-color: rgba(250,178,25,.28); }
 .note.warn strong { color: #f5c451; }
+.note.bad { background: color-mix(in srgb, #d03b3b 12%, transparent); border-color: color-mix(in srgb, #d03b3b 55%, transparent); }
 
 .divider { height: 1px; background: var(--line); margin: 22px 0; }
 

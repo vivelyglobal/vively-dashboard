@@ -22,7 +22,7 @@ const helpers = { statusOf: ctx0.api.partnerStatusOf, visitSlot: ctx0.api.partne
 
 const dupErr = () => Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
 class Col {
-  constructor(name, log) { this.name = name; this.docs = new Map(); this.log = log; this.n = 0; this.failInsert = false; }
+  constructor(name, log) { this.name = name; this.docs = new Map(); this.log = log; this.n = 0; this.failInsert = false; this.failUpdate = false; }
   _m(d, f) { return Object.entries(f).every(([k, v]) => (v && typeof v === 'object' && '$exists' in v) ? ((d[k] !== undefined) === v.$exists) : d[k] === v); }
   async findOne(f) { for (const d of this.docs.values()) if (this._m(d, f)) return structuredClone(d); return null; }
   find(f) { const out = [...this.docs.values()].filter((d) => this._m(d, f)).map((d) => structuredClone(d)); return { toArray: async () => out }; }
@@ -35,6 +35,7 @@ class Col {
     this.docs.set(d._id, d); this.log.push(this.name + '.insert'); return {};
   }
   async updateOne(f, u, o) {
+    if (this.failUpdate) throw new Error('boom');
     for (const [id, d] of this.docs) if (this._m(d, f)) {
       const next = Object.assign({}, d, structuredClone(u.$set || {}));
       for (const [k, v] of Object.entries(u.$inc || {})) next[k] = (next[k] || 0) + v;
@@ -55,7 +56,9 @@ const S = (label) => { const v = 'SENT_' + label + '_' + crypto.randomBytes(3).t
 const A = 'cmp_a', B = 'cmp_b', C = 'cmp_c';
 function workspace() {
   SENT.length = 0;
-  const mk = (id, name, handle, i) => ({ camp: { id, brand: S('brand' + id), name, kind: 'Offline Visit', status: 'live', start: '2026-12-01', end: '2026-12-31', targetCreators: 4 + i, brief: S('brief' + id) },
+  /* campaigns that share a link belong to one brand */
+  const brand = S('brand');
+  const mk = (id, name, handle, i) => ({ camp: { id, brand, name, kind: 'Offline Visit', status: 'live', start: '2026-12-01', end: '2026-12-31', targetCreators: 4 + i, brief: S('brief' + id) },
     cr: { id: 'cr' + id, handle, followers: 5000 + i, nationality: 'Korea', name: S('name' + id), email: S('mail' + id) + '@example.test', contact: S('phone' + id) },
     p: { id: 'p' + id, campaignId: id, creatorId: 'cr' + id, stage: 'confirmed', importedStatus: 'Confirmed', confirmedVisitAt: '2026-12-0' + (i + 3) + ' 14:00', headcount: '2', fullName: S('full' + id) } });
   const all = [mk(A, 'Cafe Alpha', '@sample_alpha', 0), mk(B, 'Shop Beta', '@sample_beta', 1), mk(C, 'Bar Gamma', '@sample_gamma', 2)];
@@ -82,7 +85,8 @@ async function harness(opts) {
     getMongoClient: async () => m.client, MONGODB_DB: 't', MONGODB_URI: 'fake://',
     loadWorkspaceDoc: async () => ({ db, revision, savedAt: '2026-12-09T01:00:00Z' }), getWorkspaceRevision: async () => revision,
     requireStaff: staff, rateLimiter: () => () => true, clientIp: () => 'ip', helpers, pageFile: ROOT + 'client.html', now: () => clock, log: quiet,
-    onLinkGone: (id) => (select ? select.onLinkGone(id) : Promise.resolve()), linkKey: () => key
+    onLinkGone: (id) => (select ? select.onLinkGone(id) : Promise.resolve()), linkKey: () => key,
+    onMove: (from, to, info) => select.moveData(from, to, info)
   });
   select = SEL.createCampaignSelect({ getMongoClient: async () => m.client, MONGODB_DB: 't', MONGODB_URI: 'fake://', clientViews: cv, rateLimiter: () => () => true, clientIp: () => 'ip', now: () => clock, log: quiet });
   const app = express(); app.use(express.json()); cv.mount(app); select.mountBrand(app);
@@ -353,4 +357,228 @@ test('FILES: server.js hands the link key from the existing two-step key and add
   assert.doesNotMatch(cvSrc, /process\.env/, 'client-views reads no setting itself');
   assert.doesNotMatch(cvSrc, /console\.(log|error)\([^)]*(key|seed|token)\b/i, 'no log line prints a key, seed or token');
   assert.doesNotMatch(cvSrc, /res\.(json|send)\([^)]*(tokenSeed|keySalt)/);
+});
+
+/* ================= moving a campaign onto a brand's link, and whose brand may join ================= */
+const WID = 'a1b2c3d4e5f60718293a4b5c';
+const APPS = [1, 2].map((n) => ({ id: String(n).padStart(24, '0'), status: 'applied', campaignRemoved: false, instagram: '@sample_app' + n, instagramFollowers: 100 * n }));
+const linkDocs = (h) => [...h.m.cols.client_links.docs.values()];
+const linksWith = (h, cid) => linkDocs(h).filter((l) => CV.membersOf(l).some((m) => m.campaignId === cid));
+const ev = (h) => [...h.m.cols.client_link_events.docs.values()];
+const sel = (h, token, tab, path, body) => h.call('/api/client/' + token + '/selection' + (path || '') + (tab ? '?tab=' + tab : ''), body ? { method: 'POST', body } : {});
+
+/* two links of one brand: A (kept) and B (to be moved), B with a list the brand has chosen from and sent */
+async function twoLinks(h) {
+  const kept = (await h.create(A, { open: true })).json, own = (await h.create(B, { open: true })).json;
+  await h.select.sync(B, WID, APPS);
+  await h.select.setSent(B, WID, APPS.map((a) => a.id), true, 'staff');
+  const before = (await sel(h, own.token)).json;
+  assert.equal((await sel(h, own.token, '', '', { version: before.version, changes: [{ key: before.applicants[1].key, choice: 'accept' }] })).status, 200);
+  const v = (await sel(h, own.token)).json.version;
+  assert.equal((await sel(h, own.token, '', '/send', { version: v })).status, 200);
+  return { kept, own, chosen: (await sel(h, own.token)).json };
+}
+
+test('BRAND (pure): same, unsure and different', () => {
+  for (const [a, b] of [['Brand A', 'brand a'], ['Brand  A ', 'Brand A'], ['설화수', '설화수']]) assert.equal(CV.brandMatch(a, b), 'same', a + ' / ' + b);
+  for (const [a, b] of [['', 'Sulwhasoo'], ['Sulwhasoo', ''], ['Untitled brand', 'Untitled brand'], ['TONYMOLY', 'TONY MOLY'], ['Dr.G', 'DrG'], ['Laneige', 'Laneige Korea'], ['Innisfree', 'Inisfree'], ['Amore', 'Amore Pacific']]) assert.equal(CV.brandMatch(a, b), 'unsure', a + ' / ' + b);
+  for (const [a, b] of [['Sulwhasoo', 'Laneige'], ['설화수', 'Sulwhasoo'], ['ABC', 'XYZ'], ['Olive Young', 'Nature Republic']]) assert.equal(CV.brandMatch(a, b), 'different', a + ' / ' + b);
+});
+
+test('MOVE: the campaign becomes a tab of the kept link; open state, sent list and choices go with it; the old link stops; it is recorded', async () => {
+  const h = await harness();
+  try {
+    const { kept, own, chosen } = await twoLinks(h);
+    assert.equal(chosen.state, 'sent'); assert.equal(chosen.counts.accept, 1);
+    const r = await h.add(kept.link.id, B, { move: true });
+    assert.equal(r.status, 200); assert.deepEqual([r.json.moved, r.json.open], [true, true]);
+    assert.deepEqual(linksWith(h, B).map((l) => l._id), [kept.link.id], 'on exactly one link');
+    assert.equal(linkDocs(h).length, 1);
+    for (const res of [await h.brand(own.token), await sel(h, own.token), await sel(h, own.token, '', '/request-change', {})]) assert.equal(res.status, 404, 'the old token no longer works');
+    const tb = h.tabOf(kept.link.id, B);
+    assert.equal((await h.brand(kept.token)).status, 200, 'the kept link works');
+    assert.deepEqual((await h.brand(kept.token, tb)).json.rows.map((x) => x.handle), ['@sample_beta']);
+    const after = (await sel(h, kept.token, tb)).json;
+    assert.deepEqual([after.state, after.counts, after.applicants], [chosen.state, chosen.counts, chosen.applicants], 'same keys, choices and state');
+    assert.deepEqual([...h.m.cols.client_views.docs.keys()].sort(), [kept.link.id, kept.link.id + ':' + B].sort());
+    const ring = await h.select.keyring(B);
+    assert.equal(ring.choiceOf(ring.keyOf(APPS[1].id)), 'accept', 'the team table still shows the pick');
+    assert.equal((await h.select.reopen(B, 'staff')).status, 200);
+    assert.equal((await sel(h, kept.token, tb, '', { version: (await sel(h, kept.token, tb)).json.version, changes: [{ key: after.applicants[0].key, choice: 'optional' }] })).status, 200, 'the brand can go on choosing');
+    const e = ev(h).find((x) => x.action === 'move_campaign');
+    assert.deepEqual([e.linkId, e.fromLinkId, e.campaignId, e.open, e.by], [kept.link.id, own.link.id, B, true, 'staff-person@example.test']);
+    /* taken off and added again: the choices still match their creators */
+    await h.add(kept.link.id, B, { remove: true }); await h.add(kept.link.id, B); await h.open(kept.link.id, B, true);
+    assert.equal((await sel(h, kept.token, h.tabOf(kept.link.id, B))).json.counts.accept, 1);
+  } finally { h.close(); }
+});
+
+test('MOVE: a locked campaign stays locked; one from a turned-off link arrives locked; without move:true nothing happens', async () => {
+  const h = await harness();
+  try {
+    const kept = (await h.create(A, { open: true })).json, own = (await h.create(B)).json;
+    const no = await h.add(kept.link.id, B);
+    assert.equal(no.status, 409); assert.equal(no.json.code, 'on_other_link'); assert.equal((await h.brand(own.token)).status, 200);
+    assert.equal((await h.add(kept.link.id, B, { move: true })).json.open, false);
+    assert.equal((await h.brand(kept.token, h.tabOf(kept.link.id, B))).json.locked, true);
+    assert.ok(!h.m.cols.client_views.docs.has(kept.link.id + ':' + B));
+    const dead = (await h.create(C, { open: true })).json;
+    await h.st('/api/client-links/' + dead.link.id + '/revoke', { method: 'POST', body: {} });
+    assert.equal((await h.add(kept.link.id, C, { move: true })).json.open, false, 'what was turned off is not shown again');
+  } finally { h.close(); }
+});
+
+test('MOVE: refused when the old link holds other campaigns, or the kept link is off', async () => {
+  const h = await harness();
+  try {
+    const kept = (await h.create(A)).json, shared = (await h.create(B)).json;
+    await h.add(shared.link.id, C);
+    for (const cid of [B, C]) { const r = await h.add(kept.link.id, cid, { move: true }); assert.equal(r.status, 409); assert.equal(r.json.code, 'shared_link'); }
+    await h.add(shared.link.id, C, { remove: true });
+    await h.st('/api/client-links/' + kept.link.id + '/revoke', { method: 'POST', body: {} });
+    assert.equal((await h.add(kept.link.id, B, { move: true })).json.code, 'inactive');
+    assert.equal((await h.brand(shared.token)).status, 200);
+    assert.equal((await h.add(kept.link.id, B, { move: 'yes' })).status, 400);
+  } finally { h.close(); }
+});
+
+test('BRAND: another brand is refused on add and on move, whatever is sent with it, and nothing changes', async () => {
+  const h = await harness();
+  try {
+    h.db.campaigns[0].brand = 'Sulwhasoo'; h.db.campaigns[1].brand = 'Laneige'; h.db.campaigns[2].brand = 'Innisfree';
+    const kept = (await h.create(A, { open: true })).json, own = (await h.create(B, { open: true })).json;
+    const snap = JSON.stringify(linkDocs(h));
+    for (const extra of [{ move: true }, { move: true, confirmBrands: { linkBrand: 'Sulwhasoo', campaignBrand: 'Laneige' } }]) {
+      const r = await h.add(kept.link.id, B, extra);
+      assert.equal(r.status, 409); assert.equal(r.json.code, 'other_brand'); assert.match(r.json.error, /"Sulwhasoo".*"Laneige"/);
+    }
+    for (const extra of [{}, { confirmBrands: { linkBrand: 'Sulwhasoo', campaignBrand: 'Innisfree' } }]) assert.equal((await h.add(kept.link.id, C, extra)).json.code, 'other_brand');
+    assert.equal(JSON.stringify(linkDocs(h)), snap);
+    assert.equal((await h.brand(own.token)).status, 200);
+    assert.ok(!ev(h).some((e) => /move|add_campaign/.test(e.action)));
+  } finally { h.close(); }
+});
+
+test('BRAND: a missing or differently spelled name needs a confirmation that repeats both names', async () => {
+  const h = await harness();
+  try {
+    h.db.campaigns[0].brand = 'Innisfree'; h.db.campaigns[1].brand = 'Inisfree'; h.db.campaigns[2].brand = '';
+    const kept = (await h.create(A)).json, id = kept.link.id;
+    const ask = await h.add(id, B);
+    assert.equal(ask.status, 409); assert.deepEqual([ask.json.code, ask.json.linkBrand, ask.json.campaignBrand], ['confirm_brand', 'Innisfree', 'Inisfree']);
+    assert.match(ask.json.error, /"Innisfree".*"Inisfree".*name at once \(as a locked tab\)/);
+    assert.equal((await h.add(id, B, { confirmBrands: { linkBrand: 'Innisfree', campaignBrand: 'Other' } })).status, 409, 'stale or invented names do not count');
+    assert.equal((await h.add(id, B, { confirmBrands: true })).status, 400);
+    assert.equal(linksWith(h, B).length, 0);
+    assert.equal((await h.add(id, B, { confirmBrands: { linkBrand: 'Innisfree', campaignBrand: 'Inisfree' } })).status, 200);
+    assert.equal(ev(h).find((e) => e.action === 'add_campaign').brandConfirmed, true);
+    const blank = await h.add(id, C);
+    assert.equal(blank.json.code, 'confirm_brand'); assert.match(blank.json.error, /no brand name/);
+    assert.equal((await h.add(id, C, { confirmBrands: { linkBrand: blank.json.linkBrand, campaignBrand: blank.json.campaignBrand } })).status, 200);
+  } finally { h.close(); }
+});
+
+test('BRAND: a link that already mixes brands keeps working, and a third brand is still refused', async () => {
+  const h = await harness();
+  try {
+    const kept = (await h.create(A, { open: true })).json; await h.add(kept.link.id, B); await h.open(kept.link.id, B, true);
+    h.db.campaigns[0].brand = 'Sulwhasoo'; h.db.campaigns[1].brand = 'Laneige'; h.db.campaigns[2].brand = 'Laneige';
+    await h.cv.afterSave(h.db, 6, 'x');
+    assert.equal((await h.brand(kept.token, h.tabOf(kept.link.id, B))).status, 200);
+    assert.equal((await h.add(kept.link.id, C)).json.code, 'other_brand');
+  } finally { h.close(); }
+});
+
+/* each case breaks one step of the move; afterwards the campaign is on its old link and the kept link is as it was */
+for (const [what, breakIt, mend] of [
+  ['copying the choices fails', (h) => { h.m.cols.campaign_selections.failInsert = true; }, (h) => { h.m.cols.campaign_selections.failInsert = false; }],
+  ['saving the kept link fails', (h) => { h.m.cols.client_links.failUpdate = true; }, (h) => { h.m.cols.client_links.failUpdate = false; }],
+  ['the kept link changed meanwhile', (h, id) => { const c = h.m.cols.client_links, real = c.updateOne.bind(c); c.updateOne = async (f, u, o) => (f._id === id && u.$set.campaigns ? { matchedCount: 0 } : real(f, u, o)); h.undo = () => { c.updateOne = real; }; }, (h) => h.undo()]
+]) {
+  test('MOVE halfway: ' + what + ', so the old link is put back', async () => {
+    const h = await harness();
+    try {
+      const { kept, own, chosen } = await twoLinks(h);
+      const keptBefore = JSON.stringify(h.m.cols.client_links.docs.get(kept.link.id));
+      breakIt(h, kept.link.id);
+      const r = await h.add(kept.link.id, B, { move: true });
+      mend(h);
+      assert.equal(r.status, 502); assert.match(r.json.error, /did not happen/);
+      assert.equal(JSON.stringify(h.m.cols.client_links.docs.get(kept.link.id)), keptBefore);
+      assert.deepEqual(linksWith(h, B).map((l) => l._id), [own.link.id]);
+      const now = (await sel(h, own.token)).json;
+      assert.deepEqual([now.state, now.counts], [chosen.state, chosen.counts], 'the old link still works, with its choices');
+      assert.ok(ev(h).some((e) => e.action === 'move_failed' && e.restored === true));
+      assert.equal((await h.add(kept.link.id, B, { move: true })).status, 200, 'and the move can be tried again');
+    } finally { h.close(); }
+  });
+}
+
+test('MOVE halfway: if the old row cannot be put back either, the campaign is on NO link (never two) and adding it again recovers the choices', async () => {
+  const h = await harness();
+  try {
+    const { kept, chosen } = await twoLinks(h);
+    const c = h.m.cols.client_links; c.failUpdate = true; c.failInsert = true;
+    const r = await h.add(kept.link.id, B, { move: true });
+    c.failUpdate = false; c.failInsert = false;
+    assert.equal(r.status, 502); assert.equal(r.json.code, 'move_unrestored');
+    assert.equal(linksWith(h, B).length, 0);
+    assert.equal((await h.brand(kept.token)).status, 200, 'the kept link is not lost');
+    assert.equal((await h.add(kept.link.id, B)).status, 200); await h.open(kept.link.id, B, true);
+    assert.deepEqual((await sel(h, kept.token, h.tabOf(kept.link.id, B))).json.counts, chosen.counts);
+  } finally { h.close(); }
+});
+
+test('MOVE halfway: a write that lands and then reports an error counts as moved, so nothing is put back', async () => {
+  const h = await harness();
+  try {
+    const { kept } = await twoLinks(h);
+    const c = h.m.cols.client_links, real = c.updateOne.bind(c);
+    c.updateOne = async (f, u, o) => { const out = await real(f, u, o); if (u.$set.campaigns) throw new Error('reply lost'); return out; };
+    assert.equal((await h.add(kept.link.id, B, { move: true })).status, 200);
+    c.updateOne = real;
+    assert.deepEqual(linksWith(h, B).map((l) => l._id), [kept.link.id]);
+  } finally { h.close(); }
+});
+
+test('MOVE halfway: if the choices were not copied AND the old row cannot be put back, staff are told not to add it again', async () => {
+  const h = await harness();
+  try {
+    const { kept, own } = await twoLinks(h);
+    h.m.cols.campaign_selections.failInsert = true; h.m.cols.client_links.failInsert = true;
+    const r = await h.add(kept.link.id, B, { move: true });
+    assert.equal(r.status, 502); assert.deepEqual([r.json.code, r.json.copied], ['move_unrestored', false]);
+    assert.match(r.json.error, /Do not add it again yet.*may not have been copied/); assert.ok(r.json.error.includes(own.link.id));
+    assert.doesNotMatch(r.json.error, /choices are kept/);
+    assert.ok(h.m.cols.campaign_selections.docs.has(own.link.id), 'the choices are still in the database under the old id');
+  } finally { h.close(); }
+});
+
+test('MOVE: while it runs, "Create link" or adding the same campaign elsewhere is refused, so it cannot end up on two links', async () => {
+  const h = await harness();
+  try {
+    const { kept } = await twoLinks(h);
+    const other = (await h.create(C)).json;
+    const c = h.m.cols.campaign_selections, real = c.findOne.bind(c);
+    let release, reached;
+    const held = new Promise((r) => { release = r; }), started = new Promise((r) => { reached = r; });
+    c.findOne = async (f) => { reached(); await held; return real(f); };
+    const moving = h.add(kept.link.id, B, { move: true });
+    await started;
+    assert.equal((await h.create(B)).status, 409);
+    assert.equal((await h.add(other.link.id, B)).status, 409);
+    release(); c.findOne = real;
+    assert.equal((await moving).status, 200);
+    assert.deepEqual(linksWith(h, B).map((l) => l._id), [kept.link.id]);
+  } finally { h.close(); }
+});
+
+test('MOVE: no record, no change', async () => {
+  const h = await harness();
+  try {
+    const { kept, own } = await twoLinks(h);
+    h.m.cols.client_link_events.failInsert = true;
+    assert.equal((await h.add(kept.link.id, B, { move: true })).status, 502);
+    assert.deepEqual(linksWith(h, B).map((l) => l._id), [own.link.id]); assert.equal((await h.brand(own.token)).status, 200);
+  } finally { h.close(); }
 });

@@ -260,11 +260,14 @@
     var esc = ctx.esc;
     if (!s.hasLink) {
       var opts = (s.joinable || []).map(function (o) {
-        return '<option value="' + esc(o.linkId) + '">' + esc(o.label) + ' (' + (o.campaigns | 0) + (o.campaigns === 1 ? ' campaign' : ' campaigns') + ')</option>';
+        return '<option value="' + esc(o.linkId) + '">' + (o.sameBrand === false ? esc(o.brand || 'No brand name') + ' · ' : '') + esc(o.label) + ' (' + (o.campaigns | 0) + (o.campaigns === 1 ? ' campaign' : ' campaigns') + ')</option>';
       }).join('');
-      return '<p>This campaign is not on a brand link yet. A campaign is locked for the brand until you open it.</p>' +
-        '<div class="row" style="margin-top:8px"><button type="button" class="btn" id="blCreate"' + (ap.busy ? ' disabled' : '') + '>Create a brand link for this campaign</button>' +
-        (opts ? '<select id="blJoinSel" class="input" aria-label="Brand link to add this campaign to">' + opts + '</select><button type="button" class="btn" id="blJoin"' + (ap.busy ? ' disabled' : '') + '>Add to that link</button>' : '') + '</div>';
+      /* when this brand already has a link, adding to it is the main choice */
+      var same = (s.joinable || []).some(function (o) { return o.sameBrand === true; }), off = ap.busy ? ' disabled' : '';
+      var create = '<button type="button" class="btn" id="blCreate"' + off + '>' + (same ? 'Create a separate link' : 'Create a brand link for this campaign') + '</button>';
+      var join = opts ? '<select id="blJoinSel" class="input" aria-label="Brand link to add this campaign to">' + opts + '</select><button type="button" class="btn' + (same ? ' primary' : '') + '" id="blJoin"' + off + '>Add to that link</button>' : '';
+      return '<p>This campaign is not on a brand link yet. ' + (same ? 'This brand already has one: add the campaign to it and the brand keeps a single link. ' : '') + 'A campaign is locked for the brand until you open it.</p>' +
+        '<div class="row" style="margin-top:8px">' + (same ? join + create : create + join) + '</div>';
     }
     var members = (s.members || []).map(function (m) {
       return '<li><div><strong>' + esc(m.name) + '</strong>' + (m.primary ? ' <span class="muted">(first campaign)</span>' : '') + '</div><div class="side"><span class="pill">' + (m.open ? 'Open' : 'Locked') + '</span></div></li>';
@@ -272,6 +275,7 @@
     return '<p><strong>This campaign is ' + (s.open ? 'OPEN: the brand can see it.' : 'LOCKED: the brand sees only "This page is locked".') + '</strong>' +
       (s.linkActive ? '' : ' The link itself is turned off or has expired; regenerate it in Setup, Partners.') + '</p>' +
       '<ul class="list" aria-label="Campaigns on this brand link">' + members + '</ul>' +
+      ((s.members || []).length === 1 ? '<p class="muted">To show this and another campaign of the brand on one link, open <a class="link" href="/#/settings/partners">Setup, Partners, Brand campaign links</a>, then press Move.</p>' : '') +
       '<div class="row" style="margin-top:8px"><button type="button" class="btn" id="blToggle" data-open="' + (s.open ? '0' : '1') + '"' + (ap.busy ? ' disabled' : '') + '>' + (s.open ? 'Lock this campaign' : 'Open this campaign for the brand') + '</button>' +
       '<button type="button" class="btn" id="blCopy"' + (ap.busy || !s.linkActive ? ' disabled' : '') + '>Copy brand link</button>' +
       '<button type="button" class="btn" id="blRegen"' + (ap.busy ? ' disabled' : '') + '>Regenerate link</button>' +
@@ -522,9 +526,24 @@
       linkCall('/api/client-links', { campaignId: ID }, 'Creating the brand link.', 'Brand link created. It is LOCKED until you open this campaign.',
         function (j) { if (j.path) toClipboard(j.path); return ''; });
     });
+    /* the server refuses another brand; when it is unsure it asks, and the question names both */
+    var join = function (linkId, confirmBrands) {
+      if (ap.busy) return;
+      ap.busy = true; ap.msg = 'Adding to the link.'; ctx.rerender();
+      var body = confirmBrands ? { campaignId: ID, confirmBrands: confirmBrands } : { campaignId: ID };
+      getJson('/api/client-links/' + encodeURIComponent(linkId) + '/campaigns', { method: 'POST', headers: JSON_HEAD, body: JSON.stringify(body) }).then(function (r) {
+        if (r.status === 200 && r.json.ok) return refreshSummary(ctx).then(function () { done('Added to the brand link as a new tab. It is LOCKED until you open it.'); });
+        if (r.status === 409 && r.json.code === 'confirm_brand' && !confirmBrands) {
+          ap.busy = false;
+          if (confirm(String(r.json.error))) return join(linkId, { linkBrand: r.json.linkBrand, campaignBrand: r.json.campaignBrand });
+          return done('Nothing was changed.');
+        }
+        done(failText(r, 'That did not work. Nothing was changed.'));
+      }).catch(function () { done('That did not work. Check your connection and try again.'); });
+    };
     on('#blJoin', function () {
       var pick = root.querySelector('#blJoinSel');
-      if (pick && pick.value) linkCall('/api/client-links/' + encodeURIComponent(pick.value) + '/campaigns', { campaignId: ID }, 'Adding to the link.', 'Added to the brand link as a new tab. It is LOCKED until you open it.');
+      if (pick && pick.value) join(pick.value);
     });
     on('#blToggle', function () {
       var open = root.querySelector('#blToggle').getAttribute('data-open') === '1';

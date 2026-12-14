@@ -234,7 +234,8 @@ function createCampaignSelect(deps) {
   async function listFor(c, ctx, sel) {
     const doc = await c.shortlist.findOne({ _id: ctx.member.campaignId });
     if (doc) {
-      const salt = await ensureSalt(c, ctx.link);
+      /* a campaign moved from another link keeps the salt its choices were made under */
+      const salt = (sel && sel.keySalt) || await ensureSalt(c, ctx.link);
       if (!salt) return null;
       return { builtAt: doc.updatedAt || null, items: labelled(visible(doc).map((e) => Object.assign({ key: applicantKey(salt, e.id) }, e.item))) };
     }
@@ -397,7 +398,7 @@ function createCampaignSelect(deps) {
 
   /* what the team page shows about the brand link, this campaign's tab, and the brand's choices.
      `nameOf(campaignId)` supplies campaign names for links made before names were stored. */
-  async function summary(campaignId, nameOf) {
+  async function summary(campaignId, nameOf, brandOf) {
     const c = await cols();
     if (!c) return null;
     const nm = (id, stored) => CV.plainText(stored || (nameOf ? nameOf(id) : "") || "", 100) || "Campaign";
@@ -408,8 +409,12 @@ function createCampaignSelect(deps) {
       const all = await c.links.find({}).toArray();
       const joinable = all.filter((l) => CV.linkStatus(l, now()) === "active").map((l) => {
         const ms = CV.membersOf(l), first = ms[0];
-        return { linkId: l._id, label: nm(first.campaignId, first.name), campaigns: ms.length };
-      });
+        const o = { linkId: l._id, label: nm(first.campaignId, first.name), campaigns: ms.length };
+        if (!brandOf) return o;
+        const chk = CV.linkBrandCheck(l, campaignId, brandOf);
+        /* a link of another brand is not offered at all; the server would refuse it anyway */
+        return chk.verdict === "different" ? null : Object.assign(o, { sameBrand: chk.verdict === "same", brand: CV.plainText(brandOf(first.campaignId), 100) });
+      }).filter(Boolean).sort((a, b) => (b.sameBrand ? 1 : 0) - (a.sameBrand ? 1 : 0));
       return { hasLink: false, linkActive: false, hasSnapshot: false, sentCount, state: "open", version: 0, counts: emptyCounts(), joinable };
     }
     const { link, member, rid } = found;
@@ -434,8 +439,8 @@ function createCampaignSelect(deps) {
     const c = await cols();
     const found = c && await findFor(c, campaignId);
     if (!c || !found) return { keyOf: () => "", choiceOf: () => "none", hasLink: false };
-    const salt = await ensureSalt(c, found.link);
     const sel = await c.selections.findOne({ _id: found.rid });
+    const salt = (sel && sel.keySalt) || await ensureSalt(c, found.link);
     const choices = sel && isObj(sel.choices) ? sel.choices : {};
     return { hasLink: !!salt, keyOf: (id) => (salt ? applicantKey(salt, id) : ""), choiceOf: (k) => (CHOICES.indexOf(choices[k]) !== -1 ? choices[k] : "none") };
   }
@@ -609,6 +614,25 @@ function createCampaignSelect(deps) {
     return { status: 200, json: { ok: true, version: sel.version + 1, state: "open" } };
   }
 
+  /* a campaign moved onto another link: its brand list and choices are stored under a new id.
+     The source is left in place (the caller removes it once the move has landed). */
+  async function moveData(fromRid, toRid, to) {
+    const c = await cols();
+    if (!c) throw new Error("no database");
+    /* a brand write already under way now holds an old version and is refused */
+    await c.selections.updateOne({ _id: fromRid }, { $inc: { version: 1 } });
+    const sel = await c.selections.findOne({ _id: fromRid });
+    await c.selections.deleteOne({ _id: toRid });
+    if (sel) {
+      const next = Object.assign({}, sel, { _id: toRid, linkId: to.linkId, listBusyAt: null });
+      if (!next.keySalt && to.keySalt) next.keySalt = to.keySalt;
+      await c.selections.insertOne(next);
+    }
+    const old = await c.applicants.findOne({ _id: fromRid });
+    await c.applicants.deleteOne({ _id: toRid });
+    if (old) await c.applicants.insertOne(Object.assign({}, old, { _id: toRid }));
+  }
+
   /* a link was revoked or dropped, or a campaign taken off it: that campaign's brand list goes too
      (`rid` is the id it was stored under; choices and events stay) */
   async function onLinkGone(rid) {
@@ -616,7 +640,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, bookedVisits, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, bookedVisits, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {

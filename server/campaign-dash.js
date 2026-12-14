@@ -324,7 +324,8 @@ function createCampaignDash(deps) {
         let selection = null;
         if (select) {
           const names = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.plainText(c.name, 100)]));
-          try { selection = await select.summary(id, (cid) => names.get(cid) || ""); } catch (e) { log.error("selection summary failed:", e && e.message); }
+          const brands = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.clean(c.brand, 100)]));
+          try { selection = await select.summary(id, (cid) => names.get(cid) || "", (cid) => brands.get(cid) || ""); } catch (e) { log.error("selection summary failed:", e && e.message); }
         }
         let booked = [];
         if (select && view.campaign.websiteCampaignId) {
