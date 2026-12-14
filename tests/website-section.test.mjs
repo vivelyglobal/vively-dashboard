@@ -88,7 +88,7 @@ test('tabs are exactly the statuses the website accepts, and every one has a lab
   const app = TABS.applications.map((t) => t[0]).filter((k) => k !== 'all');
   assert.deepEqual(app.slice().sort(), ['applied', 'approved', 'confirmed', 'done', 'pending', 'rejected', 'selected', 'shortlisted', 'under_review', 'withdrawn'].sort());
   for (const k of app) assert.ok(APPLICATION_STATUS[k], k);
-  assert.equal(TABS.creators, undefined, 'no creator tabs: the website cannot filter creators by status');
+  assert.deepEqual(TABS.creators.map((t) => t[0]), ['directory', 'insights'], 'creator tabs are two views, not status filters');
 });
 
 test('the username filter accepts what the website accepts and nothing else', () => {
