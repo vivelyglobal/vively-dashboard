@@ -297,6 +297,67 @@
 .wb .wb-promptbar { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
 .wb-form .wb-checks.wb-row { flex-direction: row; flex-wrap: wrap; }
 
+/* ---- Applications by campaign (applications.js) ------------------------ */
+.wb.wa h2 { font-size: 16px; margin: 0 0 8px; }
+.wb.wa h3 { font-size: 14px; margin: 12px 0 8px; }
+.wb .wa-nav { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+.wb .wa-seg { display: inline-flex; flex-wrap: wrap; background: var(--surface-2); border-radius: 8px; padding: 2px; gap: 2px; }
+.wb .wa-seg > a, .wb .wa-seg > button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; }
+.wb .wa-seg > .on { background: var(--surface-3); color: var(--text); }
+.wb .wa-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
+.wb .wa-stat { padding: 16px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.wb .wa-stat h2 { font-size: 13px; color: var(--text-2); margin: 0; }
+.wb .wa-stat .v { font-size: 32px; font-weight: 600; line-height: 1.2; margin: 8px 0 4px; }
+.wb .wa-stat p:last-child { font-size: 13px; color: var(--text-3); margin: 0; }
+.wb .wa-group { margin-top: 24px; }
+.wb .wa-group > summary { cursor: pointer; min-height: 44px; padding: 8px 0; }
+.wb .wa-group > summary h2, .wb .wa-group > summary h3 { display: inline; }
+.wb .wa-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+.wb table.wa-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wb table.wa-tbl th { text-align: left; font-size: 12px; font-weight: 500; color: var(--text-3); padding: 0 12px; height: 40px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.wb table.wa-tbl td { padding: 8px 12px; height: 56px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.wb table.wa-tbl tbody tr:last-child td { border-bottom: 0; }
+.wb table.wa-tbl th.num, .wb table.wa-tbl td.num { text-align: right; }
+.wb .wa-title { display: block; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.wb .wa-sub { display: block; font-size: 12px; color: var(--text-3); }
+.wb .wa-wait { font-size: 18px; font-weight: 600; }
+.wb .wa-fill { display: block; width: 96px; height: 4px; margin: 4px 0 0 auto; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.wb .wa-fill i { display: block; height: 100%; background: var(--blue); }
+.wb .wa-fill i.full { background: var(--serious); }
+.wb .wa-urgent { color: var(--warn-ink); font-weight: 600; }
+.wb .wa-pick { display: inline-block; font-size: 12px; font-weight: 500; color: var(--success); border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
+.wb .wa-rowbtns { display: flex; gap: 8px; justify-content: flex-end; }
+.wb .wa-who { display: flex; gap: 4px; align-items: center; }
+.wb .wa-hit { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; flex: 0 0 auto; }
+.wb .wb-btn.wa-ap[aria-pressed="true"] { background: var(--success); border-color: var(--success); color: var(--surface); }
+.wb .wb-btn.wa-rj[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+.wb tr.marked-approved { box-shadow: inset 3px 0 0 var(--success); }
+.wb tr.marked-rejected { box-shadow: inset 3px 0 0 var(--danger); }
+.wb .wa-one { padding: 20px; max-width: 720px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.wb .wa-one kbd { font: 12px var(--mono); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; }
+.wb .wa-tray { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; }
+dialog.wb.wa-dlg { padding: 0; width: min(520px, calc(100vw - 24px)); background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 16px; }
+dialog.wa-dlg::backdrop { background: rgba(0, 0, 0, .5); }
+.wb .wa-dlg-in { padding: 24px; }
+.wb .wa-dlg-in ul { max-height: 200px; overflow: auto; margin: 4px 0 12px; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.wb .wa-dlg-in li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.wb .wa-dlg-in li:first-child { border-top: 0; }
+.wb .wa-dlg-in progress { width: 100%; height: 8px; accent-color: var(--blue); }
+@media (max-width: 1040px) { .wb .wa-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .wb .wa-seg > a, .wb .wa-seg > button { min-height: 44px; }
+  .wb .wa-stat { padding: 12px; }
+  .wb table.wa-tbl, .wb table.wa-tbl tbody { display: block; }
+  .wb table.wa-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .wb table.wa-tbl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .wb table.wa-tbl td { display: block; border: 0; padding: 0; height: auto; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+  .wb table.wa-tbl td.num { text-align: left; }
+  .wb table.wa-tbl td.wide { grid-column: 1 / -1; }
+  .wb table.wa-tbl td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--text-3); }
+  .wb .wa-fill { margin-left: 0; width: 100%; }
+  .wb .wa-rowbtns .wb-btn { flex: 1; }
+}
+
 /* ---- Website creators (.wcr): the dashboard Creators look. Not under .wb, so
    .card, .tbl, .who, .pill and .btn are exactly the dashboard's own. ---- */
 .wcr-none { color: var(--text-3); }

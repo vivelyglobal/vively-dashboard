@@ -548,6 +548,21 @@ function mountWebsiteApi(app, deps) {
       reason: cfg.mode === "off" ? cfg.reason : undefined, readOnly: info.edit !== "on", edit: info.edit, approver: info.approver });
   }));
 
+  /* The brand's picks for one website campaign, for the review screen: application
+     ids and "accept" / "optional" only, from the dashboard's own selection data.
+     Read only; approvers only; the website is not asked. */
+  app.get("/api/website/brand-picks", guard(async (req, res) => {
+    noStore(res);
+    if (!edit.info(req).approver) return res.status(403).json({ ok: false, code: "not_approver", error: "Only an approver can do this." });
+    const wid = req.query.campaignId;
+    if (typeof wid !== "string" || !/^[a-f0-9]{24}$/.test(wid)) return fail(res, 400, "bad_request");
+    try {
+      const data = deps.brandPicks ? await deps.brandPicks(wid) : null;
+      if (data) return res.json({ ok: true, data });
+    } catch (e) { console.error("Brand picks could not be read: %s", e && e.message); }
+    res.status(503).json({ ok: false, code: "picks_unavailable", error: "Brand picks could not be read." });
+  }));
+
   for (const name of Object.keys(ROUTES)) {
     app.get("/api/website/" + name, guard(async (req, res) => {
       noStore(res);

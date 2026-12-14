@@ -1458,7 +1458,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   </section>
 </div>
 
-<script src="/website-section/section.js"></script><script src="/website-section/editor.js"></script><script>
+<script src="/website-section/section.js"></script><script src="/website-section/editor.js"></script><script src="/website-section/applications.js"></script><script>
 "use strict";
 /* ============================================================
    DATA LAYER — starts empty.
@@ -21959,6 +21959,7 @@ function clearStaffScreen() {
   const d = document.getElementById('drawer'); if (d) d.classList.remove('open', 'wide');
   const sc = document.getElementById('scrim'); if (sc) sc.classList.remove('open');
   if (document.body) document.body.classList.remove('print-report');
+  if (typeof WebsiteApplications !== 'undefined') WebsiteApplications.reset();   /* unsent marks and any open confirm box */
 }
 
 function setAuthLocked(locked) {

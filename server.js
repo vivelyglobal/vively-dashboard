@@ -2746,6 +2746,7 @@ websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff,
     accountEmail: () => { const k = googleCredentials(); return k ? k.client_email : ""; },
     getCollection: async () => { const c = await getMongoClient(); return c ? c.db(MONGODB_DB).collection("brand_form_used") : null; }
   },
+  brandPicks: (wid) => campaignSelect.picks(wid),
   /* an approve or reject made here reaches the brand's list at once */
   onDecision: (applicationId, status) => campaignSelect.onDecision(applicationId, status) });
 
