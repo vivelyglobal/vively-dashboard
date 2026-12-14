@@ -32,33 +32,35 @@ const CACHE_MS = 60 * 1000;
 const FRESH_GAP_MS = 5 * 1000;
 const TIMEOUT_MS = 8000;
 
-/* key, the header starts that count (spaces ignored), and the name shown to staff */
+/* key, the header patterns that count (spaces ignored), and the name shown to staff */
 const COLUMNS = [
-  ["timestamp", ["timestamp", "타임스탬프"], "Timestamp"],
-  ["brand", ["브랜드/업체명"], "브랜드/업체명"],
-  ["type", ["캠페인유형"], "캠페인 유형"],
-  ["collab", ["공동작업자"], "공동 작업자 계정"],
-  ["secondary", ["2차활용"], "2차 활용"],
-  ["price", ["가격"], "가격"],
-  ["url", ["상세페이지url"], "상세 페이지 URL"],
-  ["intro", ["한줄소개"], "한줄 소개 + USP"],
-  ["platform", ["희망플랫폼"], "희망 플랫폼"],
-  ["country", ["타겟국가"], "타겟 국가"],
-  ["content", ["필수콘텐츠형태"], "필수 콘텐츠 형태"],
-  ["hashtags", ["해시태그"], "해시태그"],
-  ["mentions", ["필수언급"], "필수 언급"],
-  ["freedom", ["자율도"], "자율도"],
-  ["shipper", ["배송주체"], "배송 주체"],
-  ["address", ["방문주소"], "방문 주소"],
-  ["links", ["참고링크"], "참고 링크"],
-  ["kpi", ["kpi"], "KPI"],
-  ["request", ["추가요청"], "추가 요청"]
+  ["timestamp", [/^timestamp/, /^타임스탬프/], "Timestamp"],
+  ["brand", [/^브랜드\/업체명/], "브랜드/업체명"],
+  ["type", [/^캠페인유형/], "캠페인 유형"],
+  ["collab", [/^공동작업자/], "공동 작업자 계정"],
+  ["secondary", [/2차활용/], "2차 활용"],
+  ["price", [/^가격/, /대략적인가격/], "가격"],
+  ["url", [/상세페이지url/], "상세 페이지 URL"],
+  ["intro", [/^한줄소개/, /서비스한줄소개/], "한줄 소개"],
+  ["usp", [/셀링포인트/], "핵심 셀링 포인트"],
+  ["platform", [/^희망플랫폼/], "희망 플랫폼"],
+  ["market", [/^타겟국가\/시장/], "타겟 국가 / 시장"],
+  ["country", [/^타겟국가(?!\/)/], "타겟 국가"],
+  ["content", [/^필수콘텐츠형태/], "필수 콘텐츠 형태"],
+  ["hashtags", [/^(필수)?해시태그/], "해시태그"],
+  ["mentions", [/^필수언급/, /필수언급포인트/], "필수 언급"],
+  ["freedom", [/^(제작)?자율도/], "자율도"],
+  ["shipper", [/배송(담당)?주체/], "배송 주체"],
+  ["address", [/^방문주소/, /방문할.{0,12}주소/], "방문 주소"],
+  ["links", [/^참고(링크|파일)/], "참고 링크"],
+  ["kpi", [/^kpi/, /\(kpi\)/], "KPI"],
+  ["request", [/^추가요청/], "추가 요청"]
 ];
 const REQUIRED = ["timestamp", "brand", "type", "intro", "platform"];
 /* a header naming a person or a contact detail is never read, however it starts.
    Plain 이름 or 대표 inside a question (제품 이름, 대표 제품) is left alone. */
 const CONTACT_HEADER = new RegExp([
-  "연락처|담당|전화|휴대|핸드폰|메일|사업자|계좌",
+  "연락처|담당(?!\\s*주체\\s*$)|배송.*이름|전화|휴대|핸드폰|메일|사업자|계좌",
   "성함|성명|대표자|대표님|대표\\s*(이름|번호)|(신청|작성)(자|하신\\s*분)?\\s*(의\\s*)?이름|^[\\s\\d.)*]*이름",
   "카카오\\s*(톡|id|아이디)|카톡|위챗|라인\\s*(id|아이디)|텔레그램|왓츠앱",
   "e-?mail|phone|contact|representative|your\\s*name|full\\s*name|kakao|we\\s?chat|line\\s*id|whats\\s?app|telegram"
@@ -73,7 +75,7 @@ function mapColumns(headers) {
     if (CONTACT_HEADER.test(String(h))) return;
     const n = normHeader(h);
     if (!n) return;
-    const col = COLUMNS.find((c) => c[1].some((s) => n.startsWith(s)));
+    const col = COLUMNS.find((c) => c[1].some((re) => re.test(n)));
     if (!col) return;
     const list = found[col[0]] || (found[col[0]] = []);
     if (list.length < 3) list.push(letter(i));       /* a branching form can repeat a question */
@@ -190,13 +192,13 @@ function toDraft(a) {
   put("referenceUrl", link || "", 1000);
   if (page && (!link || page !== link)) tell("Product page answer", page);
 
-  put("description", get("intro"), 5000);
+  put("description", [get("intro"), get("usp")].filter(Boolean).join("\n\n"), 5000);
 
   const p = platforms(get("platform"));
   put("platform", p.known.join("/"), 100);
   if (p.other.length) tell("Platforms the editor does not offer", p.other.join(", "));
 
-  const country = oneLine(get("country"));
+  const country = oneLine(get("country")) || oneLine(get("market"));
   put("targetAudience", country ? [{ label: "Target country", value: country.slice(0, 300) }] : [], 0);
   if (type === "Online Only (No-visit)") put("location", country, 200);
 

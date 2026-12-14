@@ -305,3 +305,18 @@ test('a refused create gives the mark back', async () => {
   e.done();
   assert.deepEqual(e.sent.map((s) => s.action), ['claim', 'create', 'release']);
 });
+
+test('the live form headers are all recognised', () => {
+  const headers = ['Timestamp', '브랜드/업체명', '캠페인 유형 ', '공동 작업자 등록 및 태그가 필요한 브랜드 계정 링크/아이디', '캠페인 종료 후 콘텐츠 2차 활용 계획 여부',
+    '시딩할 제품 / 서비스의 대략적인 가격 (크리에이터 모집 시 안내용)', '제품/서비스 상세 페이지 URL (없는 경우 생략하셔도 됩니다)', '제품/서비스 한줄 소개 (없는 경우 생략하셔도 됩니다)',
+    '핵심 셀링 포인트 (USP) (없는 경우 생략하셔도 됩니다)', '희망 플랫폼', '타겟 국가 / 시장', '타겟 국가 ', '필수 콘텐츠 형태', '필수 해시태그 및 태그 계정',
+    '콘텐츠 내 필수 언급 포인트 (없는 경우 생략하셔도 됩니다) ', '제작 자율도 수준', '(택배형 캠페인에만 해당) 제품 배송 담당 주체',
+    '(방문형 캠페인에만 해당) 방문할 매장/스토어 주소를 입력해 주세요. (여러 곳 입력 가능)', '참고 파일 / 링크 공유', '이번 캠페인/협업의 핵심 목표 (KPI)', '작성 정보 확인', '추가 요청사항 및 메모'];
+  assert.deepEqual(forms.mapColumns(headers), { timestamp: ['A'], brand: ['B'], type: ['C'], collab: ['D'], secondary: ['E'], price: ['F'], url: ['G'], intro: ['H'], usp: ['I'],
+    platform: ['J'], market: ['K'], country: ['L'], content: ['M'], hashtags: ['N'], mentions: ['O'], freedom: ['P'], shipper: ['Q'], address: ['R'], links: ['S'], kpi: ['T'], request: ['V'] });
+});
+
+test('only the who-ships question is exempt from the contact filter', () => {
+  assert.deepEqual(forms.mapColumns(['(택배형) 제품 배송 담당 주체']), { shipper: ['A'] });
+  for (const h of ['배송 담당 주체 이름', '배송 주체 이름', '배송 담당 주체 연락처', '배송 담당자']) assert.deepEqual(forms.mapColumns([h]), {}, h);
+});
