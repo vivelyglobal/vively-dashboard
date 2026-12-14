@@ -2739,6 +2739,13 @@ sheetProxy.mountSheetProxy(app, { requireStaff });
 /* Website section (read-only): the browser calls /api/website/*, this server
    calls the website with its own key. See server/website-api.js. */
 websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff,
+  /* Website → Brand forms: the same service account, asked for a read-only token.
+     See server/brand-forms.js (BRAND_FORM_SHEET). */
+  brandForms: {
+    getToken: (scope) => googleAccessToken(scope),
+    accountEmail: () => { const k = googleCredentials(); return k ? k.client_email : ""; },
+    getCollection: async () => { const c = await getMongoClient(); return c ? c.db(MONGODB_DB).collection("brand_form_used") : null; }
+  },
   /* an approve or reject made here reaches the brand's list at once */
   onDecision: (applicationId, status) => campaignSelect.onDecision(applicationId, status) });
 

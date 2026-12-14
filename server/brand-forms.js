@@ -1,0 +1,417 @@
+/* Website section: "Brand forms". Reads the ONE sheet that collects the brand
+   application form and turns a response into a PREFILL for the campaign editor.
+   It never creates or changes a campaign; the person presses Save draft there.
+
+     GET  /api/website/brand-forms   the responses, newest first
+     POST /api/website/brand-forms   { action: claim | release | attach, id }
+                                     remembers which responses became a draft
+
+   Rules:
+     - mounted by website-api.js behind the same two guards (staff, then
+       WEBSITE_SECTION_EMAILS);
+     - read only on Google's side (spreadsheets.readonly), one spreadsheet id
+       from BRAND_FORM_SHEET, shared with the server's service account;
+     - columns are found by how their header text STARTS; only those columns
+       are ever requested, so anything else in the sheet (contacts, new
+       questions) never reaches this server;
+     - nothing is invented: what the form does not give stays blank;
+     - sample mode (WEBSITE_API_MOCK, ignored in production) uses made-up rows. */
+
+"use strict";
+
+const crypto = require("crypto");
+const { makeSheetsClient, parseSpreadsheetId } = require("./sheets-client.js");
+const mock = require("./website-mock.js");
+
+const SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
+const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_ROWS = 200;            /* newest responses shown */
+const MAX_CELL = 5000;
+const MAX_TABS = 5;
+const CACHE_MS = 60 * 1000;
+const FRESH_GAP_MS = 5 * 1000;
+const TIMEOUT_MS = 8000;
+
+/* key, the header starts that count (spaces ignored), and the name shown to staff */
+const COLUMNS = [
+  ["timestamp", ["timestamp", "타임스탬프"], "Timestamp"],
+  ["brand", ["브랜드/업체명"], "브랜드/업체명"],
+  ["type", ["캠페인유형"], "캠페인 유형"],
+  ["collab", ["공동작업자"], "공동 작업자 계정"],
+  ["secondary", ["2차활용"], "2차 활용"],
+  ["price", ["가격"], "가격"],
+  ["url", ["상세페이지url"], "상세 페이지 URL"],
+  ["intro", ["한줄소개"], "한줄 소개 + USP"],
+  ["platform", ["희망플랫폼"], "희망 플랫폼"],
+  ["country", ["타겟국가"], "타겟 국가"],
+  ["content", ["필수콘텐츠형태"], "필수 콘텐츠 형태"],
+  ["hashtags", ["해시태그"], "해시태그"],
+  ["mentions", ["필수언급"], "필수 언급"],
+  ["freedom", ["자율도"], "자율도"],
+  ["shipper", ["배송주체"], "배송 주체"],
+  ["address", ["방문주소"], "방문 주소"],
+  ["links", ["참고링크"], "참고 링크"],
+  ["kpi", ["kpi"], "KPI"],
+  ["request", ["추가요청"], "추가 요청"]
+];
+const REQUIRED = ["timestamp", "brand", "type", "intro", "platform"];
+/* a header naming a person or a contact detail is never read, however it starts.
+   Plain 이름 or 대표 inside a question (제품 이름, 대표 제품) is left alone. */
+const CONTACT_HEADER = new RegExp([
+  "연락처|담당|전화|휴대|핸드폰|메일|사업자|계좌",
+  "성함|성명|대표자|대표님|대표\\s*(이름|번호)|(신청|작성)(자|하신\\s*분)?\\s*(의\\s*)?이름|^[\\s\\d.)*]*이름",
+  "카카오\\s*(톡|id|아이디)|카톡|위챗|라인\\s*(id|아이디)|텔레그램|왓츠앱",
+  "e-?mail|phone|contact|representative|your\\s*name|full\\s*name|kakao|we\\s?chat|line\\s*id|whats\\s?app|telegram"
+].join("|"), "i");
+
+const normHeader = (h) => String(h || "").replace(/^\s*(?:\d+[.)]|Q\d+[.)]?|\*)\s*/i, "").replace(/\s+/g, "").toLowerCase();
+
+/* header row -> { key: [column letters] } */
+function mapColumns(headers) {
+  const found = {};
+  (headers || []).forEach((h, i) => {
+    if (CONTACT_HEADER.test(String(h))) return;
+    const n = normHeader(h);
+    if (!n) return;
+    const col = COLUMNS.find((c) => c[1].some((s) => n.startsWith(s)));
+    if (!col) return;
+    const list = found[col[0]] || (found[col[0]] = []);
+    if (list.length < 3) list.push(letter(i));       /* a branching form can repeat a question */
+  });
+  return found;
+}
+function letter(i) {
+  let n = i + 1, s = "";
+  while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+const missingColumns = (found, keys) => COLUMNS.filter((c) => !found[c[0]] && (!keys || keys.indexOf(c[0]) !== -1)).map((c) => c[2]);
+
+/* ---- one response -> editor prefill -------------------------------------- */
+
+const CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
+const tidy = (v) => String(v == null ? "" : v).replace(/\r\n?/g, "\n").replace(CONTROL_RE, " ").trim().slice(0, MAX_CELL);
+const oneLine = (v) => v.replace(/\s+/g, " ").trim();
+const lines = (v) => v.split("\n").map((s) => s.trim()).filter(Boolean);
+
+/* "2026. 12. 14 오후 3:02:11", "12/14/2026 15:02:11", "2026-12-14 15:02" */
+function parseStamp(raw) {
+  const s = String(raw || "");
+  let m = /(\d{4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})/.exec(s), y, mo, d;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else {
+    m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+    if (!m) return { day: "", sort: 0 };
+    y = +m[3]; mo = +m[1]; d = +m[2];
+  }
+  const rest = s.slice(m.index + m[0].length);
+  const t = /(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(rest);
+  let h = t ? +t[1] : 0;
+  if (/오후|PM/i.test(rest) && h < 12) h += 12;
+  if (/오전|AM/i.test(rest) && h === 12) h = 0;
+  const day = y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  return { day, sort: Date.UTC(y, mo - 1, d, h, t ? +t[2] : 0, t && t[3] ? +t[3] : 0) };
+}
+
+function httpsLinks(text) {
+  const out = [];
+  for (const raw of String(text).match(/https:\/\/[^\s<>"'`,]+/g) || []) {
+    try {
+      const u = new URL(raw.replace(/[).\]。]+$/, ""));
+      if (!u.username && !u.password && u.href.length <= 1000) out.push(u.href);
+    } catch (e) { /* not an address */ }
+  }
+  return out.slice(0, 10);
+}
+
+const PLATFORM_WORDS = [["Instagram", /instagram|인스타/i], ["TikTok", /tik\s?tok|틱톡/i], ["XHS", /xhs|xiaohongshu|샤오홍슈|小红书/i], ["Snapchat", /snapchat|스냅챗/i]];
+function platforms(text) {
+  const known = [], other = [];
+  for (const part of String(text).split(/[,\/\n;+&|]| and /i).map((s) => s.trim()).filter(Boolean)) {
+    const hits = PLATFORM_WORDS.filter((p) => p[1].test(part));
+    if (!hits.length) other.push(part.slice(0, 60));
+    for (const h of hits) if (known.indexOf(h[0]) === -1) known.push(h[0]);
+  }
+  return { known, other };
+}
+
+function experienceType(text) {
+  const visit = /방문/.test(text), product = /택배|배송/.test(text);
+  if (visit === product) return "";                    /* neither, or both: the person chooses */
+  return visit ? "Offline Visit Needed" : "Online Only (No-visit)";
+}
+
+function contentType(text) {
+  const reel = /릴스|릴즈|reel|숏폼/i.test(text), story = /스토리|story/i.test(text), image = /피드|이미지|사진|게시물|image|photo|feed/i.test(text);
+  if (image) return reel || story ? "" : "Image/Static";
+  if (reel && story) return "Reel & Story";
+  return reel ? "Reel" : story ? "Story" : "";
+}
+
+/* words that suggest a health or functional claim; over-flagging is intended */
+const CLAIM_RE = /탈모|발모|감소|효과|개선|치료|완화|예방|미백|주름|여드름|아토피|다이어트|체중|살\s?빠|부기|붓기|재생|항산화|면역|통증|염증|임상|의료|시술|hair ?loss|cure|treat|reduc|anti-?aging|anti-?wrinkle|whitening/gi;
+const CONTACT_RE = /[^\s@]+@[^\s@]+\.[A-Za-z]{2,}|01[016789][ .-]?\d{3,4}[ .-]?\d{4}|\+\d[\d ().-]{8,}\d/;
+
+/* answers: { key: text } holding only allow-listed columns */
+function toDraft(a) {
+  const get = (k) => tidy(a[k]);
+  const fields = {}, notes = {}, staff = [];
+  const put = (name, value, max, note) => {
+    if (!value || (Array.isArray(value) && !value.length)) return;
+    if (typeof value === "string" && value.length > max) { value = value.slice(0, max); note = (note ? note + " " : "") + "Cut at " + max + " characters: check the sheet for the rest."; }
+    fields[name] = value;
+    if (note) notes[name] = note;
+  };
+  const tell = (label, text) => { if (text) staff.push({ label, text: String(text).slice(0, 2000) }); };
+
+  const brand = oneLine(get("brand"));
+  put("brand", brand, 200);
+  put("title", brand, 200, "Only a suggestion: it is the brand name.");
+
+  const typeText = oneLine(get("type")), type = experienceType(typeText);
+  put("experienceType", type, 200);
+  if (typeText && !type) tell("Campaign type (choose it yourself)", typeText);
+
+  put("tagAccounts", get("collab"), 1000);
+
+  const secondary = oneLine(get("secondary"));
+  if (secondary) {
+    const yes = /계획(이)?있/.test(secondary.replace(/\s+/g, ""));
+    /* never ticked here: the website's question promises creators a bonus nobody has agreed to */
+    if (yes) notes.applyQuestions = "The brand plans to reuse content. Secondary usage is left off: it offers creators a ₩50,000 bonus. Switch it on once someone has agreed to pay it.";
+    tell("Secondary use (2차 활용)", secondary + (yes ? " (the brand plans to reuse content; the secondary usage question is off, you can switch it on)" : ""));
+  }
+
+  const price = oneLine(get("price"));
+  if (price.length <= 100) put("budget", price, 100, "This is the form's price answer (가격). Check it is the reward, not the shop price.");
+  else tell("Price (가격), too long for the budget field", price);
+
+  const page = get("url"), link = httpsLinks(page)[0];
+  put("referenceUrl", link || "", 1000);
+  if (page && (!link || page !== link)) tell("Product page answer", page);
+
+  put("description", get("intro"), 5000);
+
+  const p = platforms(get("platform"));
+  put("platform", p.known.join("/"), 100);
+  if (p.other.length) tell("Platforms the editor does not offer", p.other.join(", "));
+
+  const country = oneLine(get("country"));
+  put("targetAudience", country ? [{ label: "Target country", value: country.slice(0, 300) }] : [], 0);
+  if (type === "Online Only (No-visit)") put("location", country, 200);
+
+  const contentText = oneLine(get("content")), content = contentType(contentText);
+  put("contentType", content, 200);
+  if (contentText && !content) tell("Content format (choose it yourself)", contentText);
+
+  put("requiredHashtags", get("hashtags"), 1000);
+  put("captionGuidelines", get("mentions"), 4000);
+  put("guidelines", lines(get("freedom")).slice(0, 50).map((l) => l.slice(0, 500)), 0);
+  put("shippingDetails", get("shipper"), 1000);
+  put("venueAddress", oneLine(get("address")), 300);
+
+  tell("Reference links (참고 링크)", get("links"));
+  tell("KPI", get("kpi"));
+  tell("Extra requests (추가 요청)", get("request"));
+
+  const flags = {}, contact = [];
+  for (const [name, value] of Object.entries(fields)) {
+    if (name === "applyQuestions" || name === "referenceUrl") continue;
+    const text = typeof value === "string" ? value : value.map((v) => (typeof v === "string" ? v : v.value)).join("\n");
+    const words = Array.from(new Set((text.match(CLAIM_RE) || []).map((w) => w.toLowerCase())));
+    if (words.length) flags[name] = words.slice(0, 6);
+    if (CONTACT_RE.test(text)) contact.push(name);
+  }
+
+  /* what a campaign needs that the form does not give; never filled in here */
+  const blank = ["category", "spots", "deadline", "imageUrl"];
+  if (fields.experienceType !== "Online Only (No-visit)") blank.push("visitSlots");
+
+  return { fields, notes, flags, contact, blank, staff, links: httpsLinks(get("links")) };
+}
+
+/* rows: [{ key: text }] in sheet order */
+function toItems(rows) {
+  return rows.map((a, i) => ({ a, i, stamp: parseStamp(a.timestamp) }))
+    .filter((r) => tidy(r.a.brand) || tidy(r.a.timestamp))
+    .sort((x, y) => y.stamp.sort - x.stamp.sort || y.i - x.i)
+    .slice(0, MAX_ROWS)
+    .map(({ a, stamp }) => {
+      const draft = toDraft(a);
+      return {
+        /* from the answer itself, not the row number, so re-sorting the sheet does not move the marks */
+        id: crypto.createHash("sha256").update(tidy(a.timestamp) + "\n" + tidy(a.brand), "utf8").digest("hex").slice(0, 24),
+        submittedDate: stamp.day || oneLine(tidy(a.timestamp)).slice(0, 40),
+        brand: oneLine(tidy(a.brand)).slice(0, 200),
+        type: oneLine(tidy(a.type)).slice(0, 100),
+        platforms: oneLine(tidy(a.platform)).slice(0, 100),
+        draft
+      };
+    });
+}
+
+/* ---- reading the sheet ------------------------------------------------------ */
+
+class SheetError extends Error {
+  constructor(code, detail) { super(code); this.code = code; this.detail = detail || ""; }
+}
+
+/* a timeout, no redirects and a size cap around the sheets client's requests */
+const cappedFetch = (fetchImpl) => async (url, init) => {
+  const res = await fetchImpl(url, Object.assign({}, init, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) }));
+  const text = await res.text();
+  if (text.length > MAX_BYTES) throw new SheetError("too_large");
+  return { ok: res.ok, status: res.status, json: async () => JSON.parse(text) };
+};
+
+async function readSheet(client) {
+  const tabs = (await client.listTabs()).slice(0, MAX_TABS);
+  let best = null;
+  for (const tab of tabs) {
+    const found = mapColumns(await client.readHeaderRow(tab, 1));
+    const score = Object.keys(found).length;
+    if (!best || score > best.score) best = { tab, found, score };
+    if (!missingColumns(found, REQUIRED).length) break;
+  }
+  if (!best) throw new SheetError("columns_changed", COLUMNS.filter((c) => REQUIRED.indexOf(c[0]) !== -1).map((c) => c[2]).join(", "));
+  const need = missingColumns(best.found, REQUIRED);
+  if (need.length) throw new SheetError("columns_changed", need.join(", "));
+  const cols = [].concat(...Object.values(best.found));
+  const data = await client.readColumns(best.tab, cols);
+  const count = Math.max(0, ...cols.map((c) => data[c].length));
+  const rows = [];
+  for (let r = 1; r < count; r++) {                    /* row 1 is the header */
+    const a = {};
+    for (const [key, letters] of Object.entries(best.found)) a[key] = letters.map((c) => data[c][r] || "").find((v) => v.trim()) || "";
+    rows.push(a);
+  }
+  return { rows, missing: missingColumns(best.found) };
+}
+
+function sampleSheet() {
+  const s = mock.brandForms();
+  const found = mapColumns(s.headers);
+  const rows = s.rows.map((cells) => {
+    const a = {};
+    for (const [key, letters] of Object.entries(found)) a[key] = letters.map((c) => cells[s.headers.findIndex((h, i) => letter(i) === c)] || "").find((v) => v.trim()) || "";
+    return a;
+  });
+  return { rows, missing: missingColumns(found) };
+}
+
+/* ---- which responses already have a draft ----------------------------------- */
+
+/* getCollection() -> a MongoDB collection, or null. Without a database the marks
+   live in this process only, and the screen says so. _id makes a claim atomic. */
+function markStore(getCollection) {
+  const memory = new Map();
+  const col = async () => (getCollection ? await getCollection() : null);
+  return {
+    async list(ids) {
+      const c = await col();
+      if (!c) return { kept: false, marks: new Map(ids.filter((id) => memory.has(id)).map((id) => [id, memory.get(id)])) };
+      const found = await c.find({ _id: { $in: ids } }).toArray();
+      return { kept: true, marks: new Map(found.map((d) => [d._id, d])) };
+    },
+    async claim(id, by, at) {
+      const c = await col(), doc = { _id: id, by, at };
+      if (!c) { if (memory.has(id)) return false; memory.set(id, doc); return true; }
+      try { await c.insertOne(doc); return true; }
+      catch (e) { if (e && e.code === 11000) return false; throw e; }
+    },
+    async release(id) { const c = await col(); if (c) await c.deleteOne({ _id: id }); else memory.delete(id); },
+    async attach(id, campaignId) {
+      const c = await col();
+      if (c) await c.updateOne({ _id: id }, { $set: { campaignId } });
+      else if (memory.has(id)) memory.get(id).campaignId = campaignId;
+    }
+  };
+}
+
+/* ---- routes ------------------------------------------------------------------ */
+
+const ID_RE = /^[a-f0-9]{24}$/;
+const MESSAGES = {
+  not_set_up: "Brand forms are not set up: the sheet address (BRAND_FORM_SHEET) and the Google service account are needed on the dashboard server.",
+  not_shared: "The sheet is not shared with the dashboard. Share it as Viewer with the service account, and check the Google Sheets API is switched on.",
+  columns_changed: "The sheet's columns changed. These headers were not found: ",
+  too_large: "The sheet is too large to read.",
+  sheet_error: "Google could not be read just now. Try again."
+};
+
+function mount(app, deps) {
+  const env = deps.env || process.env;
+  const fetchImpl = deps.fetchImpl || fetch;
+  const now = deps.now || Date.now;
+  const { guard, sameOrigin, sample } = deps;
+  const getToken = deps.getToken;
+  const accountEmail = () => { try { return (deps.accountEmail && deps.accountEmail()) || ""; } catch (e) { return ""; } };
+  const store = markStore(deps.getCollection);
+  const sheetId = parseSpreadsheetId(env.BRAND_FORM_SHEET);
+  const client = sheetId && getToken
+    ? makeSheetsClient({ spreadsheetId: sheetId, fetchImpl: cappedFetch(fetchImpl), getToken: () => getToken(SCOPE) }) : null;
+  let cache = null, inflight = null;
+
+  async function load(fresh) {
+    if (sample) { const s = sampleSheet(); return { items: toItems(s.rows), missing: s.missing }; }
+    if (!client) throw new SheetError("not_set_up");
+    if (cache && now() - cache.at < (fresh ? FRESH_GAP_MS : CACHE_MS)) return cache.value;
+    if (!inflight) {
+      inflight = readSheet(client).then((s) => {
+        const value = { items: toItems(s.rows), missing: s.missing };
+        cache = { at: now(), value };
+        return value;
+      }).finally(() => { inflight = null; });
+    }
+    return inflight;
+  }
+
+  function fail(res, e) {
+    let code = e instanceof SheetError ? e.code : "sheet_error";
+    if (e && e.notConfigured) code = "not_set_up";
+    else if (e && (e.status === 403 || e.status === 404)) code = "not_shared";
+    let error = MESSAGES[code] + (code === "columns_changed" ? e.detail : "");
+    const email = accountEmail();
+    if (email && (code === "not_shared" || code === "not_set_up")) error += " Service account: " + email;
+    console.error("Brand forms: %s", code);          /* never the sheet's content or Google's text */
+    return res.status(code === "not_set_up" ? 503 : 502).json({ ok: false, code, error });
+  }
+
+  app.get("/api/website/brand-forms", guard(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    let loaded;
+    try { loaded = await load(req.query.fresh === "1"); }
+    catch (e) { return fail(res, e); }
+    try {
+      const { kept, marks } = await store.list(loaded.items.map((i) => i.id));
+      const items = loaded.items.map((i) => {
+        const m = marks.get(i.id);
+        return Object.assign({}, i, { state: m ? "drafted" : "new", campaignId: m && ID_RE.test(m.campaignId || "") ? m.campaignId : "" });
+      });
+      res.json({ ok: true, source: sample ? "sample" : "sheet", data: { items, missingColumns: loaded.missing, marksKept: kept } });
+    } catch (e) {
+      console.error("Brand forms: the used marks could not be read.");
+      res.status(503).json({ ok: false, code: "marks_unavailable", error: "The database could not be read, so it is unknown which forms already have a draft." });
+    }
+  }));
+
+  app.post("/api/website/brand-forms", guard(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const bad = (status, code, error) => res.status(status).json({ ok: false, code, error });
+    if (!sameOrigin(req) || !req.is("application/json")) return bad(403, "bad_origin", "That request did not come from the dashboard page.");
+    const b = req.body || {};
+    if (Object.keys(b).some((k) => ["action", "id", "campaignId"].indexOf(k) === -1) || typeof b.id !== "string" || !ID_RE.test(b.id) ||
+      ["claim", "release", "attach"].indexOf(b.action) === -1 || (b.action === "attach" && (typeof b.campaignId !== "string" || !ID_RE.test(b.campaignId))))
+      return bad(400, "bad_request", "That request was not understood.");
+    try {
+      if (b.action === "claim") return res.json({ ok: true, claimed: await store.claim(b.id, String(req.session.email || "").toLowerCase(), new Date(now()).toISOString()) });
+      if (b.action === "release") await store.release(b.id); else await store.attach(b.id, b.campaignId);
+      res.json({ ok: true });
+    } catch (e) {
+      console.error("Brand forms: a used mark could not be saved.");
+      bad(503, "marks_unavailable", "The mark could not be saved. Try again.");
+    }
+  }));
+}
+
+module.exports = { mount, mapColumns, toDraft, toItems, parseStamp, sampleSheet, markStore, SCOPE, COLUMNS };

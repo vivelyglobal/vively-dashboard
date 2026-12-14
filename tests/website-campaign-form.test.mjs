@@ -76,7 +76,7 @@ test('copy prompt: the medical rule is for skincare and clinic campaigns; an emp
 test('copy prompt: clipboard only, and nothing writes into the description', () => {
   assert.equal(COPIED, 'Copied. Paste into your AI chat, then paste the result back here.');
   assert.match(source, /clipboard\.writeText\(text\)/);
-  assert.deepEqual(source.match(/fetch\('[^']*'/g), ["fetch('/api/website/'", "fetch('/api/website/upload'", "fetch('/api/website/edit'"].sort((a, b) => source.indexOf(a) - source.indexOf(b)));
+  assert.deepEqual(source.match(/fetch\('[^']*'/g), ["fetch('/api/website/'", "fetch('/api/website/upload'", "fetch('/api/website/edit'", "fetch('/api/website/brand-forms'"].sort((a, b) => source.indexOf(a) - source.indexOf(b)));
   assert.doesNotMatch(source, /data-f="description"[^\n]*\.value\s*=/);
 });
 

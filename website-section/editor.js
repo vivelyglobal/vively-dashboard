@@ -27,7 +27,7 @@
   const ID_RE = /^[a-f0-9]{24}$/;
   const AUTOSAVE_MS = 5000;     /* idle time before an automatic save; the website limits all writes to 20 a minute */
 
-  const E = { seq: 0, status: null, pending: null };
+  const E = { seq: 0, status: null, pending: null, fromForm: {} };    /* fromForm: campaign id -> the brand form it came from, this visit only */
 
   /* ----------------------------------------------------------- the server */
   async function getJson(path) {
@@ -277,9 +277,43 @@
   };
   const sameVal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+  /* ------------------------------------------------- from a brand form (#/website/edit/form-<id>) */
+  const FORM_ROUTE = /^form-([a-f0-9]{24})$/;
+  async function markForm(body) {
+    try {
+      const res = await fetch('/api/website/brand-forms', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+      const j = await res.json();
+      return res.ok && j && j.ok === true ? j : { ok: false, error: j && typeof j.error === 'string' ? j.error.slice(0, 200) : 'That did not work.' };
+    } catch (e) { return { ok: false, error: 'The dashboard server did not answer.' }; }
+  }
+  const BLANK_NAMES = { category: 'category', spots: 'number of spots', deadline: 'application deadline', imageUrl: 'picture', visitSlots: 'visit dates' };
+  const nameOf = (n) => (FIELDS.find((f) => f[0] === n) || [n, n])[1];
+  /* staff-only: shown above the editor, never part of what is saved */
+  function formPanel(item) {
+    const d = item.draft;
+    const link = (u) => (/^https:\/\//.test(u) ? `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a></li>` : '');
+    const flagged = Object.keys(d.flags);
+    return `<section class="wb-brief" aria-label="From the brand form, staff only">
+      <h3>From the brand form (staff only)</h3>
+      <p class="small">${esc(item.brand || '(no name)')}, sent ${esc(fmtDate(item.submittedDate))}. The text is the brand's own Korean: edit or translate it before sending for approval.</p>
+      ${d.blank.length ? `<p class="wb-note info">The form does not give these, so they are blank: ${esc(d.blank.map((n) => BLANK_NAMES[n] || n).join(', '))}.</p>` : ''}
+      ${flagged.length ? `<p class="wb-note bad" role="note"><b>Needs counsel.</b> Possible health or functional claim in: ${esc(flagged.map(nameOf).join(', '))}.</p>` : ''}
+      ${d.contact.length ? `<p class="wb-note warn" role="note">A phone number or email address seems to be in: ${esc(d.contact.map(nameOf).join(', '))}. Remove it before publishing.</p>` : ''}
+      ${d.staff.length ? `<dl>${d.staff.map((s) => `<div><dt>${esc(s.label)}</dt><dd>${esc(s.text)}</dd></div>`).join('')}</dl>` : ''}
+      ${d.links.length ? `<ul class="small">${d.links.map(link).join('')}</ul>` : ''}
+    </section>`;
+  }
+  /* the hint under one field */
+  function fieldNote(d, name) {
+    return (d.notes[name] ? `<span class="small">${esc(d.notes[name])}</span>` : '') +
+      (d.flags[name] ? `<span class="wb-counsel">Needs counsel (staff note): ${esc(d.flags[name].join(', '))}</span>` : '') +
+      (d.blank.indexOf(name) !== -1 ? '<span class="small">The brand form does not give this. Left blank.</span>' : '');
+  }
+
   /* -------------------------------------------------------------- the editor */
   async function renderEdit(view, mine, idOrNew) {
-    const isNew = idOrNew === 'new';
+    const formId = (FORM_ROUTE.exec(idOrNew || '') || [])[1] || '';
+    const isNew = idOrNew === 'new' || !!formId;
     if (!isNew && !ID_RE.test(idOrNew || '')) { view.innerHTML = '<div class="wb"><div class="wb-empty"><b>That campaign address is not valid.</b><br><a href="#/website/campaigns">Back to campaigns</a></div></div>'; return; }
     view.innerHTML = `<div class="wb">${skeleton('Loading the campaign')}</div>`;
     const st = await loadStatus();
@@ -291,6 +325,14 @@
       cur = r.data;
       if (r.source === 'sample') cur.sample = true;
     } else cur = { id: null, state: 'draft', version: 0, fields: {}, revision: null };
+    let from = null;
+    if (formId) {
+      const r = await getJson('brand-forms');
+      if (!live(view, mine)) return;
+      from = r.ok ? r.data.items.find((i) => i.id === formId) : null;
+      if (!from) { view.innerHTML = `<div class="wb">${r.ok ? '<div class="wb-empty"><b>That form response was not found.</b></div>' : errorBox('the brand form', r)}<p><a class="wb-btn" href="#/website/brandforms">Back to brand forms</a></p></div>`; const again = view.querySelector('[data-ed="retry"]'); if (again) again.addEventListener('click', () => renderEdit(view, mine, idOrNew)); return; }
+      if (r.source === 'sample') cur.sample = true;
+    } else if (!isNew) from = E.fromForm[cur.id] || null;
     if (!live(view, mine)) return;
 
     /* what the form starts from: for a live campaign, its pending edit sits on top of the live text */
@@ -298,6 +340,10 @@
     const base = {};
     NAMES.forEach((n) => { base[n] = merged[n] === undefined ? (n === 'allowVisitReschedule' ? false : ['guidelines', 'targetAudience', 'visitSlots', 'visitTimeSlots', 'rewardProducts'].indexOf(n) !== -1 ? [] : n === 'spots' ? null : n === 'applyQuestions' ? defaultQuestions() : '') : merged[n]; });
     base.campaignKind = merged.campaignKind || '';
+    /* a brand form prefills the boxes; what counts as saved stays empty (below), so all of it is sent on Save draft */
+    const prefill = formId ? from.draft.fields : {};
+    const empty = Object.assign({}, base);
+    NAMES.forEach((n) => { if (prefill[n] !== undefined) base[n] = prefill[n]; });
     const was = { type: cur.fields.experienceType || '', kind: cur.fields.campaignKind || '' };
     const legacyDeadline = typeof base.deadline === 'string' && base.deadline !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(base.deadline);
 
@@ -348,6 +394,8 @@
     view.innerHTML = `<div class="wb wb-form">
       <div class="wb-pagehead"><a class="wb-btn ghost" href="#/website/campaigns">Back to campaigns</a><span class="sp"></span>${isNew ? '<span class="wb-pill">New campaign</span>' : pill(STATE, cur.state)}</div>
       ${banners.join('')}
+      ${from && from.state === 'drafted' && formId ? `<p class="wb-note warn" role="note"><b>A draft already exists for this form response.</b> ${from.campaignId ? `<a href="#/website/edit/${esc(from.campaignId)}">Open that draft</a>` : ''}</p>` : ''}
+      ${from ? formPanel(from) : ''}
       <form data-ed="form" novalidate autocomplete="off">${FIELDS.map(inputHtml).join('')}</form>
       <p class="small">Who can apply (nationality and residence) is not available yet.</p>
       <div class="wb-actions" data-ed="actions"></div>
@@ -363,6 +411,16 @@
     const shownText = {};
     NAMES.forEach((n) => { const el = form.querySelector(`[data-f="${n}"]`); if (el) shownText[n] = el.value; });
     let readText = {};
+    if (from) {
+      NAMES.forEach((n) => {
+        const el = form.querySelector(`[data-f="${n}"]`);
+        if (!el) return;
+        const note = fieldNote(formId ? from.draft : Object.assign({}, from.draft, { blank: [] }), n);
+        if (note) el.closest('.wb-row').insertAdjacentHTML('beforeend', note);
+        if (prefill[n] !== undefined) { shownText[n] = toForm(n, empty[n]); base[n] = empty[n]; }
+      });
+      if (formId && canEdit) { S.dirty = true; setLabel('Not saved yet. Press Save draft to create the draft.'); }
+    }
     /* the fields that differ from what was last saved */
     function changes() {
       const out = {}; let bad = false;
@@ -400,6 +458,14 @@
       if (!Object.keys(ch).length && !isNew) { S.dirty = false; return { ok: true, nochange: true }; }
       if (isNew && !ch.title) { if (opts && opts.explicit) { showErr('title', 'A title is needed to save.'); setLabel('Not saved: add a title first.'); } return { ok: false }; }
       S.saving = true; setLabel('Saving…');
+      /* one draft per form response: take the mark before creating */
+      let claimed = false;
+      if (formId) {
+        const c = await markForm({ action: 'claim', id: formId });
+        if (!c.ok) { S.saving = false; setLabel('Not saved: ' + c.error); return { ok: false }; }
+        claimed = c.claimed === true;
+        if (!claimed && !S.dupOk) { S.saving = false; S.dupOk = true; setLabel('Not saved: a draft was already made from this form response. Press Save draft again to make a second one.'); return { ok: false }; }
+      }
       const sentText = Object.assign({}, readText);
       const body = isNew ? { action: 'create', fields: ch }
         : Object.assign({ action: 'save', campaignId: cur.id, expectedVersion: cur.version, fields: ch }, cur.revision && cur.revision.kind === 'edit' ? { expectedRevisionVersion: cur.revision.version } : {});
@@ -407,12 +473,15 @@
       S.saving = false;
       if (!r.ok) {
         S.dirty = true;
+        /* a timeout may still have created it, so the mark stays */
+        if (claimed && r.code !== 'timeout') await markForm({ action: 'release', id: formId });
         if (r.code === 'conflict') { S.stopped = true; setLabel('Not saved: this campaign was changed by someone else. Reload to see their version, then redo your edit.'); renderActions(); }
         else setLabel('Not saved: ' + (r.error || 'unknown problem') + ' Your text is still here.');
         return r;
       }
       Object.keys(ch).forEach((n) => { base[n] = ch[n]; if (n in sentText) shownText[n] = sentText[n]; });
       S.dirty = !!changes() && Object.keys(changes()).length > 0;
+      if (formId && r.id) { E.fromForm[r.id] = from; await markForm({ action: 'attach', id: formId, campaignId: r.id }); bust(); }
       if (isNew && r.id) { go('#/website/edit/' + r.id); return r; }
       cur.version = r.version != null ? r.version : cur.version;
       if (r.state) cur.state = r.state === 'live' || r.state === 'hidden' || r.state === 'draft' || r.state === 'pending_review' || r.state === 'revision_requested' ? r.state : cur.state;
@@ -692,7 +761,7 @@
     view.innerHTML = '<div class="wb"><div class="wb-empty"><b>Not found</b></div></div>';
   }
 
-  const api = { render, count: () => E.pending, _t: { venueNeeded, defaultQuestions,toForm, fromForm, FIELDS, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, pictureSrc, DRIVE_RE, buildPrompt, COPIED } };
+  const api = { render, count: () => E.pending, _t: { formPanel, fieldNote, FORM_ROUTE, venueNeeded, defaultQuestions,toForm, fromForm, FIELDS, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, pictureSrc, DRIVE_RE, buildPrompt, COPIED } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteEditor = api;
 })(typeof window !== 'undefined' ? window : globalThis);

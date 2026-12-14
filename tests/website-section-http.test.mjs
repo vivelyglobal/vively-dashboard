@@ -49,7 +49,7 @@ before(async () => {
 });
 after(() => { if (child) child.kill(); });
 
-const ROUTES = ['/api/website/status', '/api/website/overview', '/api/website/creators', '/api/website/applications', '/api/website/campaigns'];
+const ROUTES = ['/api/website/status', '/api/website/overview', '/api/website/creators', '/api/website/applications', '/api/website/campaigns', '/api/website/brand-forms'];
 
 test('no session: every Website route is 401, reads and writes alike', async () => {
   for (const p of ROUTES) assert.equal((await req(p)).status, 401, p);
