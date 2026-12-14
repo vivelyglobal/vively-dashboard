@@ -445,6 +445,29 @@ function createCampaignSelect(deps) {
     return { hasLink: !!salt, keyOf: (id) => (salt ? applicantKey(salt, id) : ""), choiceOf: (k) => (CHOICES.indexOf(choices[k]) !== -1 ? choices[k] : "none") };
   }
 
+  /* the brand's picks among one website campaign's sent applicants, for the team's review
+     screen. Reads only: it never creates a salt or a selection. */
+  async function picks(wid) {
+    const c = await cols();
+    if (!c) return null;
+    const out = { hasList: false, sent: false, picks: {} };
+    for (const doc of await c.shortlist.find({ wid }).toArray()) {
+      const found = await findFor(c, doc._id);
+      if (!found) continue;
+      const sel = await c.selections.findOne({ _id: found.rid });
+      const salt = (sel && sel.keySalt) || found.link.keySalt;
+      if (!salt) continue;
+      out.hasList = true;
+      if (sel && sel.state !== "open") out.sent = true;
+      const choices = sel && isObj(sel.choices) ? sel.choices : {};
+      visible(doc).forEach((e) => {
+        const choice = choices[applicantKey(salt, e.id)];
+        if (choice === "accept" || choice === "optional") out.picks[e.id] = choice;
+      });
+    }
+    return out;
+  }
+
   /* ---------------- the sent list ---------------- */
   const SENT_LOCKED = { status: 409, json: { ok: false, code: "brand_sent", error: "The brand has already sent its selection. Press Reopen for brand first, then change the list." } };
   const NO_DB = { status: 503, json: { error: "Database not configured on the server yet." } };
@@ -640,7 +663,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, bookedVisits, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, picks, bookedVisits, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {

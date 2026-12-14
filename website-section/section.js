@@ -193,7 +193,8 @@
   const ACTIVE_STATUS = { active: ['Active', 'green'], inactive: ['Inactive', ''], 'not tracked yet': ['Not tracked yet', ''] };
 
   const title = (item) => TITLES[item] || 'Website';
-  const tabs = (item) => TABS[item] || [];
+  /* Applications draws its own view and status switches (applications.js) */
+  const tabs = (item) => (item === 'applications' ? [] : TABS[item] || []);
 
   const BRAND_COUNT_MS = 5 * 60 * 1000;     /* each ask is a line in the website's audit log */
   /* how many brand sign-ups are waiting. Approvers only (the server refuses
@@ -1153,7 +1154,7 @@
       return loadEdit().then(() => { if (mine === S.seq && view.isConnected) renderApplications(view, mine, tab); S.asked = false; });
     }
     const full = S.approver && S.edit === true && !S.sample;
-    listScreen(view, mine, Object.assign({
+    const cfg = Object.assign({
       name: 'applications', what: 'applications', loading: 'Loading applications', noun: 'applications', state: st,
       empty: '<b>No applications yet</b><br>They appear here when a creator applies to a published website campaign.',
       noMatch: 'No applications match these filters. Choose another tab or campaign.',
@@ -1182,7 +1183,10 @@
         wrap.querySelector('[data-f="sort"]').addEventListener('change', (e) => { st.sort = e.target.value; reset(st); run(false); });
         wrap.querySelector('[data-wb="clear"]').addEventListener('click', () => { st.campaignId = ''; st.sort = 'created_desc'; reset(st); sel.value = ''; wrap.querySelector('[data-f="sort"]').value = 'created_desc'; run(false); });
       }
-    }, full ? tableConfig(st, tab) : {}));
+    }, full ? tableConfig(st, tab) : {});
+    if (root.WebsiteApplications) cfg.head = root.WebsiteApplications.nav(tab) + cfg.head;
+    S.appBack = '#/website/applications/' + tab;
+    listScreen(view, mine, cfg);
   }
 
   /* ---- the approver's table ---------------------------------------------- */
@@ -1400,7 +1404,7 @@
   }
 
   function renderApplication(view, mine, id) {
-    const back = backBar('#/website/applications', 'Back to applications');
+    const back = backBar(/^#\/website\/applications(\/[a-z0-9_-]+)?$/.test(S.appBack || '') ? S.appBack : '#/website/applications', 'Back to applications');
     const alive = () => mine === S.seq && view.isConnected;
     if (!/^[a-f0-9]{24}$/.test(id || '')) { view.innerHTML = `<div class="wb">${back}<div class="wb-empty"><b>That application address is not valid.</b></div></div>`; return; }
     let a = null, note = '';
@@ -1743,7 +1747,14 @@
     }
     if (item === 'overview') return renderOverview(view, mine);
     if (item === 'creators') return renderCreators(view, mine, tab || 'directory');
-    if (item === 'applications') return renderApplications(view, mine, tab || 'all');
+    if (item === 'applications') {
+      /* by campaign and one campaign's review are in applications.js; a status tab is the flat table */
+      if (root.WebsiteApplications && (!tab || tab === 'summary' || /^c-/.test(tab))) {
+        S.appBack = '#/website/applications' + (tab ? '/' + tab : '');
+        return root.WebsiteApplications.render(view, mine, tab);
+      }
+      return renderApplications(view, mine, tab || 'all');
+    }
     if (item === 'campaigns') return renderCampaigns(view, mine, tab || 'all');
     if (item === 'campaign') return renderControl(view, mine, tab);
     if (item === 'application') return renderApplication(view, mine, tab);
@@ -1756,9 +1767,13 @@
   }
 
   /* the editor calls this after a change, so lists do not show an old copy */
-  function bust() { S.cache = {}; S.totals = {}; S.roster = null; S.brandAsked = 0; S.formsAsked = 0; }
+  function bust() { S.cache = {}; S.tally = null; S.totals = {}; S.roster = null; S.brandAsked = 0; S.formsAsked = 0; }
 
   const api = { bust,  render, panel, title, tabs, allowed, _t: { formsHtml, ROUTE_OK,  chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel, ROSTER_PAGE, ROSTER_MAX_PAGES, loadRoster, dbIndex, rosterRecords, filterRecords, sortRecords, estimatedViews, signupMonths, nationalityGroups, rosterTable, donutHtml, placeParts, jobBuckets, activeFigures } };
+  /* what applications.js shares with this file */
+  const fmtWhenDay = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10) : ''; };
+  api.kit = { S, esc, num, fmtShort, fmtWhen, fmtWhenDay, koreaToday, get, post, bust, loadEdit, pill, testTag, skeleton, instagramHandle, instagramLink,
+    contentTypeText, preferredText, usageText, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteSection = api;
 })(typeof window !== 'undefined' ? window : globalThis);
