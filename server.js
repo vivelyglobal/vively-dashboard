@@ -1995,6 +1995,7 @@ clientViews = clientViewsLib.createClientViews({
   ttlDays: process.env.CLIENT_LINK_TTL_DAYS || PARTNER_LINK_TTL_DAYS,
   bookedVisits: (campaignId) => (campaignSelect ? campaignSelect.bookedVisits(campaignId) : Promise.resolve([])),
   onLinkGone: (linkId) => (campaignSelect ? campaignSelect.onLinkGone(linkId) : Promise.resolve()),
+  onMove: (from, to, info) => (campaignSelect ? campaignSelect.moveData(from, to, info) : Promise.reject(new Error("not ready"))),
   /* "Copy link" re-derives a link's token from this existing 32-byte key (the one two-step sign-in
      already needs). No new setting. When it is absent or invalid, Copy answers "not available" and
      new links are random as before. Read at request time: twoFactorConfig is defined further down. */

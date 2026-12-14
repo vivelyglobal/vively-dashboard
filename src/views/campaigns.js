@@ -466,7 +466,7 @@ export function hubBrandLinkHtml(cp) {
   let body;
   if (CLK.loaded) {
     const l = clkLinkFor(cp.id), pill = clkStatusPill(l);
-    body = `<p><span class="pill ${esc(pill.tone)}">${esc(pill.label)}</span></p><p class="hub-sub">${esc(clkDetail(l))}</p>`;
+    body = `<p><span class="pill ${esc(pill.tone)}">${esc(pill.label)}</span></p><p class="hub-sub">${esc(clkDetail(l, cp.id))}</p>`;
   } else body = `<p class="hub-sub">Status is loaded when you open the Partners page in Setup.</p>`;
   return `<div class="card tight hub-doc"><h4>Brand view link</h4>${body}
     <p class="hub-sub">The private link itself is shown once, when it is created, and is not shown here.</p>

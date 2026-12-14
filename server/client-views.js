@@ -98,6 +98,47 @@ const newLinkId = () => "lnk_" + crypto.randomBytes(9).toString("base64url");
 const newTab = () => crypto.randomBytes(6).toString("base64url");
 const newSeed = () => crypto.randomBytes(12).toString("base64url");
 
+/* ---- same brand? ---------------------------------------------------
+   'same'      the two names match (letter case and repeated spaces ignored)
+   'unsure'    a name is missing, or they look like two spellings of one name:
+               staff must confirm, naming both
+   'different' anything else. There is no override; the name is fixed on the
+               campaign first. */
+const brandExact = (v) => String(v || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+const brandLoose = (v) => brandExact(v).replace(/[^\p{L}\p{N}]/gu, "");
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function brandMatch(a, b) {
+  const x = brandLoose(a), y = brandLoose(b);
+  if (!x || !y || x === "untitledbrand" || y === "untitledbrand") return "unsure";
+  if (brandExact(a) === brandExact(b)) return "same";
+  if (x === y) return "unsure";
+  const short = Math.min(x.length, y.length);
+  if (short >= 3 && (x.includes(y) || y.includes(x))) return "unsure";
+  if (short >= 4 && editDistance(x.slice(0, 100), y.slice(0, 100)) <= (short >= 8 ? 2 : 1)) return "unsure";
+  return "different";
+}
+/* one campaign against every campaign already on a link; the worst answer wins.
+   `brandOf(campaignId)` returns the stored brand name or "". */
+function linkBrandCheck(link, campaignId, brandOf) {
+  const mine = brandOf(campaignId);
+  let unsure = null;
+  for (const m of membersOf(link)) {
+    const theirs = brandOf(m.campaignId), r = brandMatch(theirs, mine);
+    if (r === "different") return { verdict: r, linkBrand: theirs, campaignBrand: mine };
+    if (r === "unsure" && unsure === null) unsure = theirs;
+  }
+  return unsure === null ? { verdict: "same", linkBrand: brandOf(link.campaignId), campaignBrand: mine }
+    : { verdict: "unsure", linkBrand: unsure, campaignBrand: mine };
+}
+
 /* The campaigns of a link, primary first. A link made before tabs existed is one open campaign. */
 function membersOf(l) {
   if (Array.isArray(l.campaigns) && l.campaigns.length) return l.campaigns;
@@ -596,6 +637,15 @@ function createClientViews(deps) {
       }
     }));
 
+    /* One change at a time for one campaign, so "Create link" cannot slip in while the same campaign
+       is being moved and leave it on two links. Held in this process: the dashboard runs as one. */
+    const claimed = new Set();
+    async function claim(res, cid, run) {
+      if (claimed.has(cid)) return res.status(409).json({ error: "That campaign is being changed right now. Try again in a moment." });
+      claimed.add(cid);
+      try { return await run(); } finally { claimed.delete(cid); }
+    }
+
     /* mint (create, or re-issue for a campaign that already has a row) */
     async function issue(req, res, existing) {
       const c = await cols();
@@ -650,10 +700,13 @@ function createClientViews(deps) {
       try {
         const c = await cols();
         const cid = clean(req.body && req.body.campaignId, 120);
-        if (cid && (await c.links.findOne({ campaignId: cid }) || await holderOf(c, cid))) {
-          return res.status(409).json({ error: "That campaign already has a link. Use Regenerate." });
-        }
-        return await issue(req, res, null);
+        if (!cid) return await issue(req, res, null);
+        return await claim(res, cid, async () => {
+          if (await c.links.findOne({ campaignId: cid }) || await holderOf(c, cid)) {
+            return res.status(409).json({ error: "That campaign already has a link. Use Regenerate." });
+          }
+          return await issue(req, res, null);
+        });
       } catch (err) {
         log.error("POST /api/client-links failed:", err && err.message);
         return res.status(502).json({ error: "Could not create the link." });
@@ -781,14 +834,63 @@ function createClientViews(deps) {
       }
     }));
 
-    /* Add a campaign to a link (locked), or take one off it. The primary campaign cannot be removed:
-       turn the link off instead. A campaign belongs to at most one link. */
+    /* MOVE: a campaign with its own link becomes a tab of the kept link `t`. Order matters:
+         1. the old row is deleted first, so the old link stops and the campaign is never on two;
+         2. the brand list and choices are copied to the new id, and the view is written;
+         3. the campaign is added to the kept link.
+       A failure in 2 or 3 puts the old row back. The kept link is only touched by step 3. */
+    async function moveMember(req, res, f, src, built, doc, info) {
+      const cid = built.campaignId, sm = membersOf(src)[0];
+      const fromRid = viewIdOf(src, sm), toRid = f.l._id + ":" + cid;
+      /* a turned-off or expired link showed nothing, so its campaign arrives locked */
+      const open = !!sm.open && linkStatus(src, now()) === "active";
+      const row = Object.assign({ linkId: f.l._id, fromLinkId: src._id, campaignId: cid, open }, info);
+      if (!await record(f.c, req, Object.assign({ action: "move_campaign" }, row))) return res.status(502).json({ error: "The change could not be recorded, so nothing was changed. Try again." });
+      const gone = await f.c.links.deleteOne({ _id: src._id, mv: src.mv === undefined ? { $exists: false } : src.mv });
+      if (!gone || gone.deletedCount !== 1) return res.status(409).json(conflictMsg);
+      let copied = false;
+      const onKept = async () => { const l = await f.c.links.findOne({ _id: f.l._id }); return !!l && membersOf(l).some((m) => m.campaignId === cid); };
+      try {
+        await deps.onMove(fromRid, toRid, { linkId: f.l._id, keySalt: src.keySalt || null });
+        copied = true;
+        await f.c.views.deleteOne({ _id: toRid });
+        if (open) await writeView(f.c.views, toRid, built, Number((doc && doc.revision) || 0), doc && doc.savedAt);
+        const added = { campaignId: cid, tab: newTab(), name: plainText(built.campaign.name, 100), open, addedAt: new Date(now()).toISOString() };
+        if (!await saveMembers(f.c, f.l, membersOf(f.l).concat([added]))) throw new Error("kept link changed");
+      } catch (err) {
+        log.error("Client links: move failed:", err && err.message);
+        let landed = false;
+        try { landed = await onKept(); } catch (e) { /* treated as not moved */ }
+        if (!landed) {
+          try { await f.c.links.insertOne(src); } catch (e) {
+            log.error("Client links: old link row not restored:", e && e.message);
+            await record(f.c, req, Object.assign({ action: "move_failed", restored: false, copied }, row));
+            const lost = "The move failed and the old link could not be put back. The old link no longer works and this campaign is on no link. ";
+            return res.status(502).json({ code: "move_unrestored", copied, error: lost + (copied
+              ? "Add it to the kept link again; the creators sent and the brand's choices are kept."
+              : "Do not add it again yet: the brand's choices may not have been copied. Ask engineering to restore them (old link id " + src._id + ").") });
+          }
+          try { await f.c.views.deleteOne({ _id: toRid }); } catch (e) { /* an unused copy */ }
+          await record(f.c, req, Object.assign({ action: "move_failed", restored: true }, row));
+          return res.status(502).json({ error: "The move did not happen. Both links are as they were. Try again." });
+        }
+      }
+      try { await f.c.views.deleteOne({ _id: fromRid }); if (deps.onLinkGone) await deps.onLinkGone(fromRid); } catch (err) { log.error("Client views: old copy not removed."); }
+      return res.json({ ok: true, added: true, moved: true, open });
+    }
+
+    /* Add a campaign to a link (locked), move one over from its own link, or take one off.
+       The primary campaign cannot be removed: turn the link off instead. A campaign belongs to
+       at most one link, and only to a link of its own brand. */
     app.post("/api/client-links/:id/campaigns", deps.requireStaff(async (req, res) => {
       if (needDb(res)) return;
       try {
         const f = await byId(req, res); if (!f) return;
-        const b = strictBody(req, ["campaignId", "remove"]);
-        if (!b || typeof b.campaignId !== "string" || !CID_RE.test(b.campaignId) || (b.remove !== undefined && typeof b.remove !== "boolean")) return res.status(400).json({ error: "That request was not understood." });
+        const b = strictBody(req, ["campaignId", "remove", "move", "confirmBrands"]);
+        const flag = (v) => v === undefined || typeof v === "boolean";
+        const cb = b && b.confirmBrands;
+        const cbOk = cb === undefined || (!!cb && typeof cb === "object" && !Array.isArray(cb) && Object.keys(cb).length === 2 && typeof cb.linkBrand === "string" && typeof cb.campaignBrand === "string");
+        if (!b || typeof b.campaignId !== "string" || !CID_RE.test(b.campaignId) || !flag(b.remove) || !flag(b.move) || !cbOk) return res.status(400).json({ error: "That request was not understood." });
         const ms = membersOf(f.l);
         if (b.remove === true) {
           const m = ms.find((x) => x.campaignId === b.campaignId);
@@ -801,14 +903,35 @@ function createClientViews(deps) {
           return res.json({ ok: true, removed: true });
         }
         if (ms.some((x) => x.campaignId === b.campaignId)) return res.json({ ok: true, unchanged: true });
-        if (await holderOf(f.c, b.campaignId)) return res.status(409).json({ error: "That campaign is already on a brand link." });
+        return await claim(res, b.campaignId, async () => {
+        const src = await holderOf(f.c, b.campaignId);
+        if (src && b.move !== true) return res.status(409).json({ code: "on_other_link", error: "That campaign is already on a brand link. Use Move in Setup, Partners." });
+        if (src && membersOf(src).length > 1) return res.status(409).json({ code: "shared_link", error: "That campaign shares its link with other campaigns, so it cannot be moved. Nothing was changed." });
+        if (src && linkStatus(f.l, now()) !== "active") return res.status(409).json({ code: "inactive", error: "The link you are moving onto is turned off or has expired. Regenerate it first." });
+        if (src && !deps.onMove) return res.status(503).json({ error: "Moving is not available on this server." });
         const doc = await deps.loadWorkspaceDoc();
         const built = buildClientView((doc && doc.db) || {}, b.campaignId, h);
         if (!built) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
-        if (!await record(f.c, req, { action: "add_campaign", linkId: f.l._id, campaignId: b.campaignId })) return res.status(502).json({ error: "The change could not be recorded, so nothing was changed. Try again." });
+        built.campaignId = b.campaignId;
+        const brandOf = (id) => { const cp = (((doc && doc.db) || {}).campaigns || []).find((x) => x && x.id === id); return cp ? clean(cp.brand, 100) : ""; };
+        const chk = linkBrandCheck(f.l, b.campaignId, brandOf);
+        const named = (v) => (v ? '"' + v + '"' : "(no brand name)");
+        if (chk.verdict === "different") {
+          return res.status(409).json({ code: "other_brand", linkBrand: chk.linkBrand, campaignBrand: chk.campaignBrand,
+            error: "Different brands: this link is for " + named(chk.linkBrand) + " and the campaign is for " + named(chk.campaignBrand) + ". Nothing was changed. If they are one brand, make the brand name the same on the campaigns first." });
+        }
+        const confirmed = chk.verdict === "unsure" && !!cb && cb.linkBrand === chk.linkBrand && cb.campaignBrand === chk.campaignBrand;
+        if (chk.verdict === "unsure" && !confirmed) {
+          return res.status(409).json({ code: "confirm_brand", linkBrand: chk.linkBrand, campaignBrand: chk.campaignBrand,
+            error: "Check the brand: this link is for " + named(chk.linkBrand) + " and the campaign is for " + named(chk.campaignBrand) + ". Continue only if they are the same brand. Whoever holds the link will see this campaign's name at once (as a locked tab), and its creators once you open it." });
+        }
+        const info = { linkBrand: chk.linkBrand, campaignBrand: chk.campaignBrand, brandConfirmed: confirmed };
+        if (src) return await moveMember(req, res, f, src, built, doc, info);
+        if (!await record(f.c, req, Object.assign({ action: "add_campaign", linkId: f.l._id, campaignId: b.campaignId }, info))) return res.status(502).json({ error: "The change could not be recorded, so nothing was changed. Try again." });
         const added = { campaignId: b.campaignId, tab: newTab(), name: plainText(built.campaign.name, 100), open: false, addedAt: new Date(now()).toISOString() };
         if (!await saveMembers(f.c, f.l, ms.concat([added]))) return res.status(409).json(conflictMsg);
         return res.json({ ok: true, added: true, open: false });
+        });
       } catch (err) {
         log.error("POST /api/client-links campaigns failed:", err && err.message);
         return res.status(502).json({ error: "Could not change the link." });
@@ -850,7 +973,7 @@ function createClientViews(deps) {
 
 module.exports = {
   createClientViews, buildClientView, linkStatus, sha256Hex,
-  collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
+  brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
   membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
   CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_REGION_FIELDS, CLIENT_TOP_FIELDS,
   BUCKET_BY_STATUS_EN, CAMPAIGN_BUCKET, TOKEN_RE

@@ -196,6 +196,22 @@ test('TEAM: a campaign on no link offers Create (and Add to an existing link); a
   assert.match(open2.html, /OPEN: the brand can see it/); assert.match(open2.html, /id="blToggle" data-open="0"[^>]*>Lock this campaign</); assert.match(open2.html, /id="blLeave"/);
 });
 
+test('TEAM: when the brand already has a link, adding to it comes first and is the main button; an unsure brand is asked, naming both', async () => {
+  const sel = { hasLink: false, state: 'open', counts: {}, joinable: [{ linkId: 'lnk_other0001', label: 'X', campaigns: 1, sameBrand: true, brand: 'Sample' }] };
+  const calls = [], confirmSeen = [];
+  const route = (url, init) => {
+    if (!/campaigns$/.test(url)) return /\/api\/campaign-dash\/cmp_a$/.test(url) ? { status: 200, json: { ok: true, selection: sel } } : null;
+    calls.push(JSON.parse(init.body));
+    return calls.length === 1 ? { status: 409, json: { code: 'confirm_brand', linkBrand: 'Sample', campaignBrand: 'Sampel', error: '"Sample" and "Sampel"' } } : { status: 200, json: { ok: true } };
+  };
+  const t = await teamRun(sel, { route, confirmSeen });
+  assert.ok(t.html.indexOf('id="blJoin"') < t.html.indexOf('id="blCreate"'));
+  assert.match(t.html, /class="btn primary" id="blJoin"/); assert.match(t.html, />Create a separate link</);
+  t.bound.blJoin(); await wait(); await wait();
+  assert.deepEqual(confirmSeen, ['"Sample" and "Sampel"']);
+  assert.deepEqual(calls, [{ campaignId: 'cmp_a' }, { campaignId: 'cmp_a', confirmBrands: { linkBrand: 'Sample', campaignBrand: 'Sampel' } }]);
+});
+
 test('TEAM: Open sends the campaign id and the new state to the link; Lock likewise; Create and Add post what they say; none of them sends anything else', async () => {
   const calls = [];
   const route = (url, init) => { calls.push({ url, method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : undefined }); return /\/api\/campaign-dash\/cmp_a$/.test(url) ? { status: 200, json: { ok: true, selection: { hasLink: true, linkId: 'lnk_main00001', open: true, linkActive: true, members: [], counts: {}, state: 'open' } } } : { status: 200, json: { ok: true, open: true, path: '/c/tok_zzzzzzzzzzzzzzzzzzzzzz', added: true } }; };
