@@ -682,3 +682,28 @@ test('TABS + CHOICES: each campaign of a link has its own list, choices and vers
     assert.equal((await h.call('/api/client/' + one.token + '/selection')).json.state, 'open');
   } finally { h.close(); }
 });
+
+test('TEAM-ENTERED FOLLOWERS: Reload applicants brings them to a list the brand already sent; unknown stays 0 and the pages draw a dash', async () => {
+  const apps = [app(1, { instagramFollowers: null }), app(2)];
+  const h = await harness({ apps });
+  try {
+    const b = await h.ready();
+    assert.equal(b.list.applicants[0].followers, 0, 'unknown');
+    const acc = await h.put(b.token, '', { version: b.list.version, changes: [{ key: b.list.applicants[0].key, choice: 'accept' }] });
+    assert.equal((await h.put(b.token, '/send', { version: acc.json.version })).status, 200);
+    /* what the website relay returns once the team has entered the number */
+    apps[0].instagramFollowers = 5400; apps[0].teamFields = ['instagramFollowers'];
+    const before = await h.call('/api/client/' + b.token + '/selection');
+    assert.equal(before.json.applicants[0].followers, 0, 'the sent list is a stored copy until applicants are read again');
+    const l = await h.load();
+    assert.deepEqual([l.json.rows[0].followers, l.json.rows[0].teamFields], [5400, ['instagramFollowers']]);
+    const after = await h.call('/api/client/' + b.token + '/selection');
+    assert.equal(after.json.applicants[0].followers, 5400);
+    assert.equal(after.json.state, 'sent', 'still sent; choices kept');
+    assert.equal(after.json.applicants[0].choice, 'accept');
+    assert.ok(!/teamFields|added by|staff-person/.test(after.text), 'the brand is not told who entered it');
+  } finally { h.close(); }
+  const page = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.ok(page.includes("followersText(a.followers)") && page.includes("followersText(r.followers)"));
+  assert.ok(page.includes("const followersText = (n) => (n > 0 ? num(n) : '–');"));
+});

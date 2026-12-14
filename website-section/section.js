@@ -1221,8 +1221,9 @@
     ['Nationality', 'select', (a) => a.nationality],
     ['Visit date', 'date', visitText],
     ['Instagram link', 'link', (a) => igUrl(a.instagram), (a) => instagramLink(a.instagram)],
-    ['Instagram followers', 'number', (a) => (a.instagramFollowers == null ? '' : String(a.instagramFollowers)), (a) => (a.instagramFollowers == null ? '' : num(a.instagramFollowers))],
-    ['Other active SNS', 'text', otherSns],
+    ['Instagram followers', 'number', (a) => teamText(a, 'instagramFollowers'), (a) => followersCell(a)],
+    ['Other active SNS', 'text', otherSns, (a) => [esc(a.otherSns || '')].concat([['tiktok', 'TikTok'], ['youtube', 'YouTube']]
+      .filter((x) => a[x[0]] && (byTeam(a, x[0]) || !a.otherSns)).map((x) => esc(x[1] + ': ' + a[x[0]]) + teamTag(a, x[0]))).filter(Boolean).join(', ')],
     ['Phone number', 'phone', (a) => a.phone],
     ['Secondary usage rights', 'check', usageText],
     ['Email address', 'email', (a) => a.email],
@@ -1326,6 +1327,47 @@
   }
   const NONE = '<span class="wb-none">Not provided</span>';
   /* rows are [label, already-escaped html] */
+  /* ---- follower numbers and handles the team may fill in or correct ---------
+     [field, label, is a count]. Approvers only; the server checks. */
+  const TEAM_FIELDS = [
+    ['instagramFollowers', 'Instagram followers', true], ['tiktok', 'TikTok handle', false], ['tiktokFollowers', 'TikTok followers', true],
+    ['youtube', 'YouTube handle', false], ['youtubeSubscribers', 'YouTube subscribers', true]
+  ];
+  const byTeam = (a, field) => Array.isArray(a.teamFields) && a.teamFields.indexOf(field) !== -1;
+  const teamTag = (a, field) => (byTeam(a, field) ? ' <span class="small">added by team</span>' : '');
+  /* plain value: "" when unknown. A 0 counts as unknown unless the team entered it. */
+  function teamText(a, field) {
+    const v = a[field];
+    if (typeof v === 'number') return v > 0 || byTeam(a, field) ? String(v) : '';
+    return v == null ? '' : String(v);
+  }
+  const countCell = (a, field) => (teamText(a, field) ? num(a[field]) : '–') + teamTag(a, field);
+  const followersCell = (a) => countCell(a, 'instagramFollowers');
+  const handleCell = (a, field) => (a[field] ? esc(a[field]) + teamTag(a, field) : '–');
+  /* only what was changed is sent; emptying a team value takes it away again */
+  function teamChanges(a, draft) {
+    const fields = {};
+    for (const [key, label, isCount] of TEAM_FIELDS) {
+      const v = String(draft[key] == null ? '' : draft[key]).trim();
+      if (v === teamText(a, key)) continue;
+      if (!v) { if (byTeam(a, key)) fields[key] = null; continue; }
+      if (!isCount) { fields[key] = v; continue; }
+      const n = v.replace(/[,\s]/g, '');
+      if (!/^\d{1,10}$/.test(n) || Number(n) > 1e9) return { error: label + ': enter a whole number.' };
+      fields[key] = Number(n);
+    }
+    return { fields };
+  }
+  const teamForm = (a) => `<form class="wb-note info" data-wb="teamform"><b>Followers and handles</b>
+      <p class="small">Saved as added by the team. The creator's own answer is kept. Nobody is emailed. Empty a team-added value to remove it.</p>
+      ${TEAM_FIELDS.map(([k, label, isCount]) => `<p><label>${esc(label)}<br><input type="text" name="${k}" maxlength="200" autocomplete="off"${isCount ? ' inputmode="numeric"' : ''} value="${esc(teamText(a, k))}"></label></p>`).join('')}
+      <div class="wb-actions"><button type="submit" class="wb-btn primary">Save details</button><button type="button" class="wb-btn" data-cancel="1">Cancel</button></div>
+      <p class="small" role="status" data-wb="teammsg"></p></form>`;
+  const teamEditedLine = (a) => {
+    const last = Object.keys(a.teamEdits || {}).map((k) => a.teamEdits[k]).sort((x, y) => String(y.at).localeCompare(String(x.at)))[0];
+    return last ? '<p class="small">Team details last saved by ' + esc(last.by) + (last.at ? ', ' + esc(fmtWhen(last.at)) : '') + '.</p>' : '';
+  };
+
   const sheet = (rows) => `<dl class="wb-sheet">${rows.map(([l, html]) => `<div><dt>${esc(l)}</dt><dd>${html || NONE}</dd></div>`).join('')}</dl>`;
   const creatorHref = (username) => {
     if (!username || username === '[hidden]' || username === '(no username)') return '';
@@ -1369,17 +1411,20 @@
       ['Address', a.address ? `<span class="wb-lines">${esc(a.address)}</span>` : ''],
       ['Phone', esc(a.phone)],
       ['Instagram link', instagramLink(a.instagram)],
+      ['Instagram followers', followersCell(a)],
       ['Kakao ID', esc(a.kakaoId)],
       ['Nationality', esc(a.nationality)],
       ['Email', esc(a.email)],
-      ['TikTok', esc(a.tiktok)],
+      ['TikTok', handleCell(a, 'tiktok')],
+      ['TikTok followers', countCell(a, 'tiktokFollowers')],
+      ['YouTube', handleCell(a, 'youtube')],
+      ['YouTube subscribers', countCell(a, 'youtubeSubscribers')],
       ['Message', a.message ? `<span class="wb-lines">${esc(a.message)}</span>` : ''],
       ['Campaign', (a.campaignId ? `<a href="#/website/edit/${esc(a.campaignId)}">${esc(a.campaignTitle || '(untitled)')}</a>` : esc(a.campaignTitle)) + (a.campaignRemoved ? ' ' + removedTag(a) : '')]
     ];
     if (a.termsVersion) {
       rows.push(
         ['Gender', esc(a.gender)],
-        ['Instagram followers', a.instagramFollowers == null ? '' : num(a.instagramFollowers)],
         ['Other active SNS', esc(a.otherSns)],
         ['Preferred visit (not confirmed)', esc(preferredText(a))],
         ['Type of content', esc((a.creatorContentTypes || []).join(', '))],
@@ -1400,7 +1445,9 @@
         ${link ? `<a class="wb-btn ghost" href="${link}">View creator profile</a>` : ''}</div>
       ${closed || a.campaignRemoved || a.status === 'approved' ? '' : '<p class="small">Approve emails the creator immediately (after one confirmation).</p>'}
       <div data-wb="confirm"></div>
-      <p class="small">Name, email, phone and social handles are what was sent with the application. Address is from the creator's profile today. ${a.termsVersion ? 'Nationality and the answers below were sent with the application.' : 'Nationality is from the profile too. This application did not ask for a Kakao ID.'}</p>`;
+      ${a.accountDeleted ? '' : '<p><button type="button" class="wb-btn" data-wb="teamedit">Edit followers and handles</button></p><div data-wb="team"></div>'}
+      ${teamEditedLine(a)}
+      <p class="small">Name, email, phone and social handles are what was sent with the application, unless marked added by team. Address is from the creator's profile today. ${a.termsVersion ? 'Nationality and the answers below were sent with the application.' : 'Nationality is from the profile too. This application did not ask for a Kakao ID.'}</p>`;
   }
 
   function renderApplication(view, mine, id) {
@@ -1411,6 +1458,30 @@
     const draw = () => {
       view.innerHTML = `<div class="wb wb-form">${back}${note ? `<div class="wb-note info" role="status">${esc(note)}</div>` : ''}${applicationHtml(a)}</div>`;
       view.querySelectorAll('[data-decide]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.decide)));
+      const edit = view.querySelector('[data-wb="teamedit"]');
+      if (edit) edit.addEventListener('click', editTeam);
+    };
+    const editTeam = () => {
+      const box = view.querySelector('[data-wb="team"]');
+      box.innerHTML = teamForm(a);
+      const form = box.querySelector('[data-wb="teamform"]'), msg = box.querySelector('[data-wb="teammsg"]');
+      box.querySelector('[data-cancel]').addEventListener('click', () => { box.innerHTML = ''; });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const draft = {};
+        TEAM_FIELDS.forEach(([k]) => { draft[k] = form.elements[k].value; });
+        const c = teamChanges(a, draft);
+        if (c.error) { msg.textContent = c.error; return; }
+        if (!Object.keys(c.fields).length) { box.innerHTML = ''; return; }
+        const save = form.querySelector('[type="submit"]');
+        save.disabled = true; msg.textContent = 'Saving…';
+        const r = await post('person', { action: 'team-details', applicationId: id, fields: c.fields });
+        if (r.ok) bust();
+        if (!alive()) return;
+        if (!r.ok) { save.disabled = false; msg.textContent = 'Not saved. ' + (r.error || ''); return; }
+        await load('Saved. Nobody was emailed. To update a brand list, press Reload applicants on the campaign page.');
+      });
+      box.querySelector('input').focus();
     };
     const ask = (decision) => {
       const box = view.querySelector('[data-wb="confirm"]'), c = DECIDE[decision];
@@ -1426,7 +1497,7 @@
         if (!alive()) return;
         if (!r.ok) {
           box.innerHTML = `<div class="wb-note bad" role="alert"><b>Not done.</b> ${esc(r.error || '')} <button type="button" class="wb-btn xs" data-wb="reload">Reload this application</button></div>`;
-          box.querySelector('[data-wb="reload"]').addEventListener('click', load);
+          box.querySelector('[data-wb="reload"]').addEventListener('click', () => load());
           return;
         }
         if (r.changed) {
@@ -1438,12 +1509,12 @@
       });
       box.querySelector('[data-ok]').focus();
     };
-    const load = async () => {
+    const load = async (after) => {
       view.innerHTML = `<div class="wb">${back}${skeleton('Loading the application')}</div>`;
       const r = await post('person', { action: 'application', applicationId: id });
       if (!alive()) return;
-      if (!r.ok) return personError(view, back, 'the application', r, load);
-      a = r.application; note = '';
+      if (!r.ok) return personError(view, back, 'the application', r, () => load());
+      a = r.application; note = typeof after === 'string' ? after : '';
       draw();
     };
     return load();
@@ -1496,7 +1567,7 @@
 
   function creatorHtml(c) {
     const lines = (v) => (v ? `<span class="wb-lines">${esc(v)}</span>` : '');
-    const followers = (n) => (n == null ? '' : num(n));
+    const followers = (n) => (n > 0 ? num(n) : '–');
     const rows = [
       ['Username', esc(c.username)], ['Full name', esc(c.fullName)], ['Email', esc(c.email)], ['Phone', esc(c.phone)], ['Kakao ID', esc(c.kakaoId)],
       ['Instagram link', instagramLink(c.instagram)], ['Instagram followers', followers(c.instagramFollowers)],
@@ -1769,10 +1840,10 @@
   /* the editor calls this after a change, so lists do not show an old copy */
   function bust() { S.cache = {}; S.tally = null; S.totals = {}; S.roster = null; S.brandAsked = 0; S.formsAsked = 0; }
 
-  const api = { bust,  render, panel, title, tabs, allowed, _t: { formsHtml, ROUTE_OK,  chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel, ROSTER_PAGE, ROSTER_MAX_PAGES, loadRoster, dbIndex, rosterRecords, filterRecords, sortRecords, estimatedViews, signupMonths, nationalityGroups, rosterTable, donutHtml, placeParts, jobBuckets, activeFigures } };
+  const api = { bust,  render, panel, title, tabs, allowed, _t: { formsHtml, ROUTE_OK, teamChanges, teamText, followersCell, chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel, ROSTER_PAGE, ROSTER_MAX_PAGES, loadRoster, dbIndex, rosterRecords, filterRecords, sortRecords, estimatedViews, signupMonths, nationalityGroups, rosterTable, donutHtml, placeParts, jobBuckets, activeFigures } };
   /* what applications.js shares with this file */
   const fmtWhenDay = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10) : ''; };
-  api.kit = { S, esc, num, fmtShort, fmtWhen, fmtWhenDay, koreaToday, get, post, bust, loadEdit, pill, testTag, skeleton, instagramHandle, instagramLink,
+  api.kit = { S, followersCell, esc, num, fmtShort, fmtWhen, fmtWhenDay, koreaToday, get, post, bust, loadEdit, pill, testTag, skeleton, instagramHandle, instagramLink,
     contentTypeText, preferredText, usageText, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteSection = api;

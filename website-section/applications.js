@@ -433,7 +433,7 @@
     const m = R.marks[a.id], name = a.fullName || '(no name)';
     return `<tr role="row" class="${m ? 'marked-' + m.d : ''}"><td role="cell" class="wide"><div class="wa-who"><label class="wa-hit"><input type="checkbox" data-wa="sel" data-id="${esc(a.id)}" data-key="s-${esc(a.id)}" aria-label="${esc('Select ' + name)}" ${R.sel[a.id] ? 'checked' : ''}></label>
         <span><span class="wa-title">${esc(name)}${K.testTag(a.isTest)}</span><span class="wa-sub">${K.instagramLink(a.instagram)}</span>${pickTag(a, picks)}</span><span class="sp"></span><button type="button" class="wb-btn ghost" data-wa="open" data-id="${esc(a.id)}" data-key="o-${esc(a.id)}" aria-label="${esc('Details of ' + name)}">Details</button></div></td>
-        <td role="cell" class="num" data-label="Followers">${num(a.instagramFollowers)}</td><td role="cell" data-label="Nationality">${esc(a.nationality || '—')}</td><td role="cell" data-label="Content type">${esc(K.contentTypeText(a) || '—')}</td>
+        <td role="cell" class="num" data-label="Followers">${K.followersCell(a)}</td><td role="cell" data-label="Nationality">${esc(a.nationality || '—')}</td><td role="cell" data-label="Content type">${esc(K.contentTypeText(a) || '—')}</td>
         <td role="cell" data-label="Applied">${esc(fmtShort(K.fmtWhenDay(a.appliedAt)))}</td>
         <td role="cell" data-label="Status">${K.pill(K.APPLICATION_STATUS, a.status)}${a.campaignRemoved ? ' <span class="wb-pill orange">Campaign removed</span>' : ''}${m ? `<span class="wa-sub">Marked ${m.d === 'approved' ? 'approve' : 'reject'}, not sent</span>` : ''}</td>
         <td role="cell" class="wide"><div class="wa-rowbtns">${markButtons(a, 'mark')}</div></td></tr>`;
@@ -448,7 +448,7 @@
     return `<section class="wa-one" data-wa="card"><p class="small">${R.idx + 1} of ${list.length} on this page</p>
       <h2 tabindex="-1" data-key="oneName">${esc(a.fullName || '(no name)')}${K.testTag(a.isTest)}</h2><p>${K.instagramLink(a.instagram)} ${pickTag(a, picks)}</p>
       <p>${K.pill(K.APPLICATION_STATUS, a.status)}${m ? ` <b>Marked ${m.d === 'approved' ? 'approve' : 'reject'}, not sent</b>` : ''}</p>
-      <dl class="wb-sheet">${row('Followers', a.instagramFollowers == null ? '' : num(a.instagramFollowers))}${row('Nationality', esc(a.nationality))}${row('Applied', esc(K.fmtWhen(a.appliedAt)))}${row('Type of content', esc(K.contentTypeText(a)))}${row('Preferred visit (not confirmed)', esc(K.preferredText(a)))}${row('Secondary usage rights', esc(K.usageText(a)))}${row('Message', message)}</dl>
+      <dl class="wb-sheet">${row('Followers', K.followersCell(a))}${row('Nationality', esc(a.nationality))}${row('Applied', esc(K.fmtWhen(a.appliedAt)))}${row('Type of content', esc(K.contentTypeText(a)))}${row('Preferred visit (not confirmed)', esc(K.preferredText(a)))}${row('Secondary usage rights', esc(K.usageText(a)))}${row('Message', message)}</dl>
       <div class="wb-actions">${markButtons(a, 'one')}<span class="sp"></span><button type="button" class="wb-btn" data-wa="prev" data-key="prev" ${R.idx === 0 ? 'disabled' : ''}>Previous <kbd aria-hidden="true">K</kbd></button><button type="button" class="wb-btn" data-wa="next" data-key="next" ${R.idx >= list.length - 1 ? 'disabled' : ''}>Skip <kbd aria-hidden="true">J</kbd></button></div>
       <p class="small"><a href="#/website/application/${esc(a.id)}">Open the full application</a>. Keys A, R, J, K work while this card has focus. Nothing is emailed until you press Review and send.</p></section>`;
   }

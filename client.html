@@ -620,6 +620,8 @@ const day = (iso, o) => new Date(iso + 'T00:00:00Z').toLocaleDateString(locale()
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const num = (n) => Number.isFinite(n) ? n.toLocaleString('en-US') : '–';
 const pct = (v) => v == null ? '–' : v.toFixed(1) + '%';
+/* a follower count of 0 means "not known" in this data */
+const followersText = (n) => (n > 0 ? num(n) : '–');
 const has = (m) => !!m && KEYS.every((k) => Number.isFinite(m[k]));
 const engagement = (m) => has(m) && m.views ? (m.likes + m.comments + m.shares) / m.views * 100 : null;
 const virality = (m) => has(m) && m.views ? m.shares / m.views * 100 : null;
@@ -742,6 +744,7 @@ function overview(t) {
 
 /* ---------- creators table and export ---------- */
 function plain(r, k, t) {
+  if (k === 'followers') return r.followers > 0 ? r.followers : '';
   if (k === 'status') return t[statusKey(r)];
   if (k === 'url') return safeUrl(r.url);
   if (k === 'ig') return safeUrl(r.ig);
@@ -812,7 +815,7 @@ function selection(t) {
       : locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
       : '<span class="pickset" role="group" aria-label="' + esc(s.decFor(a.handle)) + '">' + CHOICE_KEYS.map((d) => '<button type="button" data-pick="' + esc(a.key) + '" data-choice="' + d + '" aria-pressed="' + (d === a.choice) + '"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + (d === a.choice ? icon('check') : '') + s.btn[d] + '</button>').join('') + '</span>')
     : k === 'ig' ? (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>')
-    : k === 'followers' ? num(a.followers)
+    : k === 'followers' ? followersText(a.followers)
     : k === 'sns' ? esc(a.sns || '–') : k === 'type' ? esc(a.type || '–')
     : k === 'pref' ? (a.pref ? day(a.pref, { weekday: 'short' }) : '–')
     : a.usage === null ? '<span class="muted">' + s.notAsked + '</span>' : '<span class="usage-text ' + (a.usage ? 'agreed' : 'declined') + '">' + (a.usage ? s.agreed : s.notAgreed) + '</span>';
@@ -896,7 +899,7 @@ function confirmedTable(t) {
   const cls = (k) => [k === 'followers' ? 'n' : '', k === pinned ? 'pin' : ''].join(' ').trim();
   const cell = (r, k) => k === 'url' ? (r.url ? link(r.url, t.view, r.handle) : '–')
     : k === 'ig' ? link(r.ig, r.handle, 'Instagram')
-    : k === 'followers' ? num(r.followers)
+    : k === 'followers' ? followersText(r.followers)
     : k === 'status' ? '<span class="status ' + (statusKey(r) === 'undated' ? 'nodate' : statusKey(r)) + '">' + t[statusKey(r)] + '</span>'
     : k === 'date' ? (r.date ? day(r.date) : '–')
     : k === 'submitted' ? esc(r.submitted.slice(0, 16).replace('T', ' ') || '–')

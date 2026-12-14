@@ -16,7 +16,7 @@
   var draft = null, draftRevision = -1, errors = {}, saved = '', conflict = false, busy = false;
   var wc = { state: 'idle', items: [], msg: '' };                 /* the website campaigns the Edit tab picks from */
   var open = {};                                                    /* phone cards: whose full details are shown */
-  var ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '' };   /* applicants (personal details) */
+  var ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {} };   /* applicants (personal details) */
 
   var wl = { state: 'idle', wid: '', listing: null, edit: false, approver: false, msg: '' };   /* the website listing and what this account may do */
 
@@ -191,7 +191,7 @@
           ctx.data.revision = r.json.revision === undefined ? ctx.data.revision : r.json.revision;
           draftRevision = ctx.data.revision;
           saved = r.json.unchanged ? 'Nothing changed.' : 'Saved to the dashboard record.';
-          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '' }; }   /* another website campaign: old rows must go */
+          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {} }; }   /* another website campaign: old rows must go */
         } else if (r.status === 400 && r.json.errors) {
           errors = {}; Object.keys(r.json.errors).forEach(function (k) { errors[k] = String(r.json.errors[k]); });
           saved = errors._ || '';
@@ -219,17 +219,62 @@
   var AP_COLS = [
     ['submitted', 'Submission time'], ['brandChoice', "Brand's choice"], ['status', 'Status'], ['fullName', 'Full name'], ['nationality', 'Nationality'],
     ['gender', 'Gender'], ['email', 'Email address'], ['phone', 'Phone'], ['kakao', 'Kakao ID'], ['instagram', 'Instagram'], ['followers', 'Instagram followers'],
-    ['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['otherSns', 'Other SNS'], ['contentTypes', 'Type of content'], ['preferred', 'Preferred visit'],
+    ['tiktok', 'TikTok'], ['tiktokFollowers', 'TikTok followers'], ['youtube', 'YouTube'], ['youtubeSubscribers', 'YouTube subscribers'], ['otherSns', 'Other SNS'], ['contentTypes', 'Type of content'], ['preferred', 'Preferred visit'],
     ['usage', 'Secondary usage'], ['sent', 'Sent to brand']
   ];
   /* on screen the handle leads (sticky) and the actions sit beside it; Copy and CSV use AP_COLS */
   var AP_FIRST = ['brandChoice', 'status', 'followers'];
   var AP_SHOWN = AP_FIRST.map(function (k) { return AP_COLS.filter(function (c) { return c[0] === k; })[0]; })
     .concat(AP_COLS.filter(function (c) { return c[0] !== 'instagram' && AP_FIRST.indexOf(c[0]) === -1; }));
+  /* ---- creator details the team may fill in or correct (approvers only; the server checks) ----
+     [table column, server field, label, is a count]. Saved beside the creator's own answers. */
+  var TEAM_FIELDS = [
+    ['followers', 'instagramFollowers', 'Instagram followers', true], ['tiktok', 'tiktok', 'TikTok handle', false],
+    ['tiktokFollowers', 'tiktokFollowers', 'TikTok followers', true], ['youtube', 'youtube', 'YouTube handle', false],
+    ['youtubeSubscribers', 'youtubeSubscribers', 'YouTube subscribers', true]
+  ];
+  function byTeam(r, field) { return (r.teamFields || []).indexOf(field) !== -1; }
+  function teamMark(r, column) {
+    var f = TEAM_FIELDS.filter(function (x) { return x[0] === column; })[0];
+    return f && byTeam(r, f[1]) ? ' <span class="muted">added by team</span>' : '';
+  }
+  /* what the form starts with: the value on screen */
+  function teamStart(r) {
+    var out = {};
+    TEAM_FIELDS.forEach(function (f) { out[f[1]] = apCell(r, f[0]); });
+    return out;
+  }
+  /* only what was changed is sent; emptying a team value takes it away again */
+  function teamChanges(r, draft) {
+    var start = teamStart(r), fields = {};
+    for (var i = 0; i < TEAM_FIELDS.length; i++) {
+      var key = TEAM_FIELDS[i][1], v = String(draft[key] == null ? '' : draft[key]).trim();
+      if (v === start[key]) continue;
+      if (!v) { if (byTeam(r, key)) fields[key] = null; continue; }
+      if (TEAM_FIELDS[i][3]) {
+        var n = v.replace(/[,\s]/g, '');
+        if (!/^\d{1,10}$/.test(n) || Number(n) > 1e9) return { error: TEAM_FIELDS[i][2] + ': enter a whole number.' };
+        fields[key] = Number(n);
+      } else fields[key] = v;
+    }
+    return { fields: fields };
+  }
+  function editRow() { return ap.editing ? ap.rows.filter(function (r) { return r.id === ap.editing; })[0] : null; }
+  function teamForm(esc) {
+    var r = editRow();
+    if (!r) return '';
+    return '<div class="panel2" role="group" aria-labelledby="tdH"><h3 id="tdH">Creator details: ' + esc(r.instagram || r.fullName || 'applicant') + '</h3>' +
+      '<p class="muted">Saved as added by the team. The creator\'s own answer is kept. Nobody is emailed. Leave a box unchanged to keep it; empty a team-added value to remove it.</p>' +
+      '<div class="row" style="margin-top:8px">' + TEAM_FIELDS.map(function (f) {
+        return '<label>' + esc(f[2]) + '<br><input class="input" type="text" data-td="' + f[1] + '" maxlength="200" autocomplete="off"' + (f[3] ? ' inputmode="numeric"' : '') + ' value="' + esc(ap.draft[f[1]]) + '"></label>';
+      }).join('') + '</div><div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="tdSave"' + (ap.busy ? ' disabled' : '') + '>Save details</button>' +
+      '<button type="button" class="btn" id="tdCancel"' + (ap.busy ? ' disabled' : '') + '>Cancel</button></div></div>';
+  }
   function apCell(r, k) {
     if (k === 'submitted') return String(r.submitted || '').slice(0, 16).replace('T', ' ');
     if (k === 'brandChoice') return CHOICE_WORD[r.brandChoice] || CHOICE_WORD.none;
-    if (k === 'followers') return r.followers ? String(r.followers) : '';
+    if (k === 'followers') return r.followers || byTeam(r, 'instagramFollowers') ? String(r.followers) : '';
+    if (k === 'tiktokFollowers' || k === 'youtubeSubscribers') return r[k] > 0 || (r[k] === 0 && byTeam(r, k)) ? String(r[k]) : '';
     if (k === 'preferred' && r.visitDate) return r.visitDate + (r.visitTime ? ' ' + r.visitTime : '') + ' (booked)';
     if (k === 'preferred') return r.preferredDate ? r.preferredDate + (r.preferredTime ? ' ' + r.preferredTime : '') : '';
     if (k === 'usage') return r.secondaryUsage === true ? 'Agreed' : r.secondaryUsage === false ? 'Not agreed' : 'Not asked';
@@ -375,7 +420,7 @@
     var note = linked ? '' : '<p class="note">Choose the website campaign on the Edit tab first. Applicants are read from it.</p>';
     var table = '', back = linked ? '<p><a class="link" href="/#/website/campaigns">Back to website campaigns</a></p>' : '';
     if (ready) {
-      table = ap.rows.length ? listBar(ctx) + '<div class="scroll creator-scroll cards" role="region" tabindex="0" aria-label="Applicants"><table class="creator-db"><thead><tr>' +
+      table = ap.rows.length ? listBar(ctx) + teamForm(esc) + '<div class="scroll creator-scroll cards" role="region" tabindex="0" aria-label="Applicants"><table class="creator-db"><thead><tr>' +
         '<th scope="col" class="pin">Instagram</th><th scope="col">Brand list</th><th scope="col">Approve / Reject (emails now)</th>' +
         AP_SHOWN.map(function (c) { return '<th scope="col">' + esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         shownRows().map(function (r) {
@@ -388,7 +433,9 @@
             var k = c[0], v = apCell(r, k), more = AP_FIRST.indexOf(k) === -1 ? 'more' : '';
             if (k === 'otherSns' || k === 'contentTypes') return td(c[1], '<span class="t long" title="' + esc(v) + '">' + esc(v || '–') + '</span>', more);
             if (k === 'brandChoice') return td(c[1], '<span class="creator-status-text" data-status="' + esc(r.brandChoice || 'none') + '">' + esc(v) + '</span>', more);
-            return td(c[1], esc(v || '–'), more);
+            var html = esc(v || '–') + teamMark(r, k);
+            if (k === 'followers' && wl.edit && wl.approver && r.id) html += ' <button type="button" class="btn" data-team="' + esc(r.id) + '" aria-label="' + esc('Edit follower numbers and handles of ' + (r.instagram || r.fullName || 'applicant')) + '">Edit</button>';
+            return td(c[1], html, more);
           }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>' + (ap.truncated ? '<p class="muted" style="margin-top:8px">Only the first 500 applicants are shown.</p>' : '')
         : '<div class="inset"><strong>No applicants yet</strong><span class="muted">Applications appear here once creators apply on the website.</span></div>';
@@ -451,6 +498,32 @@
           return refreshSummary(ctx).then(function () { done(msg); });
         });
       }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
+    });
+    all('[data-team]', 'click', function (el) {
+      ap.editing = el.getAttribute('data-team');
+      var r = editRow();
+      ap.draft = r ? teamStart(r) : {};
+      ap.msg = ''; ctx.rerender();
+    });
+    all('[data-td]', 'input', function (el) { ap.draft[el.getAttribute('data-td')] = el.value; });
+    on('#tdCancel', function () { ap.editing = ''; ap.draft = {}; ctx.rerender(); });
+    on('#tdSave', function () {
+      var r = editRow();
+      if (ap.busy || !r) return;
+      var c = teamChanges(r, ap.draft);
+      if (c.error) return done(c.error);
+      if (!Object.keys(c.fields).length) { ap.editing = ''; return done('Nothing was changed.'); }
+      ap.busy = true; ap.msg = 'Saving.'; ctx.rerender();
+      post('/api/website/person', { action: 'team-details', applicationId: r.id, fields: c.fields }).then(function (res) {
+        if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not saved. Reload applicants and try again.'));
+        ap.editing = ''; ap.draft = {};
+        /* reading the applicants again also brings the brand list up to date */
+        return getJson(BASE + '/applicants').then(function (a) {
+          var fresh = a.status === 200 && a.json.ok && Array.isArray(a.json.rows);
+          if (fresh) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; }
+          return refreshSummary(ctx).then(function () { done(fresh ? 'Saved. Nobody was emailed.' : 'Saved. Press Reload applicants to update the table and the brand list.'); });
+        });
+      }).catch(function () { done('No answer. Reload applicants to see whether it was saved.'); });
     });
     all('[data-listing]', 'click', function (el) {
       var act = el.getAttribute('data-listing');

@@ -167,6 +167,10 @@ function teamApplicantRow(r, ring, sent) {
     followers: Number.isFinite(followers) && followers > 0 && followers < 1e10 ? followers : 0,
     tiktok: CV.clean(r.tiktok, 100),
     youtube: CV.clean(r.youtube, 100),
+    /* null = unknown (the page shows a dash). teamFields: which values the team entered. */
+    tiktokFollowers: Number.isInteger(r.tiktokFollowers) && r.tiktokFollowers >= 0 ? r.tiktokFollowers : null,
+    youtubeSubscribers: Number.isInteger(r.youtubeSubscribers) && r.youtubeSubscribers >= 0 ? r.youtubeSubscribers : null,
+    teamFields: Array.isArray(r.teamFields) ? r.teamFields.slice(0, 5).map((x) => CV.clean(x, 30)) : [],
     otherSns: CV.clean(r.otherSns, 300),
     contentTypes: CV.clean(types, 200),
     preferredDate: /^\d{4}-\d{2}-\d{2}$/.test(String(r.preferredVisitDate || "")) ? r.preferredVisitDate : "",
