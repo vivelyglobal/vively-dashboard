@@ -446,6 +446,7 @@ function mount(app, deps) {
   }
 
   return {
+    sameOrigin,
     people: people_,
     on: cfg.mode === "live" && !sample(),
     info: (req) => ({ edit: cfg.mode === "live" && !sample() ? "on" : "off", approver: isApprover(req) })

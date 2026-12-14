@@ -171,7 +171,7 @@
   /* ------------------------------------------------------------ menu, titles */
   const TITLES = { campaign: 'Campaign', overview: 'Overview', campaigns: 'Website campaigns', applications: 'Applications', creators: 'Website creators',
     approval: 'Needs approval', review: 'Review', edit: 'Edit campaign', trash: 'Trash', application: 'Application', creator: 'Creator profile',
-    brands: 'Brands', brand: 'Brand sign-up' };
+    brands: 'Brands', brand: 'Brand sign-up', brandforms: 'Brand forms' };
   const TABS = {
     creators: [['directory', 'List'], ['insights', 'Insights']],
     brands: [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['suspended', 'Suspended'], ['all', 'All']],
@@ -208,15 +208,26 @@
   }
   const canSeeBrands = () => S.approver && S.edit === true && !S.sample;
 
+  /* new brand form responses, for the menu. A failed ask shows no number, never 0. */
+  async function countForms() {
+    if (S.access !== true || Date.now() - (S.formsAsked || 0) < BRAND_COUNT_MS) return;
+    S.formsAsked = Date.now();
+    const r = await request('brand-forms', '', false);
+    if (r.ok) { S.totals.brandforms = newForms(r.data.items); repaintPanel(); }
+  }
+  const newForms = (items) => items.filter((i) => i.state === 'new').length;
+
   function panel() {
     countBrands();
+    countForms();
     const later = (t) => ({ title: t, disabled: true, right: 'Not yet' });
     const count = (n) => (n == null ? '' : String(n));
     return { title: S.mode === 'sample' ? 'Website (sample)' : 'Website', groups: [
       { items: [{ id: 'overview', title: 'Overview', plain: true }] },
       { label: 'Campaigns', items: [
         { id: 'campaigns', title: 'Website campaigns', right: count(S.totals.campaigns) },
-        { id: 'approval', title: 'Needs approval', right: count(root.WebsiteEditor ? root.WebsiteEditor.count() : null) } ] },
+        { id: 'approval', title: 'Needs approval', right: count(root.WebsiteEditor ? root.WebsiteEditor.count() : null) },
+        { id: 'brandforms', title: 'Brand forms', right: S.totals.brandforms ? S.totals.brandforms + ' new' : '' } ] },
       { label: 'People', items: [
         { id: 'applications', title: 'Applications' },
         { id: 'creators', title: 'Website creators', right: count(S.totals.creators) },
@@ -1681,6 +1692,41 @@
   }
 
   /* ------------------------------------------------------------ entry point */
+  /* ------------------------------------------------------------ brand forms */
+  function formsHtml(res) {
+    const d = res.data;
+    const rows = d.items.map((i) => `<div class="q"><div class="who"><b>${esc(i.brand || '(no name)')}</b><span>${esc([fmtDate(i.submittedDate) === '—' ? i.submittedDate : fmtDate(i.submittedDate), i.type, i.platforms].filter(Boolean).join(' · '))}</span></div>
+      <div class="side">${i.state === 'new' ? '<span class="wb-pill blue">New</span>' : '<span class="wb-pill green">Draft created</span>'}
+        ${i.campaignId ? `<a class="wb-btn xs" href="#/website/edit/${esc(i.campaignId)}">Open draft</a>` : ''}
+        <a class="wb-btn xs${i.state === 'new' ? ' primary' : ''}" href="#/website/edit/form-${esc(i.id)}">${i.state === 'new' ? 'Create draft campaign' : 'Create another draft'}</a>
+        <button type="button" class="wb-btn xs ghost" data-mark="${i.state === 'new' ? 'claim' : 'release'}" data-id="${esc(i.id)}">${i.state === 'new' ? 'Mark as used' : 'Mark as new'}</button></div></div>`).join('');
+    return `${res.source === 'sample' ? '<p class="wb-note warn" role="note"><b>Sample data.</b> These are made-up form responses.</p>' : ''}
+      ${d.missingColumns.length ? `<p class="wb-note warn" role="note"><b>Some columns were not found</b>, so they are left out: ${esc(d.missingColumns.join(', '))}.</p>` : ''}
+      ${d.marksKept ? '' : '<p class="wb-note warn" role="note">No database is connected, so "used" marks are lost when the server restarts.</p>'}
+      ${d.items.length ? `<div class="wb-queue wb-forms">${rows}</div>` : '<div class="wb-empty"><b>No form responses yet</b><br>They appear here after a brand sends the form.</div>'}`;
+  }
+  function renderBrandForms(view, mine, force) {
+    view.innerHTML = `<div class="wb"><div class="wb-pagehead"><p>Responses to the brand application form, newest first. A draft is only created when you press Save draft in the editor, and publishing still needs approval.</p><span class="sp"></span><button type="button" class="wb-btn" data-wb="reload">Refresh</button></div><div data-wb="forms">${skeleton('Loading brand forms')}</div><div class="small" data-wb="msg" role="status" aria-live="polite"></div></div>`;
+    const box = view.querySelector('[data-wb="forms"]'), msg = view.querySelector('[data-wb="msg"]');
+    view.querySelector('[data-wb="reload"]').addEventListener('click', () => renderBrandForms(view, mine, true));
+    return request('brand-forms', '', !!force).then((res) => {
+      if (mine !== S.seq || !view.isConnected) return;
+      if (!res.ok) {
+        box.innerHTML = errorHtml('brand forms', Object.assign({}, res, { code: '' }));
+        box.querySelector('[data-wb="retry"]').addEventListener('click', () => renderBrandForms(view, mine, true));
+        return;
+      }
+      S.totals.brandforms = newForms(res.data.items); S.formsAsked = Date.now(); repaintPanel();
+      box.innerHTML = formsHtml(res);
+      box.querySelectorAll('[data-mark]').forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        const r = await post('brand-forms', { action: b.dataset.mark, id: b.dataset.id });
+        if (r.ok) return renderBrandForms(view, mine);
+        b.disabled = false; msg.textContent = 'Not changed: ' + r.error;
+      }));
+    });
+  }
+
   function notYetScreen(view) {
     const wrap = document.createElement('div');
     wrap.className = 'wb';
@@ -1704,14 +1750,15 @@
     if (item === 'creator') return renderCreator(view, mine, tab);
     if (item === 'brands') return renderBrands(view, mine, tab || 'pending');
     if (item === 'brand') return renderBrand(view, mine, tab);
+    if (item === 'brandforms') return renderBrandForms(view, mine);
     if ((item === 'approval' || item === 'review' || item === 'edit' || item === 'trash') && root.WebsiteEditor) return root.WebsiteEditor.render(view, item, tab);
     return notYetScreen(view);
   }
 
   /* the editor calls this after a change, so lists do not show an old copy */
-  function bust() { S.cache = {}; S.totals = {}; S.roster = null; S.brandAsked = 0; }
+  function bust() { S.cache = {}; S.totals = {}; S.roster = null; S.brandAsked = 0; S.formsAsked = 0; }
 
-  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel, ROSTER_PAGE, ROSTER_MAX_PAGES, loadRoster, dbIndex, rosterRecords, filterRecords, sortRecords, estimatedViews, signupMonths, nationalityGroups, rosterTable, donutHtml, placeParts, jobBuckets, activeFigures } };
+  const api = { bust,  render, panel, title, tabs, allowed, _t: { formsHtml, ROUTE_OK,  chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel, ROSTER_PAGE, ROSTER_MAX_PAGES, loadRoster, dbIndex, rosterRecords, filterRecords, sortRecords, estimatedViews, signupMonths, nationalityGroups, rosterTable, donutHtml, placeParts, jobBuckets, activeFigures } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteSection = api;
 })(typeof window !== 'undefined' ? window : globalThis);

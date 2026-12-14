@@ -538,6 +538,9 @@ function mountWebsiteApi(app, deps) {
      catch-all at the bottom. */
   const edit = require("./website-edit.js").mount(app, { env, fetchImpl, now, guard, readCfg: cfg, invalidate: () => cache.clear(), onDecision: deps.onDecision });
 
+  /* brand application forms (one Google Sheet, read only), in its own file */
+  require("./brand-forms.js").mount(app, Object.assign({ env, fetchImpl, now, guard, sameOrigin: edit.sameOrigin, sample: cfg.mode === "mock" }, deps.brandForms || {}));
+
   app.get("/api/website/status", guard((req, res) => {
     noStore(res);
     const info = edit.info(req);

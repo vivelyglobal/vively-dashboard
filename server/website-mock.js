@@ -226,4 +226,17 @@ function payload(name, nowDate, query) {
   throw new Error("unknown mock route");
 }
 
-module.exports = { payload };
+/* made-up brand application form responses (see brand-forms.js) */
+function brandForms() {
+  const headers = ["Timestamp", "브랜드/업체명", "담당자 연락처", "캠페인 유형 (택배형 / 방문형)", "공동 작업자 요청 계정", "2차 활용 계획", "가격", "상세 페이지 URL", "한줄 소개 + USP",
+    "희망 플랫폼", "타겟 국가", "필수 콘텐츠 형태", "해시태그", "필수 언급", "자율도", "배송 주체", "방문 주소", "참고 링크", "KPI", "추가 요청"];
+  const rows = [
+    ["2026. 12. 1 오전 10:00:00", "Sample brand A", "(sample contact, never read)", "택배형", "@sample_brand_a", "계획 있습니다", "Sample reward 30,000 KRW", "https://brand.example/sample-a", "샘플 소개 문장입니다. 탈모 완화 샴푸 (made-up text).",
+      "인스타그램, 틱톡", "일본", "릴스", "#sample #ad", "샘플 브랜드명 언급", "자유롭게 촬영\n제품이 보이게", "브랜드 직접 발송", "", "https://brand.example/ref", "Sample views goal", "Sample extra request"],
+    ["2026. 12. 3 오후 3:30:00", "Sample shop B", "(sample contact, never read)", "방문형", "", "계획 없습니다", "", "", "샘플 방문 매장 소개 (made-up text).",
+      "Instagram, YouTube", "대만", "릴스, 스토리", "#sample", "", "", "", "Sample street 1, Seoul", "", "", ""]
+  ];
+  return { headers, rows };
+}
+
+module.exports = { payload, brandForms };

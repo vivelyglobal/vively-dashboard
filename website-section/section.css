@@ -366,3 +366,14 @@
   /* Most applications: the line under the handle carries both counts, so the columns do not get cut off */
   .wcr .wcr-top th:nth-child(2), .wcr .wcr-top td:nth-child(2), .wcr .wcr-top th:nth-child(3), .wcr .wcr-top td:nth-child(3) { display: none; }
 }
+
+/* brand forms: the staff-only summary above the editor, and the claim note under a field */
+.wb .wb-brief { margin: 0 0 24px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.wb .wb-brief h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.wb .wb-brief dl { margin: 0; display: grid; gap: 8px; }
+.wb .wb-brief dt { font-size: 12px; color: var(--text-3); }
+.wb .wb-brief dd { margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb .wb-brief li { overflow-wrap: anywhere; }
+.wb .wb-counsel { display: block; font-size: 12px; font-weight: 500; color: var(--text); border-left: 2px solid var(--critical); padding-left: 8px; }
+.wb-forms .q .side { flex-wrap: wrap; }
+@media (max-width: 640px) { .wb-forms.wb-queue .q { grid-template-columns: minmax(0, 1fr); } .wb-forms.wb-queue .q .side { justify-content: flex-start; } }
