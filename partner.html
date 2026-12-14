@@ -265,7 +265,7 @@ function render() {
           <td>${esc(r.visitDate || '—')}</td>
           <td>${esc(r.visitTime || '—')}</td>
           <td>${esc(r.headcount || '—')}</td>
-          <td>${esc(kmb(Number(r.followers) || 0))}</td>
+          <td>${esc(Number(r.followers) > 0 ? kmb(Number(r.followers)) : '–')}</td>
           <td>${safeHref(r.igUrl) ? `<a href="${esc(safeHref(r.igUrl))}" target="_blank" rel="noopener noreferrer">열기</a>` : '—'}</td>
           <td>${safeHref(r.contentUrl) ? `<a href="${esc(safeHref(r.contentUrl))}" target="_blank" rel="noopener noreferrer">보기</a>` : '—'}</td>
           <td class="wide">${esc(r.remark || '—')}</td>

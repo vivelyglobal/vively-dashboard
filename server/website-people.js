@@ -20,7 +20,16 @@ const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 
 const BRAND_STATUSES = ["pending", "approved", "rejected", "suspended"];
 /* the actions that change something */
-const DECISION_ACTIONS = ["decide", "brand-decide", "brand-suspend"];
+const DECISION_ACTIONS = ["decide", "team-details", "brand-decide", "brand-suspend"];
+
+/* what the team may fill in on an application: follower numbers and two handles, nothing
+   used to reach or identify the person. The website checks the handle format again. */
+const TEAM_COUNTS = ["instagramFollowers", "tiktokFollowers", "youtubeSubscribers"];
+const TEAM_HANDLES = ["tiktok", "youtube"];
+const TEAM_FIELDS = TEAM_COUNTS.concat(TEAM_HANDLES);
+const teamValueOk = (k, v) => v === null || (TEAM_COUNTS.indexOf(k) !== -1
+  ? Number.isInteger(v) && v >= 0 && v <= 1e9
+  : typeof v === "string" && v.trim() !== "" && v.length <= 200 && !/[<>"\s]/.test(v.trim()));
 
 /* Returns { ok: true, body } (what is sent on) or { ok: false }. */
 function parsePerson(raw) {
@@ -45,6 +54,13 @@ function parsePerson(raw) {
   if (raw.action === "decide" && only("applicationId", "decision", "expectedStatus") && id &&
       (raw.decision === "approved" || raw.decision === "rejected") && STATUSES.indexOf(raw.expectedStatus) !== -1) {
     return { ok: true, body: { action: raw.action, applicationId: raw.applicationId, decision: raw.decision, expectedStatus: raw.expectedStatus } };
+  }
+  if (raw.action === "team-details" && only("applicationId", "fields") && id && isObj(raw.fields)) {
+    const keys = Object.keys(raw.fields);
+    if (!keys.length || !keys.every((k) => TEAM_FIELDS.indexOf(k) !== -1 && teamValueOk(k, raw.fields[k]))) return { ok: false };
+    const fields = {};
+    keys.forEach((k) => { fields[k] = typeof raw.fields[k] === "string" ? raw.fields[k].trim() : raw.fields[k]; });
+    return { ok: true, body: { action: raw.action, applicationId: raw.applicationId, fields } };
   }
   if (raw.action === "brand-count" && only()) return { ok: true, body: { action: raw.action } };
   if (raw.action === "brands" && only("page", "status")) {
@@ -94,11 +110,22 @@ const formAnswers = (r) => (one(r.termsVersion, 40) ? {
   termsVersion: one(r.termsVersion, 40), termsAgreedAt: when(r.termsAgreedAt)
 } : {});
 
+/* follower numbers and handles, and which of them the team entered */
+const socials = (r) => ({
+  instagramFollowers: count(r.instagramFollowers), tiktokFollowers: count(r.tiktokFollowers), youtubeSubscribers: count(r.youtubeSubscribers),
+  tiktok: one(r.tiktok, 200), youtube: one(r.youtube, 200), teamFields: teamFields(r.teamFields)
+});
+const teamFields = (v) => TEAM_FIELDS.filter((f) => Array.isArray(v) && v.indexOf(f) !== -1);
+const teamEdits = (v) => TEAM_FIELDS.reduce((out, f) => {
+  if (isObj(v) && isObj(v[f])) out[f] = { by: one(v[f].by, 120), at: when(v[f].at) };
+  return out;
+}, {});
+
 /* one row of the approver's applications table: exactly its columns */
-const tableRow = (r) => Object.assign({
+const tableRow = (r) => Object.assign(socials(r), {
   id: hex(r.id), appliedAt: when(r.appliedAt), status: status(r.status), campaignRemoved: r.campaignRemoved === true, campaignTitle: one(r.campaignTitle, 150),
   fullName: one(r.fullName, 120), nationality: one(r.nationality, 100), visitDate: day(r.visitDate), visitTime: one(r.visitTime, 5),
-  instagram: one(r.instagram, 200), instagramFollowers: count(r.instagramFollowers), tiktok: one(r.tiktok, 100), youtube: one(r.youtube, 100),
+  instagram: one(r.instagram, 200),
   phone: one(r.phone, 40), email: one(r.email, 200), gender: one(r.gender, 40), contentType: one(r.contentType, 100), isTest: r.isTest === true
 }, formAnswers(r));
 
@@ -137,7 +164,7 @@ function shapePerson(action) {
       if (!isObj(a) || !hex(a.id)) throw new Error("shape");
       const answers = formAnswers(a);
       out.application = Object.assign(applicationRow(a), contact(a), { message: many(a.message, 2000), accountDeleted: a.accountDeleted === true },
-        answers, answers.termsVersion ? { gender: one(a.gender, 40), instagramFollowers: count(a.instagramFollowers) } : {});
+        answers, answers.termsVersion ? { gender: one(a.gender, 40) } : {}, socials(a), { teamEdits: teamEdits(a.teamEdits) });
     } else if (action === "creator") {
       const c = j.creator;
       if (!isObj(c) || !Array.isArray(c.applications)) throw new Error("shape");
@@ -149,6 +176,9 @@ function shapePerson(action) {
         joinedAt: when(c.joinedAt), marketingOptIn: c.marketingOptIn === true, isActive: c.isActive !== false,
         applications: c.applications.filter(isObj).slice(0, 100).map(applicationRow), applicationsTruncated: c.applicationsTruncated === true
       });
+    } else if (action === "team-details") {
+      if (!hex(j.id)) throw new Error("shape");
+      Object.assign(out, { id: j.id, changed: j.changed === true, fields: teamFields(j.fields) });
     } else if (action === "brand-count") {
       if (count(j.pending) === null) throw new Error("shape");
       out.pending = j.pending;
@@ -172,4 +202,4 @@ function shapePerson(action) {
   };
 }
 
-module.exports = { PATH, parsePerson, shapePerson, STATUSES, BRAND_STATUSES, DECISION_ACTIONS, signedFile };
+module.exports = { PATH, parsePerson, shapePerson, TEAM_FIELDS, STATUSES, BRAND_STATUSES, DECISION_ACTIONS, signedFile };

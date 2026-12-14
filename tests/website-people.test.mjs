@@ -287,3 +287,98 @@ test('a decision made here is reported to the brand list; a view is not', () => 
     assert.deepEqual(seen, [[AID, 'approved']]);
   } finally { server.close(); }
 }));
+
+/* ---- creator details the team fills in ("team-details") ----------------- */
+
+test('team details: approvers only, same origin, the five fields only, sent on signed; the answer is allow-listed', () => quiet(async () => {
+  const t = await boot({ answer: () => jsonRes({ ok: true, id: AID, changed: true, fields: ['instagramFollowers', 'tiktok', 'email'], secret: 'NEVER' }) });
+  try {
+    const body = { action: 'team-details', applicationId: AID, fields: { instagramFollowers: 5400, tiktok: ' sample_tt ', youtube: null } };
+    assert.equal((await t.person(body, { user: 'staff' })).status, 403);
+    assert.equal((await t.person(body, { origin: 'https://evil.example.invalid' })).status, 403);
+    for (const fields of [{}, { email: 'a@example.test' }, { phone: '1' }, { kakaoId: 'k' }, { fullName: 'n' }, { instagram: 'h' }, { instagramFollowers: -1 },
+      { instagramFollowers: '5' }, { tiktokFollowers: 1.5 }, { youtubeSubscribers: 2e9 }, { tiktok: '' }, { youtube: '<b>' }, { tiktok: { $ne: 1 } }, null, []]) {
+      assert.equal((await t.person({ action: 'team-details', applicationId: AID, fields })).status, 400, JSON.stringify(fields));
+    }
+    assert.equal(t.calls.length, 0, 'nothing reached the website');
+    const r = await t.person(body);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json, { ok: true, auditLogged: true, id: AID, changed: true, fields: ['instagramFollowers', 'tiktok'] });
+    assert.deepEqual(JSON.parse(t.calls[0].init.body), { action: 'team-details', applicationId: AID, fields: { instagramFollowers: 5400, tiktok: 'sample_tt', youtube: null } });
+    assert.ok(t.calls[0].init.headers['x-vively-approval-note'], 'signed like every other change');
+  } finally { t.close(); }
+}));
+
+test('team details: the list and the application keep the values and which the team entered', () => {
+  const shape = people.shapePerson('applications')({ ok: true, page: 1, pageSize: 25, total: 1, totalPages: 1,
+    items: [{ id: AID, instagramFollowers: 5400, tiktokFollowers: null, youtubeSubscribers: 0, youtube: 'chan', teamFields: ['instagramFollowers', 'youtubeSubscribers', 'email'] }] });
+  const row = shape.items[0];
+  assert.deepEqual([row.instagramFollowers, row.tiktokFollowers, row.youtubeSubscribers, row.youtube], [5400, null, 0, 'chan']);
+  assert.deepEqual(row.teamFields, ['instagramFollowers', 'youtubeSubscribers']);
+  /* an older application (no terms version) keeps its followers too */
+  const one = people.shapePerson('application')({ ok: true, application: Object.assign({}, RECORD, { instagramFollowers: 12, teamFields: ['instagramFollowers'],
+    teamEdits: { instagramFollowers: { by: APPROVER, at: '2026-12-15T00:00:00.000Z' }, email: { by: 'x' } } }) }).application;
+  assert.equal(one.instagramFollowers, 12);
+  assert.deepEqual(Object.keys(one.teamEdits), ['instagramFollowers']);
+});
+
+test('team details on screen: unknown is a dash, team values are marked and escaped, only changes are sent', () => {
+  const base = { instagramFollowers: 0, tiktokFollowers: null, youtubeSubscribers: 0, tiktok: 'old_tt', youtube: '', teamFields: ['youtubeSubscribers'] };
+  assert.equal(ui.followersCell(base), '–');
+  assert.match(ui.followersCell({ instagramFollowers: 5400, teamFields: ['instagramFollowers'] }), /^5,400 .*added by team/);
+  assert.equal(ui.teamText(base, 'youtubeSubscribers'), '0', 'a 0 the team entered is shown');
+  const html = ui.applicationHtml(Object.assign({}, RECORD, base, { tiktok: '<img src=x>', teamFields: ['tiktok'], teamEdits: { tiktok: { by: '<b>@x', at: '' } } }));
+  assert.ok(!html.includes('<img src=x>') && !html.includes('<b>@x'));
+  assert.match(html, /Edit followers and handles/);
+  const same = { instagramFollowers: '', tiktok: 'old_tt', tiktokFollowers: '', youtube: '', youtubeSubscribers: '0' };
+  assert.deepEqual(ui.teamChanges(base, same), { fields: {} });
+  assert.deepEqual(ui.teamChanges(base, Object.assign({}, same, { instagramFollowers: '5,400', tiktok: '', youtubeSubscribers: '' })),
+    { fields: { instagramFollowers: 5400, youtubeSubscribers: null } }, 'emptying the creator answer does nothing; emptying a team value removes it');
+  assert.match(ui.teamChanges(base, Object.assign({}, same, { tiktokFollowers: '1.2k' })).error, /whole number/);
+});
+
+/* the applicant row on the campaign page: campaign-team.js run against a small stand-in page */
+test('team details from a campaign applicant row: form opens, sends only the change, reads applicants again', async () => {
+  const vm = await import('node:vm');
+  const window = {}, fetches = [];
+  const row = { id: AID, instagram: '@sample', igUrl: '', fullName: 'Sample', status: 'pending', followers: 0, tiktok: '', youtube: '', tiktokFollowers: null,
+    youtubeSubscribers: null, teamFields: [], sent: true, canSend: true, brandChoice: 'none' };
+  const sandbox = { window, location: { pathname: '/campaign/cmp_x', origin: 'https://dash.example.invalid' }, navigator: {}, confirm: () => true, setTimeout,
+    encodeURIComponent, Date, Number, String, Object, Promise, Array, isNaN, RegExp, Math, JSON,
+    fetch: async (url, init) => {
+      fetches.push({ url: String(url), init: init || {} });
+      let j = { ok: true };
+      if (String(url) === '/api/website/status') j = { ok: true, edit: 'on', approver: true };
+      else if (/\/applicants$/.test(url)) {
+        const saved = fetches.some((f) => f.url === '/api/website/person');
+        j = { ok: true, rows: [Object.assign({}, row, saved ? { followers: 5400, teamFields: ['instagramFollowers'] } : {})] };
+      }
+      return { ok: true, status: 200, json: async () => j };
+    } };
+  vm.runInContext(fs.readFileSync(new URL('../campaign-team.js', import.meta.url), 'utf8'), vm.createContext(sandbox));
+  let html = '', handlers = {};
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const el = (key, attrs) => ({ addEventListener: (type, fn) => { handlers[key] = (value) => { if (value !== undefined) el.value = value; fn(); }; }, getAttribute: (a) => (attrs || {})[a], get value() { return el.value; }, focus() {}, select() {} });
+  const root = {
+    querySelector: (s) => (html.includes('id="' + s.slice(1) + '"') ? el(s) : null),
+    querySelectorAll: (s) => {
+      const name = s.slice(1, -1);
+      return [...html.matchAll(new RegExp(name + '="([^"]*)"', 'g'))].map((m) => el(name + '=' + m[1], { [name]: m[1] }));
+    }
+  };
+  const ctx = { esc, data: { campaign: { websiteCampaignId: CID, headcount: 1 }, selection: null }, safeUrl: () => '', icon: () => '', announce() {},
+    rerender: () => { html = window.VivelyTeam.applicantsHtml(ctx); handlers = {}; window.VivelyTeam.bindApplicants(root, ctx); } };
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  ctx.rerender(); await settle();
+  handlers['#apLoad'](); await settle();
+  assert.match(html, /data-label="Instagram followers">– <button[^>]*data-team=/);
+  handlers['data-team=' + AID]();
+  assert.match(html, /Creator details: @sample/);
+  handlers['data-td=instagramFollowers']('5400');
+  handlers['#tdSave'](); await settle();
+  const post = fetches.find((f) => f.url === '/api/website/person');
+  assert.deepEqual(JSON.parse(post.init.body), { action: 'team-details', applicationId: AID, fields: { instagramFollowers: 5400 } });
+  assert.ok(fetches.indexOf(post) < fetches.map((f) => f.url).lastIndexOf('/api/campaign-dash/cmp_x/applicants'), 'read again after saving');
+  assert.match(html, /5400 <span class="muted">added by team<\/span>/);
+  assert.ok(!html.includes('id="tdSave"'), 'the form closed');
+});
