@@ -18,9 +18,12 @@
        applications table and the Brands screens do, are for approvers only,
        and are never cached or stored in the browser.
 
-   The lists are paged by the website (25 a page), so every filter here is
-   one the website itself supports; nothing is filtered in the browser over
-   a partial list.
+   The lists are paged by the website (25 a page), so every filter on them is
+   one the website itself supports. Website creators is the exception: it
+   loads every page (50 a page, at most 20 pages), then searches, filters and
+   sorts in the browser, and says on screen when it covers only part of the
+   list. There it also matches each creator to our own database (DB.creators)
+   by Instagram handle. That view writes nothing.
 
    Loaded as a plain script before the dashboard's own. index.html calls
    WebsiteSection.panel / title / tabs / render. */
@@ -82,7 +85,7 @@
     per: 'month', showTest: false, seq: 0, mode: null, totals: {}, access: null, probing: false, lastProbe: 0,
     cache: {}, pending: {}, refs: [], edit: null, approver: false, sample: false,
     q: {
-      creators: { username: '', sort: 'joined_desc', page: 1 },
+      creators: { q: '', db: '', tier: '', cat: '', nat: '', apps: '', flag: '', key: 'joined', dir: -1 },
       applications: { campaignId: '', sort: 'created_desc', page: 1, tab: null },
       campaigns: { sort: 'created_desc', page: 1, tab: null },
       brands: { page: 1, tab: null }
@@ -170,6 +173,7 @@
     approval: 'Needs approval', review: 'Review', edit: 'Edit campaign', trash: 'Trash', application: 'Application', creator: 'Creator profile',
     brands: 'Brands', brand: 'Brand sign-up' };
   const TABS = {
+    creators: [['directory', 'List'], ['insights', 'Insights']],
     brands: [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['suspended', 'Suspended'], ['all', 'All']],
     applications: [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['done', 'Done'], ['applied', 'Applied'], ['under_review', 'Under review'], ['shortlisted', 'Shortlisted'],
       ['selected', 'Selected'], ['confirmed', 'Confirmed'], ['rejected', 'Rejected'], ['withdrawn', 'Withdrawn']],
@@ -644,33 +648,487 @@
     }));
   }
 
-  function renderCreators(view, mine) {
-    const st = S.q.creators;
-    listScreen(view, mine, {
-      name: 'creators', what: 'website creators', loading: 'Loading creators', noun: 'creators', state: st,
-      empty: '<b>No creators have registered yet</b><br>They appear here after the first sign-up on the website.',
-      noMatch: 'No creators match. Clear the search to see all.',
-      filtered: () => !!st.username.trim(),
-      head: '<div class="wb-pagehead"><p>People who registered on the website. The list holds no names, emails or phone numbers; open a creator to see the profile (approvers only). Our own sourced roster is the separate Creators section; the two are never merged.</p></div>',
-      controls: () => `<input type="search" data-f="username" placeholder="Username starts with" aria-label="Username starts with" value="${esc(st.username)}">
-        <select data-f="sort" aria-label="Sort">${options([['joined_desc', 'Newest first'], ['joined_asc', 'Oldest first'], ['username_asc', 'Username A to Z']], st.sort)}</select>
-        ${checkbox()}<button class="wb-btn ghost" data-wb="clear">Clear</button>`,
-      params: (hint) => {
-        const u = st.username.trim().toLowerCase();
-        if (u && !USERNAME_RE.test(u)) { hint.textContent = 'Usernames use lowercase letters, numbers, dots and underscores.'; return null; }
-        hint.textContent = S.showTest ? '' : 'Test accounts hidden.';
-        return Object.assign({ page: st.page, pageSize: PAGE_SIZE, sort: st.sort }, u ? { username: u } : {}, testParam());
-      },
-      table: (d) => `<div class="wb-tbl-wrap"><table class="wb-tbl"><thead><tr><th scope="col">Creator</th><th scope="col">Nationality</th><th scope="col">Residence</th><th scope="col">Joined</th><th scope="col">Active</th><th scope="col" class="num">Applications</th><th scope="col" class="num">Pending</th></tr></thead><tbody>${d.items.map((c) => `<tr>
-        <td class="t">${creatorHref(c.username) ? `<a href="${creatorHref(c.username)}"><b>${esc(c.username)}</b></a>` : `<b>${esc(c.username || '(no username)')}</b>`}${testTag(c.isTest)}</td><td>${esc(c.nationality) || '—'}</td><td>${esc(c.residence) || '—'}</td>
-        <td>${esc(fmtDate(c.joinedAt))}</td><td>${pill(ACTIVE_STATUS, c.activeStatus)}</td><td class="num">${num(c.applications.total)}</td><td class="num">${c.applications.total == null ? '—' : num(c.applications.byStatus.pending || 0)}</td></tr>`).join('')}</tbody></table></div>`,
-      wire: (wrap, run) => {
-        let t = null;
-        wrap.querySelector('[data-f="username"]').addEventListener('input', (e) => { st.username = e.target.value; reset(st); clearTimeout(t); t = setTimeout(() => run(false), 350); });
-        wrap.querySelector('[data-f="sort"]').addEventListener('change', (e) => { st.sort = e.target.value; reset(st); run(false); });
-        wrap.querySelector('[data-wb="clear"]').addEventListener('click', () => { st.username = ''; st.sort = 'joined_desc'; reset(st); wrap.querySelector('[data-f="username"]').value = ''; wrap.querySelector('[data-f="sort"]').value = 'joined_desc'; run(false); });
+  /* ------------------------------------------------------ website creators
+     The website pages this list (50 at most), so every page is loaded before
+     anything is searched or counted. Followers, tier, category, ER, average
+     views, campaigns, rating and flag come from our own database, matched by
+     Instagram handle here in the browser. No name, email or phone is read
+     from it, and nothing is written. */
+  const ROSTER_PAGE = 50;
+  const ROSTER_MAX_PAGES = 20;          /* 1,000 creators */
+  const ROSTER_MS = 3 * 60 * 1000;
+  const ROWS_SHOWN = 400;
+  const APPROVED_STATUSES = ['approved', 'selected', 'confirmed', 'done'];
+  const PENDING_STATUSES = ['pending', 'applied', 'under_review', 'shortlisted'];
+  const JOB_STATUSES = ['approved', 'confirmed', 'done'];   /* what counts as a campaign in "Campaigns per creator" */
+  const FLAG_RANK = { blocked: 3, caution: 2, preferred: 1 };
+  const FLAG_NAMES = [['preferred', 'Preferred'], ['caution', 'Caution'], ['blocked', 'Blacklisted']];
+  const TIER_NAMES = [['nano', 'Nano'], ['micro', 'Micro'], ['mid', 'Mid'], ['macro', 'Macro']];
+  const NOT_GIVEN = '(not given)';
+  const realName = (u) => !!u && u !== '[hidden]' && u !== '(no username)';
+
+  /* all pages of 50, one after another. null: the screen was left. A failed
+     first page is a failure; a later one keeps what already loaded and says so. */
+  async function loadRoster(fetchPage, alive, progress) {
+    const rows = [], seen = new Set();
+    let total = 0, totalPages = 1, failedPage = null, source = '';
+    for (let page = 1; page <= Math.min(totalPages, ROSTER_MAX_PAGES); page++) {
+      if (page > 1 && progress) progress(page, Math.min(totalPages, ROSTER_MAX_PAGES));
+      const res = await fetchPage(page);
+      if (alive && !alive()) return null;
+      if (!res.ok) {
+        if (page === 1) return { ok: false, res };
+        failedPage = page;
+        break;
       }
+      total = res.data.total; totalPages = res.data.totalPages; source = res.source;
+      /* a sign-up between two pages shifts rows down: the same name is kept once.
+         Blank or hidden names are different people and are never merged. */
+      res.data.items.forEach((r) => {
+        if (realName(r.username)) { if (seen.has(r.username)) return; seen.add(r.username); }
+        rows.push(r);
+      });
+    }
+    return { ok: true, rows, total, source, failedPage, complete: failedPage === null && totalPages <= ROSTER_MAX_PAGES };
+  }
+
+  const dbCreators = () => (typeof DB !== 'undefined' && DB && Array.isArray(DB.creators) ? DB.creators : []);
+
+  /* handle -> our record, Instagram (or no platform) only. Where a handle is in
+     the database twice, the flagged record wins, so a blacklist is never hidden. */
+  function dbIndex(creators, norm) {
+    const map = new Map();
+    const weight = (c) => (FLAG_RANK[c.flag] || 0) * 1e6 + (c.campaignsDone || 0);
+    creators.forEach((c) => {
+      if (c.platform && c.platform !== 'Instagram') return;
+      const k = norm(c.handle);
+      if (k && (!map.has(k) || weight(c) > weight(map.get(k)))) map.set(k, c);
     });
+    return map;
+  }
+
+  /* some imports filled "average views" from followers (x 0.6, or x 0.8 from
+     CSV). That is a guess, and it is not shown as a measurement. */
+  function estimatedViews(c) {
+    if (!c.avgViews) return false;
+    const f = c.followers || 0;
+    if (c.avgViews === Math.round(f * 0.6)) return true;
+    if (c.source === 'Imported CSV' && c.avgViews === Math.round(f * 0.8)) return true;
+    /* followers may have changed since the guess was made, so no ER and one of those imports is enough */
+    return !c.er && (c.source === 'Notion form' || c.source === 'Excel import');
+  }
+
+  /* one record per website row; null means "not known" and is never drawn as 0.
+     h: the dashboard's normHandle and tierOf */
+  function rosterRecords(rows, creators, h) {
+    const map = creators.length ? dbIndex(creators, h.norm) : null;
+    return rows.map((row) => {
+      const handle = realName(row.username) ? instagramHandle(row.username) : '';
+      const c = (map && handle && map.get(h.norm(handle))) || null;
+      const a = row.applications || {}, by = a.byStatus || {};
+      const total = a.total == null ? null : a.total;
+      const sum = (list) => (total === null ? null : list.reduce((n, k) => n + (by[k] || 0), 0));
+      const followers = c && c.followers > 0 ? c.followers : null;
+      return {
+        username: row.username || '', handle, isTest: !!row.isTest, activeStatus: row.activeStatus,
+        nationality: row.nationality || '', residence: row.residence || '', joined: row.joinedAt || '',
+        checked: !!map, matched: !!c, id: c ? c.id : '',
+        followers, tier: followers ? (c.tier || h.tierOf(followers).id) : '',
+        categories: c ? (c.categories || []) : [],
+        er: c && +c.er > 0 ? +c.er : null,
+        avgViews: c && c.avgViews > 0 && !estimatedViews(c) ? c.avgViews : null,
+        campaigns: c ? (c.campaignsDone || 0) : null,
+        rating: c && c.reliability ? c.reliability : null,
+        flag: c && FLAG_RANK[c.flag] ? c.flag : '', flagReason: c ? (c.flagReason || '') : '',
+        total, approved: sum(APPROVED_STATUSES), pending: sum(PENDING_STATUSES), jobs: sum(JOB_STATUSES)
+      };
+    });
+  }
+
+  function filterRecords(list, f) {
+    const terms = String(f.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return list.filter((r) => {
+      /* the database filters mean nothing when the database is not loaded */
+      if (r.checked) {
+        if (f.db === 'in' && !r.matched) return false;
+        if (f.db === 'out' && r.matched) return false;
+        if (f.tier && r.tier !== f.tier) return false;
+        if (f.cat && r.categories.indexOf(f.cat) === -1) return false;
+        if (f.flag && r.flag !== f.flag) return false;
+      }
+      if (f.nat && (f.nat === NOT_GIVEN ? r.nationality : r.nationality.toLowerCase() !== f.nat)) return false;
+      if (f.apps === 'applied' && !(r.total > 0)) return false;
+      if (f.apps === 'pending' && !(r.pending > 0)) return false;
+      if (f.apps === 'approved' && !(r.approved > 0)) return false;
+      if (f.apps === 'never' && r.total !== 0) return false;
+      if (!terms.length) return true;
+      const hay = (r.username + ' ' + r.nationality + ' ' + r.residence + ' ' + r.categories.join(' ')).toLowerCase();
+      return terms.every((t) => hay.indexOf(t) !== -1);
+    });
+  }
+
+  const SORT_VALUE = {
+    handle: (r) => r.username, nationality: (r) => r.nationality, residence: (r) => r.residence, joined: (r) => r.joined,
+    followers: (r) => r.followers, er: (r) => r.er, avgViews: (r) => r.avgViews, campaigns: (r) => r.campaigns,
+    rating: (r) => r.rating, total: (r) => r.total, approved: (r) => r.approved, pending: (r) => r.pending
+  };
+  /* sorter is the dashboard's sortTable; unknown values stay at the bottom either way round */
+  function sortRecords(list, key, dir, sorter) {
+    const value = SORT_VALUE[key] || SORT_VALUE.joined;
+    const known = [], unknown = [];
+    list.forEach((r) => { const v = value(r); (v === null || v === '' ? unknown : known).push(r); });
+    return sorter(known, value, dir).concat(unknown);
+  }
+
+  /* the last six months of sign-ups. Rows arrive newest first, so when only part
+     of the list is loaded, the oldest month reached (and earlier) is left out. */
+  function signupMonths(shown, loaded, complete, today) {
+    const y = +today.slice(0, 4), m = +today.slice(5, 7);
+    let keys = [];
+    for (let i = 5; i >= 0; i--) keys.push(new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
+    if (!complete) {
+      const oldest = loaded.map((r) => r.joined.slice(0, 7)).filter(Boolean).sort()[0];
+      keys = oldest ? keys.filter((k) => k > oldest) : [];
+    }
+    return keys.map((k) => ({ month: k, count: shown.filter((r) => r.joined.slice(0, 7) === k).length }));
+  }
+
+  /* nationality and residence are typed text: group without regard to case */
+  function nationalityGroups(list, field) {
+    const map = new Map();
+    let none = 0;
+    list.forEach((r) => {
+      const v = r[field];
+      if (!v) { none++; return; }
+      const k = v.toLowerCase();
+      if (!map.has(k)) map.set(k, { key: k, label: v, value: 0 });
+      map.get(k).value++;
+    });
+    return { groups: [...map.values()].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label)), none };
+  }
+
+  /* -- drawing: the dashboard's own cells and pills -- */
+  const DASHED = '<span class="wcr-none">—</span>';
+  const orDash = (v, fmt) => (v === null || v === '' ? DASHED : fmt(v));
+  const shortNum = (n) => (typeof kmb === 'function' ? kmb(n) : String(n));
+  const percent = (n) => (typeof erPct === 'function' ? erPct(n) : n + '%');
+  const tierTag = (t) => (typeof tierPill === 'function' ? tierPill(t) : esc(t));
+  const flagTag = (f) => (typeof flagPill === 'function' ? flagPill(f) : esc(f));
+  const plural = (n, word) => num(n) + ' ' + word + (n === 1 ? '' : 's');
+  const stars = (v) => '★ ' + esc(v);
+
+  /* the dashboard's "who" cell, with the handle as a link to the website profile.
+     The database name is deliberately not used. */
+  function whoCell(r) {
+    const href = realName(r.username) ? creatorHref(r.username) : '';
+    const name = esc(r.username || '(no username)');
+    const av = typeof avatarHtml === 'function' ? avatarHtml(r.handle || '?') : '';
+    const mark = typeof flagMark === 'function' ? flagMark({ flag: r.flag, flagReason: r.flagReason }) : '';
+    const sub = !r.checked ? 'Database not loaded' : !r.matched ? 'Not in database'
+      : (r.followers ? shortNum(r.followers) + ' · ' : '') + 'handle match';
+    return `<div class="who">${av}<div style="min-width:0"><div class="h">${href ? `<a href="${href}" title="${name}">${name}</a>` : name}${mark}${r.isTest ? ' <span class="tag">Test</span>' : ''}</div><div class="s">${esc(sub)}</div>${r.total === null ? '' : `<div class="s wcr-phone">${plural(r.total, 'application')}${r.approved ? ', ' + num(r.approved) + ' approved' : ''}${r.pending ? ', ' + num(r.pending) + ' pending' : ''}</div>`}</div></div>`;
+  }
+
+  /* [header, sort key, numeric, cell] */
+  const ROSTER_COLUMNS = [
+    ['Creator', 'handle', 0, whoCell],
+    ['Flag', '', 0, (r) => (r.flag && flagTag(r.flag)) || DASHED],
+    ['Applications', 'total', 1, (r) => orDash(r.total, num)],
+    ['Approved', 'approved', 1, (r) => orDash(r.approved, num)],
+    ['Pending', 'pending', 1, (r) => orDash(r.pending, num)],
+    ['Joined', 'joined', 0, (r) => esc(fmtDate(r.joined))],
+    ['Tier', '', 0, (r) => (r.tier ? tierTag(r.tier) : DASHED)],
+    ['Category', '', 0, (r) => r.categories.slice(0, 2).map((x) => `<span class="tag">${esc(x)}</span>`).join(' ') || DASHED],
+    ['Nationality', 'nationality', 0, (r) => esc(r.nationality) || DASHED],
+    ['Residence', 'residence', 0, (r) => esc(r.residence) || DASHED],
+    ['Followers', 'followers', 1, (r) => orDash(r.followers, num)],
+    ['ER', 'er', 1, (r) => orDash(r.er, percent)],
+    ['Avg views', 'avgViews', 1, (r) => orDash(r.avgViews, shortNum)],
+    ['Campaigns', 'campaigns', 1, (r) => orDash(r.campaigns, num)],
+    ['Rating', 'rating', 1, (r) => orDash(r.rating, stars)]
+  ];
+  const linksCell = (r) => (r.matched ? `<button type="button" class="btn xs" data-db="${esc(r.id)}" aria-label="Open database profile of ${esc(r.username)}">Database</button> ` : '') +
+    (r.handle ? `<a class="btn xs" href="${IG_BASE}${esc(r.handle)}/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open @${esc(r.handle)} on Instagram, new tab">Instagram</a>` : '');
+
+  function rosterTable(list, sortKey, dir) {
+    /* "Active" comes back only if the website ever records it */
+    const tracked = list.some((r) => r.activeStatus && r.activeStatus !== 'not tracked yet');
+    const cols = tracked ? ROSTER_COLUMNS.concat([['Active', '', 0, (r) => esc((ACTIVE_STATUS[r.activeStatus] || ['—'])[0])]]) : ROSTER_COLUMNS;
+    const head = cols.map(([label, key, isNum]) => {
+      const cls = isNum ? ' class="num"' : '';
+      if (!key) return `<th scope="col"${cls}>${label}</th>`;
+      const on = key === sortKey;
+      return `<th scope="col"${cls}${on ? ` aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${key}">${label}${on ? ` <span class="sort-ind" aria-hidden="true">${dir > 0 ? '▲' : '▼'}</span>` : ''}</button></th>`;
+    }).join('') + '<th scope="col"><span class="sr-only">Links</span></th>';
+    const body = list.slice(0, ROWS_SHOWN).map((r) => {
+      const href = realName(r.username) ? creatorHref(r.username) : '';
+      const cls = [href ? 'clickable' : '', r.flag === 'blocked' ? 'blocked-row' : r.flag === 'preferred' ? 'preferred-row' : ''].filter(Boolean).join(' ');
+      return `<tr class="${cls}"${href ? ` data-open="${href}"` : ''}>${cols.map((c) => `<td${c[2] ? ' class="num"' : ''}>${c[3](r)}</td>`).join('')}<td class="wcr-links">${linksCell(r)}</td></tr>`;
+    }).join('') || `<tr><td colspan="${cols.length + 1}"><div class="empty">No creators match those filters.<br><button type="button" class="btn sm" data-wcr="reset">Reset</button></div></td></tr>`;
+    return `<div class="card" style="padding:0"><div class="tbl-wrap" style="max-height:62vh;overflow-y:auto" tabindex="0" role="region" aria-label="Website creators table, scrolls sideways"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div>` +
+      (list.length > ROWS_SHOWN ? `<p class="card-sub">Showing the first ${num(ROWS_SHOWN)} of ${num(list.length)}. Use the filters to narrow the list.</p>` : '');
+  }
+
+  /* a ring with the total in the middle, its key, and the same numbers as a
+     table. Labels can be typed by creators, so everything is escaped here. */
+  function donutHtml(parts, total, unit, what) {
+    if (!total) return '<div class="empty">Nothing to show for these filters.</div>';
+    const live = parts.filter((p) => p.value > 0);
+    const r = 60, round = 2 * Math.PI * r;
+    let at = 0;
+    const arcs = live.map((p) => {
+      const len = p.value / total * round;
+      const arc = `<circle class="wcr-seg ${p.cls}" cx="80" cy="80" r="${r}" stroke-dasharray="${Math.max(1, len - (live.length > 1 ? 2 : 0)).toFixed(2)} ${round.toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 80 80)"><title>${esc(p.label)}: ${num(p.value)}, ${share(p.value, total)}</title></circle>`;
+      at += len;
+      return arc;
+    }).join('');
+    return `<div class="wcr-donut"><svg viewBox="0 0 160 160" role="img" aria-label="${esc(what + ': ' + parts.map((p) => p.label + ' ' + p.value).join(', '))}">${arcs}<text class="wcr-total" x="80" y="82" text-anchor="middle">${num(total)}</text><text class="wcr-unit" x="80" y="100" text-anchor="middle">${esc(total === 1 ? unit.replace(/s$/, '') : unit)}</text></svg>
+      <ul class="wcr-key">${parts.map((p) => `<li><i class="${p.cls}" aria-hidden="true"></i><span>${esc(p.label)}</span><span class="n"><b>${num(p.value)}</b> ${share(p.value, total)}</span></li>`).join('')}</ul></div>
+      <details class="wcr-astable"><summary>View as table</summary><div class="tbl-wrap"><table class="tbl" aria-label="${esc(what)}"><thead><tr><th scope="col">Group</th><th scope="col" class="num">Creators</th><th scope="col" class="num">Share</th></tr></thead><tbody>${parts.map((p) => `<tr><td>${esc(p.label)}</td><td class="num">${num(p.value)}</td><td class="num">${share(p.value, total)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  }
+
+  /* top five places, the rest together, and "Not given" on its own */
+  function placeParts(g) {
+    const parts = g.groups.slice(0, 5).map((x, i) => ({ label: x.label, value: x.value, cls: 'wcr-c' + i }));
+    const other = g.groups.slice(5).reduce((n, x) => n + x.value, 0);
+    if (other) parts.push({ label: 'Other', value: other, cls: 'wcr-other' });
+    if (g.none) parts.push({ label: 'Not given', value: g.none, cls: 'wcr-nil' });
+    return parts;
+  }
+
+  /* website campaigns per creator: applications that got through, never ones only sent */
+  function jobBuckets(list) {
+    const known = list.filter((r) => r.jobs !== null);
+    const count = (test) => known.filter((r) => test(r.jobs)).length;
+    return {
+      known: known.length, unknown: list.length - known.length, some: count((n) => n > 0),
+      parts: [['0', (n) => n === 0, 'wcr-nil'], ['1', (n) => n === 1, 'wcr-c0'], ['2', (n) => n === 2, 'wcr-c1'], ['3+', (n) => n >= 3, 'wcr-c2']]
+        .map(([label, test, cls]) => ({ label: label === '1' ? '1 campaign' : label + ' campaigns', value: count(test), cls }))
+    };
+  }
+
+  /* DAU and MAU come from the website's overview (activeCreators). Not tracked
+     is said in words and is never a 0; a failed load is not "not tracked". */
+  function activeFigures(res) {
+    const sample = res && res.source === 'sample' ? ' (sample)' : '';
+    const card = (label, value, foot, words) => ({ label: label + sample, value, foot, words: !!words });
+    const labels = ['DAU (last 24 hours)', 'MAU (last 30 days)', 'DAU / MAU'];
+    if (!res) return labels.map((l) => card(l, '—', 'Loading'));
+    if (!res.ok) return labels.map((l) => card(l, '—', 'Could not load. Press Refresh to try again.'));
+    const a = res.data.activeCreators || {};
+    const day = a.last24h == null ? null : a.last24h, month = a.last30d == null ? null : a.last30d;
+    const untracked = (l) => card(l, 'Not tracked yet', 'The website does not record sign-ins yet', true);
+    return [
+      day === null ? untracked(labels[0]) : card(labels[0], num(day), 'Creators seen'),
+      month === null ? untracked(labels[1]) : card(labels[1], num(month), 'Creators seen'),
+      day === null || month === null ? untracked(labels[2])
+        : month === 0 ? card(labels[2], '—', 'No creators seen in 30 days')
+          : card(labels[2], share(day, month), 'Share of monthly creators seen in the last day')
+    ];
+  }
+
+  function drawInsights(box, list, roster, records) {
+    const checked = records.some((r) => r.checked);
+    const matched = list.filter((r) => r.matched);
+    const applied = list.filter((r) => r.total > 0);
+    const waiting = list.filter((r) => r.pending > 0);
+    const sum = (k) => list.reduce((n, r) => n + (r[k] || 0), 0);
+    const months = signupMonths(list, records, roster.complete, koreaToday());
+    /* the month in progress is never compared */
+    let change = 'Monthly change not available';
+    if (months.length >= 3) {
+      const last = months[months.length - 2], before = months[months.length - 3];
+      const word = last.count > before.count ? 'up from ' + num(before.count) + ' in ' : last.count < before.count ? 'down from ' + num(before.count) + ' in ' : 'the same as ';
+      change = monthName(last.month) + ': ' + num(last.count) + ' joined, ' + word + monthName(before.month);
+    }
+    const stat = (label, value, foot) => root.statCard(label, value, { foot: esc(foot) });
+    const panel = (title, sub, id) => `<div class="card"><div class="card-head"><h3>${title}</h3></div>${sub ? `<p class="card-sub">${esc(sub)}</p>` : ''}<div data-chart="${id}" style="margin-top:12px"></div></div>`;
+    const nat = nationalityGroups(list, 'nationality'), res = nationalityGroups(list, 'residence');
+    const typed = (g) => 'As typed by creators' + (g.groups.length > 5 ? '. Top 5, the rest under Other' : '');
+    const jobs = jobBuckets(list);
+    const tiered = matched.filter((r) => r.tier);
+    box.innerHTML = `<p class="card-sub">Based on ${plural(list.length, 'creator')} matching your filters.${roster.complete ? '' : ` Loaded ${num(records.length)} of ${num(roster.total)}.`}</p>
+      <div class="grid g4" style="margin-bottom:16px">
+        ${stat('Website creators', num(list.length), change)}
+        ${stat('Handle matches', checked ? num(matched.length) : '—', checked ? (list.length ? share(matched.length, list.length) + ' of these creators, not verified' : 'No creators match') : 'Database not loaded')}
+        ${stat('Applied at least once', num(applied.length), plural(sum('total'), 'application') + ', ' + num(sum('approved')) + ' approved')}
+        ${stat('Waiting for a decision', num(waiting.length), plural(sum('pending'), 'application') + ' pending')}
+      </div>
+      <div class="grid g3" data-chart="active" style="margin-bottom:8px"></div>
+      <p class="card-sub">Activity covers all website creators. The filters above do not change it.</p>
+      <div class="card" style="margin-bottom:16px"><div class="card-head"><h3>New sign-ups by month</h3></div><p class="card-sub">This month is not finished.</p><div data-chart="months"></div></div>
+      <div class="grid g2">${panel('By nationality', typed(nat), 'nat')}${panel('By residence', typed(res), 'res')}</div>
+      <div class="grid g2" style="margin-top:16px">${panel('Campaigns per creator', 'Counts applications that were approved, confirmed or done. Applying alone does not count.', 'jobs')}<div class="wcr-stack">${panel('Database match', '', 'match')}${panel('Tier', 'Matched creators with a follower count (' + num(tiered.length) + ')', 'tier')}</div></div>
+      <div style="margin-top:16px">${panel('Top categories', 'Matched creators only. A creator can sit in several.', 'cat')}</div>
+      <div class="card" style="margin-top:16px"><div class="card-head"><h3>Most applications</h3></div><div data-chart="top" class="tbl-wrap"></div></div>`;
+    const at = (id) => box.querySelector(`[data-chart="${id}"]`);
+    const empty = (id, text) => { at(id).innerHTML = `<div class="empty">${esc(text)}</div>`; };
+    if (!months.length) empty('months', 'Not enough of the list is loaded to count a whole month.');
+    else root.lineChart(at('months'), { title: 'New website sign-ups by month', labels: months.map((x) => x.month), labelFormat: monthName, fit: true,
+      format: (v) => (Number.isInteger(v) ? num(v) : ''), series: [{ name: 'Sign-ups', values: months.map((x) => x.count), area: true }] });
+    const active = (res) => {
+      const el = at('active');
+      if (el && el.isConnected) el.innerHTML = activeFigures(res).map((f) => root.statCard(f.label, f.words ? `<span class="wcr-words">${esc(f.value)}</span>` : esc(f.value), { foot: esc(f.foot) })).join('');
+    };
+    const kept = fresh('overview', testParam());
+    active(kept);
+    if (!kept) {
+      const el = at('active');
+      get('overview', testParam()).then((res) => { if (at('active') === el) active(res); });
+    }
+    at('nat').innerHTML = donutHtml(placeParts(nat), list.length, 'creators', 'Creators by nationality');
+    at('res').innerHTML = donutHtml(placeParts(res), list.length, 'creators', 'Creators by residence');
+    at('jobs').innerHTML = (jobs.known ? `<p class="wcr-some"><b>${share(jobs.some, jobs.known)}</b> have at least one (${num(jobs.some)} of ${num(jobs.known)})</p>` : '') +
+      donutHtml(jobs.parts, jobs.known, 'creators', 'Campaigns per creator') +
+      (jobs.unknown ? `<p class="card-sub">${plural(jobs.unknown, 'creator')} left out: application counts not available.</p>` : '');
+    const bars = (id, rows, head) => {
+      if (!rows.length) return empty(id, 'Nothing to show for these filters.');
+      root.barsH(at(id), rows.map((r) => ({ label: r.label, value: r.value, color: 'var(--s1)' })), { labelHead: head, valueHead: 'Creators', format: num, barH: 16, labelWidth: '110px' });
+    };
+    const split = (id, parts, head) => root.splitBar(at(id), parts.map(([label, value, color], i) => ({ label, value, color: color || SERIES_HEX[[0, 2, 4, 3][i]] })), { labelHead: head });
+    if (checked) split('match', [['Handle match', matched.length], ['No match', list.length - matched.length, 'var(--wcr-nil)']], 'Match');
+    else empty('match', 'Our creator database is not loaded.');
+    const none = checked ? 'None of these creators is in our database yet.' : 'Our creator database is not loaded.';
+    if (!matched.length) { empty('tier', none); empty('cat', none); }
+    else {
+      if (tiered.length) split('tier', TIER_NAMES.map(([id, label]) => [label, tiered.filter((r) => r.tier === id).length]), 'Tier');
+      else empty('tier', 'No matched creator has a follower count.');
+      const cats = new Map();
+      matched.forEach((r) => r.categories.forEach((k) => cats.set(k, (cats.get(k) || 0) + 1)));
+      if (cats.size) bars('cat', [...cats].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value]) => ({ label, value })), 'Category');
+      else empty('cat', 'No matched creator has a category.');
+    }
+    const top = applied.slice().sort((a, b) => b.total - a.total).slice(0, 8);
+    if (!top.length) empty('top', 'Nobody in this selection has applied yet.');
+    else at('top').innerHTML = `<table class="tbl wcr-top"><thead><tr><th>Creator</th><th class="num">Applications</th><th class="num">Approved</th><th>Tier</th><th class="num">Rating</th></tr></thead><tbody>${top.map((r) =>
+      `<tr><td>${whoCell(r)}</td><td class="num">${num(r.total)}</td><td class="num">${orDash(r.approved, num)}</td><td>${r.tier ? tierTag(r.tier) : DASHED}</td><td class="num">${orDash(r.rating, stars)}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  const ABOUT_CREATORS = `<div class="wb"><details class="about"><summary>About these numbers</summary><ul>
+    <li>Followers, tier, category, ER, average views, campaigns and rating are what our database last saved. They are not live from Instagram.</li>
+    <li>Matching uses the Instagram handle the creator typed, and nothing checks that the account is theirs. A match can show another person's flag, rating and followers. A flagged creator can avoid the flag by typing a different handle.</li>
+    <li>"Not in database" means no Instagram creator in our database has that handle.</li>
+    <li>Approved includes approved, selected, confirmed and done. Pending includes pending, applied, under review and shortlisted.</li>
+    <li>Average views that were only estimated from followers are shown as "—".</li>
+    <li>Campaigns per creator counts website applications that were approved, confirmed or done. It is not the "Campaigns" column, which counts our database's published work.</li>
+    <li>DAU is creators the website saw in the last 24 hours, MAU in the last 30 days. Until the website records sign-ins they say "Not tracked yet".</li></ul></details></div>`;
+
+  function renderCreators(view, mine, tab) {
+    const st = S.q.creators;
+    const insights = tab === 'insights';
+    const dbOn = dbCreators().length > 0;
+    const select = (key, id, label, list, needsDb) => `<div class="field"><label for="${id}">${label}</label><select id="${id}" data-f="${key}"${needsDb && !dbOn ? ' disabled' : ''}>${options(list, st[key])}</select></div>`;
+    const categories = typeof CATEGORIES !== 'undefined' ? CATEGORIES : [];
+    view.innerHTML = `<div class="wcr">
+      <p class="card-sub">People who registered on the website. Followers, tier, ER, rating and flag come from our creator database, matched by Instagram handle.</p>
+      <div class="wb"><p class="wb-note warn" role="note"><b>Matches are not verified.</b> They use the handle the creator typed, so the flag, rating and followers may not belong to this person. Check before you approve someone.</p></div>
+      <div class="card" style="margin-bottom:14px"><div class="inline-fields">
+        <div class="field wcr-q"><label for="wcQ">Search</label><input type="text" id="wcQ" value="${esc(st.q)}" placeholder="handle, nationality, category…"></div>
+        ${select('db', 'wcDb', 'Database', [['', 'All creators'], ['in', 'Handle match'], ['out', 'No handle match']], true)}
+        ${select('tier', 'wcTier', 'Tier', [['', 'Any tier']].concat(TIER_NAMES), true)}
+        ${select('cat', 'wcCat', 'Category', [['', 'Any category']].concat(categories.map((c) => [c, c])), true)}
+        ${select('nat', 'wcNat', 'Nationality', [['', 'Any nationality']], false)}
+        ${select('apps', 'wcApps', 'Applications', [['', 'Any'], ['applied', 'Has applied'], ['pending', 'Has pending'], ['approved', 'Has approved'], ['never', 'Never applied']], false)}
+        ${select('flag', 'wcFlag', 'Flag', [['', 'Any flag']].concat(FLAG_NAMES), true)}
+        <button type="button" class="btn sm" id="wcReset">Reset</button>
+        <button type="button" class="btn sm" id="wcRefresh">Refresh</button>
+        <label class="wcr-check"><input type="checkbox" data-wb="showTest" ${S.showTest ? 'checked' : ''}> Include test accounts</label>
+      </div></div>
+      <div class="wb" data-wcr="notes"></div>
+      <p class="card-sub" role="status" data-wcr="count"></p>
+      <div data-wcr="body"></div>
+      ${ABOUT_CREATORS}</div>`;
+
+    const q = (sel) => view.querySelector(sel);
+    const body = q('[data-wcr="body"]'), notes = q('[data-wcr="notes"]'), count = q('[data-wcr="count"]');
+    const wrapped = (html) => '<div class="wb">' + html + '</div>';
+    let roster = null, records = [], turn = 0, timer = null;
+
+    /* the table or the charts only: the filter card stays, so typing is not interrupted */
+    function paint() {
+      if (!roster || !body.isConnected) return;
+      const list = filterRecords(records, st);
+      const checked = records.some((r) => r.checked);
+      count.textContent = !records.length ? '' : num(list.length) + ' of ' + num(records.length) + (roster.complete ? '' : ' loaded') + ' website creators' +
+        (checked ? ' · ' + num(list.filter((r) => r.matched).length) + (list.filter((r) => r.matched).length === 1 ? ' handle match' : ' handle matches') : '') + (S.showTest ? '' : ' · Test accounts hidden');
+      if (!records.length) {
+        body.innerHTML = wrapped('<div class="wb-empty"><b>No creators have registered yet</b><br>They appear here after the first sign-up on the website.</div>');
+        return;
+      }
+      if (insights) { body.innerHTML = ''; return drawInsights(body, list, roster, records); }
+      body.innerHTML = rosterTable(sortRecords(list, st.key, st.dir, sortTable), st.key, st.dir);
+      body.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => {
+        const k = b.dataset.sort;
+        const text = k === 'handle' || k === 'nationality' || k === 'residence';
+        st.dir = st.key === k ? -st.dir : (text ? 1 : -1);
+        st.key = k;
+        paint();
+        const again = body.querySelector(`[data-sort="${k}"]`);
+        if (again) again.focus();
+      }));
+      body.querySelectorAll('[data-db]').forEach((b) => b.addEventListener('click', () => root.showCreator(b.dataset.db)));
+      body.querySelectorAll('[data-open]').forEach((tr) => tr.addEventListener('click', (e) => {
+        if (e.target.closest('a, button') || String(root.getSelection ? root.getSelection() : '')) return;
+        location.hash = tr.dataset.open;
+      }));
+      const r = body.querySelector('[data-wcr="reset"]');
+      if (r) r.addEventListener('click', clearFilters);
+    }
+
+    function draw(got) {
+      roster = got;
+      records = rosterRecords(got.rows, dbCreators(), { norm: typeof normHandle === 'function' ? normHandle : null, tierOf: typeof tierOf === 'function' ? tierOf : null });
+      const nat = nationalityGroups(records, 'nationality');
+      const list = [['', 'Any nationality']].concat(nat.groups.slice().sort((a, b) => a.label.localeCompare(b.label)).map((g) => [g.key, g.label]), nat.none ? [[NOT_GIVEN, 'Not given']] : []);
+      if (!list.some((o) => o[0] === st.nat)) st.nat = '';
+      q('#wcNat').innerHTML = options(list, st.nat);
+      let html = sampleNote(got);
+      if (!dbOn) html += '<p class="wb-note info" role="note">Our creator database is not loaded, so nothing can be matched. This does not mean these creators are new.</p>';
+      if (got.failedPage) html += `<div class="wb-note warn" role="alert">Showing ${num(got.rows.length)} of ${num(got.total)} creators. The rest could not load, so search, filters and Insights cover only these. <button type="button" class="wb-btn xs" data-wb="retry">Try again</button></div>`;
+      else if (!got.complete) html += `<p class="wb-note warn" role="note">Showing the newest ${num(got.rows.length)} of ${num(got.total)} creators. Search, filters, sorting and Insights cover only these.</p>`;
+      notes.innerHTML = html;
+      const again = notes.querySelector('[data-wb="retry"]');
+      if (again) again.addEventListener('click', () => load(true));
+      paint();
+    }
+
+    function load(force) {
+      const me = ++turn, includeTest = S.showTest;
+      const kept = S.roster;
+      if (!force && kept && kept.includeTest === includeTest && Date.now() - kept.at < ROSTER_MS) return draw(kept);
+      roster = null; S.roster = null; count.textContent = ''; notes.innerHTML = '';
+      if (force) delete S.cache[keyOf('overview', buildQuery(testParam()))];
+      body.innerHTML = wrapped(skeleton('Loading creators'));
+      return loadRoster(
+        (page) => get('creators', Object.assign({ page, pageSize: ROSTER_PAGE, sort: 'joined_desc' }, testParam()), force),
+        () => me === turn && mine === S.seq && view.isConnected,
+        (page, pages) => { body.innerHTML = wrapped(skeleton('Loading creators, page ' + page + ' of ' + pages)); }
+      ).then((got) => {
+        if (!got) return;
+        if (!got.ok) {
+          body.innerHTML = wrapped(errorHtml('website creators', got.res));
+          body.querySelector('[data-wb="retry"]').addEventListener('click', () => load(true));
+          return;
+        }
+        got.includeTest = includeTest; got.at = Date.now();
+        S.roster = got;
+        draw(got);
+      });
+    }
+
+    function clearFilters() {
+      clearTimeout(timer);
+      ['q', 'db', 'tier', 'cat', 'nat', 'apps', 'flag'].forEach((k) => { st[k] = ''; });
+      q('#wcQ').value = '';
+      view.querySelectorAll('select[data-f]').forEach((x) => { x.value = ''; });
+      paint();
+    }
+    view.querySelectorAll('select[data-f]').forEach((x) => x.addEventListener('change', () => { st[x.dataset.f] = x.value; paint(); }));
+    q('#wcQ').addEventListener('input', (e) => { st.q = e.target.value; clearTimeout(timer); timer = setTimeout(paint, 140); });
+    q('#wcReset').addEventListener('click', clearFilters);
+    q('#wcRefresh').addEventListener('click', () => load(true));
+    q('[data-wb="showTest"]').addEventListener('change', (e) => { S.showTest = e.target.checked; load(false); });
+    return load(false);
   }
 
   /* approvers get the full table (personal data, gated route); everyone else
@@ -1238,7 +1696,7 @@
       return;
     }
     if (item === 'overview') return renderOverview(view, mine);
-    if (item === 'creators') return renderCreators(view, mine);
+    if (item === 'creators') return renderCreators(view, mine, tab || 'directory');
     if (item === 'applications') return renderApplications(view, mine, tab || 'all');
     if (item === 'campaigns') return renderCampaigns(view, mine, tab || 'all');
     if (item === 'campaign') return renderControl(view, mine, tab);
@@ -1251,9 +1709,9 @@
   }
 
   /* the editor calls this after a change, so lists do not show an old copy */
-  function bust() { S.cache = {}; S.totals = {}; S.brandAsked = 0; }
+  function bust() { S.cache = {}; S.totals = {}; S.roster = null; S.brandAsked = 0; }
 
-  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel } };
+  const api = { bust,  render, panel, title, tabs, allowed, _t: { ROUTE_OK,  chartPoints, monthChange, share, trendPoints, monthCard, activeCard, nationalityBody, radarBody, donutBody, halfBody, overviewHtml, fmtDate, fmtShort, monthName, esc, niceMax, buildQuery, TABS, CAMPAIGN_STATUS, APPLICATION_STATUS, USERNAME_RE, timeLeft, spotsLeft, hiddenNote, instagramHandle, instagramLink, applicationHtml, creatorHtml, fmtWhen, decidedText, keepFor, REMOVABLE, COLUMNS, tableHtml, tsv, tsvCell, safeHttps, BRAND_COLUMNS, brandTableHtml, brandHtml, brandDecidedText, panel, ROSTER_PAGE, ROSTER_MAX_PAGES, loadRoster, dbIndex, rosterRecords, filterRecords, sortRecords, estimatedViews, signupMonths, nationalityGroups, rosterTable, donutHtml, placeParts, jobBuckets, activeFigures } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteSection = api;
 })(typeof window !== 'undefined' ? window : globalThis);

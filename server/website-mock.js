@@ -96,6 +96,17 @@ function build(nowDate) {
     }
   });
 
+  /* so the sample has some creators with three or more campaigns (no random draws: the rest of the sample stays as it was) */
+  creators.filter((c) => c.id % 17 === 4).forEach((c) => {
+    const taken = new Set(applications.filter((a) => a.creator === c).map((a) => a.campaign.id));
+    const free = open.filter((camp) => !taken.has(camp.id));
+    free.slice(0, 3).forEach((camp, k) => {
+      const status = ["approved", "confirmed", "done"][k];
+      applications.push({ id: hexId("ab", applications.length + 1), campaign: camp, creator: c, appliedMs: c.joinedMs, status });
+      c.total++; c.byStatus[status] = (c.byStatus[status] || 0) + 1;
+    });
+  });
+
   return { today, WINDOW, creators, applications, campaigns };
 }
 

@@ -296,3 +296,73 @@
 .wb .wb-preview[hidden], .wb .wb-promptbox[hidden] { display: none; }
 .wb .wb-promptbar { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
 .wb-form .wb-checks.wb-row { flex-direction: row; flex-wrap: wrap; }
+
+/* ---- Website creators (.wcr): the dashboard Creators look. Not under .wb, so
+   .card, .tbl, .who, .pill and .btn are exactly the dashboard's own. ---- */
+.wcr-none { color: var(--text-3); }
+/* chart colours: each at least 3:1 against the card, in both themes */
+.wcr { --wcr-c0: #60a5fa; --wcr-c1: #fbbf24; --wcr-c2: #2dd4bf; --wcr-c3: #c084fc; --wcr-c4: #f472b6; --wcr-other: #d4d4d8; --wcr-nil: #7c7c85; }
+:root[data-theme="light"] .wcr { --wcr-c0: #1a73e8; --wcr-c1: #b45309; --wcr-c2: #0f766e; --wcr-c3: #7c3aed; --wcr-c4: #be185d; --wcr-other: #3f3f46; --wcr-nil: #858b94; }
+.wcr-donut { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px 24px; }
+.wcr-donut svg { width: 160px; height: 160px; flex: 0 0 160px; }
+.wcr-seg { fill: none; stroke-width: 20; }
+.wcr-seg.wcr-c0 { stroke: var(--wcr-c0); } .wcr-seg.wcr-c1 { stroke: var(--wcr-c1); } .wcr-seg.wcr-c2 { stroke: var(--wcr-c2); } .wcr-seg.wcr-c3 { stroke: var(--wcr-c3); }
+.wcr-seg.wcr-c4 { stroke: var(--wcr-c4); } .wcr-seg.wcr-other { stroke: var(--wcr-other); } .wcr-seg.wcr-nil { stroke: var(--wcr-nil); }
+.wcr-total { fill: var(--text); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wcr-unit { fill: var(--text-3); font-size: 12px; }
+.wcr-key { flex: 1 1 180px; min-width: 0; list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.wcr-key li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 32px; border-top: 1px solid var(--line); }
+.wcr-key li:first-child { border-top: 0; }
+.wcr-key i { width: 12px; height: 12px; border-radius: 4px; }
+.wcr-key i.wcr-c0 { background: var(--wcr-c0); } .wcr-key i.wcr-c1 { background: var(--wcr-c1); } .wcr-key i.wcr-c2 { background: var(--wcr-c2); } .wcr-key i.wcr-c3 { background: var(--wcr-c3); }
+.wcr-key i.wcr-c4 { background: var(--wcr-c4); } .wcr-key i.wcr-other { background: var(--wcr-other); } .wcr-key i.wcr-nil { background: var(--wcr-nil); }
+.wcr-key li > span { overflow-wrap: anywhere; }
+.wcr-key .n { color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.wcr-key .n b { color: var(--text); font-weight: 600; margin-right: 4px; }
+.wcr-some { margin: 0 0 12px; font-size: 13px; color: var(--text-2); }
+.wcr-some b { font-size: 20px; font-weight: 600; color: var(--text); margin-right: 4px; font-variant-numeric: tabular-nums; }
+.wcr-astable { margin-top: 12px; }
+.wcr-astable summary { font-size: 12px; color: var(--text-3); cursor: pointer; min-height: 24px; list-style: none; }
+.wcr-astable summary::-webkit-details-marker { display: none; }
+.wcr-stack { display: grid; gap: 16px; min-width: 0; }
+.wcr-astable .tbl-wrap { margin-top: 8px; }
+.wcr .wcr-words { display: inline-block; font-size: 18px; line-height: 1.4; color: var(--text-2); }
+.wcr .who .wcr-phone { display: none; }
+.wcr .inline-fields .wcr-q { flex: 1; min-width: 180px; }
+/* the chart parks its hover line outside the drawing until it is used */
+.wcr [data-chart="months"] svg { overflow: hidden; }
+.wcr .who .h a { color: inherit; text-decoration: none; }
+.wcr .who .h a:hover { color: var(--blue-hi); text-decoration: underline; }
+.wcr .wcr-check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; margin: 0; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.wcr .wcr-check input { width: 16px; height: 16px; }
+.wcr .tbl th button { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
+.wcr .tbl th button:hover { color: var(--text); }
+.wcr .tbl th button:focus-visible, .wcr .tbl-wrap:focus-visible, .wcr .who a:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 2px; }
+.wcr .tbl td { white-space: nowrap; }
+.wcr .tbl .who .h { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.wcr .who a:focus-visible { outline-offset: -2px; }
+.wcr .wcr-links { text-align: right; }
+/* 2: the name stays put while the table scrolls sideways, on every width */
+.wcr .tbl th:first-child, .wcr .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.wcr .tbl th:first-child { z-index: 3; }
+.wcr .tbl tbody tr:hover td:first-child { background: var(--surface-2); }
+/* the red edge and the Blacklisted pill carry the meaning; faded text is hard to read */
+:root .wcr table.tbl tr.blocked-row td { opacity: 1; }
+.wcr .wb details.about { margin-top: 24px; }
+@media (max-width: 760px) {
+  .wcr .inline-fields .field { flex: 1 1 calc(50% - 5px); min-width: 0; }
+  .wcr .inline-fields .field.wcr-q { flex-basis: 100%; min-width: 0; }
+  .wcr .grid.g2 { grid-template-columns: minmax(0, 1fr); }
+  .wcr .field input, .wcr .field select { width: 100%; min-height: 44px; font-size: 16px; }
+  .wcr .btn.sm, .wcr .btn.xs, .wcr .wcr-check { min-height: 44px; }
+  .wcr .wcr-astable summary { min-height: 44px; display: flex; align-items: center; }
+  .wcr .grid.g3 { grid-template-columns: minmax(0, 1fr); }
+  .wcr .wcr-links .btn { display: inline-flex; align-items: center; }
+  .wcr .tbl th button { min-height: 44px; }
+  .wcr .tbl td:first-child .who { width: 164px; gap: 8px; }
+  .wcr .tbl td:first-child .who .h { max-width: none; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .wcr .tbl td:first-child .who .s { white-space: normal; }
+  .wcr .who .wcr-phone { display: block; }
+  /* Most applications: the line under the handle carries both counts, so the columns do not get cut off */
+  .wcr .wcr-top th:nth-child(2), .wcr .wcr-top td:nth-child(2), .wcr .wcr-top th:nth-child(3), .wcr .wcr-top td:nth-child(3) { display: none; }
+}
