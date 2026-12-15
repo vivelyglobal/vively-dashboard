@@ -48,7 +48,7 @@ const WEBSITE_ID_RE = /^[a-f0-9]{24}$/;
 /* applicants are read a page at a time (50 each); this many pages at most per request */
 const APPLICANT_PAGES = 10;
 /* after page 1 says how many pages there are, the rest are asked for this many at a time */
-const APPLICANT_CONCURRENCY = 3;
+const APPLICANT_CONCURRENCY = 4;
 
 /* the only fields an edit may carry */
 const EDIT_FIELDS = ["brief", "deliverables", "start", "end", "venue", "target", "websiteCampaignId"];

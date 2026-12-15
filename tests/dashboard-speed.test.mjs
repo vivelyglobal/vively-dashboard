@@ -129,7 +129,7 @@ async function harness(opts) {
 }
 
 /* ================= applicant pages ================= */
-test('PAGES: page 1 first, the rest in parallel but never more than 3 at once, joined in page order', async () => {
+test('PAGES: page 1 first, the rest in parallel but never more than 4 at once, joined in page order', async () => {
   const h = await harness({ n: 420, pageMs: 25 });                 /* 9 pages of 50 */
   try {
     const r = await h.st('/api/campaign-dash/' + CAMP + '/applicants');
@@ -140,7 +140,7 @@ test('PAGES: page 1 first, the rest in parallel but never more than 3 at once, j
     assert.equal(h.order[0], 'audit:campaign.applicants.view', 'the access record comes before any read');
     assert.equal(h.order[1], 'people:1', 'page 1 is asked first (it says how many pages there are)');
     assert.deepEqual([...h.stats.pages].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9], 'each page once');
-    assert.ok(h.stats.maxInflight >= 2 && h.stats.maxInflight <= 3, 'bounded parallelism: ' + h.stats.maxInflight);
+    assert.ok(h.stats.maxInflight >= 2 && h.stats.maxInflight <= 4, 'bounded parallelism: ' + h.stats.maxInflight);
   } finally { h.close(); }
 });
 
