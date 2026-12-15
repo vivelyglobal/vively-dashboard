@@ -619,7 +619,9 @@ function mountWebsiteApi(app, deps) {
     if (!who || allowed.indexOf(who) === -1) return { ok: false, status: 403, code: "no_access", error: MESSAGES.no_access };
     return edit.people(req, raw);
   }
-  return { read, people };
+  /* is this staff session an approver? (no data is read) */
+  const approver = (req) => !!edit.info(req).approver;
+  return { read, people, approver };
 }
 
 module.exports = { mountWebsiteApi, readConfig, parseParams, parseAllowList, ROUTES, KEY_HEADER,
