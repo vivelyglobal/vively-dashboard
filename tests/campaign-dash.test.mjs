@@ -655,7 +655,10 @@ test('FILES: the page script writes only to the brand link\'s own selection addr
   assert.doesNotMatch(s, /campaign-dash\/[^']*'\s*,\s*\{\s*method/);
   /* the only script it can load is the team one, and only on the team door */
   assert.equal((s.match(/\.src = /g) || []).length, 1);
-  assert.match(s, /if \(TEAM && DATA\.edit\) TEAMX = await loadTeamScript\(\)/);
+  /* it is asked for beside the data (not after it), still only on the team door, and only used when the answer allows editing */
+  assert.match(s, /const teamNow = TEAM \? loadTeamScript\(\) : null;/);
+  assert.match(s, /if \(TEAM && DATA\.edit\) TEAMX = await teamNow;/);
+  assert.equal((s.match(/loadTeamScript\(\)/g) || []).length, 2, 'defined once, called once (never from the brand door)');
 });
 
 /* ================= wiring: the real server.js ================= */

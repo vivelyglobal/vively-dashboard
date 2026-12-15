@@ -316,10 +316,14 @@
     const isNew = idOrNew === 'new' || !!formId;
     if (!isNew && !ID_RE.test(idOrNew || '')) { view.innerHTML = '<div class="wb"><div class="wb-empty"><b>That campaign address is not valid.</b><br><a href="#/website/campaigns">Back to campaigns</a></div></div>'; return; }
     view.innerHTML = `<div class="wb">${skeleton('Loading the campaign')}</div>`;
-    const st = await loadStatus();
+    /* the three reads do not depend on each other: asked together, then used in the same order as before */
+    const statusP = loadStatus();
+    const campaignP = isNew ? null : getJson('campaign?id=' + idOrNew);
+    const formsP = formId ? getJson('brand-forms') : null;
+    const st = await statusP;
     let cur = null;
     if (!isNew) {
-      const r = await getJson('campaign?id=' + idOrNew);
+      const r = await campaignP;
       if (!live(view, mine)) return;
       if (!r.ok) { view.innerHTML = `<div class="wb">${errorBox('the campaign', r)}</div>`; view.querySelector('[data-ed="retry"]').addEventListener('click', () => renderEdit(view, mine, idOrNew)); return; }
       cur = r.data;
@@ -327,7 +331,7 @@
     } else cur = { id: null, state: 'draft', version: 0, fields: {}, revision: null };
     let from = null;
     if (formId) {
-      const r = await getJson('brand-forms');
+      const r = await formsP;
       if (!live(view, mine)) return;
       from = r.ok ? r.data.items.find((i) => i.id === formId) : null;
       if (!from) { view.innerHTML = `<div class="wb">${r.ok ? '<div class="wb-empty"><b>That form response was not found.</b></div>' : errorBox('the brand form', r)}<p><a class="wb-btn" href="#/website/brandforms">Back to brand forms</a></p></div>`; const again = view.querySelector('[data-ed="retry"]'); if (again) again.addEventListener('click', () => renderEdit(view, mine, idOrNew)); return; }

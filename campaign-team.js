@@ -494,11 +494,21 @@
     return '<section class="card" lang="en" aria-labelledby="h-applicants">' + back + head.replace('<h2>', '<h2 id="h-applicants">') + note + table + (linked ? listingBox(ctx) : '') + brandPanel(ctx) + '</section>';
   }
 
-  /* the team payload carries the brand link's state; ask again after a change */
+  /* the team payload carries the brand link's state; ask again after a change. Only the two things that
+     change are asked for (the short /summary route), not the whole campaign. */
   function refreshSummary(ctx) {
-    return getJson(BASE).then(function (r) {
+    return getJson(BASE + '/summary').then(function (r) {
       if (r.status === 200 && r.json.ok) { ctx.data.selection = r.json.selection || null; ctx.data.booked = r.json.booked || []; }
     }).catch(function () { /* keep what is shown */ });
+  }
+  /* an applicants answer already carries the same two things: use them and skip the extra request.
+     Resolves at once when they came with it; asks for them when they did not. */
+  function takeSummary(ctx, json) {
+    if (json && json.selection !== undefined && Array.isArray(json.booked)) {
+      ctx.data.selection = json.selection || null; ctx.data.booked = json.booked;
+      return Promise.resolve();
+    }
+    return refreshSummary(ctx);
   }
 
   function failText(r, fallback) {
@@ -545,8 +555,9 @@
         if (!(r.status === 200 && r.json.ok)) return done(failText(r, 'Not done. Reload applicants and try again.'));
         var msg = !r.json.changed ? 'Nothing changed. No email was sent.' : (decision === 'approved' ? 'Approved. ' : 'Rejected. ') + (r.json.emailSent ? 'The creator was emailed.' : 'The email could NOT be sent. Contact the creator yourself.');
         return getJson(BASE + '/applicants').then(function (a) {
-          if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; apSave(wid, a.json); } else apForget();
-          return refreshSummary(ctx).then(function () { done(msg); });
+          var ok = a.status === 200 && a.json.ok && Array.isArray(a.json.rows);
+          if (ok) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; apSave(wid, a.json); } else apForget();
+          return (ok ? takeSummary(ctx, a.json) : refreshSummary(ctx)).then(function () { done(msg); });
         });
       }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
     });
@@ -572,7 +583,7 @@
         return getJson(BASE + '/applicants').then(function (a) {
           var fresh = a.status === 200 && a.json.ok && Array.isArray(a.json.rows);
           if (fresh) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; apSave(wid, a.json); } else apForget();
-          return refreshSummary(ctx).then(function () { done(fresh ? 'Saved. Nobody was emailed.' : 'Saved. Press Reload applicants to update the table and the brand list.'); });
+          return (fresh ? takeSummary(ctx, a.json) : refreshSummary(ctx)).then(function () { done(fresh ? 'Saved. Nobody was emailed.' : 'Saved. Press Reload applicants to update the table and the brand list.'); });
         });
       }).catch(function () { done('No answer. Reload applicants to see whether it was saved.'); });
     });
@@ -605,19 +616,22 @@
       getJson(BASE + '/applicants').then(function (r) {
         if (r.status === 200 && r.json.ok && Array.isArray(r.json.rows)) {
           ap.rows = r.json.rows; ap.truncated = !!r.json.truncated; ap.state = 'ready'; apSave(wid, r.json);
-          return refreshSummary(ctx).then(function () { done(''); });
+          return takeSummary(ctx, r.json).then(function () { done(''); });
         } else { ap.state = 'error'; apForget(); done(failText(r, 'The applicants could not be loaded. Try again in a moment.')); }
       }).catch(function () { ap.state = 'error'; apForget(); done('The applicants could not be loaded. Check your connection and try again.'); });
     });
     on('#apRefresh', function () {
       if (ap.busy) return;
       ap.busy = true; ap.msg = 'Refreshing the brand list.'; ctx.rerender();
-      getJson(BASE + '/applicants/refresh', { method: 'POST', headers: JSON_HEAD, body: '{}' }).then(function (r) {
+      /* withRows: the same answer carries the table, so the website is read once, not twice */
+      getJson(BASE + '/applicants/refresh', { method: 'POST', headers: JSON_HEAD, body: JSON.stringify({ withRows: true }) }).then(function (r) {
         if (r.status === 200 && r.json.ok) {
-          return getJson(BASE + '/applicants').then(function (a) {
-            if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; ap.state = 'ready'; apSave(wid, a.json); } else apForget();
-            return refreshSummary(ctx).then(function () { done('Statuses checked: ' + (r.json.count | 0) + ' on the brand list. No names or contact details are shown to the brand.'); });
-          });
+          var finish = function (a) {
+            var ok = a.status === 200 && a.json.ok && Array.isArray(a.json.rows);
+            if (ok) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; ap.state = 'ready'; apSave(wid, a.json); } else apForget();
+            return (ok ? takeSummary(ctx, a.json) : refreshSummary(ctx)).then(function () { done('Statuses checked: ' + (r.json.count | 0) + ' on the brand list. No names or contact details are shown to the brand.'); });
+          };
+          return Array.isArray(r.json.rows) ? finish(r) : getJson(BASE + '/applicants').then(finish);
         }
         done(failText(r, 'The brand list could not be refreshed. Try again in a moment.'));
       }).catch(function () { done('The brand list could not be refreshed. Check your connection and try again.'); });
