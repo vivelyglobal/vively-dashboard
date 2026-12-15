@@ -107,6 +107,7 @@ const notionAutocreate = require("./server/notion-autocreate.js");
 const perfSyncLib = require("./server/perf-sync.js");
 const { writeWorkspaceCas: writeWorkspaceCasRaw } = require("./server/workspace-cas.js");
 const { createWorkspaceCache } = require("./server/workspace-cache.js");
+const { createCompression } = require("./server/compress.js");
 /* the only write to the shared workspace. The held read-only copy (workspaceCache, below) is dropped before and
    after it, so no reader is handed a version this write replaced; a read also re-checks the revision (see workspace-cache.js). */
 function writeWorkspaceCas(col, id, o) {
@@ -681,6 +682,10 @@ function publicUser(user) {
     createdAt: user.createdAt
   };
 }
+
+/* gzip / brotli for GET answers that are text and at least 1 KB (index.html, the workspace JSON, the
+   applicants JSON). Node's own zlib; writes, ranges and already-encoded answers are left alone. See server/compress.js. */
+app.use(createCompression());
 
 /* The signature is an HMAC over the bytes Meta actually sent, so this
    one path keeps its raw Buffer. It has to be registered BEFORE the
