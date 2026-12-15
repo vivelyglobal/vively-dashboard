@@ -468,14 +468,20 @@ function createCampaignDash(deps) {
          requests as before, so the same per-person limit applies), and joined in page order */
       const first = await ask(1);
       if (!first.ok) return first;
-      const last = Math.min(Math.max(1, first.data.totalPages), APPLICANT_PAGES);
-      const truncated = first.data.totalPages > APPLICANT_PAGES;
+      /* the page count must be a whole number. Anything else (missing, text, negative) fails the load: a one-page list
+         must never be shown as complete because the count could not be read. A count of 0 with rows on page 1 is
+         inconsistent: the list is shown but marked cut short. 0 with no rows is a campaign nobody applied to. */
+      const tp = first.data.totalPages;
+      if (!Number.isInteger(tp) || tp < 0) return { ok: false, status: 502, code: "bad_response", error: "The website's answer could not be read. Try again in a moment." };
+      const last = Math.min(Math.max(1, tp), APPLICANT_PAGES);
+      const truncated = tp > APPLICANT_PAGES || (tp === 0 && first.data.items.length > 0);
       const pages = [first.data.items];
       let next = 2, failed = null;
       const worker = async () => {
         while (!failed && next <= last) {
           const page = next++;
-          const r = await ask(page);
+          let r;
+          try { r = await ask(page); } catch (e) { r = { ok: false, status: 502, code: "unreachable", error: "The website data could not be loaded." }; }
           if (!r.ok) { failed = failed || r; return; }
           pages[page - 1] = r.data.items;
         }

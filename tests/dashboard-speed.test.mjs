@@ -88,9 +88,10 @@ async function harness(opts) {
       stats.inflight++; stats.maxInflight = Math.max(stats.maxInflight, stats.inflight);
       try {
         await sleep(opts.pageMs || 0);
+        if (opts.throwPage === raw.page) throw new Error('boom');
         if (opts.failPage === raw.page) return { ok: false, status: 502, code: 'upstream_error', error: 'The website returned an error.' };
         const size = 50, list = apps.slice((raw.page - 1) * size, raw.page * size);
-        return { ok: true, data: { page: raw.page, pageSize: size, total: opts.fakeTotalPages ? opts.fakeTotalPages * 50 : apps.length, totalPages: opts.fakeTotalPages || Math.max(1, Math.ceil(apps.length / size)), items: structuredClone(list) } };
+        return { ok: true, data: { page: raw.page, pageSize: size, total: opts.fakeTotalPages ? opts.fakeTotalPages * 50 : apps.length, totalPages: 'badTotalPages' in opts ? opts.badTotalPages : opts.fakeTotalPages || Math.max(1, Math.ceil(apps.length / size)), items: structuredClone(list) } };
       } finally { stats.inflight--; }
     }
   };
@@ -419,4 +420,36 @@ test('EDITOR (create from a brand form): status, campaign and the brand-form she
   const asks = ['const statusP = loadStatus()', "getJson('brand-forms')", "getJson('campaign?id=' + idOrNew)"].map((x) => body.indexOf(x));
   assert.ok(asks.every((i) => i > 0 && i < firstAwait), 'every read starts before the first await: ' + asks.join());
   assert.equal((body.match(/getJson\('brand-forms'\)/g) || []).length, 1, 'the sheet is read once');
+});
+
+test('PAGES (review 175): a page count that is missing, text, negative or fractional fails the load; 0 with rows is shown but marked cut short; 0 with no rows is an empty list', async () => {
+  for (const bad of [undefined, 'many', -1, 2.5, null, NaN]) {
+    const h = await harness({ n: 60, badTotalPages: bad });
+    try {
+      const r = await h.st('/api/campaign-dash/' + CAMP + '/applicants');
+      assert.equal(r.status, 502, String(bad) + ' -> ' + r.text);
+      assert.equal(r.json.rows, undefined, 'no list shown for a count that could not be read');
+      assert.deepEqual(h.stats.pages, [1], 'no further pages guessed at');
+    } finally { h.close(); }
+  }
+  const odd = await harness({ n: 60, badTotalPages: 0 });
+  try {
+    const r = await odd.st('/api/campaign-dash/' + CAMP + '/applicants');
+    assert.equal(r.status, 200); assert.equal(r.json.truncated, true); assert.equal(r.json.rows.length, 50);
+  } finally { odd.close(); }
+  const empty = await harness({ apps: [], badTotalPages: 0 });
+  try {
+    const r = await empty.st('/api/campaign-dash/' + CAMP + '/applicants');
+    assert.equal(r.status, 200); assert.equal(r.json.truncated, false); assert.equal(r.json.rows.length, 0);
+  } finally { empty.close(); }
+});
+
+test('PAGES (review 175): a relay that throws on one page stops the others and fails the load (no half table)', async () => {
+  const h = await harness({ n: 500, pageMs: 10, throwPage: 3 });
+  try {
+    const r = await h.st('/api/campaign-dash/' + CAMP + '/applicants');
+    assert.equal(r.status, 502, r.text);
+    assert.equal(r.json.rows, undefined);
+    assert.ok(h.stats.pages.length < 10, 'it stopped asking: ' + h.stats.pages.length);
+  } finally { h.close(); }
 });
