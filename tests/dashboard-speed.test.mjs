@@ -410,3 +410,13 @@ test('PAGE: Send to brand refreshes only the summary (short route), and shows Wo
   assert.deepEqual(p.fetches.filter((f) => /campaign-dash/.test(f.url)).map((f) => f.url), ['/api/campaign-dash/cmp_x/shortlist', '/api/campaign-dash/cmp_x/summary']);
   assert.equal(p.ctx.data.selection.sentCount, 1);
 });
+
+test('EDITOR (create from a brand form): status, campaign and the brand-form sheet are all asked before the first wait, then used in the old order', () => {
+  const t = fs.readFileSync(new URL('../website-section/editor.js', import.meta.url), 'utf8');
+  const a = t.indexOf('async function renderEdit(');
+  const body = t.slice(a, a + 3000);
+  const firstAwait = body.indexOf('await ');
+  const asks = ['const statusP = loadStatus()', "getJson('brand-forms')", "getJson('campaign?id=' + idOrNew)"].map((x) => body.indexOf(x));
+  assert.ok(asks.every((i) => i > 0 && i < firstAwait), 'every read starts before the first await: ' + asks.join());
+  assert.equal((body.match(/getJson\('brand-forms'\)/g) || []).length, 1, 'the sheet is read once');
+});
