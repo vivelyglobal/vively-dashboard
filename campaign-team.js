@@ -5,8 +5,9 @@
    are in client.html and go to the brand's own link, never to a team route.)
    Loading this file does nothing by itself; the page calls the functions at the bottom, and the
    server refuses every request here that does not carry a signed-in team session. Personal
-   details of applicants are held in this file's memory only while the page is open: nothing is
-   written to storage or to the page address. All text is English: it is team wording. */
+   details of applicants are held in this file's memory while the page is open. After a load the
+   rows are also kept in this tab's sessionStorage (see apSave), so a revisit does not ask again;
+   nothing goes to localStorage, cookies or the page address. All text is English: it is team wording. */
 (function () {
   'use strict';
   var parts = location.pathname.split('/').filter(Boolean);
@@ -17,6 +18,35 @@
   var wc = { state: 'idle', items: [], msg: '' };                 /* the website campaigns the Edit tab picks from */
   var open = {};                                                    /* phone cards: whose full details are shown */
   var ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {} };   /* applicants (personal details) */
+
+  /* ---- loaded applicants kept in THIS TAB only (sessionStorage: gone when the tab closes) ----
+     One copy per campaign, at most AP_KEEP_MS old. Showing it makes no server call, so it writes no
+     new access record: the record was written when the rows were loaded. Reload applicants reads
+     fresh data (and is recorded again). Any failed load, 401 or campaign change removes the copy. */
+  var AP_KEEP_MS = 8 * 3600 * 1000, AP_KEY = 'vively.applicants.' + ID, apTried = false;
+  function apForget() { try { sessionStorage.removeItem(AP_KEY); } catch (e) { /* storage blocked: nothing kept */ } }
+  function apSave(wid) {
+    try {
+      /* only what the table draws: the server's internal key is not needed here */
+      var rows = ap.rows.map(function (r) { var o = Object.assign({}, r); delete o.key; return o; });
+      var at = Date.now();
+      sessionStorage.setItem(AP_KEY, JSON.stringify({ at: at, wid: wid, truncated: !!ap.truncated, rows: rows }));
+      ap.loadedAt = at;
+    } catch (e) { apForget(); }
+  }
+  function apRestore(wid) {
+    try {
+      var raw = sessionStorage.getItem(AP_KEY);
+      if (!raw) return;
+      var s = JSON.parse(raw);
+      if (!s || s.wid !== wid || !Array.isArray(s.rows) || !(Date.now() - s.at < AP_KEEP_MS) || s.at > Date.now() + 60000) return apForget();
+      ap.rows = s.rows; ap.truncated = !!s.truncated; ap.state = 'ready'; ap.loadedAt = s.at;
+    } catch (e) { apForget(); }
+  }
+  function apTime(at) {
+    var d = new Date(at), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  }
 
   var wl = { state: 'idle', wid: '', listing: null, edit: false, approver: false, msg: '' };   /* the website listing and what this account may do */
 
@@ -191,7 +221,7 @@
           ctx.data.revision = r.json.revision === undefined ? ctx.data.revision : r.json.revision;
           draftRevision = ctx.data.revision;
           saved = r.json.unchanged ? 'Nothing changed.' : 'Saved to the dashboard record.';
-          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {} }; }   /* another website campaign: old rows must go */
+          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {} }; apForget(); }   /* another website campaign: old rows must go */
         } else if (r.status === 400 && r.json.errors) {
           errors = {}; Object.keys(r.json.errors).forEach(function (k) { errors[k] = String(r.json.errors[k]); });
           saved = errors._ || '';
@@ -412,8 +442,10 @@
 
   function applicantsHtml(ctx) {
     var esc = ctx.esc, data = ctx.data, linked = !!(data.campaign && data.campaign.websiteCampaignId);
+    if (!apTried) { apTried = true; if (ap.state === 'idle' && linked) apRestore(data.campaign.websiteCampaignId); }
     var ready = ap.state === 'ready';
-    var head = '<div class="ch wrap"><div><h2>Applicants</h2><p class="muted" id="apMsg" role="status">' + esc(ap.msg || (ready ? 'Team only.' : 'Team only. Full details, read from the website on request. No names or contact details are shown to the brand.')) + '</p></div>' +
+    var shownMsg = ap.msg || (ready && ap.loadedAt ? 'Loaded ' + apTime(ap.loadedAt) + ' in this tab. Reload applicants for fresh data.' : '');
+    var head = '<div class="ch wrap"><div><h2>Applicants</h2><p class="muted" id="apMsg" role="status">' + esc(shownMsg || (ready ? 'Team only.' : 'Team only. Full details, read from the website on request. No names or contact details are shown to the brand.')) + '</p></div>' +
       '<div class="row"><button type="button" class="btn" id="apLoad"' + (!linked || ap.busy ? ' disabled' : '') + '>' + (ready ? 'Reload applicants' : 'Load applicants') + '</button>' +
       '<button type="button" class="btn" id="apRefresh"' + (!linked || ap.busy ? ' disabled' : '') + '>Check brand list statuses</button>' +
       (ready ? '<button type="button" class="btn" id="apCopy">' + ctx.icon('copy') + 'Copy table</button><button type="button" class="btn" id="apCsv">' + ctx.icon('down') + 'Download CSV</button>' : '') + '</div></div>';
@@ -451,7 +483,7 @@
   }
 
   function failText(r, fallback) {
-    if (r.status === 401) return 'Your sign-in has ended. Sign in to the dashboard, then try again.';
+    if (r.status === 401) { apForget(); ap.rows = []; ap.state = 'idle'; return 'Your sign-in has ended. Sign in to the dashboard, then try again.'; }
     return r.json && r.json.error ? String(r.json.error) : fallback;
   }
 
@@ -473,7 +505,7 @@
         if (r.status === 200 && r.json.ok) {
           var now = r.json.sentIds || [];
           ap.rows.forEach(function (x) { x.sent = now.indexOf(x.id) !== -1; });
-          ap.picked = {};
+          ap.picked = {}; apSave(wid);
           return refreshSummary(ctx).then(function () {
             done((sent ? 'Sent to the brand list: ' : 'Removed from the brand list: ') + (r.json.changed | 0) + (r.json.skipped ? '. Skipped ' + (r.json.skipped | 0) + ' (rejected, withdrawn or test)' : '') + '. Nobody was emailed.');
           });
@@ -494,7 +526,7 @@
         if (!(r.status === 200 && r.json.ok)) return done(failText(r, 'Not done. Reload applicants and try again.'));
         var msg = !r.json.changed ? 'Nothing changed. No email was sent.' : (decision === 'approved' ? 'Approved. ' : 'Rejected. ') + (r.json.emailSent ? 'The creator was emailed.' : 'The email could NOT be sent. Contact the creator yourself.');
         return getJson(BASE + '/applicants').then(function (a) {
-          if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; }
+          if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; apSave(wid); } else apForget();
           return refreshSummary(ctx).then(function () { done(msg); });
         });
       }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
@@ -520,7 +552,7 @@
         /* reading the applicants again also brings the brand list up to date */
         return getJson(BASE + '/applicants').then(function (a) {
           var fresh = a.status === 200 && a.json.ok && Array.isArray(a.json.rows);
-          if (fresh) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; }
+          if (fresh) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; apSave(wid); } else apForget();
           return refreshSummary(ctx).then(function () { done(fresh ? 'Saved. Nobody was emailed.' : 'Saved. Press Reload applicants to update the table and the brand list.'); });
         });
       }).catch(function () { done('No answer. Reload applicants to see whether it was saved.'); });
@@ -553,10 +585,10 @@
       ap.busy = true; ap.msg = 'Loading applicants.'; ctx.rerender();
       getJson(BASE + '/applicants').then(function (r) {
         if (r.status === 200 && r.json.ok && Array.isArray(r.json.rows)) {
-          ap.rows = r.json.rows; ap.truncated = !!r.json.truncated; ap.state = 'ready';
+          ap.rows = r.json.rows; ap.truncated = !!r.json.truncated; ap.state = 'ready'; apSave(wid);
           return refreshSummary(ctx).then(function () { done(''); });
-        } else { ap.state = 'error'; done(failText(r, 'The applicants could not be loaded. Try again in a moment.')); }
-      }).catch(function () { ap.state = 'error'; done('The applicants could not be loaded. Check your connection and try again.'); });
+        } else { ap.state = 'error'; apForget(); done(failText(r, 'The applicants could not be loaded. Try again in a moment.')); }
+      }).catch(function () { ap.state = 'error'; apForget(); done('The applicants could not be loaded. Check your connection and try again.'); });
     });
     on('#apRefresh', function () {
       if (ap.busy) return;
@@ -564,7 +596,7 @@
       getJson(BASE + '/applicants/refresh', { method: 'POST', headers: JSON_HEAD, body: '{}' }).then(function (r) {
         if (r.status === 200 && r.json.ok) {
           return getJson(BASE + '/applicants').then(function (a) {
-            if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; ap.state = 'ready'; }
+            if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; ap.state = 'ready'; apSave(wid); } else apForget();
             return refreshSummary(ctx).then(function () { done('Statuses checked: ' + (r.json.count | 0) + ' on the brand list. No names or contact details are shown to the brand.'); });
           });
         }
