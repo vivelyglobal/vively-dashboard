@@ -355,11 +355,13 @@ function linkStatus(link, nowMs) {
 }
 
 /* ---- factory -------------------------------------------------------
-   deps: getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc (staff
+   deps: getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, loadWorkspaceDocRead (optional, read-only copy) (staff
    routes and Rebuild only), getWorkspaceRevision (revision number only),
    requireStaff, rateLimiter, clientIp, helpers {statusOf, visitSlot,
    contentUrl, safeUrl}, pageFile, ttlDays, now, log. */
 function createClientViews(deps) {
+  /* a read-only, revision-checked copy for lookups that only build a view (server/workspace-cache.js); falls back to the plain read */
+  const readWorkspace = () => (deps.loadWorkspaceDocRead || deps.loadWorkspaceDoc)();
   const now = deps.now || (() => Date.now());
   const log = deps.log || console;
   const ttlDays = Math.min(365, Math.max(1, Math.floor(Number(deps.ttlDays)) || 90));
@@ -649,7 +651,7 @@ function createClientViews(deps) {
     /* mint (create, or re-issue for a campaign that already has a row) */
     async function issue(req, res, existing) {
       const c = await cols();
-      const doc = await deps.loadWorkspaceDoc();
+      const doc = await readWorkspace();
       const campaignId = existing ? existing.campaignId : clean(req.body && req.body.campaignId, 120);
       if (!campaignId) return res.status(400).json({ error: "Pick a campaign." });
       const built = buildClientView((doc && doc.db) || {}, campaignId, h);
@@ -810,7 +812,7 @@ function createClientViews(deps) {
         if (m.open === b.open) return res.json({ ok: true, unchanged: true, open: m.open });
         let built = null, doc = null;
         if (b.open) {
-          doc = await deps.loadWorkspaceDoc();
+          doc = await readWorkspace();
           built = buildClientView((doc && doc.db) || {}, b.campaignId, h);
           if (!built) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
           built.campaignId = b.campaignId;
@@ -909,7 +911,7 @@ function createClientViews(deps) {
         if (src && membersOf(src).length > 1) return res.status(409).json({ code: "shared_link", error: "That campaign shares its link with other campaigns, so it cannot be moved. Nothing was changed." });
         if (src && linkStatus(f.l, now()) !== "active") return res.status(409).json({ code: "inactive", error: "The link you are moving onto is turned off or has expired. Regenerate it first." });
         if (src && !deps.onMove) return res.status(503).json({ error: "Moving is not available on this server." });
-        const doc = await deps.loadWorkspaceDoc();
+        const doc = await readWorkspace();
         const built = buildClientView((doc && doc.db) || {}, b.campaignId, h);
         if (!built) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
         built.campaignId = b.campaignId;

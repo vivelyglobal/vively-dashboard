@@ -47,6 +47,8 @@ const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const WEBSITE_ID_RE = /^[a-f0-9]{24}$/;
 /* applicants are read a page at a time (50 each); this many pages at most per request */
 const APPLICANT_PAGES = 10;
+/* after page 1 says how many pages there are, the rest are asked for this many at a time */
+const APPLICANT_CONCURRENCY = 3;
 
 /* the only fields an edit may carry */
 const EDIT_FIELDS = ["brief", "deliverables", "start", "end", "venue", "target", "websiteCampaignId"];
@@ -189,6 +191,9 @@ function createCampaignDash(deps) {
   const h = deps.helpers;
   const select = deps.select || null;                    /* campaign-select.js: brand list and choices */
   const website = () => (deps.getWebsite ? deps.getWebsite() : null);   /* the website relay, or null */
+  /* READ-ONLY lookups use the revision-checked copy (server/workspace-cache.js) when the server gives one.
+     A route that changes the workspace (Set up, Edit) keeps deps.loadWorkspaceDoc: never a shared copy. */
+  const readWorkspace = () => (deps.loadWorkspaceDocRead || deps.loadWorkspaceDoc)();
 
   function teamHeaders(req, res, next) {
     res.set({
@@ -232,6 +237,19 @@ function createCampaignDash(deps) {
     return null;
   };
 
+  /* the brand link's state and the brand's recommendation (counts only; a failure shows as "unknown", not an error),
+     and the booked visits. The two reads do not depend on each other, so they run together. */
+  async function teamSummary(id, doc, wid) {
+    if (!select) return { selection: null, booked: [] };
+    const names = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.plainText(c.name, 100)]));
+    const brands = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.clean(c.brand, 100)]));
+    const [selection, booked] = await Promise.all([
+      select.summary(id, (cid) => names.get(cid) || "", (cid) => brands.get(cid) || "").catch((e) => { log.error("selection summary failed:", e && e.message); return null; }),
+      wid ? select.bookedVisits(id, wid).catch((e) => { log.error("booked visits not read:", e && e.message); return []; }) : Promise.resolve([])
+    ]);
+    return { selection, booked };
+  }
+
   function mount(app) {
     app.use("/api/campaign-dash", teamHeaders);
     app.use("/campaign", teamHeaders);
@@ -260,7 +278,7 @@ function createCampaignDash(deps) {
       if (needDb(res)) return;
       try {
         const listing = await websiteListing(req, res); if (!listing) return;
-        const doc = await deps.loadWorkspaceDoc();
+        const doc = await readWorkspace();
         if (!doc || !doc.db) return res.status(502).json({ error: "Could not reach the database." });
         const linked = linkedTo(doc.db, listing.wid);
         return res.json({ ok: true, campaignId: linked.length ? linked[0].id : null, title: listing.title, brand: listing.brand,
@@ -323,25 +341,33 @@ function createCampaignDash(deps) {
       if (needDb(res)) return;
       const id = okId(req, res); if (!id) return;
       try {
-        const doc = await deps.loadWorkspaceDoc();
+        const doc = await readWorkspace();
         const view = doc && doc.db ? buildTeamView(doc.db, id, h) : null;
         if (!view) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
-        /* the brand link's state and the brand's recommendation (counts only; a failure shows as "unknown", not an error) */
-        let selection = null;
-        if (select) {
-          const names = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.plainText(c.name, 100)]));
-          const brands = new Map((doc.db.campaigns || []).filter(Boolean).map((c) => [c.id, CV.clean(c.brand, 100)]));
-          try { selection = await select.summary(id, (cid) => names.get(cid) || "", (cid) => brands.get(cid) || ""); } catch (e) { log.error("selection summary failed:", e && e.message); }
-        }
-        let booked = [];
-        if (select && view.campaign.websiteCampaignId) {
-          try { booked = await select.bookedVisits(id, view.campaign.websiteCampaignId); } catch (e) { log.error("booked visits not read:", e && e.message); }
-        }
+        const { selection, booked } = await teamSummary(id, doc, view.campaign.websiteCampaignId);
         return res.json(Object.assign({ ok: true, team: true, booked, revision: Number(doc.revision || 0), updatedAt: doc.savedAt || null }, view,
           { selection, applicants: { available: !!(website() && view.campaign.websiteCampaignId) } },
           { edit: { fields: EDIT_FIELDS.slice(), scope: "dashboard", note: "Changes the dashboard record only. The live website listing is not changed." } }));
       } catch (err) {
         log.error("GET /api/campaign-dash failed:", err && err.message);
+        return res.status(502).json({ error: "Could not reach the database." });
+      }
+    }));
+
+    /* only what changes after a click on this page: the brand link's state and the booked visits.
+       The page asks for this instead of the whole campaign again. Same checks as the full read. */
+    app.get("/api/campaign-dash/:id/summary", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      const id = okId(req, res); if (!id) return;
+      try {
+        const doc = await readWorkspace();
+        const same = doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.filter((c) => c && c.id === id) : [];
+        if (same.length !== 1) return res.status(404).json({ error: "That campaign was not found, or its id is not unique." });
+        const wid = WEBSITE_ID_RE.test(String(same[0].websiteCampaignId || "")) ? same[0].websiteCampaignId : "";
+        const { selection, booked } = await teamSummary(id, doc, wid);
+        return res.json({ ok: true, selection, booked, revision: Number(doc.revision || 0) });
+      } catch (err) {
+        log.error("GET /api/campaign-dash summary failed:", err && err.message);
         return res.status(502).json({ error: "Could not reach the database." });
       }
     }));
@@ -437,26 +463,45 @@ function createCampaignDash(deps) {
     async function readApplicants(req, wid) {
       const w = website();
       if (!w) return { ok: false, status: 503, code: "not_configured", error: "The website connection is not set up on the dashboard server." };
-      const items = [];
-      let truncated = false;
-      for (let page = 1; page <= APPLICANT_PAGES; page++) {
-        const r = await w.people(req, { action: "applications", forCampaign: wid, includeTest: false, sort: "created_asc", page });
-        if (!r.ok) return r;
-        items.push(...r.data.items);
-        if (page >= r.data.totalPages) break;
-        if (page === APPLICANT_PAGES) truncated = true;
-      }
-      return { ok: true, items, truncated };
+      const ask = (page) => w.people(req, { action: "applications", forCampaign: wid, includeTest: false, sort: "created_asc", page });
+      /* page 1 says how many pages there are; the others are then asked for a few at a time (the same
+         requests as before, so the same per-person limit applies), and joined in page order */
+      const first = await ask(1);
+      if (!first.ok) return first;
+      const last = Math.min(Math.max(1, first.data.totalPages), APPLICANT_PAGES);
+      const truncated = first.data.totalPages > APPLICANT_PAGES;
+      const pages = [first.data.items];
+      let next = 2, failed = null;
+      const worker = async () => {
+        while (!failed && next <= last) {
+          const page = next++;
+          const r = await ask(page);
+          if (!r.ok) { failed = failed || r; return; }
+          pages[page - 1] = r.data.items;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(APPLICANT_CONCURRENCY, Math.max(0, last - 1)) }, worker));
+      if (failed) return failed;
+      return { ok: true, items: [].concat(...pages), truncated };
     }
     async function applicantCampaign(req, res) {
       if (needDb(res)) return null;
       const id = okId(req, res); if (!id) return null;
-      const doc = await deps.loadWorkspaceDoc();
+      const doc = await readWorkspace();
       const same = doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.filter((c) => c && c.id === id) : [];
       if (same.length !== 1) { res.status(404).json({ error: "That campaign was not found, or its id is not unique." }); return null; }
       const wid = String(same[0].websiteCampaignId || "");
       if (!WEBSITE_ID_RE.test(wid)) { res.status(409).json({ ok: false, code: "no_link", error: "Choose the website campaign on the Edit tab first." }); return null; }
-      return { id, wid };
+      return { id, wid, doc };
+    }
+    const NO_RING = { keyOf: () => "", choiceOf: () => "none", hasLink: false };
+    /* the table rows for one load: the sent list follows the website statuses just read, then the rows and the
+       brand link's counts are built. `ringP` was started alongside the website read (it does not depend on it). */
+    async function applicantRows(ctx, got, ringP) {
+      if (select) await select.sync(ctx.id, ctx.wid, got.items, got.truncated);
+      const [ring, sent, sum] = await Promise.all([ringP, select ? select.sentIds(ctx.id) : Promise.resolve(null), teamSummary(ctx.id, ctx.doc, ctx.wid)]);
+      const rows = got.items.map((r) => teamApplicantRow(r, ring, sent));
+      return { rows, selection: sum.selection, booked: sum.booked };
     }
 
     /* STAFF ONLY, approvers only (the relay checks). The full applicants table. A record is
@@ -468,14 +513,15 @@ function createCampaignDash(deps) {
         if (!await audit({ action: "campaign.applicants.view", campaignId: ctx.id, by: actorOf(req) })) {
           return res.status(502).json({ error: "The access could not be recorded, so no personal details were read. Try again." });
         }
+        /* the website read and the brand link's keys do not depend on each other: asked together (after the record above) */
+        const ringP = select ? select.keyring(ctx.id) : Promise.resolve(NO_RING);
+        ringP.catch(() => {});
         const got = await readApplicants(req, ctx.wid);
         if (!got.ok) return relayFail(res, got);
-        /* the sent list follows the website statuses just read */
-        if (select) await select.sync(ctx.id, ctx.wid, got.items, got.truncated);
-        const ring = select ? await select.keyring(ctx.id) : { keyOf: () => "", choiceOf: () => "none", hasLink: false };
-        const sent = select ? await select.sentIds(ctx.id) : null;
-        const rows = got.items.map((r) => teamApplicantRow(r, ring, sent));
-        return res.json({ ok: true, staff: staffId(req), rows, truncated: got.truncated, brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString() });
+        const out = await applicantRows(ctx, got, ringP);
+        const ring = await ringP;
+        return res.json({ ok: true, staff: staffId(req), rows: out.rows, truncated: got.truncated, brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString(),
+          selection: out.selection, booked: out.booked });
       } catch (err) {
         log.error("GET /api/campaign-dash applicants failed:", err && err.message);
         return res.status(502).json({ error: "Could not load applicants." });
@@ -508,15 +554,23 @@ function createCampaignDash(deps) {
         if (!select) return res.status(503).json({ error: "Brand selection is not set up." });
         const ctx = await applicantCampaign(req, res); if (!ctx) return;
         if (!website()) return noWebsite(res);
-        if (!await audit({ action: "campaign.applicants.refresh", campaignId: ctx.id, by: actorOf(req) })) {
+        if (!await audit({ action: "campaign.applicants.refresh", campaignId: ctx.id, by: actorOf(req), withRows: !!(req.body && req.body.withRows === true) })) {
           return res.status(502).json({ error: "The access could not be recorded, so no personal details were read. Try again." });
         }
         const refused = await select.refreshCheck(ctx.id);
         if (refused) return res.status(refused.status).json(refused.json);
+        /* withRows: the page wants the table too, so one read of the website serves both (the record above says so) */
+        const withRows = req.body && req.body.withRows === true;
+        const ringP = withRows ? select.keyring(ctx.id) : null;
+        if (ringP) ringP.catch(() => {});
         const got = await readApplicants(req, ctx.wid);
         if (!got.ok) return relayFail(res, got);
         const out = await select.sync(ctx.id, ctx.wid, got.items, got.truncated);
-        return res.status(out.status).json(Object.assign({}, out.json, out.status === 200 ? { truncated: got.truncated } : {}));
+        if (out.status !== 200) return res.status(out.status).json(out.json);
+        if (!withRows) return res.json(Object.assign({}, out.json, { truncated: got.truncated }));
+        const [ring, sent, sum] = await Promise.all([ringP, select.sentIds(ctx.id), teamSummary(ctx.id, ctx.doc, ctx.wid)]);
+        return res.json(Object.assign({}, out.json, { truncated: got.truncated, staff: staffId(req), rows: got.items.map((r) => teamApplicantRow(r, ring, sent)),
+          brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString(), selection: sum.selection, booked: sum.booked }));
       } catch (err) {
         log.error("POST /api/campaign-dash applicants refresh failed:", err && err.message);
         return res.status(502).json({ error: "Could not refresh the brand list." });

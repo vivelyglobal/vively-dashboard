@@ -105,7 +105,14 @@ const sheetProxy = require("./server/sheet-proxy.js");
 const websiteApi = require("./server/website-api.js");
 const notionAutocreate = require("./server/notion-autocreate.js");
 const perfSyncLib = require("./server/perf-sync.js");
-const { writeWorkspaceCas } = require("./server/workspace-cas.js");
+const { writeWorkspaceCas: writeWorkspaceCasRaw } = require("./server/workspace-cas.js");
+const { createWorkspaceCache } = require("./server/workspace-cache.js");
+/* the only write to the shared workspace. The held read-only copy (workspaceCache, below) is dropped before and
+   after it, so no reader is handed a version this write replaced; a read also re-checks the revision (see workspace-cache.js). */
+function writeWorkspaceCas(col, id, o) {
+  workspaceCache.invalidate();
+  return writeWorkspaceCasRaw(col, id, o).finally(() => workspaceCache.invalidate());
+}
 const dateWritebackLib = require("./server/date-writeback.js");
 const sheetsClient = require("./server/sheets-client.js");
 const notionApplicants = require("./server/notion-applicants.js");
@@ -1982,13 +1989,26 @@ app.get("/partner/:token", (req, res) => {
    comes from its own two collections, never from the workspace document;
    see server/client-views.js. Reuses the partner limiter, proxy-hop IP rule
    and token regex. */
+/* A READ-ONLY copy for small lookups (see server/workspace-cache.js). Each read first asks the
+   database for only the revision and save time; the held copy is used only when both still match.
+   The save path drops it around its write. Callers that change the workspace keep using
+   loadWorkspaceDoc, never this. */
+const workspaceCache = createWorkspaceCache({
+  readMeta: async () => {
+    const col = await getWorkspaceCollection();
+    return col ? col.findOne({ _id: WORKSPACE_ID }, { projection: { revision: 1, savedAt: 1 } }) : null;
+  },
+  readFull: loadWorkspaceDoc
+});
+const loadWorkspaceDocRead = () => workspaceCache.get();
+
 async function getWorkspaceRevision() {
   const col = await getWorkspaceCollection();
   const d = col && await col.findOne({ _id: WORKSPACE_ID }, { projection: { revision: 1 } });
   return (d && d.revision) || 0;
 }
 clientViews = clientViewsLib.createClientViews({
-  getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, getWorkspaceRevision, requireStaff,
+  getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, loadWorkspaceDocRead, getWorkspaceRevision, requireStaff,
   rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp,
   helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
   pageFile: path.join(__dirname, "client.html"),
@@ -2016,7 +2036,7 @@ campaignSelect.mountBrand(app);
    record. See server/campaign-dash.js. */
 campaignDashLib.createCampaignDash({
   select: campaignSelect, getWebsite: () => websiteRelay,
-  getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, saveWorkspaceDoc, requireStaff,
+  getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, loadWorkspaceDocRead, saveWorkspaceDoc, requireStaff,
   helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
   pageFile: path.join(__dirname, "client.html")
 }).mount(app);
