@@ -22353,6 +22353,8 @@ async function signOut() {
      creator's address and bank details. The server keeps the only copy
      that matters; signing back in fetches it again. */
   clearPersisted();
+  /* the campaign team page keeps loaded applicants in this tab (sessionStorage, vively.applicants.<id>) */
+  try { Object.keys(sessionStorage).filter((k) => k.indexOf('vively.applicants.') === 0).forEach((k) => sessionStorage.removeItem(k)); } catch (e) { /* storage blocked: nothing kept */ }
   authState.user = null;
   saveAuthUser();
   refreshAuthButtons();

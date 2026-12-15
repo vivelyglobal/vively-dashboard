@@ -91,6 +91,7 @@ async function harness(opts) {
   const apps = opts.apps || sampleApps();
   const relayCalls = [];
   const relay = {
+    approver: () => !opts.notApprover,
     read: async (req, name, query) => {
       relayCalls.push({ kind: 'read', name, query });
       if (opts.readFail) return opts.readFail;
@@ -278,6 +279,35 @@ test('LINK: saving websiteCampaignId checks the format, asks the website, refuse
 });
 
 /* ================= slice 3: staff applicants table ================= */
+test('APPLICANTS (saved copy): view-saved is staff and approver only, records the view BEFORE answering, and returns no rows; the load answer names the account', async () => {
+  const h = await harness();
+  try {
+    const url = '/api/campaign-dash/' + CAMP + '/applicants/view-saved';
+    assert.equal((await h.call(url, { method: 'POST', body: {} })).status, 401);
+    assert.equal((await h.call(url, { method: 'POST', body: {}, user: 'other' })).status, 403);
+    assert.equal(h.m.cols.campaign_audit && [...h.m.cols.campaign_audit.docs.values()].length || 0, 0, 'refused calls wrote nothing');
+    const r = await h.st(url, { method: 'POST', body: {} });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(Object.keys(r.json).sort(), ['ok', 'staff'], 'no rows, no personal details');
+    assert.deepEqual(h.order, ['audit'], 'the record was written, and the website was not asked for anything');
+    const a = [...h.m.cols.campaign_audit.docs.values()].find((x) => x.action === 'campaign.applicants.view-saved');
+    assert.deepEqual([a.campaignId, a.by], [CAMP, 'staff-person@example.test']);
+    const load = await h.st('/api/campaign-dash/' + CAMP + '/applicants');
+    assert.equal(load.json.staff, r.json.staff, 'the same account id on load and on view-saved');
+    assert.doesNotMatch(r.json.staff, /@/, 'an id, not an email address');
+  } finally { h.close(); }
+  const na = await harness({ notApprover: true });
+  try {
+    const r = await na.st('/api/campaign-dash/' + CAMP + '/applicants/view-saved', { method: 'POST', body: {} });
+    assert.equal(r.status, 403); assert.equal(na.order.length, 0, 'no record and no read for a non-approver');
+  } finally { na.close(); }
+  const down = await harness({ auditDown: true });
+  try {
+    const r = await down.st('/api/campaign-dash/' + CAMP + '/applicants/view-saved', { method: 'POST', body: {} });
+    assert.equal(r.status, 502); assert.equal(r.json.ok, undefined);
+  } finally { down.close(); }
+});
+
 test('APPLICANTS (staff table): staff only; the access record is written BEFORE any personal detail is read; full details', async () => {
   const h = await harness();
   try {

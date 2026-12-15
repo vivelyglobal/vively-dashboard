@@ -217,6 +217,8 @@ function createCampaignDash(deps) {
       return true;
     } catch (err) { log.error("campaign audit write failed:", err && err.message); return false; }
   }
+  /* a short stable id for the signed-in account: lets the page tell whether a saved copy is this person's */
+  const staffId = (req) => crypto.createHash("sha256").update(String((req.session && req.session.email) || "").trim().toLowerCase()).digest("hex").slice(0, 16);
   const actorOf = (req) => String((req.session && req.session.email) || "").slice(0, 120);
   const needDb = (res) => {
     if (deps.MONGODB_URI) return false;
@@ -473,10 +475,29 @@ function createCampaignDash(deps) {
         const ring = select ? await select.keyring(ctx.id) : { keyOf: () => "", choiceOf: () => "none", hasLink: false };
         const sent = select ? await select.sentIds(ctx.id) : null;
         const rows = got.items.map((r) => teamApplicantRow(r, ring, sent));
-        return res.json({ ok: true, rows, truncated: got.truncated, brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString() });
+        return res.json({ ok: true, staff: staffId(req), rows, truncated: got.truncated, brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString() });
       } catch (err) {
         log.error("GET /api/campaign-dash applicants failed:", err && err.message);
         return res.status(502).json({ error: "Could not load applicants." });
+      }
+    }));
+
+    /* STAFF ONLY, approvers only. The page shows rows it kept in the browser tab only after this answers ok.
+       It records the view BEFORE answering and sends NO personal details; it confirms the session and
+       the approver right the same way a fresh load would. */
+    app.post("/api/campaign-dash/:id/applicants/view-saved", deps.requireStaff(async (req, res) => {
+      try {
+        const ctx = await applicantCampaign(req, res); if (!ctx) return;
+        const w = website();
+        if (!w) return noWebsite(res);
+        if (typeof w.approver !== "function" || !w.approver(req)) return res.status(403).json({ ok: false, code: "not_approver", error: "Only an approver can do this." });
+        if (!await audit({ action: "campaign.applicants.view-saved", campaignId: ctx.id, by: actorOf(req) })) {
+          return res.status(502).json({ error: "The access could not be recorded, so the saved applicants are not shown. Try again." });
+        }
+        return res.json({ ok: true, staff: staffId(req) });
+      } catch (err) {
+        log.error("POST /api/campaign-dash applicants view-saved failed:", err && err.message);
+        return res.status(502).json({ error: "Could not check the saved applicants." });
       }
     }));
 
