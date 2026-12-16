@@ -30,6 +30,12 @@ const MAX_CELL = 5000;
 const MAX_TABS = 5;
 /* the tab holding the English translation of the same responses (lower case,
    matched ignoring case). Change here if the tab is renamed. */
+/* The two tabs are picked by their sheet id (the gid in the tab's address). Not
+   secret. BRAND_FORM_ORIGINAL_GID / BRAND_FORM_ENGLISH_GID override them; set one to
+   "none" to switch the gid choice off. Header scanning and the tab name are only
+   the fallback when a gid tab does not exist. */
+const ORIGINAL_TAB_GID = 1102178768;
+const ENGLISH_TAB_GID = 807184997;
 const ENGLISH_TABS = ["form response english", "form responses english"];
 const CACHE_MS = 60 * 1000;
 const FRESH_GAP_MS = 5 * 1000;
@@ -277,7 +283,7 @@ function toItems(rows) {
         brand: oneLine(tidy(a.brand)).slice(0, 200),
         type: oneLine(tidy(a.type)).slice(0, 100),
         platforms: oneLine(tidy(a.platform)).slice(0, 100),
-        english: a.__en ? { fields: a.__en.slice(), of: ENGLISH_KEYS.length } : undefined,
+        english: a.__en ? { fields: a.__en.slice(), of: ENGLISH_KEYS.length, byPosition: !!a.__pos } : undefined,
         draft
       };
     });
@@ -323,41 +329,68 @@ function stampKey(raw) {
 }
 const brandKey = (v) => String(v == null ? "" : v).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-/* rows: the original rows [{ key: text }]; en: the English rows. Returns the
-   rows with English text where it can be used, plus a summary. */
+/* rows: the original rows [{ key: text }]; en: the English rows, both indexed
+   like the sheet (index 0 = first response). Join, in order of trust:
+     1. one unique timestamp on each tab AND the same brand (after normalising);
+     2. the same unique timestamp but another brand (translated), accepted only when
+        both tabs hold the same number of responses AND it sits at the same position;
+     3. a timestamp written differently but meaning the same second, same conditions.
+   Anything else keeps the original wording for the whole response. */
 function mergeEnglish(rows, en) {
-  const count = (list) => { const m = new Map(); for (const a of list) { const k = stampKey(a.timestamp); if (k) m.set(k, (m.get(k) || 0) + 1); } return m; };
-  const mine = count(rows), theirs = count(en), byKey = new Map();
+  const stamped = (list) => list.filter((a) => tidy(a.timestamp)).length;
+  const samePos = stamped(rows) > 0 && stamped(rows) === stamped(en);
+  const tally = (list, f) => { const m = new Map(); for (const a of list) { const k = f(a); if (k) m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const lenient = (a) => { const p = parseStamp(a.timestamp); return p.sort ? "t" + p.sort : ""; };
+  const mine = tally(rows, (a) => stampKey(a.timestamp)), theirs = tally(en, (a) => stampKey(a.timestamp));
+  const mineL = tally(rows, lenient), theirsL = tally(en, lenient), byKey = new Map();
   for (const a of en) { const k = stampKey(a.timestamp); if (k && theirs.get(k) === 1) byKey.set(k, a); }
-  let joined = 0, ambiguous = 0, none = 0, brandMismatch = 0;
-  const merged = rows.map((a) => {
-    const k = stampKey(a.timestamp);
-    if (!k) return a;
-    if (mine.get(k) > 1 || theirs.get(k) > 1) { ambiguous++; return a; }
-    const e = byKey.get(k);
-    if (!e) { none++; return a; }
-    const bk = brandKey(a.brand);
-    if (!bk || bk !== brandKey(e.brand)) { brandMismatch++; return a; }   /* a translated or different brand: never attach */
-    joined++;
+  let joined = 0, byPosition = 0, ambiguous = 0, none = 0, brandMismatch = 0;
+  const attach = (a, e, pos) => {
     const out = Object.assign({}, a), used = [];
     for (const key of ENGLISH_KEYS) if (usable(e[key])) { out[key] = e[key]; used.push(key); }
     Object.defineProperty(out, "__en", { value: used, enumerable: false });
     Object.defineProperty(out, "__orig", { value: a, enumerable: false });
+    Object.defineProperty(out, "__pos", { value: !!pos, enumerable: false });
+    if (pos) byPosition++; else joined++;
     return out;
+  };
+  const merged = rows.map((a, i) => {
+    const k = stampKey(a.timestamp);
+    if (!k) return a;
+    if (mine.get(k) > 1 || theirs.get(k) > 1) { ambiguous++; return a; }
+    const e = byKey.get(k);
+    if (e) {
+      const bk = brandKey(a.brand);
+      if (bk && bk === brandKey(e.brand)) return attach(a, e, false);
+      if (samePos && en[i] === e) return attach(a, e, true);
+      brandMismatch++; return a;
+    }
+    const at = en[i], l = lenient(a);
+    if (samePos && at && l && l === lenient(at) && mineL.get(l) === 1 && theirsL.get(l) === 1 && !byKey.has(stampKey(at.timestamp))) return attach(a, at, true);
+    none++; return a;
   });
-  return { rows: merged, joined, ambiguous, unmatched: none, brandMismatch };
+  return { rows: merged, joined, byPosition, ambiguous, unmatched: none, brandMismatch, samePos };
 }
 
-/* never throws: any trouble means "use the original tab" and a reason for the screen */
-async function readEnglish(client, tabs, rows) {
-  const tab = tabs.find((t) => ENGLISH_TABS.indexOf(String(t).trim().toLowerCase()) !== -1);
-  if (!tab) return { used: false, reason: "no tab named 'Form Response English' found" };
+/* never throws: any trouble means "use the original tab" and a reason for the screen.
+   orig = { found, headerCount } of the original tab, used for the same-position fallback. */
+async function readEnglish(client, infos, rows, orig, gids) {
+  const byName = (t) => ENGLISH_TABS.indexOf(String(t.title).trim().toLowerCase()) !== -1;
+  const gidHit = gids.english != null ? infos.find((t) => t.sheetId === gids.english) : null;
+  const info = gidHit || infos.find(byName);
+  if (!info) return { used: false, reason: "tab with gid " + (gids.english == null ? "(not set)" : gids.english) + " was not found in the spreadsheet, and no tab is named 'Form Response English'" };
+  const tab = info.title;
   try {
-    const found = mapColumns(await client.readHeaderRow(tab, 1), true);
-    if (!found.timestamp) return { used: false, reason: "no Timestamp column on that tab" };
+    const headers = await client.readHeaderRow(tab, 1);
+    if (!headers.some((h) => String(h).trim())) return { used: false, reason: "the English tab is empty (no header row)" };
+    const found = mapColumns(headers, true);
+    /* same number of columns as the original: columns the headers did not identify are taken from the same place */
+    const samePlace = headers.length === orig.headerCount;
+    if (samePlace) for (const k of ["timestamp", "brand"].concat(ENGLISH_KEYS)) if (!found[k] && orig.found[k]) found[k] = orig.found[k].slice();
+    if (!found.timestamp) return { used: false, reason: "no header row recognised on the English tab: no Timestamp column" };
+    if (!found.brand) return { used: false, reason: "no header row recognised on the English tab: no brand column" };
     const keys = ENGLISH_KEYS.filter((k) => found[k]);
-    if (!found.brand) return { used: false, reason: "no brand column on that tab, so rows cannot be checked" };
-    if (!keys.length) return { used: false, reason: "its columns could not be matched" };
+    if (!keys.length) return { used: false, reason: "no header row recognised on the English tab: no text columns matched" };
     const cols = [].concat(...[found.timestamp, found.brand].concat(keys.map((k) => found[k])));
     const data = await client.readColumns(tab, cols);
     const count = Math.max(0, ...cols.map((c) => data[c].length));
@@ -367,11 +400,19 @@ async function readEnglish(client, tabs, rows) {
       for (const key of ["timestamp", "brand"].concat(keys)) a[key] = found[key].map((c) => data[c][r] || "").find((v) => key === "timestamp" || key === "brand" ? v.trim() : usable(v)) || "";
       en.push(a);
     }
+    if (!en.some((a) => a.timestamp.trim())) return { used: false, reason: "the English tab is empty (no responses under the header)" };
     const m = mergeEnglish(rows, en);
-    if (!m.joined) return { used: false, reason: "no response could be matched by timestamp" };
-    return { used: true, rows: m.rows, tab, joined: m.joined, total: rows.length, ambiguous: m.ambiguous, unmatched: m.unmatched, brandMismatch: m.brandMismatch, columns: keys.length };
+    const stats = { joined: m.joined, byPosition: m.byPosition, ambiguous: m.ambiguous, unmatched: m.unmatched, brandMismatch: m.brandMismatch, total: rows.length, samePos: m.samePos, viaGid: !!gidHit, englishRows: en.length };
+    if (!m.joined && !m.byPosition) {
+      const bits = [];
+      if (m.unmatched) bits.push(m.unmatched + " not matched on timestamp");
+      if (m.brandMismatch) bits.push(m.brandMismatch + " not matched on brand" + (m.samePos ? "" : " (row counts differ, so no position match)"));
+      if (m.ambiguous) bits.push(m.ambiguous + " with a repeated timestamp");
+      return Object.assign({ used: false, reason: "none of the " + rows.length + " responses could be matched: " + (bits.join(", ") || "no timestamps") }, stats);
+    }
+    return Object.assign({ used: true, rows: m.rows, tab }, stats);
   } catch (e) {
-    return { used: false, reason: "the tab could not be read" };
+    return { used: false, reason: "the English tab could not be read" };
   }
 }
 
@@ -389,15 +430,21 @@ const cappedFetch = (fetchImpl) => async (url, init) => {
   return { ok: res.ok, status: res.status, json: async () => JSON.parse(text) };
 };
 
-async function readSheet(client) {
-  const allTabs = await client.listTabs();
-  const isEnglish = (t) => ENGLISH_TABS.indexOf(String(t).trim().toLowerCase()) !== -1;
-  const tabs = allTabs.filter((t) => !isEnglish(t)).slice(0, MAX_TABS);   /* the translation is never taken for the original */
+const gidOf = (v, dflt) => { const t = String(v == null ? "" : v).trim(); if (t === "") return dflt; return /^\d{1,12}$/.test(t) ? Number(t) : null; };
+
+async function readSheet(client, gids) {
+  gids = gids || { original: ORIGINAL_TAB_GID, english: ENGLISH_TAB_GID };
+  const infos = client.listTabInfo ? await client.listTabInfo() : (await client.listTabs()).map((title) => ({ title, sheetId: undefined }));
+  const isEnglish = (t) => (gids.english != null && t.sheetId === gids.english) || ENGLISH_TABS.indexOf(String(t.title).trim().toLowerCase()) !== -1;
+  const gidTab = gids.original != null ? infos.find((t) => t.sheetId === gids.original && !isEnglish(t)) : null;
+  /* the translation is never taken for the original; with no gid tab the old header scan runs */
+  const tabs = gidTab ? [gidTab.title] : infos.filter((t) => !isEnglish(t)).map((t) => t.title).slice(0, MAX_TABS);
   let best = null;
   for (const tab of tabs) {
-    const found = mapColumns(await client.readHeaderRow(tab, 1));
+    const headers = await client.readHeaderRow(tab, 1);
+    const found = mapColumns(headers);
     const score = Object.keys(found).length;
-    if (!best || score > best.score) best = { tab, found, score };
+    if (!best || score > best.score) best = { tab, found, score, headerCount: headers.length };
     if (!missingColumns(found, REQUIRED).length) break;
   }
   if (!best) throw new SheetError("columns_changed", COLUMNS.filter((c) => REQUIRED.indexOf(c[0]) !== -1).map((c) => c[2]).join(", "));
@@ -412,9 +459,9 @@ async function readSheet(client) {
     for (const [key, letters] of Object.entries(best.found)) a[key] = letters.map((c) => data[c][r] || "").find((v) => v.trim()) || "";
     rows.push(a);
   }
-  const en = await readEnglish(client, allTabs, rows);
-  const english = en.used ? { used: true, joined: en.joined, total: en.total, ambiguous: en.ambiguous, unmatched: en.unmatched, brandMismatch: en.brandMismatch } : { used: false, reason: en.reason };
-  return { rows: en.used ? en.rows : rows, missing: missingColumns(best.found), english };
+  const en = await readEnglish(client, infos, rows, { found: best.found, headerCount: best.headerCount }, gids);
+  const { rows: enRows, tab: enTab, ...english } = en;
+  return { rows: en.used ? enRows : rows, missing: missingColumns(best.found), english };
 }
 
 function sampleSheet() {
@@ -479,6 +526,7 @@ function mount(app, deps) {
   const sheetId = parseSpreadsheetId(env.BRAND_FORM_SHEET);
   const client = sheetId && getToken
     ? makeSheetsClient({ spreadsheetId: sheetId, fetchImpl: cappedFetch(fetchImpl), getToken: () => getToken(SCOPE) }) : null;
+  const gids = { original: gidOf(env.BRAND_FORM_ORIGINAL_GID, ORIGINAL_TAB_GID), english: gidOf(env.BRAND_FORM_ENGLISH_GID, ENGLISH_TAB_GID) };
   let cache = null, inflight = null;
 
   async function load(fresh) {
@@ -486,7 +534,7 @@ function mount(app, deps) {
     if (!client) throw new SheetError("not_set_up");
     if (cache && now() - cache.at < (fresh ? FRESH_GAP_MS : CACHE_MS)) return cache.value;
     if (!inflight) {
-      inflight = readSheet(client).then((s) => {
+      inflight = readSheet(client, gids).then((s) => {
         const value = { items: toItems(s.rows), missing: s.missing, english: s.english };
         cache = { at: now(), value };
         return value;
@@ -543,4 +591,4 @@ function mount(app, deps) {
   }));
 }
 
-module.exports = { mount, mergeEnglish, ENGLISH_TABS, mapColumns, toDraft, toItems, parseStamp, sampleSheet, markStore, SCOPE, COLUMNS };
+module.exports = { mount, ORIGINAL_TAB_GID, ENGLISH_TAB_GID, mergeEnglish, ENGLISH_TABS, mapColumns, toDraft, toItems, parseStamp, sampleSheet, markStore, SCOPE, COLUMNS };

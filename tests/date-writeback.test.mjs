@@ -840,7 +840,7 @@ test('sheets client: one spreadsheet, a column letter (never a range), row 2 or 
   await assert.rejects(() => c.readHeaderRow('T', 0), /header row/);
   await assert.rejects(() => c.readHeaderRow('T', 11), /header row/);
   assert.equal(calls.length, n, 'no token request and no fetch for any refused call');
-  assert.deepEqual(Object.keys(c).sort(), ['listTabs', 'readCells', 'readColumns', 'readHeaderRow', 'spreadsheetId', 'writeVisitCell'], 'no other method exists');
+  assert.deepEqual(Object.keys(c).sort(), ['listTabInfo', 'listTabs', 'readCells', 'readColumns', 'readHeaderRow', 'spreadsheetId', 'writeVisitCell'], 'no other method exists');
   assert.ok(calls.filter((x) => x.url).every((x) => x.url.startsWith('http://sheets.invalid/v4/spreadsheets/' + SHEET_ID)), 'every request went to the one spreadsheet');
   assert.throws(() => SC.makeSheetsClient({ spreadsheetId: 'short', getToken: async () => 't' }), /spreadsheet id/);
   assert.equal(SC.parseSpreadsheetId('not an id'), null);

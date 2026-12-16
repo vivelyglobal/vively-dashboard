@@ -35,7 +35,7 @@ function google(tabs, { failTab = '' } = {}) {
         const c = rng.split(':')[0].charCodeAt(0) - 65;
         return { values: [[tab.headers[c]]].concat(tab.rows.map((row) => [row[c]])) };
       }) };
-    } else body = { sheets: Object.keys(tabs).map((title) => ({ properties: { title } })) };
+    } else body = { sheets: Object.keys(tabs).map((title, i) => ({ properties: tabs[title].gid === null ? { title } : { title, sheetId: tabs[title].gid || 1000 + i } })) };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   return { fetchImpl, calls };
@@ -116,13 +116,13 @@ test('duplicate timestamps are not joined (original kept)', async () => {
 
 test('no English tab, or one that cannot be mapped or read: works as today with a reason', async () => {
   const none = await load(orig());
-  assert.equal(none.data.items.length, 3); assert.match(none.data.english.reason, /no tab named/);
+  assert.equal(none.data.items.length, 3); assert.match(none.data.english.reason, /was not found/);
   const bad = await load(withEn(['A', 'B', 'C'], [['1', '2', '3']]));
-  assert.equal(bad.data.items.length, 3); assert.equal(bad.data.english.used, false); assert.match(bad.data.english.reason, /Timestamp/);
+  assert.equal(bad.data.items.length, 3); assert.equal(bad.data.english.used, false); assert.match(bad.data.english.reason, /no Timestamp/);
   const cols = await load(withEn(['Timestamp', 'Notes'], [['x', 'y']]));
   assert.match(cols.data.english.reason, /brand column/);
   const nomatch = await load(withEn(EN, [['2020. 1. 1 오전 9:00:00', 'X', 'Delivery', 'e', 'Instagram', '', '', '']]));
-  assert.match(nomatch.data.english.reason, /timestamp/); assert.equal(nomatch.data.items.length, 3);
+  assert.match(nomatch.data.english.reason, /not matched on timestamp/); assert.equal(nomatch.data.items.length, 3);
   const fail = await load(withEn(EN, ENG), { failTab: 'Form Response English' });
   assert.equal(fail.body.ok, true); assert.match(fail.data.english.reason, /could not be read/);
   assert.match(fail.item('Brand One').draft.fields.description, /한국어 소개 1/);
@@ -146,6 +146,7 @@ test('only the read-only calls are made and the English tab adds reads only of m
 
 test('a brand that does not match is never attached: the whole response stays original and is counted', async () => {
   const eng = ENG.map((x) => x.slice()); eng[1][1] = 'Totally Other Brand';
+  eng.push(['2026. 12. 9 오전 9:00:00', 'Extra', 'Delivery', 'e', 'Instagram', '', '', '']);   /* row counts differ: no position match */
   const r = await load(withEn(EN, eng));
   assert.match(r.item('Brand Two').draft.fields.description, /한국어 소개 2/);
   assert.equal(r.item('Brand Two').english, undefined);
@@ -156,7 +157,7 @@ test('a brand that does not match is never attached: the whole response stays or
 test('a translated brand name is a mismatch (no attach); spacing, case, punctuation and width differences still match', async () => {
   const ko = ORIG.map((x) => x.slice()); ko[0][1] = '비비리';
   const eng = ENG.map((x) => x.slice()); eng[0][1] = 'Vivily';
-  const t = await load(withEn(EN, eng, undefined, ko));
+  const t = await load(withEn(EN, eng.concat([['2026. 12. 9 오전 9:00:00', 'Extra', 'Delivery', 'e', 'Instagram', '', '', '']]), undefined, ko));
   assert.match(t.item('비비리').draft.fields.description, /한국어 소개 1/);
   assert.equal(t.data.english.brandMismatch, 1);
   const ok = ORIG.map((x) => x.slice()); ok[0][1] = 'Ｂrand  One!';
@@ -196,4 +197,73 @@ test('health and contact flags still look at the original Korean when English re
   assert.match(d.fields.description, /English intro 1/);
   assert.ok(d.flags.description && d.flags.description.includes('탈모'));
   assert.ok(d.contact.includes('description'));
+});
+
+/* ---- gid selection, position fallback (founder report: live import still Korean) ---- */
+const ORIG_GID = 1102178768, EN_GID = 807184997;
+const ROWS_ENG_TRANSLATED = ['Time stamp', 'Brand', 'Type of campaign', 'Short intro', 'Platform wanted', 'Rough price', 'Must mention', 'Other requests'];
+
+test('tabs are picked by gid: English tab at position 7 behind other tabs, odd name, original not first', async () => {
+  const tabs = {};
+  for (let i = 1; i <= 5; i++) tabs['Notes ' + i] = { headers: ['x'], rows: [] };
+  tabs['Original data'] = { headers: KO, rows: ORIG, gid: ORIG_GID };
+  tabs['Totally renamed'] = { headers: EN, rows: ENG, gid: EN_GID };
+  const r = await load(tabs);
+  assert.equal(r.data.english.used, true);
+  assert.equal(r.data.english.viaGid, true);
+  assert.match(r.item('Brand One').draft.fields.description, /English intro 1/);
+  assert.deepEqual(r.data.items.map((i) => i.id), (await load(orig())).data.items.map((i) => i.id));
+});
+
+test('gid tab missing: header scan and tab name still work, and a missing English gid gets its own reason', async () => {
+  const r = await load(withEn(EN, ENG));            /* sheet ids here are not the gids */
+  assert.equal(r.data.english.used, true); assert.equal(r.data.english.viaGid, false);
+  const n = await load(orig());
+  assert.match(n.data.english.reason, /gid 807184997 was not found/);
+  const empty = await load(withEn([], []));
+  assert.match(empty.data.english.reason, /empty/);
+  const nohead = await load(withEn(['aa', 'bb'], [['1', '2']]));
+  assert.match(nohead.data.english.reason, /no header row recognised/);
+});
+
+test('translated headers (no synonym known) are taken from the same column position', async () => {
+  const r = await load(withEn(ROWS_ENG_TRANSLATED, ENG));
+  assert.equal(r.data.english.used, true);
+  const one = r.item('Brand One').draft;
+  assert.match(one.fields.description, /English intro 1/);
+  assert.equal(one.fields.captionGuidelines, 'English mention 1');
+  const fewer = await load(withEn(ROWS_ENG_TRANSLATED.slice(0, 7), ENG.map((x) => x.slice(0, 7))));
+  assert.equal(fewer.data.english.used, false, 'different column count: no position guessing');
+});
+
+test('translated brands: accepted by position only with the same row count and a unique matching timestamp', async () => {
+  const eng = ENG.map((x) => x.slice()); eng.forEach((x, i) => { x[1] = 'Translated ' + i; });
+  const r = await load(withEn(EN, eng));
+  assert.equal(r.data.english.used, true);
+  assert.equal(r.data.english.byPosition, 3); assert.equal(r.data.english.joined, 0);
+  assert.match(r.item('Brand Two').draft.fields.description, /English intro 2/);
+  assert.equal(r.item('Brand Two').english.byPosition, true);
+  assert.deepEqual(r.data.items.map((i) => i.id), (await load(orig())).data.items.map((i) => i.id));
+  /* same timestamps in another order: not the same position, so nothing attaches */
+  const shuffled = eng.slice().reverse();
+  const s = await load(withEn(EN, shuffled));
+  assert.match(s.item('Brand One').draft.fields.description, /한국어 소개 1/, 'moved row: not attached');
+  assert.match(s.item('Brand Three').draft.fields.description, /한국어 소개 3/);
+  assert.match(s.item('Brand Two').draft.fields.description, /English intro 2/, 'the unmoved middle row is at the same position');
+  assert.equal(s.data.english.brandMismatch, 2);
+});
+
+test('mismatched row counts switch the position match off and are told', async () => {
+  const eng = ENG.map((x) => x.slice()); eng.forEach((x, i) => { x[1] = 'T' + i; });
+  const r = await load(withEn(EN, eng.slice(0, 2)));
+  assert.equal(r.data.english.used, false);
+  assert.match(r.data.english.reason, /row counts differ/);
+  assert.match(r.data.english.reason, /not matched on brand/);
+});
+
+test('a differently written timestamp at the same position (equal row counts) is accepted by position', async () => {
+  const eng = ENG.map((x) => x.slice()); eng[0][0] = '2026-12-01 09:00:00'; eng[0][1] = 'Translated';
+  const r = await load(withEn(EN, eng));
+  assert.match(r.item('Brand One').draft.fields.description, /English intro 1/);
+  assert.equal(r.data.english.byPosition >= 1, true);
 });
