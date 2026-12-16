@@ -55,7 +55,7 @@ test('PAGE: a live campaign shows the filled message in a read-only box, copy wo
   await page.waitForSelector('#inviteText');
   const val = await page.inputValue('#inviteText');
   assert.match(val, /^Hi there! 💚 We're looking for TikTok Creator ☺️/);
-  assert.ok(val.includes('/campaign-detail.html?id=' + WID));
+  assert.ok(val.includes('/campaigns.html?campaign=' + WID));
   assert.equal(await page.getAttribute('#inviteText', 'readonly'), '');
   assert.equal(await page.isHidden('#inviteWarn'), true);
   assert.equal(await page.getAttribute('#inviteState', 'aria-live'), 'polite');

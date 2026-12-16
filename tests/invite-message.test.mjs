@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const I = require('../invite-message.js');
 const WID = 'a1b2c3d4e5f60718293a4b5c';
-const URL_ = 'https://www.vivelyglobal.com/campaign-detail.html?id=' + WID;
+const URL_ = 'https://www.vivelyglobal.com/campaigns.html?campaign=' + WID;
 
 const mintree = (over = {}) => ({
   state: 'live', hidden: false, paused: false, closed: false,
