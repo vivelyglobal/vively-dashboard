@@ -11,7 +11,7 @@
   'use strict';
 
   /* the public website, where creators apply. The campaign page there is
-     campaign-detail.html?id=<24 hex>, the same address its own campaign list links to. */
+     campaigns.html?campaign=<24 hex>, which opens the campaign sheet (the current design). */
   var SITE = 'https://www.vivelyglobal.com';
   var WID_RE = /^[a-f0-9]{24}$/;
   var PLATFORMS = ['Instagram', 'TikTok', 'XHS', 'Snapchat'];
@@ -32,7 +32,7 @@
   }
 
   function applyUrl(wid) {
-    return WID_RE.test(String(wid || '')) ? SITE + '/campaign-detail.html?id=' + wid : '';
+    return WID_RE.test(String(wid || '')) ? SITE + '/campaigns.html?campaign=' + wid : '';
   }
 
   /* one reward line each: the product list when there is one, else the plain reward items */
