@@ -28,6 +28,9 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_ROWS = 200;            /* newest responses shown */
 const MAX_CELL = 5000;
 const MAX_TABS = 5;
+/* the tab holding the English translation of the same responses (lower case,
+   matched ignoring case). Change here if the tab is renamed. */
+const ENGLISH_TABS = ["form response english", "form responses english"];
 const CACHE_MS = 60 * 1000;
 const FRESH_GAP_MS = 5 * 1000;
 const TIMEOUT_MS = 8000;
@@ -56,6 +59,27 @@ const COLUMNS = [
   ["kpi", [/^kpi/, /\(kpi\)/], "KPI"],
   ["request", [/^추가요청/], "추가 요청"]
 ];
+/* extra header patterns, used on the English tab only (headers there may be English or Korean) */
+const ENGLISH_PATTERNS = {
+  collab: [/collaborator/, /^co-?worker/],
+  price: [/^price/, /^(approximate|rough|estimated)price/],
+  intro: [/^one-?line/, /^(service|product|brand)?(intro|introduction)/],
+  usp: [/sellingpoint/, /\busp\b/],
+  country: [/^targetcountr(y|ies)(?!\/)/],
+  market: [/^targetcountr(y|ies)\/market/],
+  hashtags: [/^(required|mandatory)?hashtag/],
+  mentions: [/^(required|mandatory)?(mention|keypoint)/],
+  freedom: [/^(creative|production)?(freedom|autonomy)/],
+  shipper: [/(shipping|delivery)(party|entity|subject|responsib)/, /whoships/],
+  address: [/^(visit(ing)?)?address/, /addresstovisit/],
+  links: [/^reference(link|file)/],
+  kpi: [/^kpi/, /\(kpi\)/],
+  request: [/^(additional|extra)request/]
+};
+/* the free-text answers that may be taken from the English tab. Everything else
+   (brand, type, secondary use, platform, content format, url) stays original,
+   because the ids and the classifying code depend on the original wording. */
+const ENGLISH_KEYS = Object.keys(ENGLISH_PATTERNS);
 const REQUIRED = ["timestamp", "brand", "type", "intro", "platform"];
 /* a header naming a person or a contact detail is never read, however it starts.
    Plain 이름 or 대표 inside a question (제품 이름, 대표 제품) is left alone. */
@@ -63,19 +87,19 @@ const CONTACT_HEADER = new RegExp([
   "연락처|담당(?!\\s*주체\\s*$)|배송.*이름|전화|휴대|핸드폰|메일|사업자|계좌",
   "성함|성명|대표자|대표님|대표\\s*(이름|번호)|(신청|작성)(자|하신\\s*분)?\\s*(의\\s*)?이름|^[\\s\\d.)*]*이름",
   "카카오\\s*(톡|id|아이디)|카톡|위챗|라인\\s*(id|아이디)|텔레그램|왓츠앱",
-  "e-?mail|phone|contact|representative|your\\s*name|full\\s*name|kakao|we\\s?chat|line\\s*id|whats\\s?app|telegram"
+  "e-?mail|phone|contact|person\\s*in\\s*charge|manager|recipient|receiver|account\\s*number|business\\s*registration|representative|your\\s*name|full\\s*name|kakao|we\\s?chat|line\\s*id|whats\\s?app|telegram"
 ].join("|"), "i");
 
 const normHeader = (h) => String(h || "").replace(/^\s*(?:\d+[.)]|Q\d+[.)]?|\*)\s*/i, "").replace(/\s+/g, "").toLowerCase();
 
 /* header row -> { key: [column letters] } */
-function mapColumns(headers) {
+function mapColumns(headers, english) {
   const found = {};
   (headers || []).forEach((h, i) => {
     if (CONTACT_HEADER.test(String(h))) return;
     const n = normHeader(h);
     if (!n) return;
-    const col = COLUMNS.find((c) => c[1].some((re) => re.test(n)));
+    const col = COLUMNS.find((c) => c[1].some((re) => re.test(n) || (english && (ENGLISH_PATTERNS[c[0]] || []).some((e) => e.test(n)))));
     if (!col) return;
     const list = found[col[0]] || (found[col[0]] = []);
     if (list.length < 3) list.push(letter(i));       /* a branching form can repeat a question */
@@ -247,9 +271,73 @@ function toItems(rows) {
         brand: oneLine(tidy(a.brand)).slice(0, 200),
         type: oneLine(tidy(a.type)).slice(0, 100),
         platforms: oneLine(tidy(a.platform)).slice(0, 100),
+        english: a.__en ? { fields: a.__en.slice(), of: ENGLISH_KEYS.length } : undefined,
         draft
       };
     });
+}
+
+/* ---- the English tab ----------------------------------------------------- */
+
+/* an empty cell, or a formula that has not finished or failed */
+const BAD_CELL = /^\s*(#(N\/A|ERROR!?|VALUE!?|REF!?|NAME\??|DIV\/0!?|NUM!?|NULL!?)|loading(\.\.\.|…)?|error)/i;
+const usable = (v) => { const t = String(v == null ? "" : v).trim(); return t !== "" && !BAD_CELL.test(t); };
+
+/* two tabs are joined on the timestamp, never on the row number. A reformatted
+   timestamp still matches when it names the same second. */
+function stampKey(raw) {
+  const t = tidy(raw);
+  if (!t) return "";
+  const p = parseStamp(t);
+  return p.sort ? "t" + p.sort : "s" + oneLine(t);
+}
+
+/* rows: the original rows [{ key: text }]; en: the English rows. Returns the
+   rows with English text where it can be used, plus a summary. */
+function mergeEnglish(rows, en) {
+  const count = (list) => { const m = new Map(); for (const a of list) { const k = stampKey(a.timestamp); if (k) m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const mine = count(rows), theirs = count(en), byKey = new Map();
+  for (const a of en) { const k = stampKey(a.timestamp); if (k && theirs.get(k) === 1) byKey.set(k, a); }
+  let joined = 0, ambiguous = 0, none = 0;
+  const merged = rows.map((a) => {
+    const k = stampKey(a.timestamp);
+    if (!k) return a;
+    if (mine.get(k) > 1 || theirs.get(k) > 1) { ambiguous++; return a; }
+    const e = byKey.get(k);
+    if (!e) { none++; return a; }
+    joined++;
+    const out = Object.assign({}, a), used = [];
+    for (const key of ENGLISH_KEYS) if (usable(e[key])) { out[key] = e[key]; used.push(key); }
+    Object.defineProperty(out, "__en", { value: used, enumerable: false });
+    return out;
+  });
+  return { rows: merged, joined, ambiguous, unmatched: none };
+}
+
+/* never throws: any trouble means "use the original tab" and a reason for the screen */
+async function readEnglish(client, tabs, rows) {
+  const tab = tabs.find((t) => ENGLISH_TABS.indexOf(String(t).trim().toLowerCase()) !== -1);
+  if (!tab) return { used: false, reason: "no tab named 'Form Response English' found" };
+  try {
+    const found = mapColumns(await client.readHeaderRow(tab, 1), true);
+    if (!found.timestamp) return { used: false, reason: "no Timestamp column on that tab" };
+    const keys = ENGLISH_KEYS.filter((k) => found[k]);
+    if (!keys.length) return { used: false, reason: "its columns could not be matched" };
+    const cols = [].concat(...[found.timestamp].concat(keys.map((k) => found[k])));
+    const data = await client.readColumns(tab, cols);
+    const count = Math.max(0, ...cols.map((c) => data[c].length));
+    const en = [];
+    for (let r = 1; r < count; r++) {
+      const a = {};
+      for (const key of ["timestamp"].concat(keys)) a[key] = found[key].map((c) => data[c][r] || "").find((v) => key === "timestamp" ? v.trim() : usable(v)) || "";
+      en.push(a);
+    }
+    const m = mergeEnglish(rows, en);
+    if (!m.joined) return { used: false, reason: "no response could be matched by timestamp" };
+    return { used: true, rows: m.rows, tab, joined: m.joined, total: rows.length, ambiguous: m.ambiguous, unmatched: m.unmatched, columns: keys.length };
+  } catch (e) {
+    return { used: false, reason: "the tab could not be read" };
+  }
 }
 
 /* ---- reading the sheet ------------------------------------------------------ */
@@ -267,7 +355,9 @@ const cappedFetch = (fetchImpl) => async (url, init) => {
 };
 
 async function readSheet(client) {
-  const tabs = (await client.listTabs()).slice(0, MAX_TABS);
+  const allTabs = await client.listTabs();
+  const isEnglish = (t) => ENGLISH_TABS.indexOf(String(t).trim().toLowerCase()) !== -1;
+  const tabs = allTabs.filter((t) => !isEnglish(t)).slice(0, MAX_TABS);   /* the translation is never taken for the original */
   let best = null;
   for (const tab of tabs) {
     const found = mapColumns(await client.readHeaderRow(tab, 1));
@@ -287,7 +377,9 @@ async function readSheet(client) {
     for (const [key, letters] of Object.entries(best.found)) a[key] = letters.map((c) => data[c][r] || "").find((v) => v.trim()) || "";
     rows.push(a);
   }
-  return { rows, missing: missingColumns(best.found) };
+  const en = await readEnglish(client, allTabs, rows);
+  const english = en.used ? { used: true, joined: en.joined, total: en.total, ambiguous: en.ambiguous, unmatched: en.unmatched } : { used: false, reason: en.reason };
+  return { rows: en.used ? en.rows : rows, missing: missingColumns(best.found), english };
 }
 
 function sampleSheet() {
@@ -360,7 +452,7 @@ function mount(app, deps) {
     if (cache && now() - cache.at < (fresh ? FRESH_GAP_MS : CACHE_MS)) return cache.value;
     if (!inflight) {
       inflight = readSheet(client).then((s) => {
-        const value = { items: toItems(s.rows), missing: s.missing };
+        const value = { items: toItems(s.rows), missing: s.missing, english: s.english };
         cache = { at: now(), value };
         return value;
       }).finally(() => { inflight = null; });
@@ -390,7 +482,7 @@ function mount(app, deps) {
         const m = marks.get(i.id);
         return Object.assign({}, i, { state: m ? "drafted" : "new", campaignId: m && ID_RE.test(m.campaignId || "") ? m.campaignId : "" });
       });
-      res.json({ ok: true, source: sample ? "sample" : "sheet", data: { items, missingColumns: loaded.missing, marksKept: kept } });
+      res.json({ ok: true, source: sample ? "sample" : "sheet", data: { items, missingColumns: loaded.missing, english: loaded.english || null, marksKept: kept } });
     } catch (e) {
       console.error("Brand forms: the used marks could not be read.");
       res.status(503).json({ ok: false, code: "marks_unavailable", error: "The database could not be read, so it is unknown which forms already have a draft." });
@@ -416,4 +508,4 @@ function mount(app, deps) {
   }));
 }
 
-module.exports = { mount, mapColumns, toDraft, toItems, parseStamp, sampleSheet, markStore, SCOPE, COLUMNS };
+module.exports = { mount, mergeEnglish, ENGLISH_TABS, mapColumns, toDraft, toItems, parseStamp, sampleSheet, markStore, SCOPE, COLUMNS };

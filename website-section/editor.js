@@ -295,7 +295,7 @@
     const flagged = Object.keys(d.flags);
     return `<section class="wb-brief" aria-label="From the brand form, staff only">
       <h3>From the brand form (staff only)</h3>
-      <p class="small">${esc(item.brand || '(no name)')}, sent ${esc(fmtDate(item.submittedDate))}. The text is the brand's own Korean: edit or translate it before sending for approval.</p>
+      <p class="small">${esc(item.brand || '(no name)')}, sent ${esc(fmtDate(item.submittedDate))}. ${item.english && item.english.fields.length ? 'Text for these fields comes from the English tab (' + esc(item.english.fields.map(nameOf).join(', ')) + '); the rest is the brand\'s own Korean. Check it before sending for approval.' : 'The text is the brand\'s own Korean: edit or translate it before sending for approval.'}</p>
       ${d.blank.length ? `<p class="wb-note info">The form does not give these, so they are blank: ${esc(d.blank.map((n) => BLANK_NAMES[n] || n).join(', '))}.</p>` : ''}
       ${flagged.length ? `<p class="wb-note bad" role="note"><b>Needs counsel.</b> Possible health or functional claim in: ${esc(flagged.map(nameOf).join(', '))}.</p>` : ''}
       ${d.contact.length ? `<p class="wb-note warn" role="note">A phone number or email address seems to be in: ${esc(d.contact.map(nameOf).join(', '))}. Remove it before publishing.</p>` : ''}
