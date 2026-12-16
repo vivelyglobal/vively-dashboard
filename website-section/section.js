@@ -1776,7 +1776,7 @@
         <a class="wb-btn xs${i.state === 'new' ? ' primary' : ''}" href="#/website/edit/form-${esc(i.id)}">${i.state === 'new' ? 'Create draft campaign' : 'Create another draft'}</a>
         <button type="button" class="wb-btn xs ghost" data-mark="${i.state === 'new' ? 'claim' : 'release'}" data-id="${esc(i.id)}">${i.state === 'new' ? 'Mark as used' : 'Mark as new'}</button></div></div>`).join('');
     return `${res.source === 'sample' ? '<p class="wb-note warn" role="note"><b>Sample data.</b> These are made-up form responses.</p>' : ''}
-      ${d.english && d.english.used ? `<p class="small" role="note">English text used for ${esc(d.english.joined)} of ${esc(d.english.total)} responses (${esc(d.english.ambiguous + d.english.unmatched)} without a unique timestamp match kept in the original).</p>` : ''}
+      ${d.english && d.english.used ? `<p class="small" role="note">English text used for ${esc(d.english.joined)} of ${esc(d.english.total)} responses (${esc(d.english.ambiguous + d.english.unmatched + d.english.brandMismatch)} English not matched (no unique timestamp and brand match), kept in the original).</p>` : ''}
       ${d.english && !d.english.used ? `<p class="small" role="note">English tab not used: ${esc(d.english.reason)}.</p>` : ''}
       ${d.missingColumns.length ? `<p class="wb-note warn" role="note"><b>Some columns were not found</b>, so they are left out: ${esc(d.missingColumns.join(', '))}.</p>` : ''}
       ${d.marksKept ? '' : '<p class="wb-note warn" role="note">No database is connected, so "used" marks are lost when the server restarts.</p>'}

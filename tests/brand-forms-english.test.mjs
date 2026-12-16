@@ -120,7 +120,7 @@ test('no English tab, or one that cannot be mapped or read: works as today with 
   const bad = await load(withEn(['A', 'B', 'C'], [['1', '2', '3']]));
   assert.equal(bad.data.items.length, 3); assert.equal(bad.data.english.used, false); assert.match(bad.data.english.reason, /Timestamp/);
   const cols = await load(withEn(['Timestamp', 'Notes'], [['x', 'y']]));
-  assert.match(cols.data.english.reason, /columns/);
+  assert.match(cols.data.english.reason, /brand column/);
   const nomatch = await load(withEn(EN, [['2020. 1. 1 오전 9:00:00', 'X', 'Delivery', 'e', 'Instagram', '', '', '']]));
   assert.match(nomatch.data.english.reason, /timestamp/); assert.equal(nomatch.data.items.length, 3);
   const fail = await load(withEn(EN, ENG), { failTab: 'Form Response English' });
@@ -140,4 +140,60 @@ test('only the read-only calls are made and the English tab adds reads only of m
   const r = await load(withEn(EN.concat(['Secret']), ENG.map((x) => x.concat(['hidden']))));
   assert.ok(!r.calls.some((c) => c.includes('!I:I')));
   assert.doesNotMatch(JSON.stringify(r.body), /hidden/);
+});
+
+/* ---- security review conditions ---- */
+
+test('a brand that does not match is never attached: the whole response stays original and is counted', async () => {
+  const eng = ENG.map((x) => x.slice()); eng[1][1] = 'Totally Other Brand';
+  const r = await load(withEn(EN, eng));
+  assert.match(r.item('Brand Two').draft.fields.description, /한국어 소개 2/);
+  assert.equal(r.item('Brand Two').english, undefined);
+  assert.match(r.item('Brand One').draft.fields.description, /English intro 1/);
+  assert.equal(r.data.english.brandMismatch, 1);
+});
+
+test('a translated brand name is a mismatch (no attach); spacing, case, punctuation and width differences still match', async () => {
+  const ko = ORIG.map((x) => x.slice()); ko[0][1] = '비비리';
+  const eng = ENG.map((x) => x.slice()); eng[0][1] = 'Vivily';
+  const t = await load(withEn(EN, eng, undefined, ko));
+  assert.match(t.item('비비리').draft.fields.description, /한국어 소개 1/);
+  assert.equal(t.data.english.brandMismatch, 1);
+  const ok = ORIG.map((x) => x.slice()); ok[0][1] = 'Ｂrand  One!';
+  const e2 = ENG.map((x) => x.slice()); e2[0][1] = 'brand-one';
+  const m = await load(withEn(EN, e2, undefined, ok));
+  assert.match(m.item('Ｂrand One!').draft.fields.description, /English intro 1/);
+});
+
+test('an ambiguous or odd timestamp only matches identical text', async () => {
+  const ko = ORIG.map((x) => x.slice()), eng = ENG.map((x) => x.slice());
+  ko[0][0] = '12/3/2026 15:00:00'; eng[0][0] = '3/12/2026 15:00:00';   /* day/month order unclear and different */
+  ko[1][0] = '2026-12-02T09:00:00Z'; eng[1][0] = '2026-12-02 09:00:00';  /* time zone mismatch */
+  ko[2][0] = '2026-02-31 09:00:00'; eng[2][0] = '2026-02-31 09:00:00';   /* impossible date, identical text */
+  const r = await load(withEn(EN, eng, undefined, ko));
+  assert.match(r.item('Brand One').draft.fields.description, /한국어 소개 1/);
+  assert.match(r.item('Brand Two').draft.fields.description, /한국어 소개 2/);
+  assert.match(r.item('Brand Three').draft.fields.description, /English intro 3/, 'identical text is a match');
+  const same = ORIG.map((x) => x.slice()), e2 = ENG.map((x) => x.slice());
+  same[0][0] = e2[0][0] = '12/3/2026 15:00:00';
+  assert.match((await load(withEn(EN, e2, undefined, same))).item('Brand One').draft.fields.description, /English intro 1/);
+  assert.equal(require('../server/brand-forms.js').mergeEnglish.length, 2);
+});
+
+test('only exact placeholders are dropped: "Loading dock ..." and "Error-free" text are kept', async () => {
+  const eng = ENG.map((x) => x.slice());
+  eng[0][3] = 'Loading dock service for brands'; eng[0][6] = 'Error-free packaging'; eng[0][7] = ' loading... ';
+  const r = await load(withEn(EN, eng)), d = r.item('Brand One').draft;
+  assert.match(d.fields.description, /Loading dock service/);
+  assert.equal(d.fields.captionGuidelines, 'Error-free packaging');
+  assert.match(JSON.stringify(d.staff), /한국어 요청 1/);
+});
+
+test('health and contact flags still look at the original Korean when English replaces it', async () => {
+  const ko = ORIG.map((x) => x.slice()); ko[0][3] = '탈모 완화 샴푸 010-1234-5678';
+  const r = await load(withEn(EN, ENG, undefined, ko));
+  const d = r.item('Brand One').draft;
+  assert.match(d.fields.description, /English intro 1/);
+  assert.ok(d.flags.description && d.flags.description.includes('탈모'));
+  assert.ok(d.contact.includes('description'));
 });

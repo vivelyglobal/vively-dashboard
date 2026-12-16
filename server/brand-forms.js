@@ -74,12 +74,13 @@ const ENGLISH_PATTERNS = {
   address: [/^(visit(ing)?)?address/, /addresstovisit/],
   links: [/^reference(link|file)/],
   kpi: [/^kpi/, /\(kpi\)/],
-  request: [/^(additional|extra)request/]
+  request: [/^(additional|extra)request/],
+  brand: [/^brand\/(company|business)/, /^(brand|company|business)name/]
 };
 /* the free-text answers that may be taken from the English tab. Everything else
    (brand, type, secondary use, platform, content format, url) stays original,
    because the ids and the classifying code depend on the original wording. */
-const ENGLISH_KEYS = Object.keys(ENGLISH_PATTERNS);
+const ENGLISH_KEYS = Object.keys(ENGLISH_PATTERNS).filter((k) => k !== "brand");
 const REQUIRED = ["timestamp", "brand", "type", "intro", "platform"];
 /* a header naming a person or a contact detail is never read, however it starts.
    Plain 이름 or 대표 inside a question (제품 이름, 대표 제품) is left alone. */
@@ -264,6 +265,11 @@ function toItems(rows) {
     .slice(0, MAX_ROWS)
     .map(({ a, stamp }) => {
       const draft = toDraft(a);
+      if (a.__orig) {                                      /* health and contact checks also run on the original wording */
+        const o = toDraft(a.__orig);
+        for (const [k, w] of Object.entries(o.flags)) draft.flags[k] = Array.from(new Set((draft.flags[k] || []).concat(w))).slice(0, 12);
+        draft.contact = Array.from(new Set(draft.contact.concat(o.contact)));
+      }
       return {
         /* from the answer itself, not the row number, so re-sorting the sheet does not move the marks */
         id: crypto.createHash("sha256").update(tidy(a.timestamp) + "\n" + tidy(a.brand), "utf8").digest("hex").slice(0, 24),
@@ -280,17 +286,42 @@ function toItems(rows) {
 /* ---- the English tab ----------------------------------------------------- */
 
 /* an empty cell, or a formula that has not finished or failed */
-const BAD_CELL = /^\s*(#(N\/A|ERROR!?|VALUE!?|REF!?|NAME\??|DIV\/0!?|NUM!?|NULL!?)|loading(\.\.\.|…)?|error)/i;
+const BAD_CELL = /^\s*(#N\/A|#ERROR!?|#REF!?|#VALUE!?|loading\.\.\.|loading…)\s*$/i;
 const usable = (v) => { const t = String(v == null ? "" : v).trim(); return t !== "" && !BAD_CELL.test(t); };
 
-/* two tabs are joined on the timestamp, never on the row number. A reformatted
-   timestamp still matches when it names the same second. */
+/* Strict timestamp for the join. Only these exact shapes are understood:
+     2026. 12. 3 오후 3:30:00      2026-12-03 15:30[:00]      12/25/2026 15:30:00 (one part above 12)
+   An ISO stamp with a time zone, an AM/PM mix, an impossible date, or a day/month
+   order that cannot be told apart (both parts 12 or less) is not interpreted: it
+   only matches an identical text. Anything else only matches an identical text too. */
 function stampKey(raw) {
-  const t = tidy(raw);
+  const t = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
   if (!t) return "";
-  const p = parseStamp(t);
-  return p.sort ? "t" + p.sort : "s" + oneLine(t);
+  const same = "s" + t;
+  const make = (y, mo, d, h, mi, se) => {
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 59) return same;
+    const ms = Date.UTC(y, mo - 1, d, h, mi, se);
+    return new Date(ms).getUTCDate() === d ? "t" + ms : same;
+  };
+  let m = /^(\d{4})\. ?(\d{1,2})\. ?(\d{1,2})\.? (오전|오후) (\d{1,2}):(\d{2}):(\d{2})$/.exec(t);
+  if (m) {
+    let h = +m[5];
+    if (h < 1 || h > 12) return same;
+    if (m[4] === "오후" && h < 12) h += 12;
+    if (m[4] === "오전" && h === 12) h = 0;
+    return make(+m[1], +m[2], +m[3], h, +m[6], +m[7]);
+  }
+  m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t);
+  if (m) return make(+m[1], +m[2], +m[3], +m[4], +m[5], +(m[6] || 0));
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec(t);
+  if (m) {
+    const p = +m[1], q = +m[2];
+    if (p <= 12 && q <= 12 && p !== q) return same;      /* day/month order unclear */
+    return p > 12 ? make(+m[3], q, p, +m[4], +m[5], +m[6]) : make(+m[3], p, q, +m[4], +m[5], +m[6]);
+  }
+  return same;
 }
+const brandKey = (v) => String(v == null ? "" : v).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /* rows: the original rows [{ key: text }]; en: the English rows. Returns the
    rows with English text where it can be used, plus a summary. */
@@ -298,20 +329,23 @@ function mergeEnglish(rows, en) {
   const count = (list) => { const m = new Map(); for (const a of list) { const k = stampKey(a.timestamp); if (k) m.set(k, (m.get(k) || 0) + 1); } return m; };
   const mine = count(rows), theirs = count(en), byKey = new Map();
   for (const a of en) { const k = stampKey(a.timestamp); if (k && theirs.get(k) === 1) byKey.set(k, a); }
-  let joined = 0, ambiguous = 0, none = 0;
+  let joined = 0, ambiguous = 0, none = 0, brandMismatch = 0;
   const merged = rows.map((a) => {
     const k = stampKey(a.timestamp);
     if (!k) return a;
     if (mine.get(k) > 1 || theirs.get(k) > 1) { ambiguous++; return a; }
     const e = byKey.get(k);
     if (!e) { none++; return a; }
+    const bk = brandKey(a.brand);
+    if (!bk || bk !== brandKey(e.brand)) { brandMismatch++; return a; }   /* a translated or different brand: never attach */
     joined++;
     const out = Object.assign({}, a), used = [];
     for (const key of ENGLISH_KEYS) if (usable(e[key])) { out[key] = e[key]; used.push(key); }
     Object.defineProperty(out, "__en", { value: used, enumerable: false });
+    Object.defineProperty(out, "__orig", { value: a, enumerable: false });
     return out;
   });
-  return { rows: merged, joined, ambiguous, unmatched: none };
+  return { rows: merged, joined, ambiguous, unmatched: none, brandMismatch };
 }
 
 /* never throws: any trouble means "use the original tab" and a reason for the screen */
@@ -322,19 +356,20 @@ async function readEnglish(client, tabs, rows) {
     const found = mapColumns(await client.readHeaderRow(tab, 1), true);
     if (!found.timestamp) return { used: false, reason: "no Timestamp column on that tab" };
     const keys = ENGLISH_KEYS.filter((k) => found[k]);
+    if (!found.brand) return { used: false, reason: "no brand column on that tab, so rows cannot be checked" };
     if (!keys.length) return { used: false, reason: "its columns could not be matched" };
-    const cols = [].concat(...[found.timestamp].concat(keys.map((k) => found[k])));
+    const cols = [].concat(...[found.timestamp, found.brand].concat(keys.map((k) => found[k])));
     const data = await client.readColumns(tab, cols);
     const count = Math.max(0, ...cols.map((c) => data[c].length));
     const en = [];
     for (let r = 1; r < count; r++) {
       const a = {};
-      for (const key of ["timestamp"].concat(keys)) a[key] = found[key].map((c) => data[c][r] || "").find((v) => key === "timestamp" ? v.trim() : usable(v)) || "";
+      for (const key of ["timestamp", "brand"].concat(keys)) a[key] = found[key].map((c) => data[c][r] || "").find((v) => key === "timestamp" || key === "brand" ? v.trim() : usable(v)) || "";
       en.push(a);
     }
     const m = mergeEnglish(rows, en);
     if (!m.joined) return { used: false, reason: "no response could be matched by timestamp" };
-    return { used: true, rows: m.rows, tab, joined: m.joined, total: rows.length, ambiguous: m.ambiguous, unmatched: m.unmatched, columns: keys.length };
+    return { used: true, rows: m.rows, tab, joined: m.joined, total: rows.length, ambiguous: m.ambiguous, unmatched: m.unmatched, brandMismatch: m.brandMismatch, columns: keys.length };
   } catch (e) {
     return { used: false, reason: "the tab could not be read" };
   }
@@ -378,7 +413,7 @@ async function readSheet(client) {
     rows.push(a);
   }
   const en = await readEnglish(client, allTabs, rows);
-  const english = en.used ? { used: true, joined: en.joined, total: en.total, ambiguous: en.ambiguous, unmatched: en.unmatched } : { used: false, reason: en.reason };
+  const english = en.used ? { used: true, joined: en.joined, total: en.total, ambiguous: en.ambiguous, unmatched: en.unmatched, brandMismatch: en.brandMismatch } : { used: false, reason: en.reason };
   return { rows: en.used ? en.rows : rows, missing: missingColumns(best.found), english };
 }
 
