@@ -459,6 +459,58 @@
     return '<button type="button" class="btn" data-send="' + (r.sent ? '0' : '1') + '" data-id="' + esc(r.id) + '"' + (ap.busy || locked ? ' disabled' : '') + '>' + (r.sent ? 'Remove' : 'Send to brand') + '</button>';
   }
 
+  /* ---- Invite message: the standard text for the creator group chat ----------------
+     Built in the browser from the website listing this page already loaded (see invite-message.js).
+     Nothing is sent or saved from here: the team copies the text and pastes it themselves.
+     The text is put into a read-only box as a value, never as HTML. English only for now. */
+  /* the builder is its own small script (pure text, no requests). It is asked for here, on the team door only, and the panel redraws once it is in. */
+  var inviteAsked = false, inviteFailed = false;
+  function askInvite(ctx) {
+    if (inviteAsked || window.VivelyInvite || typeof document === 'undefined' || !document.createElement || !document.head) return;
+    inviteAsked = true;
+    var s = document.createElement('script'); s.src = '/invite-message.js';
+    s.onload = function () { ctx.rerender(); };
+    s.onerror = function () { inviteFailed = true; ctx.rerender(); };
+    document.head.appendChild(s);
+  }
+  function inviteBox(ctx) {
+    var esc = ctx.esc, wid = (ctx.data.campaign || {}).websiteCampaignId;
+    var head = '<div class="panel2" id="invitePanel" aria-labelledby="h-invite"><h3 id="h-invite">Invite message</h3>';
+    if (!wid) return head + '<p class="muted">Choose the website campaign on the Edit tab first. The message is built from its listing.</p></div>';
+    if (wl.state !== 'ok' || wl.wid !== wid) return head + '<p class="muted" role="status">' + esc(wl.state === 'err' ? wl.msg : 'Loading the website listing.') + '</p></div>';
+    if (!window.VivelyInvite && inviteFailed) return head + '<p class="muted" role="status">The invite message script did not load. Reload the page.</p></div>';
+    if (!window.VivelyInvite) { askInvite(ctx); return head + '<p class="muted" role="status">Loading the message.</p></div>'; }
+    return head + '<p class="muted">Copy this into the creator group chat. Nothing is sent from here. English only for now.</p>' +
+      '<div class="note" id="inviteWarn" hidden style="border-left:3px solid var(--danger);padding:4px 0 4px 10px;color:var(--text);font-weight:500"></div>' +
+      '<div class="field"><label for="inviteText">Message (read only)</label><textarea id="inviteText" readonly rows="20" style="min-height:380px;resize:vertical"></textarea></div>' +
+      '<ul class="muted" id="inviteMissing" aria-label="Left out of the message"></ul>' +
+      '<div class="row"><button type="button" class="btn primary" id="inviteCopy" style="min-height:44px;min-width:44px;padding:0 16px">Copy message</button>' +
+      '<span class="muted" id="inviteState" role="status" aria-live="polite"></span></div></div>';
+  }
+  function bindInvite(root, ctx) {
+    var ta = root.querySelector('#inviteText');
+    if (!ta || !window.VivelyInvite) return;
+    var wid = (ctx.data.campaign || {}).websiteCampaignId;
+    var r = window.VivelyInvite.build(wl.listing, wid);
+    ta.value = r.text;
+    var warn = root.querySelector('#inviteWarn');
+    if (r.warnings.length) { warn.textContent = r.warnings.join('. ') + '.'; warn.hidden = false; warn.setAttribute('role', 'alert'); }
+    var ul = root.querySelector('#inviteMissing');
+    r.missing.forEach(function (m) { var li = document.createElement('li'); li.textContent = m; ul.appendChild(li); });
+    ul.hidden = !r.missing.length;
+    var state = root.querySelector('#inviteState');
+    var say = function (m) { state.textContent = m; };
+    var btn = root.querySelector('#inviteCopy');
+    btn.addEventListener('click', function () {
+      var fallback = function () {
+        try { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); if (document.execCommand && document.execCommand('copy')) return say('Copied'); } catch (e) { /* fall through */ }
+        say('Could not copy automatically. The text is selected: press Ctrl+C (Cmd+C on Mac).');
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { say('Copied'); }, fallback);
+      else fallback();
+    });
+  }
+
   function applicantsHtml(ctx) {
     var esc = ctx.esc, data = ctx.data, linked = !!(data.campaign && data.campaign.websiteCampaignId);
     if (!apTried) { apTried = true; if (ap.state === 'idle' && linked) apRestore(ctx, data.campaign.websiteCampaignId); }
@@ -491,7 +543,7 @@
         }).join('') + '</tbody></table></div>' + (ap.truncated ? '<p class="muted" style="margin-top:8px">Only the first 500 applicants are shown.</p>' : '')
         : '<div class="inset"><strong>No applicants yet</strong><span class="muted">Applications appear here once creators apply on the website.</span></div>';
     }
-    return '<section class="card" lang="en" aria-labelledby="h-applicants">' + back + head.replace('<h2>', '<h2 id="h-applicants">') + note + table + (linked ? listingBox(ctx) : '') + brandPanel(ctx) + '</section>';
+    return '<section class="card" lang="en" aria-labelledby="h-applicants">' + back + head.replace('<h2>', '<h2 id="h-applicants">') + note + table + (linked ? listingBox(ctx) : '') + inviteBox(ctx) + brandPanel(ctx) + '</section>';
   }
 
   /* the team payload carries the brand link's state; ask again after a change. Only the two things that
@@ -523,6 +575,7 @@
   }
 
   function bindApplicants(root, ctx) {
+    bindInvite(root, ctx);
     var on = function (id, fn) { var el = root.querySelector(id); if (el) el.addEventListener('click', fn); };
     var done = function (msg) { ap.busy = false; ap.msg = msg; ctx.rerender(); ctx.announce(msg); };
     var all = function (sel, type, fn) { root.querySelectorAll(sel).forEach(function (el) { el.addEventListener(type, function () { fn(el); }); }); };
