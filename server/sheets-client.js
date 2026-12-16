@@ -72,6 +72,12 @@ function makeSheetsClient(opts) {
     return (j.sheets || []).map((s) => s && s.properties && s.properties.title).filter((t) => typeof t === "string");
   }
 
+  /* tab titles with their sheet id (the gid in the tab's address); nothing from any cell */
+  async function listTabInfo() {
+    const j = await call("GET", root + "?fields=" + encodeURIComponent("sheets.properties(title,sheetId)"));
+    return (j.sheets || []).map((s) => s && s.properties).filter((p) => p && typeof p.title === "string").map((p) => ({ title: p.title, sheetId: Number.isInteger(p.sheetId) ? p.sheetId : undefined }));
+  }
+
   /* { C: [cell, ...], Q: [cell, ...] } with one entry per row, "" for a blank */
   async function readColumns(tab, cols) {
     const letters = [...new Set(cols.map((c) => String(c).toUpperCase()))];
@@ -128,7 +134,7 @@ function makeSheetsClient(opts) {
     return { range };
   }
 
-  return { listTabs, readHeaderRow, readColumns, readCells, writeVisitCell, spreadsheetId };
+  return { listTabs, listTabInfo, readHeaderRow, readColumns, readCells, writeVisitCell, spreadsheetId };
 }
 
 module.exports = { makeSheetsClient, parseSpreadsheetId, SHEETS_SCOPE, a1Tab };
