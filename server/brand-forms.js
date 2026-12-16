@@ -113,6 +113,7 @@ function mapColumns(headers, english) {
   });
   return found;
 }
+function colIndex(l) { let n = 0; for (const ch of String(l)) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
 function letter(i) {
   let n = i + 1, s = "";
   while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
@@ -329,12 +330,37 @@ function stampKey(raw) {
 }
 const brandKey = (v) => String(v == null ? "" : v).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
+/* Position matching is the loosest rule, so it has extra guards (review 191):
+   - the two brand names must be in different scripts (Hangul on one side, Latin on the other);
+   - URLs, long digit runs (phones) and @handles that both rows contain must agree;
+   - it is switched off when the English tab seems sorted differently (a unique timestamp
+     found at another position), when a timestamp has no time part (rule 3), and when
+     fewer than 2 responses would be matched this way. */
+const hasHangul = (v) => /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(String(v || ""));
+const hasLatin = (v) => /[A-Za-z]/.test(String(v || ""));
+const differentScripts = (x, y) => (hasHangul(x) && !hasHangul(y) && hasLatin(y)) || (hasHangul(y) && !hasHangul(x) && hasLatin(x));
+const hasTime = (v) => /\d{1,2}:\d{2}/.test(String(v || ""));
+const anchors = (text) => {
+  const t = String(text || ""), out = new Set();
+  for (const u of t.match(/https?:\/\/[^\s<>"'`,)]+/gi) || []) out.add("u:" + u.replace(/[.\/]+$/, "").toLowerCase());
+  for (const p of t.match(/\+?\d[\d\s().-]{6,}\d/g) || []) { const d = p.replace(/\D/g, ""); if (d.length >= 8) out.add("d:" + d); }
+  for (const h of t.match(/@[A-Za-z0-9_.]{2,}/g) || []) out.add("h:" + h.toLowerCase());
+  return out;
+};
+function anchorsAgree(a, e) {
+  const x = anchors(ENGLISH_KEYS.map((k) => a[k]).join("\n")), y = anchors(ENGLISH_KEYS.map((k) => e[k]).join("\n"));
+  if (!x.size || !y.size) return true;                  /* nothing to compare on one side */
+  return x.size === y.size && [...x].every((v) => y.has(v));
+}
+const MIN_POSITION = 2;
+
 /* rows: the original rows [{ key: text }]; en: the English rows, both indexed
    like the sheet (index 0 = first response). Join, in order of trust:
      1. one unique timestamp on each tab AND the same brand (after normalising);
-     2. the same unique timestamp but another brand (translated), accepted only when
-        both tabs hold the same number of responses AND it sits at the same position;
-     3. a timestamp written differently but meaning the same second, same conditions.
+     2. the same unique timestamp but another brand (translated): by position only
+        (same number of responses, same index, guards above);
+     3. a timestamp written differently but meaning the same second, same guards,
+        and both timestamps must have a time part.
    Anything else keeps the original wording for the whole response. */
 function mergeEnglish(rows, en) {
   const stamped = (list) => list.filter((a) => tidy(a.timestamp)).length;
@@ -342,34 +368,56 @@ function mergeEnglish(rows, en) {
   const tally = (list, f) => { const m = new Map(); for (const a of list) { const k = f(a); if (k) m.set(k, (m.get(k) || 0) + 1); } return m; };
   const lenient = (a) => { const p = parseStamp(a.timestamp); return p.sort ? "t" + p.sort : ""; };
   const mine = tally(rows, (a) => stampKey(a.timestamp)), theirs = tally(en, (a) => stampKey(a.timestamp));
-  const mineL = tally(rows, lenient), theirsL = tally(en, lenient), byKey = new Map();
-  for (const a of en) { const k = stampKey(a.timestamp); if (k && theirs.get(k) === 1) byKey.set(k, a); }
-  let joined = 0, byPosition = 0, ambiguous = 0, none = 0, brandMismatch = 0;
-  const attach = (a, e, pos) => {
-    const out = Object.assign({}, a), used = [];
-    for (const key of ENGLISH_KEYS) if (usable(e[key])) { out[key] = e[key]; used.push(key); }
-    Object.defineProperty(out, "__en", { value: used, enumerable: false });
-    Object.defineProperty(out, "__orig", { value: a, enumerable: false });
-    Object.defineProperty(out, "__pos", { value: !!pos, enumerable: false });
-    if (pos) byPosition++; else joined++;
-    return out;
-  };
-  const merged = rows.map((a, i) => {
+  const mineL = tally(rows, lenient), theirsL = tally(en, lenient), byKey = new Map(), byKeyL = new Map();
+  en.forEach((a, j) => {
+    const k = stampKey(a.timestamp); if (k && theirs.get(k) === 1) byKey.set(k, j);
+    const l = lenient(a); if (l && theirsL.get(l) === 1) byKeyL.set(l, j);
+  });
+  /* sorted differently: some unique timestamp sits at another position */
+  let sorted = false;
+  rows.forEach((a, i) => {
+    const k = stampKey(a.timestamp), l = lenient(a);
+    if (k && mine.get(k) === 1 && byKey.has(k) && byKey.get(k) !== i) sorted = true;
+    if (l && mineL.get(l) === 1 && byKeyL.has(l) && byKeyL.get(l) !== i) sorted = true;
+  });
+  const loose = samePos && !sorted;
+  let ambiguous = 0, none = 0, brandMismatch = 0, crossCheck = 0;
+  const plan = rows.map((a, i) => {                      /* { e, pos } or null */
     const k = stampKey(a.timestamp);
-    if (!k) return a;
-    if (mine.get(k) > 1 || theirs.get(k) > 1) { ambiguous++; return a; }
-    const e = byKey.get(k);
-    if (e) {
-      const bk = brandKey(a.brand);
-      if (bk && bk === brandKey(e.brand)) return attach(a, e, false);
-      if (samePos && en[i] === e) return attach(a, e, true);
-      brandMismatch++; return a;
+    if (!k) return null;
+    if (mine.get(k) > 1 || theirs.get(k) > 1) { ambiguous++; return null; }
+    if (byKey.has(k)) {
+      const j = byKey.get(k), e = en[j], bk = brandKey(a.brand);
+      if (bk && bk === brandKey(e.brand)) return { e, pos: false };
+      if (loose && j === i && differentScripts(a.brand, e.brand)) {
+        if (!anchorsAgree(a, e)) { crossCheck++; return null; }
+        return { e, pos: true };
+      }
+      brandMismatch++; return null;
     }
     const at = en[i], l = lenient(a);
-    if (samePos && at && l && l === lenient(at) && mineL.get(l) === 1 && theirsL.get(l) === 1 && !byKey.has(stampKey(at.timestamp))) return attach(a, at, true);
-    none++; return a;
+    if (loose && at && l && l === lenient(at) && hasTime(a.timestamp) && hasTime(at.timestamp) && mineL.get(l) === 1 && theirsL.get(l) === 1 && !byKey.has(stampKey(at.timestamp)) && differentScripts(a.brand, at.brand)) {
+      if (!anchorsAgree(a, at)) { crossCheck++; return null; }
+      return { e: at, pos: true };
+    }
+    none++; return null;
   });
-  return { rows: merged, joined, byPosition, ambiguous, unmatched: none, brandMismatch, samePos };
+  let positions = plan.filter((p) => p && p.pos).length;
+  let belowFloor = 0;
+  if (positions < MIN_POSITION) { belowFloor = positions; plan.forEach((p, i) => { if (p && p.pos) plan[i] = null; }); positions = 0; brandMismatch += belowFloor; }
+  let joined = 0, byPosition = 0;
+  const merged = rows.map((a, i) => {
+    const p = plan[i];
+    if (!p) return a;
+    const out = Object.assign({}, a), used = [];
+    for (const key of ENGLISH_KEYS) if (usable(p.e[key])) { out[key] = p.e[key]; used.push(key); }
+    Object.defineProperty(out, "__en", { value: used, enumerable: false });
+    Object.defineProperty(out, "__orig", { value: a, enumerable: false });
+    Object.defineProperty(out, "__pos", { value: p.pos, enumerable: false });
+    if (p.pos) byPosition++; else joined++;
+    return out;
+  });
+  return { rows: merged, joined, byPosition, ambiguous, unmatched: none, brandMismatch, crossCheck, sorted, samePos };
 }
 
 /* never throws: any trouble means "use the original tab" and a reason for the screen.
@@ -386,7 +434,12 @@ async function readEnglish(client, infos, rows, orig, gids) {
     const found = mapColumns(headers, true);
     /* same number of columns as the original: columns the headers did not identify are taken from the same place */
     const samePlace = headers.length === orig.headerCount;
-    if (samePlace) for (const k of ["timestamp", "brand"].concat(ENGLISH_KEYS)) if (!found[k] && orig.found[k]) found[k] = orig.found[k].slice();
+    if (samePlace) for (const k of ["timestamp", "brand"].concat(ENGLISH_KEYS)) {
+      if (found[k] || !orig.found[k]) continue;
+      /* a header that names a person or contact detail is never read, also by position */
+      const ok = orig.found[k].filter((c) => !CONTACT_HEADER.test(String(headers[colIndex(c)] || "")));
+      if (ok.length) found[k] = ok;
+    }
     if (!found.timestamp) return { used: false, reason: "no header row recognised on the English tab: no Timestamp column" };
     if (!found.brand) return { used: false, reason: "no header row recognised on the English tab: no brand column" };
     const keys = ENGLISH_KEYS.filter((k) => found[k]);
@@ -402,11 +455,13 @@ async function readEnglish(client, infos, rows, orig, gids) {
     }
     if (!en.some((a) => a.timestamp.trim())) return { used: false, reason: "the English tab is empty (no responses under the header)" };
     const m = mergeEnglish(rows, en);
-    const stats = { joined: m.joined, byPosition: m.byPosition, ambiguous: m.ambiguous, unmatched: m.unmatched, brandMismatch: m.brandMismatch, total: rows.length, samePos: m.samePos, viaGid: !!gidHit, englishRows: en.length };
+    const stats = { joined: m.joined, byPosition: m.byPosition, ambiguous: m.ambiguous, unmatched: m.unmatched, brandMismatch: m.brandMismatch, crossCheck: m.crossCheck, sorted: m.sorted, total: rows.length, samePos: m.samePos, viaGid: !!gidHit, englishRows: en.length };
     if (!m.joined && !m.byPosition) {
       const bits = [];
       if (m.unmatched) bits.push(m.unmatched + " not matched on timestamp");
       if (m.brandMismatch) bits.push(m.brandMismatch + " not matched on brand" + (m.samePos ? "" : " (row counts differ, so no position match)"));
+      if (m.crossCheck) bits.push(m.crossCheck + " rejected because their links or numbers disagree");
+      if (m.sorted) bits.push("the English tab seems sorted differently, so position matching is off");
       if (m.ambiguous) bits.push(m.ambiguous + " with a repeated timestamp");
       return Object.assign({ used: false, reason: "none of the " + rows.length + " responses could be matched: " + (bits.join(", ") || "no timestamps") }, stats);
     }
