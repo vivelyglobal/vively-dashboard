@@ -1704,7 +1704,7 @@ const VH = (() => {
     else {
       S.rules.forEach((r) => { cl.push(ruleText(r)); });
       if (S.hol.all) cl.push('공휴일 전체 휴무' + (S.hol.only ? ' (설날·추석은 당일만)' : ''));
-      else { const pk = HOLS.filter((n) => S.hol.picks[n]); if (pk.length) cl.push('공휴일: ' + pk.join(', ') + (S.hol.only ? ' (설날·추석은 당일만)' : '')); }
+      else { const pk = HOLS.filter((n) => S.hol.picks[n]); if (pk.length) cl.push('공휴일: ' + pk.map((n) => (S.hol.only && (n === '설날' || n === '추석') ? n + '(당일만)' : n)).join(', ')); }
       if (S.hol.temp) cl.push('임시공휴일 휴무');
       S.dates.forEach((x) => { cl.push(dateText(x) + (x.l ? ' ' + esc(x.l) : '')); });
     }

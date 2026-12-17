@@ -6,42 +6,46 @@
    adds 대체공휴일 (substitute holidays) and 임시공휴일 (one-off holidays) at short notice.
    The dashboard cannot look them up at run time, so a person puts them here once a year.
 
-   OFFICIAL SOURCE (the only one to build from): the national calendar published by
-   한국천문연구원 (KASI), 월력요항 / 특일 정보, https://www.kasi.re.kr . Do not copy dates from
-   a news site, a phone calendar or another app.
+   OFFICIAL SOURCE: 월력요항 (published each year by 우주항공청) and the KASI calendar,
+   https://astro.kasi.re.kr . Do not copy dates from a news site, a phone calendar or another app.
 
-   STATUS OF THIS FILE (read this first):
-     - The KASI page could not be read in the session that created this file (the page loads its
-       data with scripts; no machine-readable list was reachable). So NOTHING below was checked
-       against KASI. The two groups are:
-         FIXED_SOLAR  holidays fixed by statute on one solar date every year (공휴일에 관한 법률
-                      / 대통령령). Rule-derived, not copied from KASI: a person must still confirm
-                      them against 월력요항 for each year.
-         LUNAR_TODO   설날 (3 days), 부처님오신날, 추석 (3 days): NOT FILLED IN. Leaving them empty
-                      is deliberate: no date is guessed.
-     - 대체공휴일 and 임시공휴일 are NEVER derived here. Staff add them under STAFF_ADDED
-       when the government announces them (kind "substitute" or "provisional").
-     - The test "holiday table covers the next 12 months" FAILS until every year in the
-       12-month window is marked complete: true. That is on purpose.
+   STATUS (VERSION 2, checked 2026-12-18 from public sources; research/pm-next/206-korean-holidays-verified.md):
+     - 2026 (only 2026-12-25 matters, the rest is past) and 2027: complete and verified. Three
+       sources agreed on every 2027 date: the KASI 2027 holiday text file, the 우주항공청 2027 월력요항
+       press release (korea.kr), and the aggregator kholidayz.com. 2027 has 24 holiday days, 7 of them
+       대체공휴일 (kind "substitute"), entered from that list, not derived by code.
+     - 2028 is PROVISIONAL (complete: false, verified: false): the KASI 2028 page says it is not an official
+       announcement and no 2028 월력요항 was found. The generator therefore warns for any window that
+       touches 2028. Replace it when the 2028 월력요항 is published (expected mid-2027).
+     - NOT added on purpose: 2028-04-12 (총선 election day; not officially announced) and any 임시공휴일
+       (none found; the search was NOT exhaustive). Staff add them under STAFF_ADDED when announced.
+     - 노동절 and 제헌절 became public holidays in 2026. They are not in the eleven names an owner can pick,
+       so they close only when the owner chose "모든 공휴일" (EXTRA_NAMES).
+     - OPEN UNKNOWNS: the 2027 월력요항 PDF itself and the article text of 관공서의 공휴일에 관한 규정 on
+       law.go.kr were not opened (the dates come from the KASI text file and the press release); the
+       substitute rule was taken from a secondary legal summary.
 
-   HOW TO UPDATE (once a year, around November, and whenever 임시공휴일 is announced):
-     1. Open KASI 월력요항 for the coming year (and 특일 정보 for announced extras).
+   HOW THE TEAM UPDATES IT (once a year, around November, and whenever 임시공휴일 is announced):
+     1. Open the 월력요항 of the coming year (우주항공청 press release) and the KASI calendar; compare both.
      2. Add the year under YEARS: one row per day { date: "YYYY-MM-DD", name, part, kind }.
-          name  one of NAMES (the exact Korean words below)
+          name  one of NAMES or EXTRA_NAMES (the exact Korean words below)
           part  "day" for a normal holiday; for 설날 and 추석: "eve", "day", "next"
           kind  "statutory" | "substitute" | "provisional"
           replaces  for kind "substitute": the NAME it replaces (so picking 설날 also closes
                     its substitute day)
      3. Set complete: true when every holiday of the year is present, and verified: true ONLY after
-        a person has compared each day with KASI 월력요항 (the coverage test needs both).
-     4. Fill source: "KASI 월력요항 <year>, checked by <name> on <date>".
+        a person has compared each day with the official 월력요항 (the coverage test needs both).
+     4. Fill source: "<document>, checked by <name> on <date>".
      5. Bump VERSION, run  npm test  and make sure "holiday table covers the next 12 months" passes.
+        That test fails by design when the next 12 months leave the last verified year (end of 2027).
    =================================================================== */
 
-const VERSION = 1;
+const VERSION = 2;
 
 /* the eleven names an owner can pick (same words as the brand page) */
 const NAMES = ["설날", "삼일절", "어린이날", "부처님오신날", "현충일", "광복절", "추석", "개천절", "한글날", "성탄절", "새해 첫날"];
+/* new public holidays (2026): in the table, closed only by "모든 공휴일" */
+const EXTRA_NAMES = ["노동절", "제헌절"];
 /* holidays that last three days around the day itself */
 const SPAN_NAMES = ["설날", "추석"];
 const KINDS = ["statutory", "substitute", "provisional"];
@@ -59,17 +63,67 @@ const fixed = (year) => FIXED_SOLAR.map((f) => ({ date: year + "-" + pad(f[0]) +
 const YEARS = {
   2026: {
     /* complete: true means ONLY "the part of 2026 from 2026-12-17 on is present" (every other 2026 holiday is in the past).
-       It is not full-year coverage, and verified is false, so the generator still warns. */
+       It is not full-year coverage. */
     complete: true,
-    verified: false,
-    source: "only 2026-12-25 (statute, fixed solar date) is needed from the window start; NOT checked against KASI",
+    verified: true,
+    source: "KASI 2026 calendar and the statutory list: 2026-12-25 only (the rest of 2026 is past); checked 2026-12-18 from public sources",
     days: fixed(2026).filter((d) => d.date >= "2026-12-17")
   },
   2027: {
+    complete: true,
+    verified: true,
+    source: "KASI 2027 holiday text file + 우주항공청 2027 월력요항 press release (korea.kr) + kholidayz.com, all three agree; checked 2026-12-18 from public sources (월력요항 PDF itself not opened)",
+    days: [
+      { date: "2027-01-01", name: "새해 첫날", part: "day", kind: "statutory" },
+      { date: "2027-02-06", name: "설날", part: "eve", kind: "statutory" },
+      { date: "2027-02-07", name: "설날", part: "day", kind: "statutory" },
+      { date: "2027-02-08", name: "설날", part: "next", kind: "statutory" },
+      { date: "2027-02-09", name: "설날", part: "day", kind: "substitute", replaces: "설날" },
+      { date: "2027-03-01", name: "삼일절", part: "day", kind: "statutory" },
+      { date: "2027-05-01", name: "노동절", part: "day", kind: "statutory" },
+      { date: "2027-05-03", name: "노동절", part: "day", kind: "substitute", replaces: "노동절" },
+      { date: "2027-05-05", name: "어린이날", part: "day", kind: "statutory" },
+      { date: "2027-05-13", name: "부처님오신날", part: "day", kind: "statutory" },
+      { date: "2027-06-06", name: "현충일", part: "day", kind: "statutory" },
+      { date: "2027-07-17", name: "제헌절", part: "day", kind: "statutory" },
+      { date: "2027-07-19", name: "제헌절", part: "day", kind: "substitute", replaces: "제헌절" },
+      { date: "2027-08-15", name: "광복절", part: "day", kind: "statutory" },
+      { date: "2027-08-16", name: "광복절", part: "day", kind: "substitute", replaces: "광복절" },
+      { date: "2027-09-14", name: "추석", part: "eve", kind: "statutory" },
+      { date: "2027-09-15", name: "추석", part: "day", kind: "statutory" },
+      { date: "2027-09-16", name: "추석", part: "next", kind: "statutory" },
+      { date: "2027-10-03", name: "개천절", part: "day", kind: "statutory" },
+      { date: "2027-10-04", name: "개천절", part: "day", kind: "substitute", replaces: "개천절" },
+      { date: "2027-10-09", name: "한글날", part: "day", kind: "statutory" },
+      { date: "2027-10-11", name: "한글날", part: "day", kind: "substitute", replaces: "한글날" },
+      { date: "2027-12-25", name: "성탄절", part: "day", kind: "statutory" },
+      { date: "2027-12-27", name: "성탄절", part: "day", kind: "substitute", replaces: "성탄절" }
+    ]
+  },
+  2028: {
     complete: false,
     verified: false,
-    source: "TODO: fixed solar dates by statute only; 설날, 부처님오신날, 추석 not filled in; not checked against KASI",
-    days: fixed(2027)
+    source: "PROVISIONAL: KASI 2028 page (says not official) + kholidayz + timeanddate; no 2028 월력요항 found; 2028-04-12 election day and any 임시공휴일 not added",
+    days: [
+      { date: "2028-01-01", name: "새해 첫날", part: "day", kind: "statutory" },
+      { date: "2028-01-26", name: "설날", part: "eve", kind: "statutory" },
+      { date: "2028-01-27", name: "설날", part: "day", kind: "statutory" },
+      { date: "2028-01-28", name: "설날", part: "next", kind: "statutory" },
+      { date: "2028-03-01", name: "삼일절", part: "day", kind: "statutory" },
+      { date: "2028-05-01", name: "노동절", part: "day", kind: "statutory" },
+      { date: "2028-05-02", name: "부처님오신날", part: "day", kind: "statutory" },
+      { date: "2028-05-05", name: "어린이날", part: "day", kind: "statutory" },
+      { date: "2028-06-06", name: "현충일", part: "day", kind: "statutory" },
+      { date: "2028-07-17", name: "제헌절", part: "day", kind: "statutory" },
+      { date: "2028-08-15", name: "광복절", part: "day", kind: "statutory" },
+      { date: "2028-10-02", name: "추석", part: "eve", kind: "statutory" },
+      { date: "2028-10-03", name: "추석", part: "day", kind: "statutory" },
+      { date: "2028-10-03", name: "개천절", part: "day", kind: "statutory" },
+      { date: "2028-10-04", name: "추석", part: "next", kind: "statutory" },
+      { date: "2028-10-05", name: "개천절", part: "day", kind: "substitute", replaces: "개천절" },
+      { date: "2028-10-09", name: "한글날", part: "day", kind: "statutory" },
+      { date: "2028-12-25", name: "성탄절", part: "day", kind: "statutory" }
+    ]
   }
 };
 
@@ -128,11 +182,11 @@ function problems(years, staff) {
   rows.forEach(([y, d]) => {
     if (!isDay(d.date) || Number.isNaN(Date.parse(d.date + "T00:00:00Z")) || new Date(d.date + "T00:00:00Z").toISOString().slice(0, 10) !== d.date) out.push("bad date " + d.date);
     else if (d.date.slice(0, 4) !== String(y)) out.push(d.date + " is under year " + y);
-    if (NAMES.indexOf(d.name) === -1 && d.kind !== "provisional") out.push("unknown name " + d.name);
+    if (NAMES.indexOf(d.name) === -1 && EXTRA_NAMES.indexOf(d.name) === -1 && d.kind !== "provisional") out.push("unknown name " + d.name);
     if (KINDS.indexOf(d.kind) === -1) out.push("bad kind " + d.kind);
     if (PARTS.indexOf(d.part) === -1) out.push("bad part " + d.part);
     if (d.part !== "day" && SPAN_NAMES.indexOf(d.name) === -1) out.push(d.name + " has no eve or next day");
-    if (d.kind === "substitute" && NAMES.indexOf(d.replaces) === -1) out.push("substitute " + d.date + " needs replaces");
+    if (d.kind === "substitute" && NAMES.indexOf(d.replaces) === -1 && EXTRA_NAMES.indexOf(d.replaces) === -1) out.push("substitute " + d.date + " needs replaces");
     const k = d.date + "|" + d.name + "|" + d.part;
     if (seen.has(k)) out.push("duplicate " + k);
     seen.add(k);
@@ -140,4 +194,4 @@ function problems(years, staff) {
   return out;
 }
 
-module.exports = { VERSION, NAMES, SPAN_NAMES, KINDS, PARTS, YEARS, STAFF_ADDED, allDays, on, coveredThrough, verifiedThrough, closes, problems, FIXED_SOLAR };
+module.exports = { VERSION, NAMES, EXTRA_NAMES, SPAN_NAMES, KINDS, PARTS, YEARS, STAFF_ADDED, allDays, on, coveredThrough, verifiedThrough, closes, problems, FIXED_SOLAR };

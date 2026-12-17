@@ -169,13 +169,17 @@ test('SLOTS: nothing is generated for a day with no group (a closed weekly day)'
 
 test('SLOTS: with the real table, a window past the table says so', () => {
   const v = mk((p) => { p.closed = { has: 'yes', rules: [], holidays: { all: true, onlyDay: false, provisional: false, picks: [] }, dates: [] }; });
-  const r = S.generate(v, { from: '2026-12-25', now: NOW });
-  assert.ok(r.warnings.some((w) => /holiday table is complete only through 2026-12-31/.test(w)), r.warnings.join('|'));
-  assert.equal(r.holidayTableEnd, '2026-12-31');
-  assert.equal(r.holidayUnverified, true, 'F2: unverified data is marked');
-  assert.ok(r.warnings.some((w) => /UNVERIFIED HOLIDAY DATA for 2026 \(not checked against KASI/.test(w) && /2027 \(not checked/.test(w)), r.warnings.join('|'));
-  assert.equal(r.holidayVerifiedThrough, '');
-  assert.ok(!r.openDates.includes('2026-12-25') || false, '성탄절 2026-12-25 is closed from the real table');
+  const r = S.generate(v, { from: '2027-12-25', now: Date.parse('2027-12-24T02:00:00Z') });
+  assert.ok(r.warnings.some((w) => /holiday table is complete only through 2027-12-31/.test(w)), r.warnings.join('|'));
+  assert.equal(r.holidayTableEnd, '2027-12-31');
+  assert.equal(r.holidayUnverified, true, 'F2: a window touching 2028 is marked');
+  assert.ok(r.warnings.some((w) => /UNVERIFIED HOLIDAY DATA for 2028 \(not checked against KASI/.test(w) && !/2027 \(/.test(w)), r.warnings.join('|'));
+  assert.equal(r.holidayVerifiedThrough, '2027-12-31');
+  assert.ok(!r.openDates.includes('2027-12-25') && !r.openDates.includes('2027-12-27'), '성탄절 and its substitute are closed from the real table');
+  const inside = S.generate(v, { from: '2026-12-18', now: NOW });
+  assert.equal(inside.holidayUnverified, undefined, 'a window inside verified years is not marked');
+  assert.deepEqual(inside.warnings, []);
+  assert.ok(!inside.openDates.includes('2026-12-25'), '성탄절 2026-12-25 is closed');
   const none = S.generate(mk(), { from: '2026-12-25', now: NOW });
   assert.deepEqual(none.warnings, [], 'no holiday choice, no warning');
 });
@@ -197,5 +201,6 @@ test('SLOTS: F2: a window inside a fully verified year is not marked; one that l
   const v = mk((p) => { p.closed = { has: 'yes', rules: [], holidays: { all: true, onlyDay: false, provisional: false, picks: [] }, dates: [] }; });
   const none = S.generate(mk(), { from: '2026-12-25', now: NOW });
   assert.equal(none.holidayUnverified, undefined, 'no holiday choice, nothing to be wrong');
-  assert.equal(S.generate(v, { from: '2026-12-18', now: NOW }).holidayUnverified, true);
+  assert.equal(S.generate(v, { from: '2026-12-18', now: NOW }).holidayUnverified, undefined, 'inside 2026-2027: verified');
+  assert.equal(S.generate(v, { from: '2027-12-25', now: Date.parse('2027-12-24T02:00:00Z') }).holidayUnverified, true, 'reaches 2028: provisional');
 });

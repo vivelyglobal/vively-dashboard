@@ -317,6 +317,8 @@ test('ROUTE: server.js mounts the real parser before the 10 MB one, and the visi
 test('ROUTE: the team view carries the unverified holiday warning before Confirm', () => run(async (h) => {
   const p = good(); p.closed = { has: 'yes', rules: [], holidays: { all: true, onlyDay: false, provisional: false, picks: [] }, dates: [] };
   await h.send(0, p);
+  assert.deepEqual((await h.st('')).json.holidayWarnings, [], 'inside verified years: no warning');
+  h.clock(372 * 86400e3); /* now 2027-12-24: the 14 days reach 2028 */
   const t = await h.st('');
   assert.ok(t.json.holidayWarnings.length === 1 && /UNVERIFIED HOLIDAY DATA/.test(t.json.holidayWarnings[0]), JSON.stringify(t.json.holidayWarnings));
   const s = await h.st('/slots');
