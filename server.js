@@ -2048,6 +2048,17 @@ const campaignVisit = campaignVisitLib.createCampaignVisit({
   /* the existing link key (same one the brand links use): the address HMAC key is derived from it */
   linkKey: () => (twoFactorConfig && twoFactorConfig.key) || null,
   bookedVisits: (campaignId, wid) => campaignSelect.bookedVisits(campaignId, wid),
+  /* the 방문 정보 tab is offered when the campaign is an offline one (the old rule: its kind) OR its
+     website listing says people visit ('Offline Visit Needed' or 'Hybrid Model'). The listing is read
+     here on the server; only this yes/no is sent on. No linked listing, or it cannot be read: the old rule. */
+  eligible: campaignVisitLib.makeEligible({
+    loadCampaign: async (campaignId) => {
+      const doc = await loadWorkspaceDoc();
+      return doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.find((x) => x && x.id === campaignId) || null : null;
+    },
+    campaignType: clientViewsLib.campaignType,
+    experienceOf: (wid) => (websiteRelay && websiteRelay.experienceOf ? websiteRelay.experienceOf(wid) : null)
+  }),
   widOf: async (campaignId) => {
     const doc = await loadWorkspaceDoc();
     const cp = doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.find((x) => x && x.id === campaignId) : null;

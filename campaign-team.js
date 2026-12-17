@@ -801,7 +801,7 @@
 
   function vtLoad(ctx) {
     vt.state = 'loading'; vt.msg = '';
-    getJson(BASE + '/visit-hours').then(function (r) {
+    return getJson(BASE + '/visit-hours').then(function (r) {
       if (r.status === 200 && r.json.ok) { vt.data = r.json; vt.state = 'ok'; }
       else { vt.state = 'err'; vt.msg = r.status === 401 || r.status === 403 ? 'Your session ended or you do not have access. Reload the page.' : 'The visit information could not be loaded.'; }
       ctx.rerender();
@@ -854,6 +854,9 @@
     }
     return h + '</div>';
   }
+  /* the page asks once, before it draws the tabs: does the server offer this tab for this campaign? (null = not known: the page falls back to its own rule) */
+  function visitProbe(ctx) { return vt.state === 'idle' ? vtLoad(ctx).catch(function () {}) : Promise.resolve(); }
+  function visitEligible() { return vt.data && typeof vt.data.eligible === 'boolean' ? vt.data.eligible : null; }
   var vtCtxRef = null;
   function vtCtx() { return vtCtxRef; }
   function wid(ctx) { var w = ctx && ctx.data && ctx.data.campaign ? ctx.data.campaign.websiteCampaignId : ''; return /^[a-f0-9]{24}$/.test(String(w || '')) ? String(w) : ''; }
@@ -917,5 +920,5 @@
     });
   }
 
-  window.VivelyTeam = { editHtml: editHtml, bindEdit: bindEdit, logExport: logExport, applicantsHtml: applicantsHtml, bindApplicants: bindApplicants, visitHtml: visitHtml, bindVisit: bindVisit };
+  window.VivelyTeam = { editHtml: editHtml, bindEdit: bindEdit, logExport: logExport, applicantsHtml: applicantsHtml, bindApplicants: bindApplicants, visitHtml: visitHtml, bindVisit: bindVisit, visitProbe: visitProbe, visitEligible: visitEligible };
 })();

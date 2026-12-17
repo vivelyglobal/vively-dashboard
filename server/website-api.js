@@ -437,14 +437,14 @@ async function readCapped(res) {
   return text;
 }
 
-async function fetchUpstream(cfg, fetchImpl, name, qs) {
+async function fetchUpstream(cfg, fetchImpl, name, qs, timeoutMs) {
   let res;
   try {
     res = await fetchImpl(cfg.base + ROUTES[name].path + (qs ? "?" + qs : ""), {
       method: "GET",
       headers: { [KEY_HEADER]: cfg.key, accept: "application/json", "user-agent": "vively-dashboard" },
       redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS)
+      signal: AbortSignal.timeout(timeoutMs || TIMEOUT_MS)
     });
   } catch (e) {
     const timedOut = e && (e.name === "TimeoutError" || e.name === "AbortError");
@@ -509,7 +509,7 @@ function mountWebsiteApi(app, deps) {
 
   const fail = (res, status, code) => res.status(status).json({ ok: false, code, error: MESSAGES[code] || "The website data could not be loaded." });
 
-  async function obtain(name, value, fresh) {
+  async function obtain(name, value, fresh, timeoutMs) {
     const qs = queryString(value), key = name + "?" + qs;
     const hit = cache.get(key);
     const age = hit ? now() - hit.at : Infinity;
@@ -519,7 +519,7 @@ function mountWebsiteApi(app, deps) {
     const p = (async () => {
       const data = cfg.mode === "mock"
         ? ROUTES[name].shape(mock.payload(name, new Date(now()), value))
-        : await fetchUpstream(cfg, fetchImpl, name, qs);
+        : await fetchUpstream(cfg, fetchImpl, name, qs, timeoutMs);
       const rec = { at: now(), data };
       cache.delete(key);
       cache.set(key, rec);        /* only a good answer is ever cached */
@@ -621,7 +621,34 @@ function mountWebsiteApi(app, deps) {
   }
   /* is this staff session an approver? (no data is read) */
   const approver = (req) => !!edit.info(req).approver;
-  return { read, people, approver };
+  /* SERVER-INTERNAL, no staff session needed: the one word the listing's experienceType holds, for the 방문 정보 gate.
+     Callers are server routes that already resolved a valid brand link or a staff session; the id is checked here.
+     Returns the string (at most 200 characters, controls removed) or null when unknown. Nothing else of the listing leaves this function. */
+  const xp = new Map();           /* wid -> { at, value } ; value null = a failure or "not said"; bounded */
+  let xpLogged = 0;
+  const XP_MS = 60000, XP_TIMEOUT_MS = 2000, XP_LOG_GAP_MS = 5 * 60000, XP_MAX = 500;
+  async function experienceOf(wid) {
+    if (typeof wid !== "string" || !/^[a-f0-9]{24}$/.test(wid) || cfg.mode === "off") return null;
+    const t0 = now(), hit = xp.get(wid);
+    if (hit && t0 - hit.at < XP_MS) return hit.value;       /* success and failure are both kept for 60 s */
+    let value = null;
+    try {
+      const r = await obtain("campaign", { id: wid }, false, XP_TIMEOUT_MS);
+      const d = r && r.data;
+      /* the listing, with a waiting edit laid over it (only a revision of kind "edit" that is in state "pending", i.e. waiting for approval;
+         draft and changes_requested revisions are ignored; other states are refused by the shape check) */
+      const rv = d && d.revision && d.revision.kind === "edit" && d.revision.state === "pending" ? d.revision.fields : {};
+      const f = d && Object.assign({}, d.fields, rv);
+      value = f && typeof f.experienceType === "string" && f.experienceType ? f.experienceType : null;
+    } catch (e) {
+      value = null;
+      if (t0 - xpLogged >= XP_LOG_GAP_MS) { xpLogged = t0; console.error("Experience type could not be read (cached for 60 s)."); }
+    }
+    xp.delete(wid); xp.set(wid, { at: t0, value });
+    while (xp.size > XP_MAX) xp.delete(xp.keys().next().value);
+    return value;
+  }
+  return { read, people, approver, experienceOf };
 }
 
 module.exports = { mountWebsiteApi, readConfig, parseParams, parseAllowList, ROUTES, KEY_HEADER,
