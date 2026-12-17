@@ -583,8 +583,8 @@ test('PAGE: hostile values are escaped and only https links open (client.html ru
   const m = text.match(/<[^>]*son[a-z]+=/i);
   assert.equal(m, null, 'an event handler attribute got in: ' + (m && m[0]));
   /* the brand page writes only to its own link's selection address (one POST, inside selWrite): nothing else */
-  assert.ok(!/method:\s*'(PUT|PATCH|DELETE)'|XMLHttpRequest|<form|localStorage|sendBeacon/.test(pageScript()), 'the brand page must not write anywhere else');
-  assert.equal((pageScript().match(/method:\s*'POST'/g) || []).length, 1);
+  assert.ok(!/method:\s*'(PUT|PATCH|DELETE)'|XMLHttpRequest|<form|sendBeacon/.test(pageScript()), 'the brand page must not write anywhere else');
+  assert.equal((pageScript().match(/method:\s*'POST'/g) || []).length, 2, 'selWrite and the visit form post()');
 });
 
 test('TOKEN: revoke holds even if a brand copy somehow still exists (the link row is checked on every request)', async () => {

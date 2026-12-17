@@ -36,7 +36,7 @@ test('TABS: one tab per campaign, the open one marked, a locked one with a lock 
   assert.match(t, /Creators to choose from<\/dt><dd class="xl2">3</);
   assert.match(t, /Confirmed by Vively<\/dt><dd class="xl2">1</);
   assert.match(t, /Spots needed<\/dt><dd class="xl2">4</);
-  assert.deepEqual(r.fetches.map((f) => f.url), ['/api/client/' + TOKEN + '?tab=' + T1].slice(0, 0).concat(['/api/client/' + TOKEN, '/api/client/' + TOKEN + '/selection?tab=' + T1]));
+  assert.deepEqual(r.fetches.map((f) => f.url), ['/api/client/' + TOKEN + '?tab=' + T1].slice(0, 0).concat(['/api/client/' + TOKEN, '/api/client/' + TOKEN + '/selection?tab=' + T1, '/api/client/' + TOKEN + '/visit-hours?tab=' + T1]));
   const ko = await page({ lang: 'ko-KR' });
   for (const w of ['선택 대상 크리에이터', 'Vively 확정', '필요 인원', '캠페인']) assert.ok(ko.out().includes(w), w);
 });

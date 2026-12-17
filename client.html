@@ -354,6 +354,118 @@ td .link{min-height:28px}
 }
 footer{margin-top:40px;color:var(--text-3);font-size:13px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.btn:active{transform:none}}
+
+/* ===== 방문 정보 (visit information): everything below is scoped to .vh ===== */
+/* ---------- the visit-hours form ---------- */
+.vh{max-width:640px;padding-bottom:96px}
+.vh .lead{margin:8px 0 0;color:var(--text-2)}
+.vh .fs{border-top:1px solid var(--hair);padding:20px 0 4px;margin-top:24px}
+.vh .f{margin-top:16px}
+.vh .l,.vh legend{display:block;font-weight:600;font-size:14px;line-height:20px;margin:0 0 4px;padding:0}
+.vh fieldset{border:0;margin:16px 0 0;padding:0;min-width:0}
+.vh .h{color:var(--text-2);font-size:13px;line-height:20px;margin:0 0 8px}
+.vh .gh{margin:16px 0 4px}
+.vh .c{display:block;width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--edge);border-radius:4px;background-color:var(--surface);font-size:16px;line-height:24px}
+.vh textarea.c{min-height:96px;resize:vertical}
+.vh select.c{appearance:none;padding-right:32px;background-image:linear-gradient(45deg,transparent 50%,var(--text-3) 50%),linear-gradient(135deg,var(--text-3) 50%,transparent 50%);background-position:right 15px center,right 11px center;background-size:4px 4px;background-repeat:no-repeat}
+.vh .c[aria-invalid=true]{border:2px solid var(--danger);padding:7px 9px}
+.vh .err{display:flex;gap:8px;align-items:flex-start;color:var(--danger);font-size:13px;line-height:20px;margin-top:4px}
+.vh .err svg.i{margin-top:2px}
+.vh .cnt{display:block;text-align:right;color:var(--text-3);font-size:13px;margin-top:4px}
+.vh .opt{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.vh .opt input{width:20px;height:20px;margin:0;accent-color:var(--accent);flex:none}
+/* segmented radio choices (2 or 3 across): real radios, so keyboard and screen readers work */
+.vh .segs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+.vh .segs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vh .sg{position:relative;display:block}
+.vh .sg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.vh .sg span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:56px;padding:4px 8px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);transition:background-color .12s ease-out}
+/* selected = filled ink + white text + a check (review 200 fix 1: state must not rest on a faint cue) */
+.vh .sg input:checked+span{border:2px solid var(--accent);padding:3px 7px;background:var(--accent);color:var(--on-accent);font-weight:600}
+.vh .sg input:checked+span::before{content:"\2713";margin-right:6px;font-weight:700}
+.vh .sg input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
+.vh .segs.sm span{min-height:44px}
+/* holiday toggle chips */
+.vh .hchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.vh .hch{min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);cursor:pointer;transition:background-color .12s ease-out}
+.vh .hch[aria-pressed=true]{border:2px solid var(--accent);padding:0 13px;background:var(--accent);color:var(--on-accent);font-weight:600}
+.vh .hch[aria-pressed=true]::before{content:"\2713";margin-right:6px;font-weight:700}
+/* time pair and break rows */
+.vh .tp{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);gap:0 8px;align-items:end;margin-top:8px}
+.vh .tp.brk{grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) 44px}
+.vh .tp .t{min-width:0}
+.vh .tp .t label{display:block;font-size:13px;line-height:20px;color:var(--text-2);margin-bottom:4px}
+.vh .tp .sep{text-align:center;color:var(--text-3);height:44px;line-height:44px}
+.vh .grp{padding:4px 0 12px;border-bottom:1px solid var(--hair)}
+.vh .grp.closedrow{display:flex;justify-content:space-between;align-items:center;min-height:52px}
+.vh .bl{font-weight:600;margin:12px 0 0}
+.vh .linkbtn{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:var(--accent-ink);font-weight:600;cursor:pointer;text-underline-offset:4px}
+.vh .linkbtn:hover{text-decoration:underline}
+.vh .linkbtn[disabled]{opacity:.45;cursor:not-allowed}
+.vh .mbtn{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:0;border:0;border-bottom:1px solid var(--hair);background:none;font-weight:600;cursor:pointer;text-align:left}
+.vh .mbtn svg{transition:transform .15s ease-out}
+.vh .mbtn[aria-expanded=true] svg{transform:rotate(180deg)}
+/* signature: the time rail (start window filled, break time hatched) */
+.vh .rail{position:relative;display:block;height:8px;border-radius:4px;background:var(--track);overflow:hidden;margin-top:12px}
+.vh .rail i{position:absolute;top:0;bottom:0;min-width:4px}
+.vh .rail .o{background:var(--accent)}
+.vh .rail .b{background:repeating-linear-gradient(135deg,var(--surface) 0 2px,var(--s3) 2px 4px)}
+.vh .rkey{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font-size:13px;color:var(--text-3)}
+.vh .rkey span{display:inline-flex;align-items:center;gap:8px}
+.vh .rkey i{display:inline-block;width:16px;height:8px;border-radius:2px}
+.vh .rkey .o{background:var(--accent)}.vh .rkey .b{background:repeating-linear-gradient(135deg,var(--surface) 0 2px,var(--s3) 2px 4px);box-shadow:inset 0 0 0 1px var(--edge-soft)}
+/* slot preview */
+.vh .pv{margin-top:16px;padding-top:12px;border-top:1px solid var(--hair)}
+.vh .pv ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.vh .pv li{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;border-radius:3px;background:var(--gray-bg);color:var(--gray);font-size:13px}
+.vh .pv li.gap{background:none;color:var(--text-3);padding:0 4px}
+/* rule rows and dated lists */
+.vh .rules,.vh .cdl{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--hair)}
+.vh .rule{padding:8px 0;border-bottom:1px solid var(--hair)}
+.vh .rr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vh .rr .c{flex:1 1 96px;width:auto}
+.vh .cdl li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;border-bottom:1px solid var(--hair)}
+.vh .cpbox{margin-top:12px;padding:8px 0 8px 12px;border-left:2px solid var(--accent)}
+.vh .tmp{margin-top:12px;padding:4px 0 8px 12px;border-left:2px solid var(--hair)}
+.vh .tmp .hd{display:flex;align-items:center;justify-content:space-between}
+.vh .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);font-weight:500;font-size:14px;white-space:nowrap;cursor:pointer;transition:background-color .12s ease-out,transform .12s ease-out}
+.vh .btn:hover{background:var(--surface-2)}
+.vh .btn:active{transform:scale(.97)}
+.vh .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.vh .btn.primary:hover{opacity:.9;background:var(--accent)}
+.vh .ib{flex:none;width:44px;height:44px;display:inline-grid;place-items:center;border:0;border-radius:4px;background:none;color:var(--text);cursor:pointer}
+.vh .ib svg.i{width:18px;height:18px;stroke-width:2}
+.vh .ib:hover{background:var(--surface-2);color:var(--text)}
+.vh .acts2{display:flex;gap:8px;margin-top:12px}
+/* error summary + submit bar */
+.vh .errsum{margin-top:16px;padding:12px 0 12px 12px;border-left:2px solid var(--danger)}
+.vh .errsum h2{color:var(--danger);display:flex;gap:8px;align-items:center}
+.vh .errsum ul{margin:8px 0 0;padding:0;list-style:none}
+.vh .errsum a{display:inline-flex;align-items:center;min-height:44px;color:var(--text);text-underline-offset:4px}
+.vh .submit{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:32px;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--hair)}
+.vh .h1row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.vh .vnote{margin-top:16px;padding:12px 0 12px 12px;border-left:2px solid var(--yellow)}
+/* locked summary */
+.vh .lockbox{display:flex;gap:12px;align-items:flex-start;margin-top:16px;padding:8px 0}
+.vh .lockbox svg.i{width:20px;height:20px;margin-top:2px}
+.vh .kv{margin:0}
+.vh .kv div{padding:12px 0;border-bottom:1px solid var(--hair)}
+.vh .kv dt{font-size:13px;color:var(--text-3)}
+.vh .kv dd{margin:2px 0 0}
+.vh .sdays{list-style:none;margin:0;padding:0}
+.vh .sdays li{padding:8px 0}
+.vh .sdays .row{display:flex;justify-content:space-between;gap:12px}
+/* confirm dialog */
+.vh .ovl{position:fixed;inset:0;z-index:10;display:grid;place-items:end center;background:rgba(0,0,0,.4)}
+.vh .dlg{width:100%;max-width:420px;background:var(--surface);border-radius:8px 8px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom))}
+.vh .dlg p{margin-top:8px;color:var(--text-2)}
+.vh .dlg .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+@media (min-width:640px){.vh .ovl{place-items:center}.vh .dlg{border-radius:8px;padding-bottom:20px}}
+/* review 200: body-size creator-visit note, error list spacing, the 5-rule limit note on its own line, scroll room under the sticky bar */
+.vh .nb{margin:8px 0 0;color:var(--text);font-size:14px;line-height:20px}
+.vh .errsum li+li{margin-top:12px}
+.vh .lim{display:block;margin-top:4px}
+.vh .sumhead{margin-top:24px}
+html{scroll-padding-bottom:96px}
 </style>
 </head>
 <body>
@@ -420,7 +532,7 @@ const KEYS = ['views', 'likes', 'comments', 'shares'];
 const T = {
  en: {
   other: '한국어', otherLabel: 'Switch to Korean', wm: 'Campaign dashboard',
-  tabs: { edit: 'Edit', overview: 'Overview', creators: 'Creators', schedule: 'Visit schedule', content: 'Content' },
+  tabs: { edit: 'Edit', overview: 'Overview', creators: 'Creators', visit: 'Visit info', schedule: 'Visit schedule', content: 'Content' },
   progress: 'Campaign progress', progressSub: 'Where each place stands today', ofWanted: (n) => 'of ' + n + ' creators confirmed', confirmedN: 'creators confirmed',
   openP: 'Open places', status: 'Status',
   left: 'Time left', days: (n) => n > 1 ? n + ' days' : n === 1 ? '1 day' : n === 0 ? 'Ends today' : 'Ended',
@@ -489,7 +601,7 @@ const T = {
  },
  ko: {
   other: 'English', otherLabel: '영어로 보기', wm: '캠페인 대시보드',
-  tabs: { edit: '편집', overview: '개요', creators: '크리에이터', schedule: '방문 일정', content: '콘텐츠' },
+  tabs: { edit: '편집', overview: '개요', creators: '크리에이터', visit: '방문 정보', schedule: '방문 일정', content: '콘텐츠' },
   progress: '캠페인 진행 현황', progressSub: '오늘 기준 자리별 상태', ofWanted: (n) => '/ 모집 ' + n + '명 확정', confirmedN: '명 확정',
   openP: '남은 자리', status: '상태',
   left: '남은 기간', days: (n) => n > 0 ? n + '일' : n === 0 ? '오늘 종료' : '종료',
@@ -641,7 +753,7 @@ const P = {
   chev: 'm4 6 4 4 4-4', check: 'm5 12 5 5L20 7', send: 'M4 12 20 4l-6 16-3-7-7-1Z', lock: 'M6 11h12v9H6ZM8 11V8a4 4 0 0 1 8 0v3',
   warn: 'M12 4 2 20h20L12 4ZM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01'
 };
-const TAB_ICON = { overview: 'grid', creators: 'person', schedule: 'cal', content: 'image', edit: 'pencil' };
+const TAB_ICON = { overview: 'grid', creators: 'person', visit: 'info', schedule: 'cal', content: 'image', edit: 'pencil' };
 const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
 const link = (url, text, who) => !safeUrl(url) ? '<span class="muted">' + tt().noLink + '</span>'
   : '<a class="link" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer" title="' + esc(text) + '" aria-label="' + esc(text + ', ' + who) + ' ' + tt().newTab + '"><span class="t">' + esc(text) + '</span>' + icon('ext') + '</a>';
@@ -1033,8 +1145,10 @@ function content(t) {
 
 /* ---------- shell ---------- */
 const hasEdit = () => !!(TEAM && TEAMX && DATA && DATA.edit && TEAMX.editHtml);
-const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, schedule, content };
-const ids = () => hasEdit() ? ['edit', 'overview', 'creators', 'schedule', 'content'] : ['overview', 'creators', 'schedule', 'content'];
+/* the visit-information tab (campaigns people visit): the brand door shows it once the server answered for this campaign; the team door once its script is in */
+const visitTab = () => !!DATA && !problem && !LOCKED && campaign().type === 'offline' && (TEAM ? !!(hasEdit() && TEAMX.visitHtml) : VH.available());
+const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, visit: () => TEAM ? TEAMX.visitHtml(editCtx()) : VH.html(), schedule, content };
+const ids = () => (hasEdit() ? ['edit', 'overview', 'creators'] : ['overview', 'creators']).concat(visitTab() ? ['visit'] : [], ['schedule', 'content']);
 const editCtx = () => ({ data: DATA, esc, safeUrl, safeCell, icon, num, announce: (m) => { $('live').textContent = m; }, rerender: () => render() });
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width:1024px)') : { matches: false, addEventListener() {} };
 const orient = () => $('tabs').setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
@@ -1045,6 +1159,8 @@ function select(id, focus) {
   document.querySelectorAll('[role=tabpanel]').forEach((p) => { p.hidden = p.id !== 'panel-' + id; p.classList.remove('in'); });
   drawStats();
   if (id === 'creators' && !TEAM && selRows().length) $('stats').hidden = true;
+  /* the visit form is the one tab the brand writes in: the 'view only' footer would contradict it */
+  if (!TEAM && $('foot')) $('foot').hidden = id === 'visit';
   const p = $('panel-' + id);
   if (changed && p) { void p.offsetWidth; p.classList.add('in'); }
   if (typeof history === 'object' && history.replaceState) history.replaceState(null, '', '#' + id);
@@ -1208,9 +1324,660 @@ function render() {
   $('live').textContent = loading ? t.loading : '';
   if (ready && hasEdit() && TEAMX.bindEdit && $('panel-edit')) TEAMX.bindEdit($('panel-edit'), editCtx());
   if (ready && hasEdit() && TEAMX.bindApplicants && $('panel-creators')) TEAMX.bindApplicants($('panel-creators'), editCtx());
+  if (ready && !TEAM && visitTab() && $('vh-root')) VH.mount();
+  if (ready && TEAM && visitTab() && TEAMX.bindVisit && $('panel-visit')) TEAMX.bindVisit($('panel-visit'), editCtx());
   if (ready) select(current);
   restore();
 }
+
+/* ===== 방문 정보 (brand visit information) =====================================================
+   The brand writes a PROPOSAL to Vively. The draft stays in THIS browser only (localStorage, one key per
+   link and campaign, removed when the proposal is sent). "보내기" posts the proposal to
+   /api/client/<token>/visit-hours/send; the server checks every value again, locks the form and keeps the
+   state (작성 중 / 검토 중 / 수정 요청됨 / 확정 / 변경 요청 중). Nothing is written to the website.
+   Every value is escaped before it reaches the page; text typed by the brand is never used as HTML.
+   Korean only in this first version (the tab name has an English label). Based on the reviewed mock-up. */
+const VH = (() => {
+  const DAY = ['월', '화', '수', '목', '금', '토', '일'];
+  const DAYF = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const NTH = { 1: '첫째 주', 2: '둘째 주', 3: '셋째 주', 4: '넷째 주', 5: '마지막 주' };
+  const HOLS = ['설날', '삼일절', '어린이날', '부처님오신날', '현충일', '광복절', '추석', '개천절', '한글날', '성탄절', '새해 첫날'];
+  const IC = {
+    alert: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>',
+    x: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    plus: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    chev: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>'
+  };
+  const DRAFT_KEY = 'vively-visit-draft-v1:';
+  const SAVED = ['place', 'addr', 'reserve', 'dir', 'hasClosed', 'rules', 'hol', 'dates', 'mode', 'g', 'step', 'cap', 'dur', 'comp', 'info'];
+  /* the server's side of the story: null until loaded; { version, state, proposal, staffNote, sentAt, ... } */
+  let srv = null, failed = false;
+  let S = null, root = null, keyName = '', drawn = false;
+
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  const fmt = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+  const isN = (v) => typeof v === 'number' && Number.isFinite(v);
+  const text = (v, max) => String(v == null ? '' : v).slice(0, max);
+  const dayOk = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '');
+  function dateLabel(s) {
+    const p = String(s).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return esc(p[0]) + '년 ' + (+p[1] || 0) + '월 ' + (+p[2] || 0) + '일 (' + (WD[d.getDay()] || '') + ')';
+  }
+  const dateText = (x) => (x.kind === 'monthly' ? '매달 ' + (+x.d.slice(8)) + '일' : x.kind === 'yearly' ? '매년 ' + (+x.d.slice(5, 7)) + '월 ' + (+x.d.slice(8)) + '일' : dateLabel(x.d));
+  const ruleText = (r) => {
+    const d = isN(r.dow) ? DAYF[r.dow] : '';
+    return r.freq === 'weekly' ? '매주 ' + d : '매월 ' + (NTH[r.nth] || '') + ' ' + d;
+  };
+  function kstLabel(iso) {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return '';
+    try {
+      const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)), o = {};
+      f.forEach((x) => { o[x.type] = x.value; });
+      return o.year + '년 ' + (+o.month) + '월 ' + (+o.day) + '일 ' + pad(+o.hour) + ':' + pad(+o.minute);
+    } catch (e) { return ''; }
+  }
+
+  /* ---- data model (minutes are numbers; '' means not chosen) ---- */
+  const grp = (s, l, b) => ({ start: s === undefined ? '' : s, last: l === undefined ? '' : l, breaks: b || [] });
+  function base() {
+    const g = { a: grp(), wd: grp(), we: grp() };
+    for (let i = 0; i < 7; i++) g['d' + i] = grp();
+    return {
+      place: '', addr: '', reserve: '', dir: '', placeOpen: true,
+      hasClosed: '', rules: [], hol: { all: false, only: false, temp: false, picks: {} }, dates: [],
+      addOpen: false, addKind: 'once', cdd: '', cdl: '', cdErr: '',
+      mode: 'all', g, step: 30, more: false, cap: '', dur: '', comp: 0, info: '',
+      errors: {}, errList: [], locked: false, asked: false, submitted: '', status: 'draft', vnote: '', dlg: null,
+      askOpen: false, askText: '', askErr: '', savedAt: '', noStore: false, sendErr: '', busy: false
+    };
+  }
+  const toMin = (s) => { const m = /^(\d{2}):(\d{2})$/.exec(String(s)); return m ? +m[1] * 60 + +m[2] : ''; };
+  /* the server's proposal -> the page's model */
+  function fromProposal(p) {
+    const s = base();
+    const pl = p.place || {}, c = p.closed || {}, h = p.hours || {}, hol = c.holidays || {};
+    s.place = text(pl.name, 60); s.addr = text(pl.address, 120); s.reserve = pl.reserve === 'need' || pl.reserve === 'walk' ? pl.reserve : ''; s.dir = text(pl.directions, 200);
+    s.hasClosed = c.has === 'yes' || c.has === 'no' ? c.has : '';
+    s.rules = (Array.isArray(c.rules) ? c.rules : []).slice(0, 5).map((r) => ({ freq: r.freq === 'monthly' ? 'monthly' : 'weekly', nth: isN(r.nth) ? r.nth : '', dow: isN(r.dow) ? r.dow : '' }));
+    s.hol = { all: hol.all === true, only: hol.onlyDay === true, temp: hol.provisional === true, picks: {} };
+    (Array.isArray(hol.picks) ? hol.picks : []).forEach((n) => { if (HOLS.indexOf(n) >= 0) s.hol.picks[n] = true; });
+    s.dates = (Array.isArray(c.dates) ? c.dates : []).slice(0, 30).filter((x) => dayOk(x.date)).map((x) => ({ kind: ['once', 'monthly', 'yearly'].indexOf(x.kind) >= 0 ? x.kind : 'once', d: x.date, l: text(x.label, 20) }));
+    s.mode = ['all', 'wk', 'day'].indexOf(h.mode) >= 0 ? h.mode : 'all'; s.step = h.stepMin === 60 ? 60 : 30;
+    Object.keys(h.groups || {}).forEach((id) => {
+      const g = h.groups[id];
+      if (!s.g[id] || !g) return;
+      s.g[id] = grp(toMin(g.start), toMin(g.last), (Array.isArray(g.breaks) ? g.breaks : []).slice(0, 3).map((b) => ({ s: toMin(b.start), e: b.end === '24:00' ? 1440 : toMin(b.end) })));
+    });
+    s.cap = isN(p.capacity) ? p.capacity : ''; s.dur = isN(p.visitMin) ? p.visitMin : ''; s.comp = isN(p.companions) ? p.companions : 0; s.info = text(p.notes, 300);
+    s.placeOpen = !(s.place && s.reserve);
+    return s;
+  }
+  /* the page's model -> what the server accepts (only the groups the chosen mode uses) */
+  function toProposal() {
+    const closed = S.hasClosed === 'yes';
+    const t = (m) => (m === 1440 ? '24:00' : fmt(m));
+    const groups = {};
+    gids().forEach((x) => {
+      const g = S.g[x[0]];
+      groups[x[0]] = { start: t(g.start), last: t(g.last), breaks: g.breaks.map((b) => ({ start: t(b.s), end: t(b.e) })) };
+    });
+    return {
+      place: { name: S.place.trim(), address: S.addr.trim(), reserve: S.reserve, directions: S.dir.trim() },
+      closed: {
+        has: S.hasClosed,
+        rules: closed ? S.rules.map((r) => ({ freq: r.freq, nth: r.freq === 'monthly' ? r.nth : null, dow: r.dow })) : [],
+        holidays: closed ? { all: S.hol.all, onlyDay: S.hol.only, provisional: S.hol.temp, picks: HOLS.filter((n) => S.hol.picks[n]) } : { all: false, onlyDay: false, provisional: false, picks: [] },
+        dates: closed ? S.dates.map((x) => ({ kind: x.kind, date: x.d, label: x.l })) : []
+      },
+      hours: { mode: S.mode, stepMin: S.step, groups },
+      capacity: S.cap, visitMin: S.dur, companions: S.comp, notes: S.info.trim()
+    };
+  }
+
+  /* ---- rules ---- */
+  function wc() { const c = {}; if (S.hasClosed === 'yes') S.rules.forEach((r) => { if (r.freq === 'weekly' && isN(r.dow)) c[r.dow] = true; }); return c; }
+  /* groups that apply to at least one weekday that is not closed every week: [id, label] */
+  function gids() {
+    const c = wc(), out = [];
+    if (S.mode === 'all') { for (let i = 0; i < 7; i++) if (!c[i]) { out.push(['a', '모든 요일']); break; } }
+    else if (S.mode === 'wk') {
+      let wd = false, we = false;
+      for (let i = 0; i < 5; i++) if (!c[i]) wd = true;
+      for (let i = 5; i < 7; i++) if (!c[i]) we = true;
+      if (wd) out.push(['wd', '평일(월~금)']);
+      if (we) out.push(['we', '주말(토·일)']);
+    } else for (let i = 0; i < 7; i++) if (!c[i]) out.push(['d' + i, DAYF[i]]);
+    return out;
+  }
+  const getG = (id) => S.g[id];
+  const validG = (g) => isN(g.start) && isN(g.last) && g.last >= g.start;
+  function slotsG(g) {
+    const out = [];
+    if (!validG(g) || !isN(S.dur)) return out;
+    const br = g.breaks.filter((b) => isN(b.s) && isN(b.e) && b.e > b.s);
+    for (let s = g.start; s <= g.last; s += S.step) {
+      let hit = false;
+      for (let k = 0; k < br.length; k++) if (!(s + S.dur <= br[k].s || s >= br[k].e)) hit = true;
+      if (!hit) out.push(s);
+    }
+    return out;
+  }
+  const empty = (g) => g.start === '' && g.last === '' && !g.breaks.length;
+  const clone = (g) => JSON.parse(JSON.stringify(g));
+  const hasAnyHol = () => S.hol.all || S.hol.temp || Object.keys(S.hol.picks).some((k) => S.hol.picks[k]);
+
+  function validate() {
+    const L = [], seen = {};
+    const add = (id, m) => { if (!seen[id]) { seen[id] = 1; L.push({ id, msg: m }); } };
+    if (!S.place.trim()) add('f-place', '방문 장소 이름을 입력해 주세요.');
+    if (!S.reserve) add('f-reserve-need', '예약 필요 여부를 선택해 주세요.');
+    if (!S.hasClosed) add('cl-yes', '휴무일이 있는지 선택해 주세요.');
+    else if (S.hasClosed === 'yes') {
+      if (!S.rules.length && !S.dates.length && !hasAnyHol()) add('rl-add', '휴무일을 하나 이상 추가하거나 \'휴무일이 없어요\'를 선택해 주세요.');
+      S.rules.forEach((r, i) => {
+        if (r.dow === '') add('rl-' + i + '-dow', '정기 휴무 ' + (i + 1) + ': 요일을 선택해 주세요.');
+        if (r.freq === 'monthly' && r.nth === '') add('rl-' + i + '-nth', '정기 휴무 ' + (i + 1) + ': 몇째 주인지 선택해 주세요.');
+      });
+    }
+    const list = gids();
+    if (!list.length && S.hasClosed === 'yes') add('rl-0-freq', '모든 요일이 휴무일로 설정되어 있습니다. 방문 가능한 요일을 하나 이상 남겨 주세요.');
+    function vg(id, label) {
+      const g = getG(id), n = label ? label + ' ' : '', before = L.length;
+      let ok = true;
+      if (g.start === '') { add('st-' + id, n + '시작 시간을 선택해 주세요.'); ok = false; }
+      if (g.last === '') { add('la-' + id, n + '마지막 시작 시간을 선택해 주세요.'); ok = false; }
+      if (ok && g.last < g.start) { add('la-' + id, n + '마지막 시작 시간은 시작 시간과 같거나 이후여야 합니다.'); ok = false; }
+      const done = [];
+      g.breaks.forEach((b, k) => {
+        const bid = 'bs-' + id + '-' + k;
+        if (b.s === '' || b.e === '') { add(bid, n + '브레이크타임 시작과 종료 시간을 선택해 주세요.'); return; }
+        if (b.e <= b.s) { add('be-' + id + '-' + k, n + '브레이크타임 종료는 시작보다 늦어야 합니다.'); return; }
+        if (ok && (b.s <= g.start || b.e > g.last)) { add(bid, n + '브레이크타임은 방문 가능 시간(' + fmt(g.start) + '~' + fmt(g.last) + ') 안에 있어야 합니다.'); return; }
+        done.forEach((o) => { if (!(o.e <= b.s || b.e <= o.s)) add(bid, n + '브레이크타임끼리 시간이 겹치지 않아야 합니다.'); });
+        done.push(b);
+      });
+      return L.length === before;
+    }
+    const clean = [];
+    list.forEach((x) => { if (vg(x[0], S.mode === 'all' ? '' : x[1])) clean.push(x); });
+    if (S.cap === '') add('f-cap', '한 번에 방문 가능한 크리에이터 수를 선택해 주세요.');
+    if (S.dur === '') add('f-dur', '1회 방문 소요 시간을 선택해 주세요.');
+    else clean.forEach((x) => {
+      if (slotsG(getG(x[0])).length === 0) add('f-dur', (S.mode !== 'all' ? x[1] + '은 ' : '') + '방문 가능 시간 안에 ' + S.dur + '분 방문이 들어갈 자리가 없습니다. 시간을 늘리거나 1회 방문 소요 시간을 줄여 주세요.');
+    });
+    return L;
+  }
+  function check() {
+    S.errList = validate(); S.errors = {}; S.errList.forEach((x) => { S.errors[x.id] = x.msg; });
+    if (S.errors['f-place'] || S.errors['f-reserve-need']) S.placeOpen = true;
+  }
+
+  /* ---- small html helpers ---- */
+  const errHtml = (id) => (S.errors[id] ? '<p class="err" id="' + id + '-err">' + IC.alert + '<span>' + esc(S.errors[id]) + '</span></p>' : '');
+  function ar(id, helpId) {
+    const d = [];
+    if (helpId) d.push(helpId);
+    if (S.errors[id]) d.push(id + '-err');
+    return (d.length ? ' aria-describedby="' + d.join(' ') + '"' : '') + (S.errors[id] ? ' aria-invalid="true"' : '');
+  }
+  function timeOpts(val, ph, max) {
+    let h = '<option value="">' + ph + '</option>';
+    for (let m = 360; m <= max; m += 30) h += '<option value="' + m + '"' + (val === m ? ' selected' : '') + '>' + fmt(m) + (m === 1440 ? ' (자정)' : '') + '</option>';
+    return h;
+  }
+  function numOpts(list, val, ph, unit) {
+    let h = ph ? '<option value="">' + ph + '</option>' : '';
+    list.forEach((n) => { h += '<option value="' + n + '"' + (val === n ? ' selected' : '') + '>' + n + unit + '</option>'; });
+    return h;
+  }
+  const seg = (name, id, val, label, checked, k, extra) => '<label class="sg"><input type="radio" name="' + name + '" id="' + id + '" value="' + val + '" data-k="' + k + '"' + (checked ? ' checked' : '') + (extra || '') + ' /><span>' + label + '</span></label>';
+  function railG(g) {
+    if (!validG(g)) return '<span class="rail" aria-hidden="true"></span>';
+    const A = 360, W = 1080;
+    const pc = (m) => Math.max(0, Math.min(100, (m - A) / W * 100)).toFixed(2) + '%';
+    const w = (Math.min(g.last, 1440) - Math.max(g.start, A)) / W * 100;
+    let h = '<span class="rail" aria-hidden="true"><i class="o" style="left:' + pc(g.start) + ';width:' + Math.max(w, 0.5).toFixed(2) + '%"></i>';
+    g.breaks.forEach((b) => { if (isN(b.s) && isN(b.e) && b.e > b.s) h += '<i class="b" style="left:' + pc(b.s) + ';width:' + ((b.e - b.s) / W * 100).toFixed(2) + '%"></i>'; });
+    return h + '</span>';
+  }
+
+  /* one group = start, last time, break rows (+ 추가) and the rail */
+  function groupHtml(id, label, vis) {
+    const g = getG(id), p = 'g.' + id, w = label ? '<span class="sr">' + esc(label) + ' </span>' : '';
+    let h = '<div class="grp">' + (vis && label ? '<h3 class="gh">' + esc(label) + '</h3>' : '');
+    h += '<div class="tp"><div class="t"><label for="st-' + id + '">' + w + '시작 시간</label><select class="c" id="st-' + id + '" data-k="' + p + '.start"' + ar('st-' + id) + '>' + timeOpts(g.start, '선택', 1410) + '</select></div>' +
+      '<span class="sep" aria-hidden="true">~</span>' +
+      '<div class="t"><label for="la-' + id + '">' + w + '마지막 시작 시간</label><select class="c" id="la-' + id + '" data-k="' + p + '.last"' + ar('la-' + id) + '>' + timeOpts(g.last, '선택', 1410) + '</select></div></div>' +
+      errHtml('st-' + id) + errHtml('la-' + id) + railG(g);
+    if (!g.breaks.length) h += '<div><button type="button" class="linkbtn" id="ab-' + id + '" data-act="addbrk" data-i="' + id + '">휴게시간 (브레이크타임) 설정하기</button></div>';
+    else {
+      h += '<p class="bl">휴게시간 (브레이크타임)</p>';
+      g.breaks.forEach((b, k) => {
+        const pre = '<span class="sr">' + (label ? esc(label) + ' ' : '') + '브레이크타임 ' + (k + 1) + ' </span>';
+        h += '<div class="tp brk"><div class="t"><label for="bs-' + id + '-' + k + '">' + pre + '시작</label><select class="c" id="bs-' + id + '-' + k + '" data-k="' + p + '.breaks.' + k + '.s"' + ar('bs-' + id + '-' + k) + '>' + timeOpts(b.s, '선택', 1410) + '</select></div>' +
+          '<span class="sep" aria-hidden="true">~</span>' +
+          '<div class="t"><label for="be-' + id + '-' + k + '">' + pre + '종료</label><select class="c" id="be-' + id + '-' + k + '" data-k="' + p + '.breaks.' + k + '.e"' + ar('be-' + id + '-' + k) + '>' + timeOpts(b.e, '선택', 1440) + '</select></div>' +
+          '<button type="button" class="ib" data-act="delbrk" data-i="' + id + '|' + k + '" aria-label="' + (label ? esc(label) + ' ' : '') + '브레이크타임 ' + (k + 1) + ' 삭제">' + IC.x + '</button></div>' +
+          errHtml('bs-' + id + '-' + k) + errHtml('be-' + id + '-' + k);
+      });
+      if (g.breaks.length < 3) h += '<div><button type="button" class="linkbtn" id="ab-' + id + '" data-act="addbrk" data-i="' + id + '" aria-label="' + (label ? esc(label) + ' ' : '') + '브레이크타임 추가">' + IC.plus + ' 브레이크타임 추가</button></div>';
+    }
+    return h + '</div>';
+  }
+
+  /* ---- sections ---- */
+  function placeHtml() {
+    const sum = [S.place.trim(), S.addr.trim(), S.reserve === 'need' ? '예약이 필요합니다' : S.reserve === 'walk' ? '예약 없이 방문할 수 있습니다' : ''].filter(Boolean).join(' · ');
+    if (!S.placeOpen) {
+      return '<section class="fs" aria-labelledby="s-place"><button type="button" class="mbtn" id="place-btn" data-act="place" aria-expanded="false" aria-controls="place-body"><span><span id="s-place">장소</span> <span class="muted" style="font-weight:400">' + esc(sum) + '</span></span>' + IC.chev + '</button></section>';
+    }
+    return '<section class="fs" aria-labelledby="s-place"><h2 id="s-place">장소</h2><div id="place-body">' +
+      '<div class="f"><label class="l" for="f-place">방문 장소 이름</label><p class="h" id="f-place-h">크리에이터에게 보여 줄 매장 이름입니다.</p><input class="c" id="f-place" type="text" maxlength="60" autocomplete="off" value="' + esc(S.place) + '" data-t="place"' + ar('f-place', 'f-place-h') + ' />' + errHtml('f-place') + '</div>' +
+      '<div class="f"><label class="l" for="f-addr">주소 (선택)</label><p class="h" id="f-addr-h">캠페인에 주소가 이미 있으면 비워 두셔도 됩니다.</p><input class="c" id="f-addr" type="text" maxlength="120" autocomplete="off" value="' + esc(S.addr) + '" data-t="addr" aria-describedby="f-addr-h" /></div>' +
+      '<fieldset id="f-reserve"' + (S.errors['f-reserve-need'] ? ' aria-describedby="f-reserve-need-err"' : '') + '><legend>예약 필요 여부</legend>' +
+      '<label class="opt"><input type="radio" name="reserve" id="f-reserve-need" value="need" data-k="reserve"' + (S.reserve === 'need' ? ' checked' : '') + (S.errors['f-reserve-need'] ? ' aria-invalid="true"' : '') + ' />예약이 필요합니다</label>' +
+      '<label class="opt"><input type="radio" name="reserve" id="f-reserve-walk" value="walk" data-k="reserve"' + (S.reserve === 'walk' ? ' checked' : '') + ' />예약 없이 방문할 수 있습니다</label>' + errHtml('f-reserve-need') + '</fieldset>' +
+      '<div class="f"><label class="l" for="f-dir">찾아오는 길·주차 (선택)</label><p class="h" id="f-dir-h">출구, 도보 시간, 주차 가능 여부를 적어 주세요.</p><textarea class="c" id="f-dir" maxlength="200" data-t="dir" aria-describedby="f-dir-h">' + esc(S.dir) + '</textarea></div></div></section>';
+  }
+
+  function ruleRow(r, i) {
+    let h = '<li class="rule"><div class="rr">';
+    h += '<select class="c" id="rl-' + i + '-freq" data-k="rules.' + i + '.freq" aria-label="정기 휴무' + (i + 1) + ' 반복">' +
+      '<option value="weekly"' + (r.freq === 'weekly' ? ' selected' : '') + '>매주</option><option value="monthly"' + (r.freq === 'monthly' ? ' selected' : '') + '>매월</option></select>';
+    if (r.freq === 'monthly') {
+      h += '<select class="c" id="rl-' + i + '-nth" data-k="rules.' + i + '.nth" aria-label="정기 휴무' + (i + 1) + ' 주"' + ar('rl-' + i + '-nth') + '><option value="">몇째 주</option>';
+      for (let n = 1; n <= 5; n++) h += '<option value="' + n + '"' + (r.nth === n ? ' selected' : '') + '>' + NTH[n] + '</option>';
+      h += '</select>';
+    }
+    h += '<select class="c" id="rl-' + i + '-dow" data-k="rules.' + i + '.dow" aria-label="정기 휴무' + (i + 1) + ' 요일"' + ar('rl-' + i + '-dow') + '><option value="">요일 선택</option>';
+    for (let q = 0; q < 7; q++) h += '<option value="' + q + '"' + (r.dow === q ? ' selected' : '') + '>' + DAYF[q] + '</option>';
+    h += '</select><button type="button" class="ib" data-act="delrule" data-i="' + i + '" aria-label="정기 휴무' + (i + 1) + ' 삭제">' + IC.x + '</button></div>' +
+      errHtml('rl-' + i + '-nth') + errHtml('rl-' + i + '-dow') + '</li>';
+    return h;
+  }
+  function closedHtml() {
+    let h = '<section class="fs" aria-labelledby="s-cl"><h2 id="s-cl">휴무일</h2>' +
+      '<fieldset' + (S.errors['cl-yes'] ? ' aria-describedby="cl-yes-err"' : '') + '><legend>휴무일이 있나요?</legend><div class="segs two">' +
+      seg('hc', 'cl-yes', 'yes', '휴무일이 있어요', S.hasClosed === 'yes', 'hasClosed', S.errors['cl-yes'] ? ' aria-invalid="true"' : '') +
+      seg('hc', 'cl-no', 'no', '휴무일이 없어요', S.hasClosed === 'no', 'hasClosed') + '</div>' + errHtml('cl-yes') + '</fieldset>';
+    if (S.hasClosed === 'yes') {
+      h += '<p class="h" style="margin-top:12px">휴무일로 정한 날에는 아래 방문 가능 시간이 있어도 방문을 받지 않습니다.</p>';
+      h += '<h3 class="gh">정기 휴무</h3><p class="h" id="rl-h">예: 매주 일요일, 매월 첫째 월요일</p>';
+      if (S.rules.length) { h += '<ul class="rules">'; S.rules.forEach((r, i) => { h += ruleRow(r, i); }); h += '</ul>'; }
+      h += '<div><button type="button" class="linkbtn" id="rl-add" data-act="addrule"' + (S.rules.length >= 5 ? ' disabled' : '') + '>' + IC.plus + ' 정기 휴무 추가</button>' + (S.rules.length >= 5 ? '<span class="muted lim">정기 휴무는 5개까지 추가할 수 있습니다.</span>' : '') + '</div>' + errHtml('rl-add');
+      h += '<fieldset><legend>공휴일 중 휴무일이 있나요?</legend><p class="h" id="hol-h">설날·추석은 연휴(전날·당일·다음날) 모두 휴무로 처리합니다. 당일만 쉬신다면 \'설날·추석 당일만 휴무\'를 선택해 주세요.</p><div class="hchips">' +
+        '<button type="button" class="hch" id="hol-all" aria-pressed="' + S.hol.all + '" data-act="hol" data-i="@all">전체 휴무</button>' +
+        '<button type="button" class="hch" id="hol-only" aria-pressed="' + S.hol.only + '" data-act="hol" data-i="@only">설날·추석 당일만 휴무</button>' +
+        '<button type="button" class="hch" id="hol-temp" aria-pressed="' + S.hol.temp + '" data-act="hol" data-i="@temp">임시공휴일</button></div><div class="hchips">';
+      HOLS.forEach((n, k) => { h += '<button type="button" class="hch" id="hol-' + k + '" aria-pressed="' + !!S.hol.picks[n] + '" data-act="hol" data-i="' + k + '">' + n + '</button>'; });
+      h += '</div></fieldset><h3 class="gh">그 외 휴무일</h3>';
+      if (S.dates.length) {
+        h += '<ul class="cdl">';
+        S.dates.forEach((x, i) => { h += '<li><span>' + dateText(x) + (x.l ? ' <span class="muted">' + esc(x.l) + '</span>' : '') + '</span><button type="button" class="ib" data-act="deldate" data-i="' + i + '" aria-label="' + dateText(x) + ' 삭제">' + IC.x + '</button></li>'; });
+        h += '</ul>';
+      } else h += '<p class="muted">추가한 날짜가 없습니다.</p>';
+      h += '<div><button type="button" class="linkbtn" id="cd-open" data-act="adddate" aria-expanded="' + S.addOpen + '">' + IC.plus + ' 날짜로 추가</button></div>';
+      if (S.addOpen) {
+        const lab = S.addKind === 'once' ? '날짜' : S.addKind === 'monthly' ? '날짜 선택 (매달 같은 날짜에 쉽니다. 월은 무시됩니다)' : '날짜 선택 (매년 같은 월·일에 쉽니다)';
+        h += '<div class="cpbox" role="group" aria-labelledby="cdl-t"><p id="cdl-t"><strong>날짜로 휴무일 추가</strong></p>' +
+          '<fieldset style="margin-top:8px"><legend class="sr">반복</legend><div class="segs sm">' +
+          seg('ak', 'cd-k-once', 'once', '한번만', S.addKind === 'once', 'addKind') + seg('ak', 'cd-k-monthly', 'monthly', '매달', S.addKind === 'monthly', 'addKind') + seg('ak', 'cd-k-yearly', 'yearly', '매년', S.addKind === 'yearly', 'addKind') + '</div></fieldset>' +
+          '<div class="f"><label class="l" for="cd-date">' + lab + '</label><input class="c" id="cd-date" type="date"' + (S.addKind === 'once' ? ' min="' + TODAY + '"' : '') + ' value="' + esc(S.cdd) + '" data-t="cdd"' + (S.cdErr ? ' aria-invalid="true" aria-describedby="cd-date-err"' : '') + ' />' +
+          (S.cdErr ? '<p class="err" id="cd-date-err">' + IC.alert + '<span>' + esc(S.cdErr) + '</span></p>' : '') + '</div>' +
+          '<div class="f"><label class="l" for="cd-label">사유 (선택)</label><input class="c" id="cd-label" type="text" maxlength="20" placeholder="예: 설비 점검" value="' + esc(S.cdl) + '" data-t="cdl" /></div>' +
+          '<div class="acts2"><button type="button" class="btn primary" id="cd-ok" data-act="okdate">확인</button><button type="button" class="btn" id="cd-cancel" data-act="canceldate">취소</button></div></div>';
+      }
+    }
+    return h + '</section>';
+  }
+
+  function preview() {
+    const list = gids();
+    if (!list.length || !isN(S.dur)) return '';
+    let pick = null;
+    for (let i = 0; i < list.length; i++) { if (slotsG(getG(list[i][0])).length) { pick = list[i]; break; } }
+    if (!pick) return '';
+    const g = getG(pick[0]), L = slotsG(g);
+    let li = '', prev = null;
+    L.forEach((s) => {
+      if (prev !== null && s - prev > S.step) li += '<li class="gap" aria-label="브레이크타임 구간">브레이크타임</li>';
+      li += '<li>' + fmt(s) + '</li>'; prev = s;
+    });
+    const label = S.mode === 'all' ? '방문 가능한 모든 요일 기준' : pick[1] + ' 기준';
+    return '<div class="pv"><h3>방문 시작 시간 미리보기 <span class="muted">' + label + ', ' + L.length + '개 시간대</span></h3><ul>' + li + '</ul>' +
+      '<p class="h" style="margin-top:8px">예시입니다. Vively가 확인하기 전에는 크리에이터에게 공개되지 않으며, 실제 시간은 달라질 수 있습니다.</p></div>';
+  }
+  function hoursHtml() {
+    let h = '<section class="fs" aria-labelledby="s-hours"><h2 id="s-hours">방문 가능 시간</h2>' +
+      '<p class="nb" id="hrs-note">매장 영업시간이 아니라, 크리에이터가 방문해도 되는 시간을 입력해 주세요.</p>' +
+      '<fieldset><legend>방문 가능 시간을 알려 주세요</legend><div class="segs">' +
+      seg('mode', 'md-all', 'all', '모든 요일 같아요', S.mode === 'all', 'mode') + seg('mode', 'md-wk', 'wk', '평일·주말 달라요', S.mode === 'wk', 'mode') + seg('mode', 'md-day', 'day', '요일별로 달라요', S.mode === 'day', 'mode') +
+      '</div></fieldset>';
+    h += '<p class="h" id="hrs-h" style="margin-top:12px">\'마지막 시작 시간\'은 크리에이터가 방문을 시작할 수 있는 가장 늦은 시간입니다. 방문은 이 시간 이후에 끝나도 괜찮습니다.</p>';
+    const c = wc(), names = [];
+    for (let q = 0; q < 7; q++) if (c[q]) names.push(DAYF[q]);
+    if (names.length && S.mode !== 'day') h += '<p class="h">매주 쉬는 요일(' + names.join(', ') + ')에는 방문을 받지 않습니다.</p>';
+    const list = gids();
+    if (S.hasClosed === 'yes' && !list.length) h += '<p class="muted">모든 요일이 휴무일로 설정되어 있습니다. 위의 정기 휴무를 확인해 주세요.</p>';
+    if (S.mode === 'all') list.forEach((x) => { h += groupHtml(x[0], '', false); });
+    else if (S.mode === 'wk') list.forEach((x) => { h += groupHtml(x[0], x[1], true); });
+    else for (let i = 0; i < 7; i++) {
+      if (c[i]) h += '<div class="grp closedrow"><h3>' + DAYF[i] + '</h3><span class="muted">휴무일</span></div>';
+      else h += groupHtml('d' + i, DAYF[i], true);
+    }
+    h += '<div class="rkey" aria-hidden="true"><span><i class="o"></i>방문을 시작할 수 있는 시간</span><span><i class="b"></i>브레이크타임</span><span>막대는 06:00~24:00</span></div>' +
+      '<p class="h" style="margin-top:8px">자정 이후에도 방문을 받는다면 아래 \'미리 알릴 내용\'에 적어 주세요.</p>';
+    h += '<fieldset><legend>방문 시작 간격</legend><div class="segs two sm">' + seg('step', 'sp-30', '30', '30분 단위', S.step === 30, 'step') + seg('step', 'sp-60', '60', '1시간 단위', S.step === 60, 'step') + '</div>' +
+      '<p class="h" style="margin-top:8px">30분 단위면 10:00, 10:30, 11:00 순서로 방문을 시작할 수 있습니다.</p></fieldset>';
+    return h + preview() + '</section>';
+  }
+  function methodHtml() {
+    let tot = '';
+    if (isN(S.cap)) tot = '<p class="h" style="margin-top:8px">' + (S.comp ? '동반 인원까지 합하면 최대 ' + (S.cap * (1 + S.comp)) + '명이 한 번에 방문할 수 있습니다.' : '총 ' + S.cap + '명이 한 번에 방문할 수 있습니다.') + '</p>';
+    return '<section class="fs" aria-labelledby="s-m"><h2 id="s-m">방문 인원과 소요 시간</h2>' +
+      '<div class="f"><label class="l" for="f-cap">한 번에 방문 가능한 크리에이터 수</label><p class="h" id="f-cap-h">같은 시간에 함께 방문할 수 있는 크리에이터 수입니다.</p><select class="c" id="f-cap" data-k="cap"' + ar('f-cap', 'f-cap-h') + '>' + numOpts([1, 2, 3, 4, 5], S.cap, '선택', '명') + '</select>' + errHtml('f-cap') + tot + '</div>' +
+      '<div class="f"><label class="l" for="f-dur">1회 방문 소요 시간</label><p class="h" id="f-dur-h">도착부터 촬영을 마치고 나갈 때까지 걸리는 시간입니다.</p><select class="c" id="f-dur" data-k="dur"' + ar('f-dur', 'f-dur-h') + '>' + numOpts([30, 60, 90, 120, 150, 180], S.dur, '선택', '분') + '</select>' + errHtml('f-dur') + '</div></section>';
+  }
+  function moreHtml() {
+    const sum = S.comp ? '동반 ' + S.comp + '명까지' : '동반 불가';
+    let h = '<section class="fs" aria-label="더 설정하기"><button type="button" class="mbtn" id="more-btn" data-act="more" aria-expanded="' + S.more + '" aria-controls="more-body"><span>더 설정하기 <span class="muted" style="font-weight:400">' + sum + '</span></span>' + IC.chev + '</button>';
+    if (S.more) {
+      h += '<div id="more-body"><div class="f"><label class="l" for="f-comp">동반 인원</label><p class="h" id="f-comp-h">크리에이터 1명이 본인 외에 함께 올 수 있는 인원입니다.</p><select class="c" id="f-comp" data-k="comp" aria-describedby="f-comp-h">' +
+        [0, 1, 2, 3].map((n) => '<option value="' + n + '"' + (S.comp === n ? ' selected' : '') + '>' + (n ? n + '명까지' : '동반 불가') + '</option>').join('') + '</select></div></div>';
+    }
+    return h + '</section>';
+  }
+  const infoHtml = () => '<section class="fs" aria-labelledby="s-i"><h2 id="s-i">미리 알릴 내용</h2><div class="f"><label class="l" for="f-info">크리에이터에게 미리 알릴 내용 (선택)</label><p class="h" id="f-info-h">메뉴, 준비해 둘 것, 촬영 가능한 곳을 적어 주세요.</p><textarea class="c" id="f-info" maxlength="300" data-t="info" aria-describedby="f-info-h">' + esc(S.info) + '</textarea><span class="cnt" id="info-n">' + S.info.length + ' / 300</span></div></section>';
+
+  /* ---- locked summary ---- */
+  function lockedHtml() {
+    let h = '<h2 class="sumhead" id="s-sum">보낸 내용</h2><dl class="kv">';
+    const row = (k, v) => { h += '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>'; };
+    row('방문 장소', esc(S.place) + (S.addr ? '<br><span class="muted">' + esc(S.addr) + '</span>' : ''));
+    row('예약', S.reserve === 'need' ? '예약이 필요합니다' : '예약 없이 방문할 수 있습니다');
+    if (S.dir) row('찾아오는 길·주차', esc(S.dir));
+    const cl = [];
+    if (S.hasClosed !== 'yes') cl.push('휴무일 없음');
+    else {
+      S.rules.forEach((r) => { cl.push(ruleText(r)); });
+      if (S.hol.all) cl.push('공휴일 전체 휴무' + (S.hol.only ? ' (설날·추석은 당일만)' : ''));
+      else { const pk = HOLS.filter((n) => S.hol.picks[n]); if (pk.length) cl.push('공휴일: ' + pk.join(', ') + (S.hol.only ? ' (설날·추석은 당일만)' : '')); }
+      if (S.hol.temp) cl.push('임시공휴일 휴무');
+      S.dates.forEach((x) => { cl.push(dateText(x) + (x.l ? ' ' + esc(x.l) : '')); });
+    }
+    row('휴무일', cl.join('<br>'));
+    let gl = '<p class="muted">' + ({ all: '모든 요일 같은 시간', wk: '평일·주말 다른 시간', day: '요일별 다른 시간' }[S.mode]) + ', ' + S.step + '분 단위</p><ul class="sdays">';
+    const c = wc(), lst = gids();
+    const sg = (label, g) => '<li><div class="row"><span>' + label + '</span><span>' + fmt(g.start) + '~' + fmt(g.last) + '에 시작 가능</span></div>' +
+      (g.breaks.length ? '<p class="muted">브레이크타임 ' + g.breaks.map((b) => fmt(b.s) + '~' + fmt(b.e)).join(', ') + '</p>' : '') + railG(g) + '</li>';
+    if (S.mode === 'day') for (let i = 0; i < 7; i++) gl += c[i] ? '<li><div class="row"><span>' + DAYF[i] + '</span><span class="muted">휴무일</span></div></li>' : sg(DAYF[i], S.g['d' + i]);
+    else lst.forEach((x) => { gl += sg(S.mode === 'all' ? '모든 요일' : x[1], S.g[x[0]]); });
+    row('방문 가능 시간', gl + '</ul>');
+    row('한 번에 방문 가능한 크리에이터 수', S.cap + '명');
+    row('1회 방문 소요 시간', S.dur + '분');
+    row('동반 인원', S.comp ? S.comp + '명까지' : '동반 불가');
+    if (S.info) row('미리 알릴 내용', esc(S.info));
+    h += '</dl><div style="margin-top:24px">';
+    if (S.asked) h += '<p role="status" id="askmsg" tabindex="-1"><strong>변경을 요청했습니다.</strong> Vively가 확인한 뒤 수정할 수 있게 안내드립니다.</p>' + (S.askText ? '<p class="muted" style="margin-top:4px">요청 내용: ' + esc(S.askText) + '</p>' : '');
+    else if (S.askOpen) {
+      h += '<div class="f" style="margin-top:0"><label class="l" for="f-ask">어떤 부분을 바꾸고 싶으신가요?</label><p class="h" id="f-ask-h">바꾸고 싶은 요일, 시간, 내용을 적어 주세요.</p>' +
+        '<textarea class="c" id="f-ask" maxlength="200" data-t="askText" aria-describedby="f-ask-h' + (S.askErr ? ' f-ask-err' : '') + '"' + (S.askErr ? ' aria-invalid="true"' : '') + '>' + esc(S.askText) + '</textarea>' +
+        (S.askErr ? '<p class="err" id="f-ask-err">' + IC.alert + '<span>' + esc(S.askErr) + '</span></p>' : '') + '</div>' +
+        '<div class="acts2"><button type="button" class="btn primary" id="ask-send" data-act="asksend"' + (S.busy ? ' disabled' : '') + '>요청 보내기</button><button type="button" class="btn" id="ask-cancel" data-act="askcancel">취소</button></div>';
+    } else h += '<button type="button" class="btn" id="ask" data-act="ask">변경 요청</button>';
+    return h + '</div>';
+  }
+
+  /* ---- draft in this browser ---- */
+  const draftText = () => (S.noStore ? '이 브라우저에서는 임시 저장이 되지 않습니다. 창을 닫으면 입력한 내용이 사라집니다.' : S.savedAt ? '이 브라우저에 임시 저장됨 ' + S.savedAt : '입력하면 이 브라우저에 임시 저장됩니다.');
+  function hashKey(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function draftName() { return DRAFT_KEY + hashKey(KEY + '|' + TAB); }
+  function save() {
+    if (S.locked) return;
+    try {
+      const d = new Date(); S.savedAt = pad(d.getHours()) + ':' + pad(d.getMinutes()); S.noStore = false;
+      const c = {}; SAVED.forEach((k) => { c[k] = S[k]; });
+      localStorage.setItem(draftName(), JSON.stringify(c));
+    } catch (x) { S.noStore = true; }
+    const el = root && root.querySelector('#savedat'); if (el) el.textContent = draftText();
+  }
+  function forgetDraft() { try { localStorage.removeItem(draftName()); } catch (x) { /* storage blocked: nothing kept */ } }
+  /* a saved draft is applied field by field and only when the shape fits; anything else is ignored */
+  function restoreDraft() {
+    try {
+      const raw = localStorage.getItem(draftName());
+      if (!raw) return;
+      const o = JSON.parse(raw), b = base();
+      /* cap and dur are a number once chosen and '' before: both are fine */
+      const fits = (k) => ((k === 'cap' || k === 'dur') ? (typeof o[k] === 'number' || o[k] === '') : typeof o[k] === typeof b[k] && Array.isArray(o[k]) === Array.isArray(b[k]));
+      SAVED.forEach((k) => { if (o[k] !== undefined && o[k] !== null && fits(k)) S[k] = o[k]; });
+      const tm = (v) => (isN(v) && v >= 0 && v <= 1440 ? v : '');
+      Object.keys(S.g).forEach((id) => { const g = S.g[id]; S.g[id] = g && typeof g === 'object' ? grp(tm(g.start), tm(g.last), (Array.isArray(g.breaks) ? g.breaks : []).slice(0, 3).map((x) => ({ s: tm(x && x.s), e: tm(x && x.e) }))) : grp(); });
+      if (S.step !== 60) S.step = 30;
+      if (['all', 'wk', 'day'].indexOf(S.mode) < 0) S.mode = 'all';
+      S.rules = S.rules.filter((r) => r && typeof r === 'object').slice(0, 5);
+      S.dates = S.dates.filter((x) => x && dayOk(x.d)).slice(0, 30);
+      S.rules = S.rules.map((r) => ({ freq: r.freq === 'monthly' ? 'monthly' : 'weekly', nth: isN(r.nth) ? r.nth : '', dow: isN(r.dow) ? r.dow : '' }));
+      S.dates = S.dates.map((x) => ({ kind: ['once', 'monthly', 'yearly'].indexOf(x.kind) >= 0 ? x.kind : 'once', d: x.d, l: text(x.l, 20) }));
+      if (!S.hol || typeof S.hol !== 'object' || typeof S.hol.picks !== 'object' || !S.hol.picks) S.hol = base().hol;
+      S.place = text(S.place, 60); S.addr = text(S.addr, 120); S.dir = text(S.dir, 200); S.info = text(S.info, 300);
+      S.placeOpen = !(S.place && S.reserve);
+    } catch (x) { S.noStore = true; }
+  }
+
+  const dlgHtml = () => {
+    if (!S.dlg) return '';
+    const d = S.dlg;
+    return '<div class="ovl"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-b"><h2 id="dlg-t">' + d.title + '</h2><p id="dlg-b">' + d.body + '</p>' +
+      '<div class="acts"><button type="button" class="btn" id="dlg-cancel" data-act="dlgno">돌아가기</button><button type="button" class="btn primary" id="dlg-ok" data-act="dlgok"' + (S.busy ? ' disabled' : '') + '>' + d.ok + '</button></div></div></div>';
+  };
+  function render() {
+    const pl = S.asked ? ['wait', '변경 요청 중'] : { draft: ['', '작성 중 · 아직 보내지 않음'], review: ['wait', '검토 중'], returned: ['wait', '수정 요청됨'], confirmed: ['ok', '확정'] }[S.status];
+    let h = '<div class="h1row"><h1 style="font-size:20px;line-height:28px" id="vh-ttl" tabindex="-1">방문 정보</h1><span class="pill ' + pl[0] + '">' + pl[1] + '</span></div>';
+    if (S.locked) {
+      const ok = S.status === 'confirmed';
+      h += '<div class="lockbox" id="lockbox" tabindex="-1">' + IC.lock + '<div><p><strong>' + (ok ? 'Vively가 방문 정보를 확정했습니다' : 'Vively에 보냈습니다') + '</strong></p><p class="muted">' + esc(S.submitted) + '에 보냄 (한국 시간). ' +
+        (ok ? '이제 크리에이터가 이 방문 가능 시간 안에서 방문을 예약할 수 있습니다. 바꾸려면 변경 요청을 보내 주세요.' : 'Vively가 검토하는 동안에는 수정할 수 없습니다. 바꿀 내용이 있으면 변경 요청을 보내 주세요. 확인 전에는 크리에이터에게 보이지 않습니다.') + '</p></div></div>';
+      if (S.sendErr) h += '<p class="err" role="alert">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>';
+      root.innerHTML = h + lockedHtml() + dlgHtml(); return;
+    }
+    if (S.status === 'returned') h += '<div class="vnote" role="note"><strong>Vively의 수정 요청</strong><p>' + esc(S.vnote) + '</p></div>';
+    h += '<p class="lead">크리에이터가 방문할 수 있는 요일과 시간을 알려 주세요. 이 내용은 Vively에 보내는 제안이며, Vively가 확인하기 전에는 크리에이터에게 공개되지 않습니다.</p>';
+    if (S.errList.length) {
+      h += '<div class="errsum" id="errsum" role="alert" tabindex="-1"><h2>' + IC.alert + '확인이 필요한 항목 ' + S.errList.length + '개</h2><ul>' +
+        S.errList.map((x) => '<li><a href="#' + x.id + '" data-act="goto" data-i="' + x.id + '">' + esc(x.msg) + '</a></li>').join('') + '</ul></div>';
+    }
+    h += placeHtml() + closedHtml() + hoursHtml() + methodHtml() + moreHtml() + infoHtml();
+    h += '<div class="submit"><span class="muted" id="savedat">' + draftText() + '</span><button type="button" class="btn primary" id="vh-submit" data-act="submit">' + (S.status === 'returned' ? '수정해서 다시 보내기' : 'Vively에 보내기') + '</button></div>';
+    if (S.sendErr) h += '<p class="err" role="alert" id="send-err">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>';
+    root.innerHTML = h + dlgHtml();
+  }
+  function draw(fid) {
+    try { render(); } catch (e) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>화면을 그리지 못했습니다. 페이지를 새로고침해 주세요.</span></p>'; return; }
+    const el = fid && root.querySelector('#' + fid);
+    if (el) el.focus();
+  }
+
+  /* ---- talking to the server ---- */
+  const vhAddr = (tail) => '/api/client/' + encodeURIComponent(KEY) + '/visit-hours' + tail + tabQ();
+  async function load() {
+    srv = null; failed = false;
+    try {
+      const res = await fetch(vhAddr(''), { cache: 'no-store', credentials: 'omit' });
+      const b = await res.json().catch(() => ({}));
+      if (!res.ok || !b || b.ok !== true) { failed = res.status !== 404 && res.status !== 423; return; }
+      /* only an answer of the right shape counts */
+      if (!Number.isInteger(b.version) || ['open', 'sent', 'change_requested', 'returned', 'confirmed'].indexOf(b.state) < 0) { failed = true; return; }
+      srv = b;
+    } catch (e) { failed = true; }
+  }
+  async function post(tail, body) {
+    try {
+      const res = await fetch(vhAddr(tail), { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: res.status, json: (await res.json().catch(() => ({}))) || {} };
+    } catch (e) { return { status: 0, json: {} }; }
+  }
+  const FAIL = { 0: '보내지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.', 400: '입력한 내용을 확인해 주세요. 페이지를 새로고침한 뒤 다시 시도해 주세요.', 409: '다른 창에서 내용이 바뀌었습니다. 페이지를 새로고침해 주세요.', 423: 'Vively가 확인하는 중이라 지금은 보낼 수 없습니다. 페이지를 새로고침해 주세요.', 429: '요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.' };
+
+  /* a state from the server -> the model the page draws */
+  function build() {
+    if (!srv) { S = base(); return; }
+    const st = srv.state;
+    if (st === 'open' || !srv.proposal) { S = base(); S.status = 'draft'; restoreDraft(); return; }
+    S = fromProposal(srv.proposal);
+    S.submitted = kstLabel(st === 'confirmed' ? srv.confirmedAt || srv.sentAt : srv.sentAt);
+    if (st === 'sent') { S.locked = true; S.status = 'review'; }
+    else if (st === 'change_requested') { S.locked = true; S.status = 'review'; S.asked = true; S.askText = text(srv.changeMessage, 200); S.submitted = kstLabel(srv.sentAt); }
+    else if (st === 'confirmed') { S.locked = true; S.status = 'confirmed'; }
+    else if (st === 'returned') { S.status = 'returned'; S.vnote = text(srv.staffNote, 200); restoreDraft(); }
+  }
+  async function refresh(fid) {
+    await load(); build(); draw(fid);
+    const live = $('live'); if (live) live.textContent = '';
+  }
+
+  /* ---- events ---- */
+  function setPath(path, v) {
+    const p = path.split('.'); let o = S;
+    for (let i = 0; i < p.length - 1; i++) o = o[p[i]];
+    o[p[p.length - 1]] = v;
+  }
+  function fillFromFirst() {
+    let src = null; const ids = ['a', 'wd', 'we', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6'];
+    for (let i = 0; i < ids.length; i++) if (S.g[ids[i]].start !== '') { src = S.g[ids[i]]; break; }
+    if (!src) return;
+    gids().forEach((x) => { const g = S.g[x[0]]; if (g && empty(g)) S.g[x[0]] = clone(src); });
+  }
+  const guard = (fn) => (e) => { try { fn(e); } catch (err) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>오류가 났습니다. 페이지를 새로고침해 주세요.</span></p>'; } };
+  const dateKey = (x) => (x.kind === 'once' ? x.d : x.kind === 'monthly' ? x.d.slice(8) : x.d.slice(5));
+  function onChange(e) {
+    const t = e.target, k = t.getAttribute('data-k');
+    if (!k || S.locked) return;
+    let v = t.value;
+    if ((t.tagName === 'SELECT' || t.type === 'radio') && /^\d+$/.test(v)) v = parseInt(v, 10);
+    setPath(k, v);
+    if (/^rules\.\d+\.freq$/.test(k)) { S.rules[+k.split('.')[1]].nth = ''; }
+    if (k === 'mode' || (k === 'hasClosed' && v === 'yes')) fillFromFirst();
+    if (S.errList.length) check();
+    save();
+    draw(t.id);
+  }
+  function onInput(e) {
+    const t = e.target, k = t.getAttribute('data-t');
+    if (!k) return;
+    S[k] = t.value;
+    if (k === 'info') { const n = root.querySelector('#info-n'); if (n) n.textContent = t.value.length + ' / 300'; }
+    if (k === 'place' || k === 'addr' || k === 'dir' || k === 'info') save();
+    else if (k === 'cdd' || k === 'cdl') save();
+  }
+  async function doSend() {
+    if (S.busy) return;
+    S.busy = true; S.sendErr = ''; draw('dlg-ok');
+    const r = await post('/send', { version: srv ? srv.version : 0, proposal: toProposal() });
+    S.busy = false; S.dlg = null;
+    if (r.status === 200 && r.json.ok) { forgetDraft(); await refresh('lockbox'); return; }
+    S.sendErr = FAIL[r.status] || FAIL[0];
+    draw('send-err');
+  }
+  async function doAsk() {
+    if (S.busy) return;
+    if (!S.askText.trim()) { S.askErr = '바꾸고 싶은 내용을 적어 주세요.'; draw('f-ask'); return; }
+    S.busy = true; S.askErr = ''; draw('ask-send');
+    const r = await post('/request-change', { version: srv ? srv.version : 0, message: S.askText.trim() });
+    S.busy = false;
+    if (r.status === 200 && r.json.ok) { await refresh('askmsg'); return; }
+    S.askErr = FAIL[r.status] || FAIL[0];
+    draw('f-ask');
+  }
+  function onClick(e) {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    const a = b.getAttribute('data-act'), i = b.getAttribute('data-i'), id = b.id;
+    if (a === 'goto') {
+      e.preventDefault();
+      const el = root.querySelector('#' + i); if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); }
+      return;
+    }
+    if (a === 'dlgno') { const tr = S.dlg.trigger; S.dlg = null; draw(tr); return; }
+    if (a === 'dlgok') { doSend(); return; }
+    if (a === 'asksend') { doAsk(); return; }
+    if (a === 'ask') { S.askOpen = true; draw('f-ask'); return; }
+    if (a === 'askcancel') { S.askOpen = false; S.askErr = ''; draw('ask'); return; }
+    if (S.locked) return;
+    if (a === 'place') { S.placeOpen = true; draw('f-place'); return; }
+    if (a === 'addbrk') { const g = getG(i); if (g.breaks.length < 3) g.breaks.push({ s: '', e: '' }); save(); draw('bs-' + i + '-' + (g.breaks.length - 1)); return; }
+    if (a === 'delbrk') { const pp = i.split('|'); getG(pp[0]).breaks.splice(+pp[1], 1); if (S.errList.length) check(); save(); draw('ab-' + pp[0]); return; }
+    if (a === 'addrule') { if (S.rules.length < 5) S.rules.push({ freq: 'weekly', nth: '', dow: '' }); save(); draw('rl-' + (S.rules.length - 1) + '-dow'); return; }
+    if (a === 'delrule') { S.rules.splice(+i, 1); if (S.errList.length) check(); save(); draw('rl-add'); return; }
+    if (a === 'hol') {
+      const H = S.hol;
+      if (i === '@all') { H.all = !H.all; HOLS.forEach((n) => { H.picks[n] = H.all; }); }
+      else if (i === '@only') H.only = !H.only;
+      else if (i === '@temp') H.temp = !H.temp;
+      else { const nm = HOLS[+i]; H.picks[nm] = !H.picks[nm]; H.all = HOLS.every((n) => H.picks[n]); }
+      if (S.errList.length) check();
+      save(); draw(id); return;
+    }
+    if (a === 'adddate') { S.addOpen = !S.addOpen; S.cdErr = ''; draw(S.addOpen ? 'cd-date' : 'cd-open'); return; }
+    if (a === 'canceldate') { S.addOpen = false; S.cdErr = ''; S.cdd = ''; S.cdl = ''; draw('cd-open'); return; }
+    if (a === 'okdate') {
+      const x = { kind: S.addKind, d: S.cdd, l: S.cdl.trim() };
+      let err = '';
+      if (!dayOk(x.d)) err = '날짜를 선택해 주세요.';
+      else if (x.kind === 'once' && x.d < TODAY) err = '지난 날짜는 추가할 수 없습니다.';
+      else if (S.dates.length >= 30) err = '날짜는 30개까지 추가할 수 있습니다.';
+      else if (S.dates.some((o) => o.kind === x.kind && dateKey(o) === dateKey(x))) err = '이미 추가한 날짜입니다.';
+      S.cdErr = err;
+      if (!err) { S.dates.push(x); S.dates.sort((p, q) => ((p.kind + p.d) < (q.kind + q.d) ? -1 : 1)); S.cdd = ''; S.cdl = ''; S.addOpen = false; if (S.errList.length) check(); }
+      save(); draw(err ? 'cd-date' : 'cd-open'); return;
+    }
+    if (a === 'deldate') { S.dates.splice(+i, 1); if (S.errList.length) check(); save(); draw('cd-open'); return; }
+    if (a === 'more') { S.more = !S.more; draw('more-btn'); return; }
+    if (a === 'submit') {
+      check();
+      if (S.errList.length) { draw('errsum'); return; }
+      S.dlg = { kind: 'submit', trigger: 'vh-submit', title: 'Vively에 제안을 보낼까요?', body: 'Vively가 확인하기 전에는 크리에이터에게 보이지 않습니다. 보낸 뒤에는 직접 수정할 수 없고, 바꿀 내용은 변경 요청으로 알려 주세요.', ok: '보내기' };
+      draw('dlg-cancel');
+    }
+  }
+  function onKey(e) {
+    if (!S || !S.dlg || !root || !root.isConnected) return;
+    if (e.key === 'Escape') { const t = S.dlg.trigger; S.dlg = null; draw(t); return; }
+    if (e.key === 'Tab') {
+      const a = root.querySelector('#dlg-cancel'), b = root.querySelector('#dlg-ok'), c = document.activeElement;
+      if (!a || !b) return;
+      if (c !== a && c !== b) { e.preventDefault(); a.focus(); }
+      else if (e.shiftKey && c === a) { e.preventDefault(); b.focus(); }
+      else if (!e.shiftKey && c === b) { e.preventDefault(); a.focus(); }
+    }
+  }
+  let keyBound = false;
+
+  /* the page calls these */
+  return {
+    load,
+    /* is the tab offered? only when the server answered for this campaign */
+    available: () => !!srv && !failed,
+    failed: () => failed,
+    html: () => '<div class="vh" id="vh-root" lang="ko"></div>',
+    mount() {
+      root = document.getElementById('vh-root');
+      if (!root) return;
+      if (!S || !drawn) { build(); drawn = true; }
+      root.addEventListener('change', guard(onChange));
+      root.addEventListener('input', guard(onInput));
+      root.addEventListener('click', guard(onClick));
+      if (!keyBound) { keyBound = true; document.addEventListener('keydown', onKey); }
+      draw();
+    },
+    reset() { srv = null; failed = false; S = null; drawn = false; },
+    state: () => (srv ? srv.state : '')
+  };
+})();
+/* ===== end 방문 정보 ===== */
 
 /* the team door loads its own script (the Edit tab and the export record). The
    brand door never loads it, so a brand page holds no write code. */
@@ -1229,7 +1996,7 @@ function loadTeamScript() {
 
 async function load(tab) {
   if (typeof tab === 'string' && TAB_OK.test(tab)) TAB = tab;
-  problem = ''; DATA = null; SEL = null; selFail = false; LOCKED = false; render();
+  problem = ''; DATA = null; SEL = null; selFail = false; LOCKED = false; VH.reset(); render();
   /* the team door needs its script next: fetch it beside the data, not after it (the brand door never does) */
   const teamNow = TEAM ? loadTeamScript() : null;
   try {
@@ -1247,13 +2014,13 @@ async function load(tab) {
       LOCKED = body.locked === true;
     }
     if (TEAM && DATA.edit) TEAMX = await teamNow;
-    if (!TEAM && !LOCKED) await loadSel();
+    if (!TEAM && !LOCKED) await Promise.all([loadSel(), VH.load()]);
     render();
   } catch (e) { problem = 'err'; render(); }
 }
 
 document.documentElement.lang = lang;
-if (location.hash && /^#(edit|overview|creators|schedule|content)$/.test(location.hash)) current = location.hash.slice(1);
+if (location.hash && /^#(edit|overview|creators|visit|schedule|content)$/.test(location.hash)) current = location.hash.slice(1);
 load();
 </script>
 </body>
