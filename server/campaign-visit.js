@@ -189,6 +189,12 @@ function createCampaignVisit(deps) {
     return res.json({ ok: true, version: doc.version + 1, state: built.set.state });
   }
 
+  /* Is the 방문 정보 tab offered for this campaign? The server decides (deps.eligible); a failure means "not offered". */
+  const eligibleFor = async (campaignId) => {
+    if (!deps.eligible) return true;
+    try { return (await deps.eligible(campaignId)) === true; } catch (e) { log.error("visit eligibility not read:", e && e.message); return false; }
+  };
+
   function mountBrand(app) {
     const json = (fn, write) => async (req, res) => {
       if (limited(req, res, write)) return;
@@ -203,7 +209,7 @@ function createCampaignVisit(deps) {
     app.get("/api/client/:token/visit-hours", json(async (req, res) => {
       const ctx = await brandContext(req, res);
       if (!ctx) return;
-      return res.json(brandView(ctx.doc));
+      return res.json(Object.assign(brandView(ctx.doc), { eligible: await eligibleFor(ctx.member.campaignId) }));
     }, false));
     app.post("/api/client/:token/visit-hours/send", json(async (req, res) => {
       if (!needJson(req, res)) return;
@@ -249,16 +255,17 @@ function createCampaignVisit(deps) {
       try {
         const c = await cols();
         const found = c && await findFor(c, id);
-        if (!found) return res.json({ ok: true, hasLink: false });
+        if (!found) return res.json({ ok: true, hasLink: false, eligible: await eligibleFor(id) });
         return await fn(req, res, c, found, id);
       } catch (err) { log.error("visit team route failed:", err && err.message); return res.status(502).json({ error: "Could not reach the database." }); }
     });
     app.use("/api/campaign-dash/:id/visit-hours", (req, res, next) => { res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" }); next(); });
 
-    app.get("/api/campaign-dash/:id/visit-hours", wrap(async (req, res, c, found) => {
+    app.get("/api/campaign-dash/:id/visit-hours", wrap(async (req, res, c, found, id) => {
       const doc = await c.details.findOne({ _id: found.rid });
-      if (!doc) return res.json({ ok: true, hasLink: true, linkActive: CV.linkStatus(found.link, now()) === "active", state: "open", version: 0, proposal: null });
-      const view = teamView(doc, CV.linkStatus(found.link, now()) === "active");
+      const eligible = await eligibleFor(id);
+      if (!doc) return res.json({ ok: true, hasLink: true, linkActive: CV.linkStatus(found.link, now()) === "active", state: "open", version: 0, proposal: null, eligible });
+      const view = teamView(doc, CV.linkStatus(found.link, now()) === "active"); view.eligible = eligible;
       /* the same holiday warning the preview gives, shown before Confirm */
       if (doc.proposal && (doc.state === "sent" || doc.state === "change_requested")) {
         try { const g = S.generate(doc.proposal, { from: V.kstDay(now()), now: now() }); view.holidayWarnings = g.warnings.filter((w) => /^UNVERIFIED HOLIDAY/.test(w)); } catch (e) { view.holidayWarnings = []; }
@@ -310,4 +317,22 @@ function createCampaignVisit(deps) {
   return { mountBrand, mountTeam, brandView };
 }
 
-module.exports = { createCampaignVisit, bodyParser, ipKeyFrom, RETENTION_DAYS, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };
+/* The rule for "is the 방문 정보 tab offered", in one place (server.js passes the real readers; the tests pass fakes).
+   Offered when the campaign is an offline one by its kind (the old rule) OR its website listing says people visit.
+   loadCampaign(id) -> the dashboard campaign record or null; experienceOf(wid) -> the listing's experienceType or null.
+   No linked listing, or it cannot be read: only the old rule. A campaign that cannot be found is not offered. */
+const VISIT_LISTING_TYPES = ["Offline Visit Needed", "Hybrid Model"];
+function makeEligible({ loadCampaign, campaignType, experienceOf }) {
+  return async (campaignId) => {
+    const cp = await loadCampaign(campaignId);
+    if (!cp) return false;
+    if (campaignType(cp) === "offline") return true;
+    const wid = typeof cp.websiteCampaignId === "string" && /^[a-f0-9]{24}$/.test(cp.websiteCampaignId) ? cp.websiteCampaignId : "";
+    if (!wid) return false;
+    let kind = null;
+    try { kind = await experienceOf(wid); } catch (e) { kind = null; }
+    return typeof kind === "string" && VISIT_LISTING_TYPES.indexOf(kind) !== -1;
+  };
+}
+
+module.exports = { createCampaignVisit, makeEligible, VISIT_LISTING_TYPES, bodyParser, ipKeyFrom, RETENTION_DAYS, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };

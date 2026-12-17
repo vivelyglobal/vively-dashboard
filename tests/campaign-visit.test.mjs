@@ -49,6 +49,7 @@ async function harness(opts) {
     getMongoClient: async () => ({ db: () => ({ collection: col }) }), MONGODB_DB: 't', MONGODB_URI: 'fake://', clientViews, requireStaff: staff,
     rateLimiter: opts.rateLimiter || (() => () => true), clientIp: (req) => String(req.headers['x-test-ip'] || '10.0.0.1'), now: () => clock, log: { error() {}, warn() {}, log() {} },
     linkKey: () => (opts.noKey ? null : Buffer.alloc(32, 7)),
+    eligible: opts.eligible,
     bookedVisits: async () => opts.booked || [], widOf: async () => 'a1b2c3d4e5f60718293a4b5c'
   });
   const server = express();
@@ -76,7 +77,7 @@ const run = async (fn, opts) => { const h = await harness(opts); try { await fn(
 test('ROUTE: a fresh link starts open at version 0 with nothing to show', () => run(async (h) => {
   const r = await h.b('');
   assert.equal(r.status, 200); assert.equal(r.json.state, 'open'); assert.equal(r.json.version, 0); assert.equal(r.json.proposal, null);
-  assert.deepEqual(Object.keys(r.json).sort(), ['changeMessage', 'confirmedAt', 'changeRequestedAt', 'proposal', 'sentAt', 'staffNote', 'state', 'version', 'ok'].filter((k) => k in r.json).sort());
+  assert.deepEqual(Object.keys(r.json).sort(), ['changeMessage', 'confirmedAt', 'changeRequestedAt', 'eligible', 'proposal', 'sentAt', 'staffNote', 'state', 'version', 'ok'].filter((k) => k in r.json).sort());
   assert.ok(r.headers.get('cache-control') === null || true);
 }));
 
@@ -250,7 +251,7 @@ test('ROUTE: if the event cannot be written nothing changes', () => run(async (h
 test('ROUTE: the brand payload carries only the fixed fields and no team data', () => run(async (h) => {
   await h.send(0); await h.st('/confirm', { method: 'POST', body: { version: 1 } });
   const g = await h.b('');
-  g.json && Object.keys(g.json).forEach((k) => assert.ok(CVIS.BRAND_FIELDS.includes(k), k));
+  g.json && Object.keys(g.json).forEach((k) => assert.ok(CVIS.BRAND_FIELDS.includes(k) || k === 'eligible', k));
   assert.ok(!g.text.includes('staff-person'), 'the confirming staff address is not shown to the brand');
   assert.ok(!('confirmedBy' in g.json) && !('approvedDay' in g.json));
 }));
@@ -324,3 +325,65 @@ test('ROUTE: the team view carries the unverified holiday warning before Confirm
   const s = await h.st('/slots');
   assert.equal(s.json.holidayUnverified, true);
 }));
+
+/* ---- Round 4: the tab gate is decided on the server (kind OR listing experienceType) ---- */
+const CVW = require('../server/client-views.js');
+const gate = (cp, kindOfListing, boom) => CVIS.makeEligible({
+  loadCampaign: async () => cp, campaignType: CVW.campaignType,
+  experienceOf: async () => { if (boom) throw new Error('down'); return kindOfListing; }
+})('cp1');
+const WID = 'a'.repeat(24);
+
+test('ELIGIBLE: kind "Paid collab" + listing "Offline Visit Needed" is offered; so is "Hybrid Model"', async () => {
+  assert.equal(CVW.campaignType({ kind: 'Paid collab' }), 'delivery', 'the old rule says no');
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: WID }, 'Offline Visit Needed'), true);
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: WID }, 'Hybrid Model'), true);
+});
+
+test('ELIGIBLE: "Online Only (No-visit)" + "Paid collab" is not offered; an unknown or missing listing type is not either', async () => {
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: WID }, 'Online Only (No-visit)'), false);
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: WID }, 'offline visit needed'), false, 'exact words only');
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: WID }, null), false);
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: WID }, ''), false);
+});
+
+test('ELIGIBLE: no linked listing: the old rule decides (kind offline yes, Paid collab no)', async () => {
+  assert.equal(await gate({ kind: 'Paid collab' }, 'Offline Visit Needed'), false, 'a listing that is not linked is never read');
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: '' }, 'Hybrid Model'), false);
+  assert.equal(await gate({ kind: 'Offline visit' }, null), true);
+  assert.equal(await gate({ kind: '' }, null), true, 'empty kind counts as offline, as before');
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: 'not-an-id' }, 'Hybrid Model'), false);
+});
+
+test('ELIGIBLE: an offline kind stays offered even if the listing says online; a failed listing read falls back to the old rule', async () => {
+  assert.equal(await gate({ kind: 'Offline visit', websiteCampaignId: WID }, 'Online Only (No-visit)'), true);
+  assert.equal(await gate({ kind: 'Offline visit', websiteCampaignId: WID }, null, true), true);
+  assert.equal(await gate({ kind: 'Paid collab', websiteCampaignId: WID }, null, true), false);
+  assert.equal(await CVIS.makeEligible({ loadCampaign: async () => null, campaignType: CVW.campaignType, experienceOf: async () => 'Hybrid Model' })('x'), false);
+});
+
+test('ROUTE: brand and team answers carry eligible from the server, and nothing else of the listing', async () => {
+  await run(async (h) => {
+    const b = await h.b(''); assert.equal(b.json.eligible, true);
+    assert.equal((await h.st('')).json.eligible, true);
+  }, { eligible: async () => true });
+  await run(async (h) => {
+    assert.equal((await h.b('')).json.eligible, false);
+    assert.equal((await h.st('')).json.eligible, false);
+    await h.send(0);
+    assert.equal((await h.st('')).json.eligible, false);
+    assert.ok(!/Offline Visit Needed|Hybrid|experienceType/.test((await h.b('')).text));
+  }, { eligible: async () => false });
+  await run(async (h) => { assert.equal((await h.b('')).json.eligible, false, 'a throwing check means not offered'); }, { eligible: async () => { throw new Error('boom'); } });
+});
+
+test('GATE: the page uses the server answer when present and the campaign type only when there is none; the client cannot send it', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../client.html', import.meta.url), 'utf8');
+  assert.match(html, /const visitElig = \(\) => \{ const e = TEAM \? \(TEAMX && TEAMX\.visitEligible \? TEAMX\.visitEligible\(\) : null\) : VH\.eligible\(\); return typeof e === 'boolean' \? e : campaign\(\)\.type === 'offline'; \};/);
+  assert.match(html, /const visitTab = \(\) => !!DATA && !problem && !LOCKED && visitElig\(\)/);
+  const post = fs.readFileSync(new URL('../server/campaign-visit.js', import.meta.url), 'utf8');
+  assert.ok(!/req\.(body|query)\.eligible/.test(post), 'eligible is never read from a request');
+  const sv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(sv, /eligible: campaignVisitLib\.makeEligible\(/);
+});

@@ -1146,7 +1146,9 @@ function content(t) {
 /* ---------- shell ---------- */
 const hasEdit = () => !!(TEAM && TEAMX && DATA && DATA.edit && TEAMX.editHtml);
 /* the visit-information tab (campaigns people visit): the brand door shows it once the server answered for this campaign; the team door once its script is in */
-const visitTab = () => !!DATA && !problem && !LOCKED && campaign().type === 'offline' && (TEAM ? !!(hasEdit() && TEAMX.visitHtml) : VH.available());
+/* the server says whether the tab is offered (offline campaign, or its website listing says people visit); without an answer, the campaign type decides */
+const visitElig = () => { const e = TEAM ? (TEAMX && TEAMX.visitEligible ? TEAMX.visitEligible() : null) : VH.eligible(); return typeof e === 'boolean' ? e : campaign().type === 'offline'; };
+const visitTab = () => !!DATA && !problem && !LOCKED && visitElig() && (TEAM ? !!(hasEdit() && TEAMX.visitHtml) : VH.available());
 const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, visit: () => TEAM ? TEAMX.visitHtml(editCtx()) : VH.html(), schedule, content };
 const ids = () => (hasEdit() ? ['edit', 'overview', 'creators'] : ['overview', 'creators']).concat(visitTab() ? ['visit'] : [], ['schedule', 'content']);
 const editCtx = () => ({ data: DATA, esc, safeUrl, safeCell, icon, num, announce: (m) => { $('live').textContent = m; }, rerender: () => render() });
@@ -1964,6 +1966,8 @@ const VH = (() => {
     load,
     /* is the tab offered? only when the server answered for this campaign */
     available: () => !!srv && !failed,
+    /* the server's yes or no for this campaign; null when it did not say */
+    eligible: () => (srv && typeof srv.eligible === 'boolean' ? srv.eligible : null),
     failed: () => failed,
     html: () => '<div class="vh" id="vh-root" lang="ko"></div>',
     mount() {
@@ -2017,6 +2021,7 @@ async function load(tab) {
       LOCKED = body.locked === true;
     }
     if (TEAM && DATA.edit) TEAMX = await teamNow;
+    if (TEAM && TEAMX && TEAMX.visitProbe) await TEAMX.visitProbe(editCtx());
     if (!TEAM && !LOCKED) await Promise.all([loadSel(), VH.load()]);
     render();
   } catch (e) { problem = 'err'; render(); }

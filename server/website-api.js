@@ -621,7 +621,20 @@ function mountWebsiteApi(app, deps) {
   }
   /* is this staff session an approver? (no data is read) */
   const approver = (req) => !!edit.info(req).approver;
-  return { read, people, approver };
+  /* SERVER-INTERNAL, no staff session needed: the one word the listing's experienceType holds, for the 방문 정보 gate.
+     Callers are server routes that already resolved a valid brand link or a staff session; the id is checked here.
+     Returns the string (at most 200 characters, controls removed) or null when unknown. Nothing else of the listing leaves this function. */
+  async function experienceOf(wid) {
+    if (typeof wid !== "string" || !/^[a-f0-9]{24}$/.test(wid) || cfg.mode === "off") return null;
+    try {
+      const r = await obtain("campaign", { id: wid }, false);
+      const d = r && r.data;
+      /* the same view the dashboard's Edit tab uses: the listing, with a waiting edit laid over it */
+      const f = d && Object.assign({}, d.fields, d.revision && d.revision.kind === "edit" ? d.revision.fields : {});
+      return f && typeof f.experienceType === "string" && f.experienceType ? f.experienceType : null;
+    } catch (e) { console.error("Experience type not read: %s", e && e.message); return null; }
+  }
+  return { read, people, approver, experienceOf };
 }
 
 module.exports = { mountWebsiteApi, readConfig, parseParams, parseAllowList, ROUTES, KEY_HEADER,
