@@ -12,6 +12,7 @@ const rateLimiter = require('../server/booking-routes.js').rateLimiter;
 class Col {
   constructor(name) { this.name = name; this.docs = new Map(); this.failInsert = false; this.n = 0; }
   _m(d, f) { return Object.entries(f).every(([k, v]) => d[k] === v); }
+  async createIndex(keys, opts) { (this.indexes = this.indexes || []).push({ keys, opts }); }
   async findOne(f) { for (const d of this.docs.values()) if (this._m(d, f)) return structuredClone(d); return null; }
   find(f) { const out = [...this.docs.values()].filter((d) => this._m(d, f)).map((d) => structuredClone(d)); return { toArray: async () => out }; }
   async insertOne(doc) {
@@ -47,11 +48,12 @@ async function harness(opts) {
   const v = CVIS.createCampaignVisit({
     getMongoClient: async () => ({ db: () => ({ collection: col }) }), MONGODB_DB: 't', MONGODB_URI: 'fake://', clientViews, requireStaff: staff,
     rateLimiter: opts.rateLimiter || (() => () => true), clientIp: (req) => String(req.headers['x-test-ip'] || '10.0.0.1'), now: () => clock, log: { error() {}, warn() {}, log() {} },
+    linkKey: () => (opts.noKey ? null : Buffer.alloc(32, 7)),
     bookedVisits: async () => opts.booked || [], widOf: async () => 'a1b2c3d4e5f60718293a4b5c'
   });
   const server = express();
-  const sp = express.json({ limit: '8kb' });
-  server.use('/api/client/:token/visit-hours', (req, res, next) => sp(req, res, (err) => { if (!err) return next(); res.status(err.type === 'entity.too.large' ? 413 : 400).json({ error: 'x' }); }));
+  /* the real parser, the same function server.js mounts */
+  server.use('/api/client/:token/visit-hours', CVIS.bodyParser(express));
   server.use(express.json({ limit: '10mb' }));
   v.mountBrand(server); v.mountTeam(server);
   const listener = await new Promise((r) => { const s = server.listen(0, '127.0.0.1', () => r(s)); });
@@ -258,4 +260,65 @@ test('ROUTE: two campaigns of one link keep separate details', () => run(async (
   const other = await h.b('', { tab: 'zzzz9999' });
   assert.equal(other.json.state, 'open');
   assert.equal(h.cols.campaign_visit_details.docs.size, 2);
+}));
+
+test('ROUTE: the address is stored only as an HMAC under a derived key; no key means nothing stored; raw address never appears', async () => {
+  await run(async (h) => {
+    await h.send(0);
+    const ev = [...h.cols.visit_events.docs.values()][0];
+    assert.match(ev.ipHash, /^[0-9a-f]{16}$/);
+    const crypto = await import('node:crypto');
+    const plain = crypto.createHash('sha256').update('10.0.0.1').digest('hex').slice(0, 16);
+    assert.notEqual(ev.ipHash, plain, 'not a plain sha256 of the address (which can be enumerated)');
+    const key = Buffer.from(crypto.hkdfSync('sha256', Buffer.alloc(32, 7), Buffer.alloc(0), 'vively/visit-events-ip/v1', 32));
+    assert.equal(ev.ipHash, crypto.createHmac('sha256', key).update('10.0.0.1').digest('hex').slice(0, 16));
+    assert.ok(!JSON.stringify(ev).includes('10.0.0.1'));
+  });
+  await run(async (h) => {
+    assert.equal((await h.send(0)).status, 200, 'writes still work without a key');
+    assert.equal([...h.cols.visit_events.docs.values()][0].ipHash, null);
+  }, { noKey: true });
+});
+
+test('ROUTE: retention: every event carries expireAt 90 days ahead and a TTL index on it is requested', () => run(async (h) => {
+  await h.send(0);
+  const ev = [...h.cols.visit_events.docs.values()][0];
+  assert.equal(CVIS.RETENTION_DAYS, 90);
+  const days = (new Date(ev.expireAt).getTime() - Date.parse(ev.at)) / 86400e3;
+  assert.equal(Math.round(days), 90);
+  assert.deepEqual(h.cols.visit_events.indexes, [{ keys: { expireAt: 1 }, opts: { expireAfterSeconds: 0 } }]);
+}));
+
+test('ROUTE: __proto__ and operator objects are refused (real parser)', () => run(async (h) => {
+  const raw = (s) => h.b('/send', { method: 'POST', raw: s });
+  assert.equal((await raw('{"version":0,"proposal":{"__proto__":{"x":1},"place":{}}}')).status, 400);
+  const p = JSON.stringify(good()).replace('"place":{', '"place":{"__proto__":{"admin":true},');
+  assert.equal((await raw('{"version":0,"proposal":' + p + '}')).status, 400);
+  assert.equal((await raw('{"__proto__":{"version":0},"version":0,"proposal":' + JSON.stringify(good()) + '}')).status, 400);
+  assert.equal(({}).admin, undefined, 'nothing polluted');
+  const g = good(); g.capacity = { $gt: 0 };
+  assert.equal((await h.send(0, g)).status, 400);
+  assert.equal((await h.b('/send', { method: 'POST', body: { version: { $gt: -1 }, proposal: good() } })).status, 400);
+  assert.equal((await h.b('/request-change', { method: 'POST', body: { version: 0, message: { $ne: '' } } })).status, 400);
+  assert.equal((await h.call('/api/client/' + encodeURIComponent('{"$ne":1}') + '/visit-hours')).status, 404);
+  assert.equal((await h.call('/api/client/' + TOKEN + '/visit-hours?tab[$ne]=x')).status, 404);
+  assert.equal((await h.st('/confirm', { method: 'POST', body: { version: { $gt: 0 } } })).status, 400);
+}));
+
+test('ROUTE: server.js mounts the real parser before the 10 MB one, and the visit routes after the client headers', async () => {
+  const fs = await import('node:fs');
+  const s = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const a = s.indexOf('campaignVisitLib.bodyParser(express)'), b = s.indexOf('app.use(express.json({ limit: "10mb" }))');
+  assert.ok(a > 0 && b > a, 'visit parser must come first');
+  assert.ok(s.indexOf('campaignVisit.mountBrand(app)') > s.indexOf('clientViews.mount(app)'), 'client headers first');
+  assert.match(s, /linkKey: \(\) => \(twoFactorConfig && twoFactorConfig\.key\) \|\| null/);
+});
+
+test('ROUTE: the team view carries the unverified holiday warning before Confirm', () => run(async (h) => {
+  const p = good(); p.closed = { has: 'yes', rules: [], holidays: { all: true, onlyDay: false, provisional: false, picks: [] }, dates: [] };
+  await h.send(0, p);
+  const t = await h.st('');
+  assert.ok(t.json.holidayWarnings.length === 1 && /UNVERIFIED HOLIDAY DATA/.test(t.json.holidayWarnings[0]), JSON.stringify(t.json.holidayWarnings));
+  const s = await h.st('/slots');
+  assert.equal(s.json.holidayUnverified, true);
 }));

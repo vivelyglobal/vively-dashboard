@@ -39,7 +39,22 @@ const S = require("./visit-slots.js");
 const STATES = ["open", "sent", "change_requested", "returned", "confirmed"];
 const BRAND_FIELDS = ["ok", "version", "state", "proposal", "staffNote", "changeMessage", "sentAt", "changeRequestedAt", "confirmedAt"];
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+/* The request address is kept only as an HMAC under a key derived (HKDF) from the existing link key
+   (the same two-step key that signs brand links: nothing new to set, nothing printed). Without that key
+   no address data is stored at all (ipHash null) and one line is logged. The raw address never leaves the request. */
+const RETENTION_DAYS = 90;
+function ipKeyFrom(linkKey) {
+  return Buffer.isBuffer(linkKey) && linkKey.length === 32 ? Buffer.from(crypto.hkdfSync("sha256", linkKey, Buffer.alloc(0), "vively/visit-events-ip/v1", 32)) : null;
+}
+/* The body parser the brand routes use (8 KB). server.js mounts exactly this, before the 10 MB one. */
+function bodyParser(express) {
+  const p = express.json({ limit: V.BODY_LIMIT });
+  return (req, res, next) => p(req, res, (err) => {
+    if (!err) return next();
+    const tooBig = err.type === "entity.too.large" || err.status === 413;
+    res.status(tooBig ? 413 : 400).json({ error: tooBig ? "That request is too large." : "That request could not be read." });
+  });
+}
 const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
 const ver = (v) => Number.isInteger(v) && v >= 0 && v <= 1e9;
 
@@ -84,15 +99,24 @@ function createCampaignVisit(deps) {
   const iso = () => new Date(now()).toISOString();
   const NOT_FOUND = { error: "This link is not valid, or has been turned off." };
 
+  let indexed = false, warnedKey = false;
   async function cols() {
     const base = await deps.clientViews.collections();
     if (!base) return null;
     const client = await deps.getMongoClient();
     const d = client.db(deps.MONGODB_DB);
-    return { links: base.links, details: d.collection("campaign_visit_details"), events: d.collection("visit_events") };
+    const events = d.collection("visit_events");
+    if (!indexed) {
+      indexed = true;
+      /* retention: every event row carries expireAt (90 days); this TTL index lets MongoDB delete it then.
+         Same pattern as the other TTL indexes in server.js. Created once per start; a failure is logged and retried. */
+      try { await events.createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }); }
+      catch (e) { indexed = false; log.error("visit_events TTL index not ensured:", e && e.message); }
+    }
+    return { links: base.links, details: d.collection("campaign_visit_details"), events };
   }
   async function event(c, row) {
-    try { await c.events.insertOne(Object.assign({ at: iso() }, row)); return true; }
+    try { await c.events.insertOne(Object.assign({ at: iso(), expireAt: new Date(now() + RETENTION_DAYS * 86400e3) }, row)); return true; }
     catch (err) { log.error("visit event write failed:", err && err.message); return false; }
   }
   async function load(c, rid, link, member) {
@@ -124,7 +148,12 @@ function createCampaignVisit(deps) {
     res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
     return true;
   }
-  const ipHash = (req) => sha(deps.clientIp(req)).slice(0, 16);
+  const ipKey = () => { try { return ipKeyFrom(deps.linkKey ? deps.linkKey() : null); } catch (e) { return null; } };
+  const ipHash = (req) => {
+    const k = ipKey();
+    if (!k) { if (!warnedKey) { warnedKey = true; log.error("visit events: no link key, so no address hash is stored"); } return null; }
+    return crypto.createHmac("sha256", k).update(String(deps.clientIp(req))).digest("hex").slice(0, 16);
+  };
 
   async function brandContext(req, res) {
     if (!deps.MONGODB_URI) { res.status(503).json({ error: "Not configured." }); return null; }
@@ -229,7 +258,12 @@ function createCampaignVisit(deps) {
     app.get("/api/campaign-dash/:id/visit-hours", wrap(async (req, res, c, found) => {
       const doc = await c.details.findOne({ _id: found.rid });
       if (!doc) return res.json({ ok: true, hasLink: true, linkActive: CV.linkStatus(found.link, now()) === "active", state: "open", version: 0, proposal: null });
-      return res.json(teamView(doc, CV.linkStatus(found.link, now()) === "active"));
+      const view = teamView(doc, CV.linkStatus(found.link, now()) === "active");
+      /* the same holiday warning the preview gives, shown before Confirm */
+      if (doc.proposal && (doc.state === "sent" || doc.state === "change_requested")) {
+        try { const g = S.generate(doc.proposal, { from: V.kstDay(now()), now: now() }); view.holidayWarnings = g.warnings.filter((w) => /^UNVERIFIED HOLIDAY/.test(w)); } catch (e) { view.holidayWarnings = []; }
+      }
+      return res.json(view);
     }));
 
     /* the slot preview: read only, nothing is written anywhere */
@@ -276,4 +310,4 @@ function createCampaignVisit(deps) {
   return { mountBrand, mountTeam, brandView };
 }
 
-module.exports = { createCampaignVisit, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };
+module.exports = { createCampaignVisit, bodyParser, ipKeyFrom, RETENTION_DAYS, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };

@@ -58,7 +58,8 @@ const fixed = (year) => FIXED_SOLAR.map((f) => ({ date: year + "-" + pad(f[0]) +
    there is real) but the generator tells staff the table ends before the year does. */
 const YEARS = {
   2026: {
-    /* only the part of 2026 after 2026-12-17 matters now; every other 2026 holiday is in the past */
+    /* complete: true means ONLY "the part of 2026 from 2026-12-17 on is present" (every other 2026 holiday is in the past).
+       It is not full-year coverage, and verified is false, so the generator still warns. */
     complete: true,
     verified: false,
     source: "only 2026-12-25 (statute, fixed solar date) is needed from the window start; NOT checked against KASI",
@@ -98,6 +99,14 @@ function coveredThrough(fromYear, years) {
   return last;
 }
 
+/* the last day up to which every year is complete AND verified against KASI ("" when none) */
+function verifiedThrough(fromYear, years) {
+  const Y = years || YEARS;
+  let y = fromYear, last = "";
+  while (Y[y] && Y[y].complete === true && Y[y].verified === true) { last = y + "-12-31"; y++; }
+  return last;
+}
+
 /* does a holiday row close the day under the owner's choices?
    hol = { all, onlyDay, provisional, picks:[names] } */
 function closes(row, hol) {
@@ -131,4 +140,4 @@ function problems(years, staff) {
   return out;
 }
 
-module.exports = { VERSION, NAMES, SPAN_NAMES, KINDS, PARTS, YEARS, STAFF_ADDED, allDays, on, coveredThrough, closes, problems, FIXED_SOLAR };
+module.exports = { VERSION, NAMES, SPAN_NAMES, KINDS, PARTS, YEARS, STAFF_ADDED, allDays, on, coveredThrough, verifiedThrough, closes, problems, FIXED_SOLAR };

@@ -846,6 +846,7 @@
       if (s.capReached) h += '<p class="note" role="note"><strong>Stopped before ' + esc(s.stoppedBefore) + ':</strong> the website allows ' + esc(s.maxTimed) + ' time slots. ' + esc(s.droppedCount) + ' more slots did not fit and were left out. Generate again later from the next day.</p>';
       if (s.keptCount) h += '<p class="muted">' + esc(s.keptCount) + ' slot(s) already booked by creators are kept in the list.</p>';
       (s.warnings || []).forEach(function (w) { h += '<p class="note" role="note"><strong>Check:</strong> ' + esc(w) + '</p>'; });
+      if (s.holidayUnverified) h += '<p class="note" role="alert"><strong>Do not paste these slots yet</strong> if the owner closes on holidays: the holiday data for this window is not verified.</p>';
       h += '<p class="muted">Holiday table: complete through ' + esc(s.holidayTableEnd || '(not yet)') + '. 대체공휴일 and 임시공휴일 are only applied when staff have added them to the table. ' + esc(s.capacityNote || '') + '</p>';
       h += '<ul class="list">' + Object.keys(perDay).map(function (d) { return '<li><span class="muted">' + esc(d) + '</span> ' + perDay[d].map(esc).join(' ') + '</li>'; }).join('') + '</ul>';
       if (s.slots.length) h += '<div class="row"><button type="button" class="btn" id="vtCopy">Copy the list</button>' + (wid(vtCtx()) ? '<a class="btn primary" id="vtApply" href="/#/website/edit/' + esc(wid(vtCtx())) + '">Open Edit website listing</a>' : '') + '</div>' +
@@ -870,6 +871,7 @@
     if (d.state === 'returned' && d.staffNote) h += '<p class="note" role="note"><strong>Your note to the brand:</strong> <span style="white-space:pre-wrap">' + esc(d.staffNote) + '</span></p>';
     h += vtSummary(esc, d.proposal);
     var off = vt.busy ? ' disabled' : '';
+    (d.holidayWarnings || []).forEach(function (w) { h += '<p class="note" role="note"><strong>Before you confirm:</strong> ' + esc(w) + '</p>'; });
     if (d.state === 'sent') h += '<div class="row"><button type="button" class="btn primary" id="vtConfirm"' + off + '>Confirm (확정)</button><button type="button" class="btn" id="vtBack"' + off + '>Send back with a note</button></div>';
     if (d.state === 'change_requested') h += '<div class="row"><button type="button" class="btn" id="vtBack"' + off + '>Send back with a note</button></div>';
     if (vt.noteOpen && (d.state === 'sent' || d.state === 'change_requested')) h += '<div style="margin-top:8px"><label for="vtNote" class="muted">Note for the brand (shown on its page, plain text, up to 200 characters)</label><textarea id="vtNote" maxlength="200" rows="3" style="width:100%">' + esc(vt.note) + '</textarea><div class="row"><button type="button" class="btn primary" id="vtSendNote"' + off + '>Send note</button><button type="button" class="btn" id="vtCancelNote">Cancel</button></div></div>';
@@ -906,7 +908,9 @@
         ctx.rerender();
       }).catch(function () { vt.busy = false; vt.slotMsg = 'The dashboard server did not answer.'; ctx.rerender(); });
     });
-    var lines = function () { return vt.slots ? vt.slots.slots.map(function (x) { return x.replace('T', ' '); }) : []; };
+    /* a copied line that starts with = + - @ would be read as a formula by a sheet: made inert (slot lines never do) */
+    var inert = function (s) { return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+    var lines = function () { return vt.slots ? vt.slots.slots.map(function (x) { return inert(x.replace('T', ' ')); }) : []; };
     on('#vtCopy', function () {
       var t = lines().join('\n');
       (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { vt.slotMsg = 'Copied ' + lines().length + ' lines.'; ctx.rerender(); }).catch(function () { vt.slotMsg = 'Copy is blocked in this browser. Select the list and copy it by hand.'; ctx.rerender(); });

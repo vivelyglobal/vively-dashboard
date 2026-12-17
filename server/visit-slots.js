@@ -104,8 +104,17 @@ function generate(value, opts) {
   const yrs = rows ? null : H.YEARS;
   const through = yrs ? H.coveredThrough(+from.slice(0, 4)) : "";
   result.holidayTableEnd = through;
+  result.holidayVerifiedThrough = yrs ? H.verifiedThrough(+from.slice(0, 4)) : "";
   if (value.closed && value.closed.has === "yes" && (value.closed.holidays.all || value.closed.holidays.picks.length || value.closed.holidays.provisional) && yrs && (!through || to > through)) {
     result.warnings.push("holiday table is complete only through " + (through || "(not at all for this year)") + "; holidays after that day were NOT applied (설날, 부처님오신날, 추석, 대체공휴일, 임시공휴일 are added by staff)");
+  }
+  /* F2: holiday closures were asked for, but the window touches days not covered by VERIFIED data */
+  const wantsHol = value.closed && value.closed.has === "yes" && (value.closed.holidays.all || value.closed.holidays.picks.length || value.closed.holidays.provisional);
+  if (wantsHol && yrs && (!result.holidayVerifiedThrough || to > result.holidayVerifiedThrough)) {
+    result.holidayUnverified = true;
+    const bad = [];
+    for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) { const Y = H.YEARS[y]; if (!Y) bad.push(y + " (no data)"); else if (Y.verified !== true) bad.push(y + " (not checked against KASI: " + Y.source + ")"); }
+    result.warnings.push("UNVERIFIED HOLIDAY DATA for " + bad.join("; ") + ". Holidays in this window may be missing or wrong. Check each date against KASI 월력요항 before pasting these slots.");
   }
   result.capacityNote = "The website does not count how many creators book the same time, so the owner's \"" + value.capacity + " at a time\" is not enforced.";
   return result;

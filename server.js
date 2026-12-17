@@ -723,14 +723,7 @@ app.use("/api/client/:token/selection", (req, res, next) => {
 });
 
 /* The brand's visit-information writes are unauthenticated too: 8 KB, own parser, before the global one. */
-const visitParser = express.json({ limit: "8kb" });
-app.use("/api/client/:token/visit-hours", (req, res, next) => {
-  visitParser(req, res, (err) => {
-    if (!err) return next();
-    const tooBig = err.type === "entity.too.large" || err.status === 413;
-    res.status(tooBig ? 413 : 400).json({ error: tooBig ? "That request is too large." : "That request could not be read." });
-  });
-});
+app.use("/api/client/:token/visit-hours", campaignVisitLib.bodyParser(express));
 
 app.use(express.json({ limit: "10mb" }));
 
@@ -2052,6 +2045,8 @@ campaignSelect.mountBrand(app);
 const campaignVisit = campaignVisitLib.createCampaignVisit({
   getMongoClient, MONGODB_DB, MONGODB_URI, clientViews, requireStaff,
   rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp,
+  /* the existing link key (same one the brand links use): the address HMAC key is derived from it */
+  linkKey: () => (twoFactorConfig && twoFactorConfig.key) || null,
   bookedVisits: (campaignId, wid) => campaignSelect.bookedVisits(campaignId, wid),
   widOf: async (campaignId) => {
     const doc = await loadWorkspaceDoc();

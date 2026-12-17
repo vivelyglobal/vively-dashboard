@@ -1613,7 +1613,7 @@ const VH = (() => {
         '<button type="button" class="hch" id="hol-only" aria-pressed="' + S.hol.only + '" data-act="hol" data-i="@only">설날·추석 당일만 휴무</button>' +
         '<button type="button" class="hch" id="hol-temp" aria-pressed="' + S.hol.temp + '" data-act="hol" data-i="@temp">임시공휴일</button></div><div class="hchips">';
       HOLS.forEach((n, k) => { h += '<button type="button" class="hch" id="hol-' + k + '" aria-pressed="' + !!S.hol.picks[n] + '" data-act="hol" data-i="' + k + '">' + n + '</button>'; });
-      h += '</div></fieldset><h3 class="gh">그 외 휴무일</h3>';
+      h += '</div></fieldset><h3 class="gh">그 외 휴무일</h3><p class="h">격주 휴무는 \'날짜로 추가\'에서 날짜를 직접 추가해 주세요.</p>';
       if (S.dates.length) {
         h += '<ul class="cdl">';
         S.dates.forEach((x, i) => { h += '<li><span>' + dateText(x) + (x.l ? ' <span class="muted">' + esc(x.l) + '</span>' : '') + '</span><button type="button" class="ib" data-act="deldate" data-i="' + i + '" aria-label="' + dateText(x) + ' 삭제">' + IC.x + '</button></li>'; });
@@ -1796,7 +1796,7 @@ const VH = (() => {
     root.innerHTML = h + dlgHtml();
   }
   function draw(fid) {
-    try { render(); } catch (e) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>화면을 그리지 못했습니다. 페이지를 새로고침해 주세요.</span></p>'; return; }
+    try { render(); } catch (e) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>화면을 표시하지 못했습니다. 페이지를 새로고침해 주세요.</span></p>'; return; }
     const el = fid && root.querySelector('#' + fid);
     if (el) el.focus();
   }
@@ -1820,7 +1820,10 @@ const VH = (() => {
       return { status: res.status, json: (await res.json().catch(() => ({}))) || {} };
     } catch (e) { return { status: 0, json: {} }; }
   }
-  const FAIL = { 0: '보내지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.', 400: '입력한 내용을 확인해 주세요. 페이지를 새로고침한 뒤 다시 시도해 주세요.', 409: '다른 창에서 내용이 바뀌었습니다. 페이지를 새로고침해 주세요.', 423: 'Vively가 확인하는 중이라 지금은 보낼 수 없습니다. 페이지를 새로고침해 주세요.', 429: '요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.' };
+  /* by status: 0 = no connection; anything not listed (404, 415, 5xx) is a problem on Vively's side, not the owner's internet */
+  const FAIL = { 0: '보내지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.', 400: '입력한 내용에 확인이 필요한 부분이 있습니다. 페이지를 새로고침한 뒤 다시 보내 주세요.', 409: '그사이 내용이 바뀌었습니다. 페이지를 새로고침한 뒤 다시 확인해 주세요.', 423: 'Vively가 확인하는 중이라 지금은 보낼 수 없습니다. 페이지를 새로고침해 주세요.', 429: '요청이 몰려 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
+  const FAIL_SERVER = '보내지 못했습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 Vively에 문의해 주세요.';
+  const failText = (status) => (status === 0 ? FAIL[0] : FAIL[status] || FAIL_SERVER);
 
   /* a state from the server -> the model the page draws */
   function build() {
@@ -1851,7 +1854,7 @@ const VH = (() => {
     if (!src) return;
     gids().forEach((x) => { const g = S.g[x[0]]; if (g && empty(g)) S.g[x[0]] = clone(src); });
   }
-  const guard = (fn) => (e) => { try { fn(e); } catch (err) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>오류가 났습니다. 페이지를 새로고침해 주세요.</span></p>'; } };
+  const guard = (fn) => (e) => { try { fn(e); } catch (err) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>문제가 발생했습니다. 페이지를 새로고침해 주세요.</span></p>'; } };
   const dateKey = (x) => (x.kind === 'once' ? x.d : x.kind === 'monthly' ? x.d.slice(8) : x.d.slice(5));
   function onChange(e) {
     const t = e.target, k = t.getAttribute('data-k');
@@ -1879,7 +1882,7 @@ const VH = (() => {
     const r = await post('/send', { version: srv ? srv.version : 0, proposal: toProposal() });
     S.busy = false; S.dlg = null;
     if (r.status === 200 && r.json.ok) { forgetDraft(); await refresh('lockbox'); return; }
-    S.sendErr = FAIL[r.status] || FAIL[0];
+    S.sendErr = failText(r.status);
     draw('send-err');
   }
   async function doAsk() {
@@ -1889,7 +1892,7 @@ const VH = (() => {
     const r = await post('/request-change', { version: srv ? srv.version : 0, message: S.askText.trim() });
     S.busy = false;
     if (r.status === 200 && r.json.ok) { await refresh('askmsg'); return; }
-    S.askErr = FAIL[r.status] || FAIL[0];
+    S.askErr = failText(r.status);
     draw('f-ask');
   }
   function onClick(e) {
@@ -1928,7 +1931,7 @@ const VH = (() => {
       let err = '';
       if (!dayOk(x.d)) err = '날짜를 선택해 주세요.';
       else if (x.kind === 'once' && x.d < TODAY) err = '지난 날짜는 추가할 수 없습니다.';
-      else if (S.dates.length >= 30) err = '날짜는 30개까지 추가할 수 있습니다.';
+      else if (S.dates.length >= 30) err = '휴무 날짜는 30개까지 추가할 수 있습니다.';
       else if (S.dates.some((o) => o.kind === x.kind && dateKey(o) === dateKey(x))) err = '이미 추가한 날짜입니다.';
       S.cdErr = err;
       if (!err) { S.dates.push(x); S.dates.sort((p, q) => ((p.kind + p.d) < (q.kind + q.d) ? -1 : 1)); S.cdd = ''; S.cdl = ''; S.addOpen = false; if (S.errList.length) check(); }

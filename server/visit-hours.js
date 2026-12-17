@@ -29,7 +29,10 @@ const VISIT_MINUTES = [30, 60, 90, 120, 150, 180];
 const BODY_LIMIT = "8kb";
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const ctl = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029]/g;
+/* control characters, plus zero-width and bidirectional marks that can hide or reverse text (U+200B-200F, 202A-202E, 2060-2069, FEFF) */
+const ctl = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+/* text that may one day go to a sheet or CSV: a leading = + - @ (or tab, CR) is made inert with a leading apostrophe */
+const safeCell = (v) => { const s = String(v == null ? "" : v); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
 /* text: control characters and angle brackets out, runs of spaces kept, trimmed, capped */
 const clean = (v, max, multiline) => {
   let s = String(v).replace(/\r\n?/g, "\n").replace(ctl, "").replace(/[<>]/g, "");
@@ -197,4 +200,4 @@ function validate(body, now) {
 }
 
 /* the largest body the page can send, used by a test */
-module.exports = { SCHEMA, FREQS, DATE_KINDS, MODES, STEPS, GROUP_IDS, MAX, VISIT_MINUTES, BODY_LIMIT, validate, neededGroups, toMin, hhmm, kstDay, addDays, addMonths, realDay, clean };
+module.exports = { SCHEMA, FREQS, DATE_KINDS, MODES, STEPS, GROUP_IDS, MAX, VISIT_MINUTES, BODY_LIMIT, validate, neededGroups, toMin, hhmm, kstDay, addDays, addMonths, realDay, clean, safeCell };

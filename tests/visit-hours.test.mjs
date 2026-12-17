@@ -173,3 +173,28 @@ test('SCHEMA: the worst case body stays under the 8 KB cap', () => {
   assert.ok(size < 8192, 'worst case is ' + size + ' bytes');
   const r = check(p); assert.equal(r.ok, true, JSON.stringify(r.errors));
 });
+
+test('SCHEMA: bidi and zero-width characters are stripped from every text field', () => {
+  const dirty = 'a\u202Eb\u200Bc\u200Dd\u2066e\uFEFFf\u2060g\u200Fh';
+  const p = good(); p.place.name = dirty; p.place.address = dirty; p.place.directions = dirty; p.notes = dirty;
+  p.closed.dates = [{ kind: 'once', date: '2026-12-25', label: dirty }];
+  const r = check(p); assert.equal(r.ok, true, JSON.stringify(r.errors));
+  [r.value.place.name, r.value.place.address, r.value.place.directions, r.value.notes, r.value.closed.dates[0].label].forEach((s) => assert.equal(s, 'abcdefgh'));
+  const msg = require('../server/campaign-visit.js').parseChange({ version: 0, message: dirty });
+  assert.equal(msg.message, 'abcdefgh');
+});
+
+test('SCHEMA: __proto__ and operator objects are rejected by validate itself', () => {
+  assert.equal(check(JSON.parse('{"__proto__":{"x":1},"place":{}}')).ok, false);
+  const p = good(); p.hours = JSON.parse('{"mode":"all","stepMin":30,"groups":{"__proto__":{"a":1}}}');
+  assert.equal(check(p).ok, false);
+  const q = good(); q.visitMin = { $gt: 0 }; assert.equal(check(q).ok, false);
+  const r = good(); r.place.name = { $ne: '' }; assert.equal(check(r).ok, false);
+  const s = good(); s.closed.rules = { length: 1 }; assert.equal(check(s).ok, false);
+  assert.equal(({}).x, undefined);
+});
+
+test('SCHEMA: safeCell makes a leading = + - @ inert for sheets and CSV', () => {
+  ['=SUM(1)', '+1', '-1', '@cmd', '\tx', '\rx'].forEach((s) => assert.equal(V.safeCell(s), "'" + s));
+  ['2026-12-18 10:00', 'plain', '', null].forEach((s) => assert.equal(V.safeCell(s), String(s == null ? '' : s)));
+});

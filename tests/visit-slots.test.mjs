@@ -172,6 +172,9 @@ test('SLOTS: with the real table, a window past the table says so', () => {
   const r = S.generate(v, { from: '2026-12-25', now: NOW });
   assert.ok(r.warnings.some((w) => /holiday table is complete only through 2026-12-31/.test(w)), r.warnings.join('|'));
   assert.equal(r.holidayTableEnd, '2026-12-31');
+  assert.equal(r.holidayUnverified, true, 'F2: unverified data is marked');
+  assert.ok(r.warnings.some((w) => /UNVERIFIED HOLIDAY DATA for 2026 \(not checked against KASI/.test(w) && /2027 \(not checked/.test(w)), r.warnings.join('|'));
+  assert.equal(r.holidayVerifiedThrough, '');
   assert.ok(!r.openDates.includes('2026-12-25') || false, '성탄절 2026-12-25 is closed from the real table');
   const none = S.generate(mk(), { from: '2026-12-25', now: NOW });
   assert.deepEqual(none.warnings, [], 'no holiday choice, no warning');
@@ -185,4 +188,14 @@ test('SLOTS: output is sorted, unique and in the format the website editor accep
   const r = gen(mk(hours({ start: '10:00', last: '12:00', breaks: [] })));
   assert.deepEqual(r.slots, [...new Set(r.slots)].sort());
   assert.ok(r.slots.every((s) => /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(s)));
+});
+
+test('SLOTS: F2: a window inside a fully verified year is not marked; one that leaves it is', () => {
+  const H = require('../server/korean-holidays.js');
+  assert.equal(H.verifiedThrough(2030, { 2030: { complete: true, verified: true }, 2031: { complete: true, verified: false } }), '2030-12-31');
+  assert.equal(H.verifiedThrough(2030, { 2030: { complete: false, verified: true } }), '');
+  const v = mk((p) => { p.closed = { has: 'yes', rules: [], holidays: { all: true, onlyDay: false, provisional: false, picks: [] }, dates: [] }; });
+  const none = S.generate(mk(), { from: '2026-12-25', now: NOW });
+  assert.equal(none.holidayUnverified, undefined, 'no holiday choice, nothing to be wrong');
+  assert.equal(S.generate(v, { from: '2026-12-18', now: NOW }).holidayUnverified, true);
 });
