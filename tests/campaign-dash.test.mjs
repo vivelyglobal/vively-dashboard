@@ -472,8 +472,8 @@ test('PAGE (brand door): fed a payload that WRONGLY carries personal details, th
   for (const s of planted) assert.ok(!flat.includes(s), 'the brand export held: ' + s);
   assert.deepEqual(m[0], ['Status', 'Instagram link', 'Instagram followers', 'Visit date', 'Content link', 'Other active SNS', 'Type of content']);
   assert.equal(m.length, 1 + 7);
-  /* the brand door asked only for its own two read addresses, with no cookies, and never loaded the team script */
-  assert.equal(run.fetches.length, 2);
+  /* the brand door asked only for its own three read addresses (the page, the selection, the visit information), with no cookies, and never loaded the team script */
+  assert.equal(run.fetches.length, 3);
   assert.match(run.fetches[0].url, /^\/api\/client\/abcdefgh12345678$/);
   assert.match(run.fetches[1].url, /^\/api\/client\/abcdefgh12345678\/selection$/);
   run.fetches.forEach((f) => { assert.equal(f.init.credentials, 'omit'); assert.ok(!f.init.method || f.init.method === 'GET'); });
@@ -642,11 +642,18 @@ test('FILES: the public pages and new server files hold no email address and no 
   assert.doesNotMatch(page, /example\.(com|test)|sample_|SERVICE_KEY|Bearer /i, 'no sample or secret text in the shipped page');
 });
 
-test('FILES: the page script writes only to the brand link\'s own selection address (three POSTs), has no other write call, no form, no storage, no eval', () => {
+test('FILES: the page script writes only to the brand link\'s own selection address (plus the visit form\'s own two), has no other write call, no form, no eval, and storage only for the visit draft', () => {
   const s = pageScript();
-  assert.doesNotMatch(s, /method:\s*'(PUT|PATCH|DELETE)'|XMLHttpRequest|<form|localStorage|sessionStorage|sendBeacon|document\.cookie|eval\(|new Function|\.innerHTML\s*=\s*location/);
-  /* the one POST is inside selWrite, builds its address from the link's own key, and sends no cookies */
-  assert.equal((s.match(/method:\s*'POST'/g) || []).length, 1);
+  assert.doesNotMatch(s, /method:\s*'(PUT|PATCH|DELETE)'|XMLHttpRequest|<form|sessionStorage|sendBeacon|document\.cookie|eval\(|new Function|\.innerHTML\s*=\s*location/);
+  /* localStorage: only the visit-information draft, under its own key, read, written and removed in one place */
+  const ls = [...s.matchAll(/localStorage\.(\w+)\(([^)]*)\)/g)];
+  assert.deepEqual(ls.map((m) => m[1]).sort(), ['getItem', 'removeItem', 'setItem']);
+  assert.ok(ls.every((m) => m[2].startsWith('draftName(')), 'every storage call uses the draft key');
+  assert.match(s, /const DRAFT_KEY = 'vively-visit-draft-v1:'/);
+  /* the POSTs: selWrite (builds its address from the link's own key, no cookies) and the visit form's post(), same rules */
+  assert.equal((s.match(/method:\s*'POST'/g) || []).length, 2);
+  assert.match(s, /fetch\(vhAddr\(tail\), \{ method: 'POST', credentials: 'omit'/);
+  assert.deepEqual([...s.matchAll(/post\('([^']*)'/g)].map((m) => m[1]).sort(), ['/request-change', '/send'], 'the visit form writes only send and request-change');
   assert.match(s, /fetch\(selUrl\(tail\), \{ method: 'POST', credentials: 'omit'/);
   assert.match(s, /const selUrl = \(tail\) => '\/api\/client\/' \+ encodeURIComponent\(KEY\) \+ '\/selection' \+ tail \+ tabQ\(\);/);
   assert.match(s, /const tabQ = \(\) => \(TAB \? '\?tab=' \+ encodeURIComponent\(TAB\) : ''\);/, 'the campaign tab rides in the address, never in the body');

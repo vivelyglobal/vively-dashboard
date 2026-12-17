@@ -121,6 +121,7 @@ const notionApplicantsPilot = require("./server/pilot-allowlist.js");
 const clientViewsLib = require("./server/client-views.js");
 const campaignDashLib = require("./server/campaign-dash.js");
 const campaignSelectLib = require("./server/campaign-select.js");
+const campaignVisitLib = require("./server/campaign-visit.js");
 
 /* ------------------------------------------------------------------
    Who is allowed into the workspace.
@@ -720,6 +721,9 @@ app.use("/api/client/:token/selection", (req, res, next) => {
     res.status(tooBig ? 413 : 400).json({ error: tooBig ? "That request is too large." : "That request could not be read." });
   });
 });
+
+/* The brand's visit-information writes are unauthenticated too: 8 KB, own parser, before the global one. */
+app.use("/api/client/:token/visit-hours", campaignVisitLib.bodyParser(express));
 
 app.use(express.json({ limit: "10mb" }));
 
@@ -2035,6 +2039,23 @@ campaignSelect = campaignSelectLib.createCampaignSelect({
   rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp
 });
 campaignSelect.mountBrand(app);
+
+/* The brand's visit information (방문 정보): a proposal on the same link, the team's review and the
+   slot preview. Dashboard only: it never writes to the website. See server/campaign-visit.js. */
+const campaignVisit = campaignVisitLib.createCampaignVisit({
+  getMongoClient, MONGODB_DB, MONGODB_URI, clientViews, requireStaff,
+  rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp,
+  /* the existing link key (same one the brand links use): the address HMAC key is derived from it */
+  linkKey: () => (twoFactorConfig && twoFactorConfig.key) || null,
+  bookedVisits: (campaignId, wid) => campaignSelect.bookedVisits(campaignId, wid),
+  widOf: async (campaignId) => {
+    const doc = await loadWorkspaceDoc();
+    const cp = doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.find((x) => x && x.id === campaignId) : null;
+    return cp && typeof cp.websiteCampaignId === "string" ? cp.websiteCampaignId : "";
+  }
+});
+campaignVisit.mountBrand(app);
+campaignVisit.mountTeam(app);
 
 /* The team half of the campaign dashboard: the same page at /campaign/:id, behind
    the staff session, with full creator details and an Edit tab for the dashboard

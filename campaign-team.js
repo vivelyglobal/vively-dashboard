@@ -790,5 +790,132 @@
     });
   }
 
-  window.VivelyTeam = { editHtml: editHtml, bindEdit: bindEdit, logExport: logExport, applicantsHtml: applicantsHtml, bindApplicants: bindApplicants };
+  /* ---- Visit information (방문 정보): the brand's proposal, confirm or send back, and slot generation ----
+     Staff only (this file loads on the team door only). Reads and decisions go to /visit-hours; the slot
+     preview is READ ONLY. Nothing here writes to the website: staff copy the lines and paste them into the normal editor, whose own Save, revision and
+     approval apply. Every value the brand typed is shown as plain text (escaped, never as HTML). */
+  var vt = { state: 'idle', data: null, msg: '', busy: false, slots: null, slotMsg: '', from: '', note: '', noteOpen: false };
+  var DOW_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  var NTH_EN = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: 'last' };
+  var VT_STATE = { open: 'Brand has not sent anything yet', sent: 'Sent: waiting for you', change_requested: 'The brand asked to change it', returned: 'Sent back to the brand', confirmed: 'Confirmed' };
+
+  function vtLoad(ctx) {
+    vt.state = 'loading'; vt.msg = '';
+    getJson(BASE + '/visit-hours').then(function (r) {
+      if (r.status === 200 && r.json.ok) { vt.data = r.json; vt.state = 'ok'; }
+      else { vt.state = 'err'; vt.msg = r.status === 401 || r.status === 403 ? 'Your session ended or you do not have access. Reload the page.' : 'The visit information could not be loaded.'; }
+      ctx.rerender();
+    }).catch(function () { vt.state = 'err'; vt.msg = 'The visit information could not be loaded.'; ctx.rerender(); });
+  }
+  function vtGroup(esc, label, g) {
+    var br = (g.breaks || []).map(function (b) { return esc(b.start) + '-' + esc(b.end); }).join(', ');
+    return '<li><span class="muted">' + esc(label) + '</span> starts ' + esc(g.start) + ' to ' + esc(g.last) + (br ? ', break ' + br : '') + '</li>';
+  }
+  function vtSummary(esc, p) {
+    var pl = p.place || {}, c = p.closed || {}, h = p.hours || {}, hol = c.holidays || {};
+    var out = '<ul class="list">';
+    out += '<li><span class="muted">Place</span> ' + esc(pl.name) + (pl.address ? ' (' + esc(pl.address) + ')' : '') + '</li>';
+    out += '<li><span class="muted">Reservation</span> ' + (pl.reserve === 'need' ? 'needed' : 'not needed (walk in)') + '</li>';
+    if (pl.directions) out += '<li><span class="muted">Directions</span> <span style="white-space:pre-wrap">' + esc(pl.directions) + '</span></li>';
+    var cl = [];
+    if (c.has !== 'yes') cl.push('no closed days');
+    else {
+      (c.rules || []).forEach(function (r) { cl.push((r.freq === 'weekly' ? 'every ' : 'every month, ' + (NTH_EN[r.nth] || '') + ' ') + (DOW_EN[r.dow] || '')); });
+      if (hol.all) cl.push('all public holidays' + (hol.onlyDay ? ' (설날 and 추석 on the day only)' : ''));
+      else if ((hol.picks || []).length) cl.push('holidays: ' + hol.picks.join(', ') + (hol.onlyDay ? ' (설날 and 추석 on the day only)' : ''));
+      if (hol.provisional) cl.push('임시공휴일 (when announced)');
+      (c.dates || []).forEach(function (d) { cl.push((d.kind === 'once' ? d.date : d.kind === 'monthly' ? 'every month on day ' + String(d.date).slice(8) : 'every year on ' + String(d.date).slice(5)) + (d.label ? ' (' + d.label + ')' : '')); });
+    }
+    out += '<li><span class="muted">Closed</span> ' + cl.map(esc).join('; ') + '</li>';
+    out += '<li><span class="muted">Hours</span> ' + esc({ all: 'same every day', wk: 'weekdays and weekend differ', day: 'each day differs' }[h.mode] || '') + ', ' + esc(h.stepMin) + '-minute steps</li>';
+    var G = h.groups || {}, names = { a: 'Every day', wd: 'Weekdays', we: 'Weekend' };
+    Object.keys(G).forEach(function (id) { out += vtGroup(esc, names[id] || DOW_EN[+id.slice(1)] || id, G[id]); });
+    out += '<li><span class="muted">Creators at a time</span> ' + esc(p.capacity) + ' (recorded only: the website does not enforce it)</li>';
+    out += '<li><span class="muted">Visit length</span> ' + esc(p.visitMin) + ' min; companions ' + (p.companions ? 'up to ' + esc(p.companions) : 'not allowed') + '</li>';
+    if (p.notes) out += '<li><span class="muted">Notes for creators</span> <span style="white-space:pre-wrap">' + esc(p.notes) + '</span></li>';
+    return out + '</ul>';
+  }
+  function vtSlotsBox(esc) {
+    var s = vt.slots;
+    var h = '<div style="margin-top:12px"><h4>Generate slots</h4><p class="muted">Rolling ' + 14 + ' days from the approval day (or the day you pick). Read only: nothing is saved or published from here.</p>' +
+      '<div class="row"><label class="muted" for="vtFrom">Start day</label> <input type="date" id="vtFrom" value="' + esc(vt.from || (s && s.from) || '') + '"> <button type="button" class="btn" id="vtGen"' + (vt.busy ? ' disabled' : '') + '>Generate slots</button></div>';
+    if (vt.slotMsg) h += '<p role="status">' + esc(vt.slotMsg) + '</p>';
+    if (s) {
+      var perDay = {}; s.slots.forEach(function (x) { var d = x.slice(0, 10); (perDay[d] = perDay[d] || []).push(x.slice(11)); });
+      h += '<p><strong>' + s.slots.length + ' slots on ' + (s.openDates || []).length + ' dates</strong>, window ' + esc(s.from) + ' to ' + esc(s.to) + ', complete through ' + esc(s.coveredThrough || 'none') + '.</p>';
+      if (s.capReached) h += '<p class="note" role="note"><strong>Stopped before ' + esc(s.stoppedBefore) + ':</strong> the website allows ' + esc(s.maxTimed) + ' time slots. ' + esc(s.droppedCount) + ' more slots did not fit and were left out. Generate again later from the next day.</p>';
+      if (s.keptCount) h += '<p class="muted">' + esc(s.keptCount) + ' slot(s) already booked by creators are kept in the list.</p>';
+      (s.warnings || []).forEach(function (w) { h += '<p class="note" role="note"><strong>Check:</strong> ' + esc(w) + '</p>'; });
+      if (s.holidayUnverified) h += '<p class="note" role="alert"><strong>Do not paste these slots yet</strong> if the owner closes on holidays: the holiday data for this window is not verified.</p>';
+      h += '<p class="muted">Holiday table: complete through ' + esc(s.holidayTableEnd || '(not yet)') + '. 대체공휴일 and 임시공휴일 are only applied when staff have added them to the table. ' + esc(s.capacityNote || '') + '</p>';
+      h += '<ul class="list">' + Object.keys(perDay).map(function (d) { return '<li><span class="muted">' + esc(d) + '</span> ' + perDay[d].map(esc).join(' ') + '</li>'; }).join('') + '</ul>';
+      if (s.slots.length) h += '<div class="row"><button type="button" class="btn" id="vtCopy">Copy the list</button>' + (wid(vtCtx()) ? '<a class="btn primary" id="vtApply" href="/#/website/edit/' + esc(wid(vtCtx())) + '">Open Edit website listing</a>' : '') + '</div>' +
+        '<p class="muted">Copy the list, open Edit website listing, paste it into "Visit date and time slots" and press Save. The usual revision and approval apply; nothing is written for you.</p>';
+    }
+    return h + '</div>';
+  }
+  var vtCtxRef = null;
+  function vtCtx() { return vtCtxRef; }
+  function wid(ctx) { var w = ctx && ctx.data && ctx.data.campaign ? ctx.data.campaign.websiteCampaignId : ''; return /^[a-f0-9]{24}$/.test(String(w || '')) ? String(w) : ''; }
+  function visitHtml(ctx) {
+    vtCtxRef = ctx;
+    var esc = ctx.esc, d = vt.data;
+    if (vt.state === 'idle') { setTimeout(function () { if (vt.state === 'idle') vtLoad(ctx); }, 0); }
+    var h = '<section class="card"><h2>Visit information <span lang="ko">(방문 정보)</span></h2>';
+    if (vt.state === 'err') return h + '<p role="alert">' + esc(vt.msg) + '</p><div class="row"><button type="button" class="btn" id="vtReload">Try again</button></div></section>';
+    if (vt.state !== 'ok' || !d) return h + '<p class="muted" role="status">Loading.</p></section>';
+    if (!d.hasLink) return h + '<p>This campaign has no brand link yet, so the brand cannot fill this in.</p></section>';
+    h += '<p><strong>' + esc(VT_STATE[d.state] || d.state) + '</strong>' + (d.sentAt ? ' <span class="muted">sent ' + esc(new Date(d.sentAt).toLocaleString('en-GB', { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' (Korea time)</span>' : '') + '</p>';
+    if (!d.proposal) return h + '<p class="muted">The brand writes a proposal on its own link and presses send. The draft stays in the brand\'s browser until then.</p></section>';
+    if (d.state === 'change_requested' && d.changeMessage) h += '<p class="note" role="note"><strong>The brand wrote:</strong> <span style="white-space:pre-wrap">' + esc(d.changeMessage) + '</span></p>';
+    if (d.state === 'returned' && d.staffNote) h += '<p class="note" role="note"><strong>Your note to the brand:</strong> <span style="white-space:pre-wrap">' + esc(d.staffNote) + '</span></p>';
+    h += vtSummary(esc, d.proposal);
+    var off = vt.busy ? ' disabled' : '';
+    (d.holidayWarnings || []).forEach(function (w) { h += '<p class="note" role="note"><strong>Before you confirm:</strong> ' + esc(w) + '</p>'; });
+    if (d.state === 'sent') h += '<div class="row"><button type="button" class="btn primary" id="vtConfirm"' + off + '>Confirm (확정)</button><button type="button" class="btn" id="vtBack"' + off + '>Send back with a note</button></div>';
+    if (d.state === 'change_requested') h += '<div class="row"><button type="button" class="btn" id="vtBack"' + off + '>Send back with a note</button></div>';
+    if (vt.noteOpen && (d.state === 'sent' || d.state === 'change_requested')) h += '<div style="margin-top:8px"><label for="vtNote" class="muted">Note for the brand (shown on its page, plain text, up to 200 characters)</label><textarea id="vtNote" maxlength="200" rows="3" style="width:100%">' + esc(vt.note) + '</textarea><div class="row"><button type="button" class="btn primary" id="vtSendNote"' + off + '>Send note</button><button type="button" class="btn" id="vtCancelNote">Cancel</button></div></div>';
+    if (vt.msg) h += '<p role="status">' + esc(vt.msg) + '</p>';
+    if (d.state === 'sent' || d.state === 'confirmed' || d.state === 'change_requested') h += vtSlotsBox(esc);
+    return h + '</section>';
+  }
+  function vtPost(ctx, tail, body, done) {
+    vt.busy = true; vt.msg = ''; ctx.rerender();
+    getJson(BASE + '/visit-hours' + tail, { method: 'POST', headers: JSON_HEAD, body: JSON.stringify(body) }).then(function (r) {
+      vt.busy = false;
+      if (r.status === 200 && r.json.ok) { vt.state = 'idle'; vt.slots = null; vt.noteOpen = false; vt.note = ''; vt.msg = done; ctx.rerender(); vtLoad(ctx); return; }
+      vt.msg = r.status === 409 ? 'It changed in the meantime. Reloaded.' : String(r.json.error || 'That did not work.').slice(0, 200);
+      if (r.status === 409) { vt.state = 'idle'; }
+      ctx.rerender();
+    }).catch(function () { vt.busy = false; vt.msg = 'The dashboard server did not answer.'; ctx.rerender(); });
+  }
+  function bindVisit(root, ctx) {
+    vtCtxRef = ctx;
+    var on = function (sel, fn) { var el = root.querySelector(sel); if (el) el.addEventListener('click', fn); };
+    var d = vt.data;
+    on('#vtReload', function () { vt.state = 'idle'; ctx.rerender(); });
+    on('#vtConfirm', function () { vtPost(ctx, '/confirm', { version: d.version }, 'Confirmed. Generate slots below when you are ready.'); });
+    on('#vtBack', function () { vt.noteOpen = true; ctx.rerender(); });
+    on('#vtCancelNote', function () { vt.noteOpen = false; ctx.rerender(); });
+    var note = root.querySelector('#vtNote'); if (note) { note.addEventListener('input', function () { vt.note = note.value; }); note.focus(); }
+    on('#vtSendNote', function () { if (!vt.note.trim()) { vt.msg = 'Write a note for the brand.'; ctx.rerender(); return; } vtPost(ctx, '/return', { version: d.version, note: vt.note }, 'Sent back to the brand.'); });
+    var from = root.querySelector('#vtFrom'); if (from) from.addEventListener('input', function () { vt.from = from.value; });
+    on('#vtGen', function () {
+      vt.busy = true; vt.slotMsg = ''; ctx.rerender();
+      getJson(BASE + '/visit-hours/slots' + (vt.from ? '?from=' + encodeURIComponent(vt.from) : '')).then(function (r) {
+        vt.busy = false;
+        if (r.status === 200 && r.json.ok) { vt.slots = r.json; vt.from = r.json.from; } else { vt.slots = null; vt.slotMsg = String(r.json.error || 'Slots could not be generated.').slice(0, 200); }
+        ctx.rerender();
+      }).catch(function () { vt.busy = false; vt.slotMsg = 'The dashboard server did not answer.'; ctx.rerender(); });
+    });
+    /* a copied line that starts with = + - @ would be read as a formula by a sheet: made inert (slot lines never do) */
+    var inert = function (s) { return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+    var lines = function () { return vt.slots ? vt.slots.slots.map(function (x) { return inert(x.replace('T', ' ')); }) : []; };
+    on('#vtCopy', function () {
+      var t = lines().join('\n');
+      (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { vt.slotMsg = 'Copied ' + lines().length + ' lines.'; ctx.rerender(); }).catch(function () { vt.slotMsg = 'Copy is blocked in this browser. Select the list and copy it by hand.'; ctx.rerender(); });
+    });
+  }
+
+  window.VivelyTeam = { editHtml: editHtml, bindEdit: bindEdit, logExport: logExport, applicantsHtml: applicantsHtml, bindApplicants: bindApplicants, visitHtml: visitHtml, bindVisit: bindVisit };
 })();
