@@ -1,0 +1,279 @@
+"use strict";
+/* ===================================================================
+   Brand visit information ("방문 정보"): the proposal, its states, and the team's review.
+
+   The brand writes a PROPOSAL on its own link (no login). Nothing here writes to the website: after
+   the team confirms, the team page can generate slot lines and the team copies them into
+   "Edit website listing" itself (which keeps the normal revision and approval).
+
+   One document per brand link campaign, in `campaign_visit_details` (_id = the same id the brand's
+   selection uses). The draft the brand is still typing lives ONLY in its browser; the server first
+   sees the proposal when the brand presses send.
+
+   State machine (server-enforced; the page mirrors it):
+
+       open --send--> sent --confirm (team)--> confirmed
+                       |  \                       |
+                       |   +--request-change(brand)--> change_requested <--+
+                       |                              |
+       returned <--return(team, note)-----------------+  (from sent or change_requested)
+          |
+          +--send--> sent
+
+     - brand send needs "open" or "returned"; anything else is 423
+     - brand request-change needs "sent" or "confirmed" (a repeat while change_requested is a harmless 200)
+     - team confirm needs "sent"; team return needs "sent" or "change_requested"
+     - every write names the version the page last saw; the version and state check are ONE atomic update
+     - the event row is written BEFORE each change; a failed write stops the change. Event rows hold
+       no note, message or proposal text: only who, what, versions, the state and a size.
+
+   Brand writes reach one campaign only (the link token decides which); bodies are allow-listed and
+   capped at 8 KB by their own parser in server.js; writes are rate limited per address and per link.
+   =================================================================== */
+
+const crypto = require("crypto");
+const CV = require("./client-views.js");
+const V = require("./visit-hours.js");
+const S = require("./visit-slots.js");
+
+const STATES = ["open", "sent", "change_requested", "returned", "confirmed"];
+const BRAND_FIELDS = ["ok", "version", "state", "proposal", "staffNote", "changeMessage", "sentAt", "changeRequestedAt", "confirmedAt"];
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
+const ver = (v) => Number.isInteger(v) && v >= 0 && v <= 1e9;
+
+function parseSend(body) {
+  if (!isObj(body) || Object.keys(body).some((k) => k !== "version" && k !== "proposal") || !ver(body.version) || !isObj(body.proposal)) return { ok: false };
+  return { ok: true, version: body.version, proposal: body.proposal };
+}
+function parseChange(body) {
+  if (!isObj(body) || Object.keys(body).some((k) => k !== "version" && k !== "message") || !ver(body.version) || typeof body.message !== "string") return { ok: false };
+  if (body.message.length > 600) return { ok: false };
+  const message = V.clean(body.message, 200, true);
+  return message ? { ok: true, version: body.version, message } : { ok: false, empty: true };
+}
+function parseVersionNote(body, needNote) {
+  if (!isObj(body) || Object.keys(body).some((k) => k !== "version" && k !== "note") || !ver(body.version)) return { ok: false };
+  if (body.note !== undefined && (typeof body.note !== "string" || body.note.length > 600)) return { ok: false };
+  const note = V.clean(body.note || "", 200, true);
+  if (needNote && !note) return { ok: false, empty: true };
+  return { ok: true, version: body.version, note };
+}
+
+/* what the brand page receives (fixed list of fields) */
+function brandView(doc) {
+  const state = doc && STATES.indexOf(doc.state) !== -1 ? doc.state : "open";
+  const showProposal = doc && doc.proposal && state !== "open";
+  return pick({
+    ok: true,
+    version: doc && Number.isInteger(doc.version) ? doc.version : 0,
+    state,
+    proposal: showProposal ? doc.proposal : null,
+    staffNote: state === "returned" ? doc.staffNote || "" : null,
+    changeMessage: state === "change_requested" ? doc.changeMessage || "" : null,
+    sentAt: showProposal ? doc.sentAt || null : null,
+    changeRequestedAt: state === "change_requested" ? doc.changeRequestedAt || null : null,
+    confirmedAt: state === "confirmed" ? doc.confirmedAt || null : null
+  }, BRAND_FIELDS);
+}
+
+function createCampaignVisit(deps) {
+  const now = deps.now || (() => Date.now());
+  const log = deps.log || console;
+  const iso = () => new Date(now()).toISOString();
+  const NOT_FOUND = { error: "This link is not valid, or has been turned off." };
+
+  async function cols() {
+    const base = await deps.clientViews.collections();
+    if (!base) return null;
+    const client = await deps.getMongoClient();
+    const d = client.db(deps.MONGODB_DB);
+    return { links: base.links, details: d.collection("campaign_visit_details"), events: d.collection("visit_events") };
+  }
+  async function event(c, row) {
+    try { await c.events.insertOne(Object.assign({ at: iso() }, row)); return true; }
+    catch (err) { log.error("visit event write failed:", err && err.message); return false; }
+  }
+  async function load(c, rid, link, member) {
+    let doc = await c.details.findOne({ _id: rid });
+    if (!doc) {
+      try { await c.details.insertOne({ _id: rid, linkId: link._id, campaignId: member.campaignId, version: 0, state: "open", proposal: null, createdAt: iso() }); }
+      catch (err) { if (!(err && err.code === 11000)) throw err; }
+      doc = await c.details.findOne({ _id: rid });
+    }
+    return doc;
+  }
+  /* one atomic step: the version and the state must still be what the caller read */
+  async function step(c, doc, set) {
+    const r = await c.details.updateOne({ _id: doc._id, version: doc.version, state: doc.state }, { $set: Object.assign({ updatedAt: iso() }, set), $inc: { version: 1 } });
+    return !!r && r.matchedCount === 1;
+  }
+
+  /* ---------------- brand side ---------------- */
+  const writeIp = deps.rateLimiter({ windowMs: 60000, max: 20 });
+  const writeTok = deps.rateLimiter({ windowMs: 60000, max: 10 });
+  const readIp = deps.rateLimiter({ windowMs: 60000, max: 60 });
+  const readTok = deps.rateLimiter({ windowMs: 60000, max: 30 });
+  function limited(req, res, write) {
+    const tok = String(req.params.token || "");
+    const okIp = (write ? writeIp : readIp)("v|" + deps.clientIp(req));
+    const okTok = !CV.TOKEN_RE.test(tok) || (write ? writeTok : readTok)("v|" + CV.sha256Hex(tok).slice(0, 24));
+    if (okIp && okTok) return false;
+    res.set("Retry-After", "60");
+    res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
+    return true;
+  }
+  const ipHash = (req) => sha(deps.clientIp(req)).slice(0, 16);
+
+  async function brandContext(req, res) {
+    if (!deps.MONGODB_URI) { res.status(503).json({ error: "Not configured." }); return null; }
+    const c = await cols();
+    const link = c && await deps.clientViews.resolveLink(c, req.params.token);
+    if (!link) { res.status(404).json(NOT_FOUND); return null; }
+    const member = CV.pickMember(link, req.query.tab);
+    if (!member) { res.status(404).json(NOT_FOUND); return null; }
+    if (!member.open) { res.status(423).json({ locked: true, error: "This page is locked. Contact Vively for more details." }); return null; }
+    const rid = CV.viewIdOf(link, member);
+    return { c, link, member, rid, doc: await load(c, rid, link, member) };
+  }
+
+  /* send / request-change share this: state check, version check, event first, atomic step */
+  async function brandWrite(req, res, action, parsed, allowed, build) {
+    const ctx = await brandContext(req, res);
+    if (!ctx) return;
+    const { c, link, member, doc } = ctx;
+    if (action === "request_change" && doc.state === "change_requested") return res.json({ ok: true, already: true, version: doc.version, state: doc.state });
+    if (allowed.indexOf(doc.state) === -1) {
+      return res.status(action === "request_change" ? 409 : 423).json({ error: action === "request_change" ? "Nothing has been sent yet." : "This is locked. Ask Vively if you need to change it.", state: doc.state, version: doc.version });
+    }
+    if (parsed.version !== doc.version) return res.status(409).json({ error: "This changed in another window. Reload the page.", version: doc.version, state: doc.state });
+    const built = build(doc);
+    if (built.error) return res.status(400).json(built.error);
+    const base = { linkId: link._id, campaignId: member.campaignId, by: "brand", action, fromVersion: doc.version, fromState: doc.state, ipHash: ipHash(req), size: built.size || 0 };
+    if (!await event(c, Object.assign({ outcome: "attempt" }, base))) return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
+    if (!await step(c, doc, built.set)) {
+      const again = await c.details.findOne({ _id: doc._id });
+      await event(c, Object.assign({ outcome: "refused" }, base, { nowState: again && again.state }));
+      return res.status(again && again.state !== doc.state ? 423 : 409).json({ error: "This changed in another window. Reload the page.", version: again ? again.version : doc.version, state: again ? again.state : doc.state });
+    }
+    return res.json({ ok: true, version: doc.version + 1, state: built.set.state });
+  }
+
+  function mountBrand(app) {
+    const json = (fn, write) => async (req, res) => {
+      if (limited(req, res, write)) return;
+      try { return await fn(req, res); }
+      catch (err) { log.error("visit route failed:", err && err.message); return res.status(502).json({ error: "Could not reach the database." }); }
+    };
+    const needJson = (req, res) => {
+      if (req.is("application/json")) return true;
+      res.status(415).json({ error: "That request was not understood." });
+      return false;
+    };
+    app.get("/api/client/:token/visit-hours", json(async (req, res) => {
+      const ctx = await brandContext(req, res);
+      if (!ctx) return;
+      return res.json(brandView(ctx.doc));
+    }, false));
+    app.post("/api/client/:token/visit-hours/send", json(async (req, res) => {
+      if (!needJson(req, res)) return;
+      const p = parseSend(req.body);
+      if (!p.ok) return res.status(400).json({ error: "That request was not understood." });
+      const v = V.validate(p.proposal, now());
+      if (!v.ok) return res.status(400).json({ error: "Some values are not valid.", errors: v.errors.map((e) => ({ path: String(e.path).slice(0, 80) })) });
+      return brandWrite(req, res, "send", p, ["open", "returned"], () => ({
+        size: JSON.stringify(v.value).length,
+        set: { state: "sent", proposal: v.value, sentAt: iso(), staffNote: null, changeMessage: null, changeRequestedAt: null, confirmedAt: null }
+      }));
+    }, true));
+    app.post("/api/client/:token/visit-hours/request-change", json(async (req, res) => {
+      if (!needJson(req, res)) return;
+      const p = parseChange(req.body);
+      if (!p.ok) return res.status(400).json({ error: p.empty ? "Write what you want to change." : "That request was not understood." });
+      return brandWrite(req, res, "request_change", p, ["sent", "confirmed"], () => ({ set: { state: "change_requested", changeMessage: p.message, changeRequestedAt: iso() } }));
+    }, true));
+  }
+
+  /* ---------------- team side (behind requireStaff) ---------------- */
+  const actorOf = (req) => String((req.session && req.session.email) || "").slice(0, 120);
+  const ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
+  async function findFor(c, campaignId) {
+    const all = await c.links.find({}).toArray();
+    for (const link of all) {
+      const member = CV.membersOf(link).find((m) => m.campaignId === campaignId);
+      if (member) return { link, member, rid: CV.viewIdOf(link, member) };
+    }
+    return null;
+  }
+  function teamView(doc, active) {
+    return Object.assign(brandView(doc), { hasLink: true, linkActive: active, staffNote: doc.staffNote || "", changeMessage: doc.changeMessage || "", changeRequestedAt: doc.changeRequestedAt || null,
+      confirmedAt: doc.confirmedAt || null, confirmedBy: doc.confirmedBy || "", approvedDay: doc.approvedDay || "", proposal: doc.proposal || null, sentAt: doc.sentAt || null });
+  }
+
+  function mountTeam(app) {
+    const guard = deps.requireStaff;
+    const wrap = (fn) => guard(async (req, res) => {
+      const id = String(req.params.id || "");
+      if (!ID_RE.test(id)) return res.status(404).json({ error: "No such campaign." });
+      if (!deps.MONGODB_URI) return res.status(503).json({ error: "Database not configured on the server yet." });
+      try {
+        const c = await cols();
+        const found = c && await findFor(c, id);
+        if (!found) return res.json({ ok: true, hasLink: false });
+        return await fn(req, res, c, found, id);
+      } catch (err) { log.error("visit team route failed:", err && err.message); return res.status(502).json({ error: "Could not reach the database." }); }
+    });
+    app.use("/api/campaign-dash/:id/visit-hours", (req, res, next) => { res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" }); next(); });
+
+    app.get("/api/campaign-dash/:id/visit-hours", wrap(async (req, res, c, found) => {
+      const doc = await c.details.findOne({ _id: found.rid });
+      if (!doc) return res.json({ ok: true, hasLink: true, linkActive: CV.linkStatus(found.link, now()) === "active", state: "open", version: 0, proposal: null });
+      return res.json(teamView(doc, CV.linkStatus(found.link, now()) === "active"));
+    }));
+
+    /* the slot preview: read only, nothing is written anywhere */
+    app.get("/api/campaign-dash/:id/visit-hours/slots", wrap(async (req, res, c, found, id) => {
+      const doc = await c.details.findOne({ _id: found.rid });
+      if (!doc || !doc.proposal || doc.state === "open" || doc.state === "returned") return res.status(409).json({ error: "There is no proposal to generate slots from." });
+      const today = V.kstDay(now());
+      let from = typeof req.query.from === "string" ? req.query.from : "";
+      if (from && (!V.realDay(from) || from < today || from > V.addDays(today, 60))) return res.status(400).json({ error: "Pick a start day from today up to 60 days ahead." });
+      if (!from) from = doc.state === "confirmed" && doc.approvedDay ? (doc.approvedDay > today ? doc.approvedDay : today) : today;
+      let keep = [];
+      try {
+        const wid = deps.widOf ? await deps.widOf(id) : "";
+        const booked = deps.bookedVisits && wid ? await deps.bookedVisits(id, wid) : [];
+        keep = booked.filter((b) => b.visitDate && b.visitTime).map((b) => b.visitDate + "T" + String(b.visitTime).padStart(5, "0"));
+      } catch (err) { log.error("booked visits not read:", err && err.message); }
+      const out = S.generate(doc.proposal, { from, now: now(), keep });
+      out.from = from;
+      return res.json(Object.assign({ ok: true, state: doc.state, proposalConfirmed: doc.state === "confirmed", windowDays: S.WINDOW_DAYS, maxTimed: S.MAX_TIMED }, out));
+    }));
+
+    async function teamWrite(req, res, c, found, action, allowed, parsed, build) {
+      const doc = await c.details.findOne({ _id: found.rid });
+      if (!doc || allowed.indexOf(doc.state) === -1) return res.status(409).json({ error: "That is not possible in the current state.", state: doc ? doc.state : "open", version: doc ? doc.version : 0 });
+      if (parsed.version !== doc.version) return res.status(409).json({ error: "This changed in another window. Reload the page.", version: doc.version, state: doc.state });
+      const base = { linkId: found.link._id, campaignId: found.member.campaignId, by: actorOf(req), action, fromVersion: doc.version, fromState: doc.state };
+      if (!await event(c, Object.assign({ outcome: "attempt" }, base))) return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
+      const set = build(doc);
+      if (!await step(c, doc, set)) { await event(c, Object.assign({ outcome: "refused" }, base)); return res.status(409).json({ error: "The brand changed this at the same moment. Reload and try again." }); }
+      return res.json({ ok: true, version: doc.version + 1, state: set.state });
+    }
+    app.post("/api/campaign-dash/:id/visit-hours/confirm", wrap(async (req, res, c, found) => {
+      const p = parseVersionNote(req.body, false);
+      if (!p.ok || p.note) return res.status(400).json({ error: "That request was not understood." });
+      return teamWrite(req, res, c, found, "confirm", ["sent"], p, () => ({ state: "confirmed", confirmedAt: iso(), confirmedBy: actorOf(req), approvedDay: V.kstDay(now()), staffNote: null }));
+    }));
+    app.post("/api/campaign-dash/:id/visit-hours/return", wrap(async (req, res, c, found) => {
+      const p = parseVersionNote(req.body, true);
+      if (!p.ok) return res.status(400).json({ error: p.empty ? "Write a note for the brand." : "That request was not understood." });
+      return teamWrite(req, res, c, found, "return", ["sent", "change_requested"], p, () => ({ state: "returned", staffNote: p.note, returnedAt: iso(), changeMessage: null, changeRequestedAt: null }));
+    }));
+  }
+
+  return { mountBrand, mountTeam, brandView };
+}
+
+module.exports = { createCampaignVisit, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };
