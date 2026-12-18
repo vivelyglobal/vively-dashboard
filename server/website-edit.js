@@ -36,6 +36,7 @@
 
 const crypto = require("crypto");
 const people = require("./website-people.js");
+const notices = require("./website-notices.js");
 
 const KEY_HEADER = "x-vively-service-key";
 const NOTE_HEADER = "x-vively-approval-note";
@@ -43,6 +44,7 @@ const NOTE_LABEL = "vively-approval-note-v1\n";
 const WRITE_PATH = "/admin-service-campaign-write";
 const TIMEOUT_MS = 8000;
 const PEOPLE_TIMEOUT_MS = 20000;    /* a decision waits for the email to the creator */
+const NOTICES_PER_MINUTE = 60;      /* per person; ASSUMED, the website counts this route separately */
 const PEOPLE_PER_MINUTE = 60;       /* per person; ASSUMED, the website counts this route separately */
 const UPLOAD_PATH = "/admin-service-image-upload";
 const UPLOAD_TIMEOUT_MS = 30000;
@@ -269,6 +271,8 @@ const MESSAGES = {
   site_not_approver: "The website does not list you as an approver. Whoever runs the website needs to add your email to its approver list.",
   site_own_change: "You cannot approve your own change when there is more than one approver. Ask another approver to approve it.",
   site_no_approvers: "The website has no approvers set up yet. Whoever runs the website needs to add one.",
+  site_not_notifier: "The website does not list you for notifications. Whoever runs the website needs to add your email to its notifications list.",
+  site_not_manager: "Only a manager can send to all creators. You can still send to one campaign.",
   upstream_error: "The website returned an error.",
   bad_image: "Upload a JPEG, PNG, WebP or GIF picture.",
   too_large: "That picture is too large. The most is 5 MB.",
@@ -280,7 +284,9 @@ const MESSAGES = {
 const APPROVAL_REFUSALS = new Map([
   ["Only an approver can do this", "site_not_approver"],
   ["You cannot approve your own change when there is more than one approver", "site_own_change"],
-  ["No approvers are set up", "site_no_approvers"]
+  ["No approvers are set up", "site_no_approvers"],
+  ["You are not on the notifications list", "site_not_notifier"],
+  ["Only a manager can send to all creators", "site_not_manager"]
 ]);
 
 /* ---- mounting ------------------------------------------------------------------ */
@@ -345,6 +351,8 @@ function mount(app, deps) {
     try { json = JSON.parse(text); } catch (e) { /* handled below */ }
     if (res.status === 403 && isObj(json) && APPROVAL_REFUSALS.has(json.error)) return { status: 403, code: APPROVAL_REFUSALS.get(json.error) };
     if (res.status === 401 || res.status === 403) return { status: 502, code: "upstream_refused" };
+    /* a daily limit on notifications is a plain reason the sender must see; for other routes it stays a slow-down */
+    if (res.status === 429 && path === notices.PATH && isObj(json) && cleanMsg(json.error)) return { status: 429, code: "rejected", reason: cleanMsg(json.error) };
     if (res.status === 429) return { status: 502, code: "upstream_busy" };
     if (res.status === 503) return { status: 502, code: "upstream_off" };
     if (res.status === 400 || res.status === 404 || res.status === 409) {
@@ -423,6 +431,28 @@ function mount(app, deps) {
     }
     console.error("Website person request failed: %s (%s)", action, r.code);
     if (!decision && r.code === "timeout") return fail(res, r.status, r.code, { error: "The website did not answer in time. Try again." });
+    return fail(res, r.status, r.code);
+  }));
+
+  /* Notifications (website-notices.js): any staff member of this section; the website checks its own
+     list, and only its managers may send to all creators. Never cached, never logged. */
+  const NOTICE_TIMEOUT_MS = 20000;
+  app.post("/api/website/notices", guard(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!sameOrigin(req) || !req.is("application/json")) return fail(res, 403, "bad_origin");
+    const p = notices.parseNotices(req.body);
+    if (!p.ok) return fail(res, 400, "bad_request");
+    if (sample()) return fail(res, 503, "mock_read_only", { error: "Sample mode has no notifications. They need the real website connection." });
+    if (cfg.mode !== "live") return fail(res, 503, "not_configured");
+    if (limited("notices:" + who(req), NOTICES_PER_MINUTE)) return fail(res, 429, "too_many");
+    const action = p.body.action;
+    const r = await send(p.body, who(req), notices.PATH, notices.shapeNotices(action), NOTICE_TIMEOUT_MS);
+    if (r.result) return res.json(r.result);
+    if (r.code === "conflict" || r.code === "rejected") {
+      return res.status(r.status).json({ ok: false, code: r.code, error: r.reason || "The website did not accept that." });
+    }
+    console.error("Website notices request failed: %s (%s)", action, r.code);
+    if (r.code === "timeout") return fail(res, r.status, r.code, { error: "The website did not answer in time. Check the sent list before trying again: it may have gone through." });
     return fail(res, r.status, r.code);
   }));
 

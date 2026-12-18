@@ -171,7 +171,7 @@
   /* ------------------------------------------------------------ menu, titles */
   const TITLES = { campaign: 'Campaign', overview: 'Overview', campaigns: 'Website campaigns', applications: 'Applications', creators: 'Website creators',
     approval: 'Needs approval', review: 'Review', edit: 'Edit campaign', trash: 'Trash', application: 'Application', creator: 'Creator profile',
-    brands: 'Brands', brand: 'Brand sign-up', brandforms: 'Brand forms' };
+    brands: 'Brands', brand: 'Brand sign-up', brandforms: 'Brand forms', notifications: 'Notifications' };
   const TABS = {
     creators: [['directory', 'List'], ['insights', 'Insights']],
     brands: [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['suspended', 'Suspended'], ['all', 'All']],
@@ -233,6 +233,7 @@
         { id: 'applications', title: 'Applications' },
         { id: 'creators', title: 'Website creators', right: count(S.totals.creators) },
         { id: 'brands', title: 'Brands', right: count(S.totals.brands) } ] },
+      { label: 'Messages', items: [{ id: 'notifications', title: 'Notifications' }] },
       { label: 'After approval', items: [Object.assign({ id: 'selection' }, later('Selection and content'))] },
       { label: 'Safety', items: [Object.assign({ id: 'history' }, later('History')), { id: 'trash', title: 'Trash' }] }
     ] };
@@ -1835,6 +1836,7 @@
     if (item === 'brands') return renderBrands(view, mine, tab || 'pending');
     if (item === 'brand') return renderBrand(view, mine, tab);
     if (item === 'brandforms') return renderBrandForms(view, mine);
+    if (item === 'notifications' && root.WebsiteNotifications) return root.WebsiteNotifications.render(view, tab);
     if ((item === 'approval' || item === 'review' || item === 'edit' || item === 'trash') && root.WebsiteEditor) return root.WebsiteEditor.render(view, item, tab);
     return notYetScreen(view);
   }
