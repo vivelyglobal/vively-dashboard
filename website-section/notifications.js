@@ -51,11 +51,11 @@
     /* compose */
     back: ['All notifications', '전체 알림'], who: ['Who gets it', '받는 대상'], allCreators: ['All creators', '모든 크리에이터'], oneCamp: ['Creators of one campaign', '특정 캠페인의 크리에이터'],
     staffOnly: ['Staff only (internal reminder)', '스태프 전용 (내부 리마인더)'], pickCamp: ['Pick a campaign', '캠페인을 선택해 주세요'], include: ['Include creators who are', '포함할 크리에이터 상태'],
-    st_applied: ['Applied', '지원함'], st_pending: ['Pending', '대기 중'], st_shortlisted: ['Shortlisted', '후보'], st_selected: ['Selected', '확정 (선정)'], st_approved: ['Approved', '승인'], st_confirmed: ['Confirmed', '확정'], st_done: ['Done', '완료'],
+    st_applied: ['Applied', '지원함'], st_pending: ['Pending', '대기 중'], st_shortlisted: ['Shortlisted', '후보'], st_selected: ['Selected', '확정'], st_approved: ['Approved', '확정'], st_confirmed: ['Confirmed', '확정'], st_done: ['Done', '완료'],
     kindH: ['What it is', '알림 종류'], k_launch: ['New campaign', '새 캠페인 안내'], k_announcement: ['Announcement', '공지'], k_application_result: ['Application result', '지원 결과'], k_update: ['Update for creators already on the campaign', '캠페인 참여 크리에이터 안내'],
     k_launchH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '광고성 알림으로 발송합니다. 이메일은 새 캠페인 소식 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
-    k_announcementH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '홍보성 알림으로 발송합니다. 이메일은 새 캠페인 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
-    k_updateH: ['Sent as a service notice to creators who are shortlisted, selected, approved, confirmed or done. One campaign only.', '서비스 알림으로 발송합니다. 후보·확정(선정 포함)·승인·완료 상태의 크리에이터에게만 보내며, 캠페인을 하나 선택해야 합니다.'],
+    k_announcementH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '광고성 알림으로 발송합니다. 이메일은 새 캠페인 소식 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
+    k_updateH: ['Sent as a service notice to creators who are shortlisted, selected, approved, confirmed or done. One campaign only.', '서비스 알림으로 발송합니다. 후보·확정·완료 상태의 크리에이터에게만 보내며, 캠페인을 하나 선택해야 합니다.'],
     how: ['How it is sent', '발송 채널'], bellOpt: ['On the website (bell)', '웹사이트 알림'], bellHelp: ['Read status is tracked', '읽음 여부가 기록됩니다'], mailOpt: ['By email', '이메일'],
     mailHelp: ['Delivered and failed counts only; opens are not tracked', '전달·실패 건수만 표시하며 열람 여부는 추적하지 않습니다'],
     mailStaff: ['Not available for staff reminders. They appear in the staff inbox.', '스태프 리마인더에는 사용할 수 없습니다. 스태프 알림함에 표시됩니다.'],
@@ -120,15 +120,15 @@
     rulesLead: ['These reminders are sent by the website on its own, once a day, to the creators concerned. They are fixed: changing them needs a code change.', '이 리마인더는 웹사이트가 하루에 한 번 자동으로, 해당 크리에이터에게만 보냅니다. 규칙은 고정되어 있으며 변경하려면 개발 작업이 필요합니다.'],
     rWhen: ['When', '시점'], rWho: ['Who gets it', '받는 대상'], rBell: ['Website bell', '웹사이트 알림'], rMail: ['Email', '이메일'], yes: ['Yes', '예'], no: ['No', '아니요'],
     rV3: ['3 days before the visit', '방문 3일 전'], rV2: ['2 days before the visit', '방문 2일 전'], rV1: ['1 day before the visit', '방문 1일 전'], rU7: ['7 days before the content upload date', '콘텐츠 업로드 기한 7일 전'],
-    rVWho: ['Creators with an approved application and a visit date', '승인된 지원자 중 방문 일정이 있는 크리에이터'], rUWho: ['Creators with an approved or confirmed application', '승인 또는 확정된 지원자'],
+    rVWho: ['Creators with an approved application and a visit date', '확정된 지원자 중 방문 일정이 있는 크리에이터'], rUWho: ['Creators with an approved or confirmed application', '확정된 지원자'],
     rV1Mail: ['No: the visit already has its own 24-hour reminder email', '아니요: 방문 24시간 전 안내 이메일이 이미 있습니다'],
     rNotes: ['Reminders are service notices: they go only to the creators concerned. Email is sent between 08:00 and 20:59 Korea time, at most 1 email per creator per day, and only when email sending is switched on at the website.', '리마인더는 서비스 알림이며 해당 크리에이터에게만 보냅니다. 이메일은 한국 시간 08:00~20:59에만 발송하고, 크리에이터당 하루 최대 1건이며, 웹사이트에서 이메일 발송이 켜져 있을 때만 보냅니다.'],
     /* application results (staff-triggered; the text is fixed by the website) */
     resH: ['Notify creators of an application result', '지원 결과 알림 보내기'],
     resLead: ['This is sent by you, per campaign. It is never automatic. It is a service notice about the creator\'s own application, so the email goes to the creators concerned without an opt-in. Each creator gets it once per campaign and result.', '이 알림은 담당자가 캠페인별로 직접 보냅니다. 자동으로 발송되지 않습니다. 크리에이터 본인의 지원 결과에 대한 서비스 알림이므로, 해당 크리에이터에게는 수신 동의 없이 이메일도 발송됩니다. 캠페인과 결과별로 크리에이터당 한 번만 발송됩니다.'],
     resSel: ['Notify confirmed (확정)', '확정 안내 보내기'], resNot: ['Notify not selected', '미선정 안내 보내기'],
-    resWho: ['Goes to', '받는 대상'], resSelWho: ['Creators of this campaign whose status is selected or confirmed (확정)', '이 캠페인에서 선정 또는 확정 상태인 크리에이터'], resNotWho: ['Creators of this campaign whose application was not accepted (status rejected)', '이 캠페인에서 지원이 채택되지 않은(거절 상태) 크리에이터'],
-    resReason: ['Note to creators (optional, up to 80 characters)', '크리에이터에게 전할 메모 (선택, 80자 이내)'], resReasonH: ['No reason for the decision is given unless you type one here.', '여기에 입력하지 않으면 결정 이유는 안내하지 않습니다.'],
+    resWho: ['Goes to', '받는 대상'], resSelWho: ['Creators of this campaign whose status is selected or confirmed (확정)', '이 캠페인에서 확정 상태인 크리에이터'], resNotWho: ['Creators of this campaign whose application was not accepted (status rejected)', '이 캠페인에서 미선정 상태인 크리에이터'],
+    resReason: ['Note to creators (optional, up to 80 characters)', '크리에이터에게 전할 메시지 (선택, 80자 이내). 정중한 해요체로 써 주세요.'], resReasonH: ['No reason for the decision is given unless you type one here.', '여기에 입력하지 않으면 결정 이유는 안내하지 않습니다.'],
     resPreview: ['Preview and send', '미리 보기 후 발송'], resEn: ['English', '영어'], resKo: ['Korean', '한국어'],
     resNobody: ['Nobody is left to notify for this campaign and result (everyone concerned was already notified, or there is nobody with that status).', '이 캠페인과 결과에 알릴 대상이 없습니다. 해당하는 크리에이터가 없거나 이미 모두에게 알렸습니다.'],
     resEmailNote: ['Also send by email', '이메일로도 보내기'], resPick: ['Pick a campaign', '캠페인을 선택해 주세요'],
@@ -167,7 +167,7 @@
   /* the form -> the message the website gets (the type is never sent: the website derives it from the kind) */
   function buildBody(f, extra) {
     const body = { audience: { type: f.aud } };
-    if (f.aud === 'campaign') { body.audience.campaignId = f.camp; body.audience.statuses = f.kind === 'update' ? undefined : f.statuses.slice(); if (body.audience.statuses === undefined) delete body.audience.statuses; }
+    if (f.aud === 'campaign') { body.audience.campaignId = f.camp; body.audience.statuses = f.kind === 'update' ? undefined : f.statuses.reduce((a, s) => a.concat(s === 'confirmed' ? ['selected', 'approved', 'confirmed'] : [s]), []); if (body.audience.statuses === undefined) delete body.audience.statuses; }
     body.kind = f.kind;
     body.channels = { bell: !!f.bell, email: !!f.email };
     body.title = f.en.t.trim(); body.message = f.en.b.trim();
@@ -354,7 +354,7 @@
   function composeHtml(f) {
     const staff = f.aud === 'staff', camps = U.campaigns || [];
     const m = f[f.ml];
-    const statuses = ['applied', 'pending', 'shortlisted', 'selected', 'approved', 'confirmed', 'done'];
+    const statuses = ['applied', 'pending', 'shortlisted', 'confirmed', 'done'];   // one 확정 box: it covers the website's selected, approved and confirmed
     const radio = (name, val, cur, label, extra) => `<label class="wn-rr"><input type="radio" name="${name}" value="${val}"${val === cur ? ' checked' : ''}${extra && extra.dis ? ' disabled' : ''}${extra && extra.id ? ` id="${extra.id}"` : ''}><span>${esc(label)}${extra && extra.hint ? `<span class="wn-hp">${esc(extra.hint)}</span>` : ''}</span></label>`;
     const kinds = ['launch', 'announcement', 'update'].map((k) => radio('kind', k, f.kind, tr('k_' + k), { hint: tr('k_' + k + 'H'), dis: k === 'update' && f.aud !== 'campaign', id: 'k-' + k })).join('');
     const campSel = `<div class="wn-field"><label for="c-camp">${esc(tr('campaign'))}</label><select class="wn-fl on" id="c-camp" data-wn="camp"><option value="">${esc(tr('pickCamp'))}</option>${optionsHtml(camps.map((c) => [c.id, c.title]), f.camp)}</select></div>`;

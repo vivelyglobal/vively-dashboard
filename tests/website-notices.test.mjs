@@ -204,3 +204,11 @@ test('Korean fixes round 3: pager direction, cancel dialog label, preview note i
   } finally { N.setLang('en'); }
   assert.match(N.sendFailMsg('Pick a campaign'), /Pick a campaign/);
 });
+
+test('확정 is one word: one box covers selected, approved and confirmed; no 선정/승인 labels left in the notification screens', () => {
+  const body = N.buildBody(form({ aud: 'campaign', camp: CID, kind: 'launch', statuses: ['applied', 'confirmed'], en: { t: 'a', b: 'b' } }), { action: 'preview' });
+  assert.deepEqual(body.audience.statuses, ['applied', 'selected', 'approved', 'confirmed']);
+  const ko = Object.values(N.T).map((r) => r[1]).join('\n');
+  assert.ok(!/확정 \(선정\)|선정 포함|승인|채택|홍보성/.test(ko), 'old status words are gone');
+  assert.equal(N.T.st_selected[1], '확정'); assert.equal(N.T.st_approved[1], '확정');
+});
