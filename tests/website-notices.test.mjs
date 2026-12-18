@@ -182,3 +182,25 @@ test('the screen and the server file hold no key, email address or website addre
     assert.doesNotMatch(t, /innerHTML\s*=\s*[^;]*\b(n\.title|x\.title|\.message)\b(?!.*esc)/, f);
   }
 });
+
+test('application result request: one campaign, result and optional short reason only; typed text, statuses, schedule, category refused', () => {
+  const base = { action: 'preview', kind: 'application_result', result: 'not_selected', audience: { type: 'campaign', campaignId: CID }, channels: { bell: true, email: true } };
+  assert.equal(notices.parseNotices(base).ok, true);
+  assert.equal(notices.parseNotices({ ...base, reason: 'We kept the group small' }).body.reason, 'We kept the group small');
+  for (const bad of [{ result: 'maybe' }, { title: 'x' }, { message: 'x' }, { link: 'campaigns.html' }, { category: 'promo' }, { scheduleAt: '2026-12-30T10:00:00+09:00' }, { reason: 'x'.repeat(81) },
+    { audience: { type: 'all_creators' } }, { audience: { type: 'campaign', campaignId: CID, statuses: ['applied'] } }]) assert.equal(notices.parseNotices({ ...base, ...bad }).ok, false, JSON.stringify(bad));
+  assert.equal(notices.parseNotices({ ...base, kind: 'launch', result: 'selected', title: 't', message: 'm' }).ok, false, 'result is only for application_result');
+  const shaped = notices.shapeNotices('preview')({ ok: true, result: 'selected', text: { title: 'T<b>', message: 'M', titleKo: '', messageKo: '', link: 'https://evil.example' }, audience: 'campaign', category: 'service', count: 2, channels: { bell: true, email: true }, email: {}, caps: {} });
+  assert.equal(shaped.text.link, ''); assert.equal(shaped.result, 'selected');
+});
+
+test('Korean fixes round 3: pager direction, cancel dialog label, preview note is not "the real one", dates in Korean style, one failure sentence', () => {
+  N.setLang('ko');
+  try {
+    assert.equal(N.tr('more'), '더 오래된 알림'); assert.equal(N.tr('newer'), '최근 알림'); assert.equal(N.tr('keepSched'), '닫기');
+    assert.ok(!/실제 문구/.test(N.tr('pvMailNote'))); assert.equal(N.dueFmt('2026-12-28'), '12월 28일');
+    assert.ok(!/[A-Za-z]{4}/.test(N.sendFailMsg('Pick a campaign')), 'no English server text inside a Korean sentence');
+    assert.equal(N.tr('typePromo'), '광고성');
+  } finally { N.setLang('en'); }
+  assert.match(N.sendFailMsg('Pick a campaign'), /Pick a campaign/);
+});

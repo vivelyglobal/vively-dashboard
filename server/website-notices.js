@@ -18,7 +18,9 @@ const REQUEST_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const AUDIENCES = ["all_creators", "campaign", "staff"];
 const CAMPAIGN_STATUSES = ["pending", "applied", "under_review", "shortlisted", "selected", "approved", "confirmed", "done", "rejected", "withdrawn"];
 const STATES = ["scheduled", "sending", "sent", "partial", "cancelled", "failed"];
-const KINDS = ["launch", "announcement", "update"];
+const KINDS = ["launch", "announcement", "update", "application_result"];
+const RESULTS = ["selected", "not_selected"];   // application results: staff-triggered, the text is built by the website
+const REASON_MAX = 80;
 const TITLE_MAX = 60, BODY_MAX = 240;
 /* the website's own list of pages a notice may link to (it checks again) */
 const LINK_RE = /^(campaigns\.html|campaigns\.html\?campaign=[a-f0-9]{24}|my-page\.html|my-page\.html#(notifications|email-preferences|applications))$/;
@@ -56,16 +58,24 @@ function parseNotices(raw) {
   const body = { action: act };
   const id = (v) => typeof v === "string" && ID_RE.test(v);
   if (act === "preview" || act === "send") {
-    if (!only("audience", "channels", "kind", "title", "message", "titleKo", "messageKo", "link", "scheduleAt", "requestId", "confirmCount")) return { ok: false };
+    const isResult = raw.kind === "application_result";
+    if (!only("audience", "channels", "kind", "title", "message", "titleKo", "messageKo", "link", "scheduleAt", "requestId", "confirmCount", ...(isResult ? ["result", "reason"] : []))) return { ok: false };
     const aud = parseAudience(raw.audience);
     if (!aud) return { ok: false };
+    if (isResult) {
+      /* an application result: one campaign, the creators and the text are decided by the website from the result; staff type at most a short reason */
+      if (aud.type !== "campaign" || aud.statuses !== undefined || RESULTS.indexOf(raw.result) === -1) return { ok: false };
+      if (["title", "message", "titleKo", "messageKo", "link", "scheduleAt"].some((k) => raw[k] !== undefined)) return { ok: false };
+      if (raw.reason !== undefined && !text(raw.reason, REASON_MAX)) return { ok: false };
+      body.result = raw.result; if (raw.reason) body.reason = raw.reason;
+    }
     body.audience = aud;
     if (raw.channels !== undefined) {
       if (!isObj(raw.channels) || !keysOk(raw.channels, ["bell", "email"]) || Object.keys(raw.channels).some((k) => typeof raw.channels[k] !== "boolean")) return { ok: false };
       body.channels = { bell: raw.channels.bell, email: raw.channels.email };
     }
     if (raw.kind !== undefined) { if (KINDS.indexOf(raw.kind) === -1) return { ok: false }; body.kind = raw.kind; }
-    if (!parseMessageFields(raw, body)) return { ok: false };
+    if (!isResult && !parseMessageFields(raw, body)) return { ok: false };
     if (raw.scheduleAt !== undefined && raw.scheduleAt !== null && raw.scheduleAt !== "") {
       if (typeof raw.scheduleAt !== "string" || !ISO_ZONE_RE.test(raw.scheduleAt)) return { ok: false };
       body.scheduleAt = raw.scheduleAt;
@@ -78,7 +88,8 @@ function parseNotices(raw) {
     return { ok: true, body };
   }
   if (act === "send-test") {
-    if (!only("title", "message", "titleKo", "messageKo", "link") || !parseMessageFields(raw, body)) return { ok: false };
+    if (!only("title", "message", "titleKo", "messageKo", "link", "kind") || !parseMessageFields(raw, body)) return { ok: false };
+    if (raw.kind !== undefined) { if (KINDS.indexOf(raw.kind) === -1) return { ok: false }; body.kind = raw.kind; }   // the type is derived from the kind by the website; a client "category" is refused above
     return { ok: true, body };
   }
   if (act === "list") {
@@ -149,6 +160,7 @@ function shapeNotices(action) {
     if (action === "preview") {
       const e = isObj(j.email) ? j.email : {}, c = isObj(j.caps) ? j.caps : {};
       Object.assign(out, { audience: pick(j.audience, AUDIENCES, "all_creators"), category: pick(j.category, ["promo", "service"], "promo"), count: count(j.count), staffCount: count(j.staffCount),
+        ...(RESULTS.indexOf(j.result) !== -1 && isObj(j.text) ? { result: j.result, text: { title: one(j.text.title, TITLE_MAX), message: many(j.text.message, BODY_MAX), titleKo: one(j.text.titleKo, TITLE_MAX), messageKo: many(j.text.messageKo, BODY_MAX), link: LINK_RE.test(j.text.link || "") ? j.text.link : "" } } : {}),
         channels: { bell: !!(j.channels && j.channels.bell), email: !!(j.channels && j.channels.email) },
         email: { eligible: count(e.eligible), skippedNoOptIn: count(e.skippedNoOptIn), skippedNoEmail: count(e.skippedNoEmail), mode: pick(e.mode, ["live", "dry-run"], "dry-run"),
           promoAudience: pick(e.promoAudience, ["optin", "all"], "optin"), sendHours: one(e.sendHours, 40) },

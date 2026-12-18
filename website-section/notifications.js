@@ -32,7 +32,7 @@
   /* ---------------------------------------------------------------- words */
   const T = {
     h: ['Notifications', '알림'],
-    sentList: ['Sent', '보낸 알림'], newN: ['New notification', '새 알림 작성'], staffInbox: ['Staff inbox', '스태프 알림함'], rules: ['Reminder rules', '리마인더 규칙'],
+    sentList: ['Sent', '보낸 알림'], newN: ['New notification', '새 알림 작성'], staffInbox: ['Staff inbox', '스태프 알림함'], rules: ['Reminder rules', '리마인더 규칙'], resultN: ['Application results', '지원 결과 알림'],
     lang: ['Language', '언어'],
     filter: ['Filter notifications', '알림 필터'], clear: ['Clear', '초기화'], clearF: ['Clear filters', '필터 초기화'],
     fCamp: ['Campaign: ', '캠페인: '], fAud: ['Audience: ', '대상: '], fCh: ['Channel: ', '채널: '], fDate: ['Date: ', '기간: '], fSt: ['Status: ', '상태: '],
@@ -46,16 +46,16 @@
     noMatch: ['No notifications match these filters', '조건에 맞는 알림이 없습니다'], noMatchHelp: ['Try a wider date range or clear the filters.', '기간을 넓히거나 필터를 초기화해 보세요.'],
     none: ['No notifications sent yet', '아직 보낸 알림이 없습니다'], noneHelp: ['Send a notification to creators about a campaign, or write a reminder for staff.', '캠페인 관련 알림을 크리에이터에게 보내거나 스태프 리마인더를 작성해 보세요.'],
     loading: ['Loading', '불러오는 중입니다'], tryAgain: ['Try again', '다시 시도'],
-    loadErr: ['Could not load the sent list', '보낸 알림 목록을 불러오지 못했습니다'], loadErrHelp: ['Nothing was changed. Nothing is shown, because an empty list or a zero would be wrong.', '변경된 내용은 없습니다. 빈 목록이나 0으로 표시하면 잘못된 정보가 되므로 아무것도 표시하지 않습니다.'],
-    more: ['Older', '이전 알림'], newer: ['Newer', '다음 알림'],
+    loadErr: ['Could not load the sent list', '보낸 알림 목록을 불러오지 못했습니다'], loadErrHelp: ['Nothing was changed. Nothing is shown, because an empty list or a zero would be wrong.', '변경된 내용은 없습니다. 빈 목록이나 0건으로 잘못 보일 수 있어 표시하지 않았습니다. 잠시 후 다시 시도해 주세요.'],
+    more: ['Older', '더 오래된 알림'], newer: ['Newer', '최근 알림'],
     /* compose */
     back: ['All notifications', '전체 알림'], who: ['Who gets it', '받는 대상'], allCreators: ['All creators', '모든 크리에이터'], oneCamp: ['Creators of one campaign', '특정 캠페인의 크리에이터'],
     staffOnly: ['Staff only (internal reminder)', '스태프 전용 (내부 리마인더)'], pickCamp: ['Pick a campaign', '캠페인을 선택해 주세요'], include: ['Include creators who are', '포함할 크리에이터 상태'],
-    st_applied: ['Applied', '지원함'], st_pending: ['Pending', '대기 중'], st_shortlisted: ['Shortlisted', '후보'], st_selected: ['Selected', '선정'], st_approved: ['Approved', '승인'], st_confirmed: ['Confirmed', '확정'], st_done: ['Done', '완료'],
-    kindH: ['What it is', '알림 종류'], k_launch: ['New campaign', '새 캠페인 안내'], k_announcement: ['Announcement', '공지'], k_update: ['Update for creators already on the campaign', '캠페인 참여 크리에이터 안내'],
-    k_launchH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '홍보성 알림으로 발송합니다. 이메일은 새 캠페인 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
+    st_applied: ['Applied', '지원함'], st_pending: ['Pending', '대기 중'], st_shortlisted: ['Shortlisted', '후보'], st_selected: ['Selected', '확정 (선정)'], st_approved: ['Approved', '승인'], st_confirmed: ['Confirmed', '확정'], st_done: ['Done', '완료'],
+    kindH: ['What it is', '알림 종류'], k_launch: ['New campaign', '새 캠페인 안내'], k_announcement: ['Announcement', '공지'], k_application_result: ['Application result', '지원 결과'], k_update: ['Update for creators already on the campaign', '캠페인 참여 크리에이터 안내'],
+    k_launchH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '광고성 알림으로 발송합니다. 이메일은 새 캠페인 소식 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
     k_announcementH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '홍보성 알림으로 발송합니다. 이메일은 새 캠페인 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
-    k_updateH: ['Sent as a service notice to creators who are shortlisted, selected, approved, confirmed or done. One campaign only.', '서비스 알림으로 발송합니다. 후보·선정·승인·확정·완료 상태의 크리에이터에게만, 한 캠페인 대상으로 보냅니다.'],
+    k_updateH: ['Sent as a service notice to creators who are shortlisted, selected, approved, confirmed or done. One campaign only.', '서비스 알림으로 발송합니다. 후보·확정(선정 포함)·승인·완료 상태의 크리에이터에게만 보내며, 캠페인을 하나 선택해야 합니다.'],
     how: ['How it is sent', '발송 채널'], bellOpt: ['On the website (bell)', '웹사이트 알림'], bellHelp: ['Read status is tracked', '읽음 여부가 기록됩니다'], mailOpt: ['By email', '이메일'],
     mailHelp: ['Delivered and failed counts only; opens are not tracked', '전달·실패 건수만 표시하며 열람 여부는 추적하지 않습니다'],
     mailStaff: ['Not available for staff reminders. They appear in the staff inbox.', '스태프 리마인더에는 사용할 수 없습니다. 스태프 알림함에 표시됩니다.'],
@@ -63,43 +63,43 @@
     krHelp: ['Creators see the language of their account. If Korean is empty they see the English text.', '크리에이터에게는 계정 언어로 표시됩니다. 한국어를 비워 두면 영어 문구가 표시됩니다.'],
     addLink: ['Add a link', '링크 추가'], link: ['Link', '링크'], noLink: ['No link', '링크 없음'], lk_campaign: ['This campaign page', '이 캠페인 페이지'], lk_campaigns: ['Campaigns page', '캠페인 목록'], lk_inbox: ['My Page, notifications', '마이페이지 알림함'],
     when: ['When', '발송 시점'], now: ['Send now', '지금 발송'], schedule: ['Schedule', '예약 발송'], dateTime: ['Date and time (Korea time)', '날짜와 시간 (한국 시간)'],
-    send: ['Send', '보내기'], test: ['Send test to me', '나에게 테스트 보내기'], previewH: ['What creators will see', '크리에이터 화면 미리보기'], pvBell: ['Bell', '웹사이트 알림'], pvMail: ['Email', '이메일'],
+    send: ['Send', '보내기'], test: ['Send test to me', '나에게 테스트 메일 보내기'], previewH: ['What creators will see', '크리에이터 화면 미리보기'], pvBell: ['Bell', '웹사이트 알림'], pvMail: ['Email', '이메일'],
     pvBellNote: ['Shown as the newest item in the bell panel and in the inbox on My Page.', '알림 종 패널과 마이페이지 알림함 맨 위에 표시됩니다.'],
-    pvMailNote: ['Layout is indicative. The footer text is the real one.', '레이아웃은 예시입니다. 하단 안내 문구는 실제 문구입니다.'],
+    pvMailNote: ['Layout and footer text are indicative. The email that is sent may differ.', '레이아웃과 하단 안내 문구는 예시입니다. 실제 발송되는 이메일과 다를 수 있습니다.'],
     pvMailOff: ['Email is off. Turn it on under "How it is sent" to send this.', '이메일이 꺼져 있습니다. "발송 채널"에서 켜면 이메일도 보낼 수 있습니다.'],
-    ftPromo: ['You received this message because you have a Vively creator account. You can unsubscribe at any time.', 'Vively 크리에이터 계정이 있어 보내드리는 메일이에요. 언제든 수신을 해지하실 수 있어요.'],
-    ftService: ['You received this because of your activity on Vively.', 'Vively에서의 활동과 관련해 보내드리는 메일이에요.'],
+    ftPromo: ['You received this message because you have a Vively creator account. You can unsubscribe at any time.', 'Vively 크리에이터 계정으로 가입하신 분께 보내는 광고성 메일이에요. 더 이상 받고 싶지 않으시면 아래 \'수신거부\'를 눌러 주세요.'],
+    ftService: ['You received this because of your activity on Vively.', 'Vively 활동과 관련해 보내드리는 메일이에요.'],
     openIn: ['Open in Vively', 'Vively에서 보기'], yourTitle: ['Your title appears here', '제목이 여기에 표시됩니다'], yourMsg: ['Your message appears here', '내용이 여기에 표시됩니다'], justNow: ['Just now', '방금'],
     errsHead: ['These need attention before sending:', '발송 전에 확인이 필요한 항목이 있습니다:'],
     eEnT: ['Add an English title', '영어 제목을 입력해 주세요'], eEnB: ['Add an English message', '영어 내용을 입력해 주세요'], eKoBoth: ['Korean needs both a title and a message, or neither', '한국어는 제목과 내용을 모두 입력하거나 모두 비워 주세요'],
     eCamp: ['Pick a campaign', '캠페인을 선택해 주세요'], eStat: ['Pick at least one creator status', '포함할 크리에이터 상태를 하나 이상 선택해 주세요'], eCh: ['Turn on at least one channel', '발송 채널을 하나 이상 켜 주세요'],
-    eAt: ['Pick a date and time, or choose Send now', '날짜와 시간을 지정하거나 "지금 발송"을 선택해 주세요'], eUpdate: ['An update goes to one campaign', '캠페인 참여 크리에이터 안내는 한 캠페인에만 보낼 수 있습니다'],
+    eAt: ['Pick a date and time, or choose Send now', '날짜와 시간을 지정하거나 "지금 발송"을 선택해 주세요'], eUpdate: ['An update goes to one campaign', '캠페인 참여 크리에이터 안내는 캠페인을 하나 선택해야 보낼 수 있습니다'],
     checking: ['Checking the audience', '대상 인원을 확인하는 중입니다'],
     confirmH: ['Send to {who}?', '{who}에게 보내시겠습니까?'], peopleN: ['{n} creators', '크리에이터 {n}명'], staffN: ['staff', '스태프'],
     cAud: ['Audience', '대상'], cType: ['Type', '종류'], cChannel: ['Channel', '발송 채널'], cEmail: ['Email', '이메일'], cWhen: ['When', '발송 시점'], cLang: ['Languages', '언어'], cNow: ['Now', '지금'],
-    typePromo: ['Promotional', '홍보성'], typeService: ['Service', '서비스'],
+    typePromo: ['Promotional', '광고성'], typeService: ['Service', '서비스'],
     emailLive: ['{n} will be emailed. {a} skipped (no email consent), {b} skipped (no email address). Emails cannot be recalled once sent.', '{n}명에게 이메일을 보냅니다. 이메일 수신에 동의하지 않아 {a}명, 이메일 주소가 없어 {b}명은 제외됩니다. 발송한 이메일은 취소할 수 없습니다.'],
     emailDry: ['Email is in test mode: no email will be sent, only the website notification.', '이메일은 테스트 모드입니다. 이메일은 발송되지 않고 웹사이트 알림만 전달됩니다.'],
     emailNone: ['Not emailed. Read status will be tracked.', '이메일은 발송되지 않으며 읽음 상태가 기록됩니다.'],
     langBoth: ['English + Korean', '영어 + 한국어'], langEn: ['English only. Korean-speaking creators will see English.', '영어만 입력됨. 한국어를 쓰는 크리에이터에게도 영어로 표시됩니다.'],
-    sendTo: ['Send to {n}', '{n}명에게 보내기'], keep: ['Keep editing', '계속 수정하기'], cancel: ['Cancel', '취소'],
-    capWide: ['Limit: {max} notifications to all creators a day (used today: {used}) and {mail} email per creator a day.', '한도: 전체 크리에이터 대상 알림 하루 {max}건(오늘 사용: {max}건 중 {used}건), 이메일은 크리에이터당 하루 {mail}건.'],
+    sendTo: ['Send to {n}', '{n}명에게 보내기'], keep: ['Keep editing', '계속 수정하기'], keepSched: ['Keep it scheduled', '닫기'], cancel: ['Cancel', '취소'],
+    capWide: ['Limit: {max} notifications to all creators a day (used today: {used}) and {mail} email per creator a day.', '한도: 전체 크리에이터 대상 알림 하루 {max}건 (오늘 사용: {max}건 중 {used}건), 이메일은 크리에이터당 하루 {mail}건.'],
     capStaff: ['Staff reminders are not counted against creator limits.', '스태프 리마인더는 크리에이터 발송 한도에 포함되지 않습니다.'],
     capWould: ['The daily limit for all-creator notifications is used up. Choose a campaign instead, or schedule it for another day.', '전체 크리에이터 대상 알림의 하루 한도를 모두 사용했습니다. 특정 캠페인을 선택하거나 다른 날로 예약해 주세요.'],
     sentOk: ['Sent to {who}. Website notifications: {bell}. Emails queued: {mail}.', '{who}에게 발송했습니다. 웹사이트 알림 {bell}건, 이메일 대기 {mail}건.'],
     sentDup: ['This was already sent (same request). Nothing was sent twice.', '이미 발송된 요청입니다. 중복 발송되지 않았습니다.'],
     schedOk: ['Scheduled for {at} to {who}. You can cancel it from the sent list until then.', '{who}에게 {at}에 발송하도록 예약했습니다. 그 전에는 보낸 알림 목록에서 취소할 수 있습니다.'],
-    viewRead: ['View read status', '읽음 상태 보기'], sendFail: ['Not sent: ', '발송하지 못했습니다: '],
+    viewRead: ['View read status', '읽음 상태 보기'], sendFail: ['Not sent: ', '발송하지 못했습니다. 잠시 후 다시 시도해 주세요.'],
     testOk: ['Test email sent to your own address. Check your inbox.', '내 이메일 주소로 테스트 메일을 보냈습니다. 받은 편지함을 확인해 주세요.'],
-    testFail: ['The test email was not sent ({r}). Nothing else was sent.', '테스트 메일을 보내지 못했습니다({r}). 다른 곳에는 발송되지 않았습니다.'],
+    testFail: ['The test email was not sent ({r}). Nothing else was sent.', '테스트 메일을 보내지 못했습니다. (사유: {r}) 다른 곳에는 발송되지 않았습니다.'],
     testNeed: ['Add an English title and message first', '먼저 영어 제목과 내용을 입력해 주세요'],
-    noDraft: ['Drafts are not saved. Nothing is stored until you send.', '임시 저장은 지원하지 않습니다. 발송하기 전에는 아무것도 저장되지 않습니다.'],
+    noDraft: ['Drafts are not saved. Nothing is stored until you send.', '임시 저장 기능은 없습니다. 발송하기 전에는 아무것도 저장되지 않습니다.'],
     /* staff item form */
     staffNew: ['New staff reminder', '스태프 리마인더 작성'], due: ['Due date (optional)', '기한 (선택)'], createStaff: ['Add to staff inbox', '스태프 알림함에 추가'], staffAdded: ['Added to the staff inbox', '스태프 알림함에 추가했습니다'],
     /* detail */
     delivered: ['Delivered', '전달'], read: ['Read', '읽음'], unread: ['Unread', '안 읽음'], failed: ['Failed', '실패'], skipped: ['Skipped', '제외'], queued: ['Waiting to send', '발송 대기'],
     tabBell: ['Website (bell)', '웹사이트 알림'], tabMail: ['Email', '이메일'],
-    readHelp: ['Read means the signed-in creator opened the notification from the bell or the inbox. Creators are counted, not named.', '로그인한 크리에이터가 알림 종이나 알림함에서 해당 알림을 연 경우 읽음으로 집계됩니다. 크리에이터는 인원수만 표시하고 이름은 표시하지 않습니다.'],
+    readHelp: ['Read means the signed-in creator opened the notification from the bell or the inbox. Creators are counted, not named.', '로그인한 크리에이터가 알림 종이나 알림함에서 해당 알림을 연 경우 읽음으로 집계됩니다. 크리에이터 이름은 표시되지 않고 인원수만 집계됩니다.'],
     noBell: ['This notification was not sent to the website bell, so there is no read status.', '이 알림은 웹사이트 알림으로 보내지 않아 읽음 상태가 없습니다.'],
     noMail: ['This notification was not sent by email.', '이 알림은 이메일로 보내지 않았습니다.'],
     mailDryNote: ['Email was in test mode when this was sent: no emails went out.', '발송 당시 이메일은 테스트 모드였습니다. 이메일은 발송되지 않았습니다.'],
@@ -114,15 +114,24 @@
     sOpen: ['Open', '진행 중'], sDone: ['Done', '완료'], markAllRead: ['Mark all read', '모두 읽음 처리'], nothing: ['Nothing here', '표시할 항목이 없습니다'], nothingHelp: ['No reminders match this view.', '이 보기에 해당하는 리마인더가 없습니다.'],
     emptyStaff: ['No staff reminders', '스태프 리마인더가 없습니다'], emptyStaffHelp: ['Reminders written for staff appear here, and every staff member sees the same list.', '스태프용으로 작성한 리마인더가 여기에 표시되며 모든 스태프에게 같은 목록이 보입니다.'],
     createdBy: ['Created by ', '작성: '], doneBy: ['Done by ', '완료: '], markDone: ['Done', '완료'], reopened: ['Reopened', '다시 열었습니다'], markedDone: ['Marked done · by {who}', '완료 처리했습니다 · 처리자: {who}'], you: ['you', '본인'],
-    markRead: ['Mark read', '읽음 처리'], whoUnread: ['Who has not read it', '아직 읽지 않은 스태프'], allRead: ['Everyone has read it', '모든 스태프가 읽었습니다'], unreadStaff: ['Not read yet: ', '안 읽음: '],
+    markRead: ['Mark read', '읽음 처리'], whoUnread: ['Who has not read it', '안 읽은 스태프'], allRead: ['Everyone has read it', '모든 스태프가 읽었습니다'], unreadStaff: ['Not read yet: ', '안 읽음: '],
     unreadAria: ['Unread. ', '안 읽음. '], dueOn: ['Due ', '기한 '], allMarked: ['All marked read', '모두 읽음 처리했습니다'],
     /* rules */
-    rulesLead: ['These reminders are sent by the website on its own, once a day, to the creators concerned. They are fixed: changing them needs a code change.', '이 리마인더는 웹사이트가 하루에 한 번 자동으로, 해당 크리에이터에게만 보냅니다. 규칙은 고정되어 있으며 변경하려면 코드 수정이 필요합니다.'],
+    rulesLead: ['These reminders are sent by the website on its own, once a day, to the creators concerned. They are fixed: changing them needs a code change.', '이 리마인더는 웹사이트가 하루에 한 번 자동으로, 해당 크리에이터에게만 보냅니다. 규칙은 고정되어 있으며 변경하려면 개발 작업이 필요합니다.'],
     rWhen: ['When', '시점'], rWho: ['Who gets it', '받는 대상'], rBell: ['Website bell', '웹사이트 알림'], rMail: ['Email', '이메일'], yes: ['Yes', '예'], no: ['No', '아니요'],
     rV3: ['3 days before the visit', '방문 3일 전'], rV2: ['2 days before the visit', '방문 2일 전'], rV1: ['1 day before the visit', '방문 1일 전'], rU7: ['7 days before the content upload date', '콘텐츠 업로드 기한 7일 전'],
-    rVWho: ['Creators with an approved application and a visit date', '승인된 지원자 중 방문 일자가 있는 크리에이터'], rUWho: ['Creators with an approved or confirmed application', '승인 또는 확정된 지원자'],
+    rVWho: ['Creators with an approved application and a visit date', '승인된 지원자 중 방문 일정이 있는 크리에이터'], rUWho: ['Creators with an approved or confirmed application', '승인 또는 확정된 지원자'],
     rV1Mail: ['No: the visit already has its own 24-hour reminder email', '아니요: 방문 24시간 전 안내 이메일이 이미 있습니다'],
     rNotes: ['Reminders are service notices: they go only to the creators concerned. Email is sent between 08:00 and 20:59 Korea time, at most 1 email per creator per day, and only when email sending is switched on at the website.', '리마인더는 서비스 알림이며 해당 크리에이터에게만 보냅니다. 이메일은 한국 시간 08:00~20:59에만 발송하고, 크리에이터당 하루 최대 1건이며, 웹사이트에서 이메일 발송이 켜져 있을 때만 보냅니다.'],
+    /* application results (staff-triggered; the text is fixed by the website) */
+    resH: ['Notify creators of an application result', '지원 결과 알림 보내기'],
+    resLead: ['This is sent by you, per campaign. It is never automatic. It is a service notice about the creator\'s own application, so the email goes to the creators concerned without an opt-in. Each creator gets it once per campaign and result.', '이 알림은 담당자가 캠페인별로 직접 보냅니다. 자동으로 발송되지 않습니다. 크리에이터 본인의 지원 결과에 대한 서비스 알림이므로, 해당 크리에이터에게는 수신 동의 없이 이메일도 발송됩니다. 캠페인과 결과별로 크리에이터당 한 번만 발송됩니다.'],
+    resSel: ['Notify confirmed (확정)', '확정 안내 보내기'], resNot: ['Notify not selected', '미선정 안내 보내기'],
+    resWho: ['Goes to', '받는 대상'], resSelWho: ['Creators of this campaign whose status is selected or confirmed (확정)', '이 캠페인에서 선정 또는 확정 상태인 크리에이터'], resNotWho: ['Creators of this campaign whose application was not accepted (status rejected)', '이 캠페인에서 지원이 채택되지 않은(거절 상태) 크리에이터'],
+    resReason: ['Note to creators (optional, up to 80 characters)', '크리에이터에게 전할 메모 (선택, 80자 이내)'], resReasonH: ['No reason for the decision is given unless you type one here.', '여기에 입력하지 않으면 결정 이유는 안내하지 않습니다.'],
+    resPreview: ['Preview and send', '미리 보기 후 발송'], resEn: ['English', '영어'], resKo: ['Korean', '한국어'],
+    resNobody: ['Nobody is left to notify for this campaign and result (everyone concerned was already notified, or there is nobody with that status).', '이 캠페인과 결과에 알릴 대상이 없습니다. 해당하는 크리에이터가 없거나 이미 모두에게 알렸습니다.'],
+    resEmailNote: ['Also send by email', '이메일로도 보내기'], resPick: ['Pick a campaign', '캠페인을 선택해 주세요'],
     /* errors */
     needSample: ['Sample mode has no notifications. They need the real website connection.', '샘플 모드에서는 알림을 사용할 수 없습니다. 실제 웹사이트 연결이 필요합니다.']
   };
@@ -150,7 +159,10 @@
   function atToIso(v) { return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? v + ':00+09:00' : ''; }
   const channelKey = (c) => (c && c.bell && c.email ? 'c_both' : c && c.email ? 'c_email' : 'c_bell');
   const audKey = (a) => (a === 'campaign' ? 'a_campaign' : a === 'staff' ? 'a_staff' : 'a_all');
-  const typeKey = (kind) => (kind === 'update' ? 'typeService' : 'typePromo');
+  const dueFmt = (d) => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(d || '')); return U.lang === 'ko' && m ? `${Number(m[1])}월 ${Number(m[2])}일` : String(d || ''); };
+  // Korean shows one fixed sentence (the website's error texts are English); English adds the website's reason
+  const sendFailMsg = (err) => (U.lang === 'ko' ? tr('sendFail') : tr('sendFail') + (err || ''));
+  const typeKey = (kind) => (kind === 'update' || kind === 'application_result' ? 'typeService' : 'typePromo');
 
   /* the form -> the message the website gets (the type is never sent: the website derives it from the kind) */
   function buildBody(f, extra) {
@@ -202,7 +214,7 @@
   const num = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : '-');
   const link = (href, text, cls) => `<a class="${cls || 'wb-btn ghost'}" href="${href}">${esc(text)}</a>`;
   function nav(tab) {
-    const items = [['', 'sentList', '#/website/notifications'], ['new', 'newN', '#/website/notifications/new'], ['staff', 'staffInbox', '#/website/notifications/staff'], ['rules', 'rules', '#/website/notifications/rules']];
+    const items = [['', 'sentList', '#/website/notifications'], ['new', 'newN', '#/website/notifications/new'], ['result', 'resultN', '#/website/notifications/result'], ['staff', 'staffInbox', '#/website/notifications/staff'], ['rules', 'rules', '#/website/notifications/rules']];
     const cur = !tab ? '' : /^n-/.test(tab) ? '' : tab;
     return `<div class="wn-nav"><nav aria-label="${esc(tr('h'))}">${items.map(([t, k, h]) => `<a href="${h}"${t === cur ? ' aria-current="page"' : ''}>${esc(tr(k))}</a>`).join('')}</nav>
       <div class="wn-lang" role="group" aria-label="${esc(tr('lang'))}"><button type="button" data-wn="lang" data-l="en" aria-pressed="${U.lang === 'en'}">EN</button><button type="button" data-wn="lang" data-l="ko" aria-pressed="${U.lang === 'ko'}" lang="ko">한국어</button></div></div>`;
@@ -409,20 +421,20 @@
     try {
       if (f.aud === 'staff') {
         const r = await post('notices', Object.assign({ action: 'staff-create', title: f.en.t.trim() }, f.en.b.trim() ? { message: f.en.b.trim() } : {}, ID_RE.test(f.camp) ? { campaignId: f.camp } : {}, f.dueDate ? { dueDate: f.dueDate } : {}));
-        if (!r.ok) { showErrors(view, [[ 'eEnT', 'm-title' ]]); view.querySelector('#wn-errs').innerHTML = `<div>${esc(tr('sendFail') + (r.error || ''))}</div>`; return; }
+        if (!r.ok) { showErrors(view, [[ 'eEnT', 'm-title' ]]); view.querySelector('#wn-errs').innerHTML = `<div>${esc(sendFailMsg(r.error))}</div>`; return; }
         ok.hidden = false; ok.innerHTML = `${esc(tr('staffAdded'))}. ${link('#/website/notifications/staff', tr('staffInbox'), 'wn-a')}`; say(view, tr('staffAdded'));
         U.form = newForm(); return;
       }
       view.querySelector('#wn-caps').textContent = tr('checking');
       const pv = await post('notices', buildBody(f, { action: 'preview' }));
-      if (!pv.ok) { view.querySelector('#wn-caps').textContent = ''; const box = view.querySelector('#wn-errs'); box.hidden = false; box.textContent = tr('sendFail') + (pv.error || ''); box.focus(); return; }
+      if (!pv.ok) { view.querySelector('#wn-caps').textContent = ''; const box = view.querySelector('#wn-errs'); box.hidden = false; box.textContent = sendFailMsg(pv.error); box.focus(); return; }
       view.querySelector('#wn-caps').textContent = capsText(pv);
       if (pv.caps.wouldExceed && f.when === 'now') { const box = view.querySelector('#wn-errs'); box.hidden = false; box.textContent = tr('capWould'); box.focus(); return; }
       const who = tr('peopleN', { n: num(pv.count) });
       const em = f.email ? (pv.email.mode === 'live' ? tr('emailLive', { n: pv.email.eligible, a: pv.email.skippedNoOptIn, b: pv.email.skippedNoEmail }) : tr('emailDry')) : tr('emailNone');
       confirmDialog(view, {
         title: tr('confirmH', { who }),
-        lines: [[tr('cAud'), (f.aud === 'campaign' ? campTitle(f.camp) : tr('allCreators')) + ' · ' + num(pv.count)], [tr('cType'), tr(pv.category === 'service' ? 'typeService' : 'typePromo')],
+        lines: [[tr('cAud'), (f.aud === 'campaign' ? campTitle(f.camp) : tr('allCreators')) + ' · ' + (U.lang === 'ko' ? num(pv.count) + '명' : num(pv.count))], [tr('cType'), tr(pv.category === 'service' ? 'typeService' : 'typePromo')],
           [tr('cChannel'), tr(channelKey({ bell: f.bell, email: f.email }))], ['', em],
           [tr('cWhen'), f.when === 'later' ? fmtAt(atToIso(f.at)) : tr('cNow')], [tr('cLang'), f.ko.t.trim() ? tr('langBoth') : tr('langEn')]],
         yes: tr('sendTo', { n: who }), no: tr('keep'),
@@ -431,7 +443,7 @@
           const r = await post('notices', buildBody(f, { action: 'send', requestId: requestId(), confirmCount: pv.count }));
           btn.disabled = false;
           const box = view.querySelector('#wn-errs');
-          if (!r.ok) { box.hidden = false; box.textContent = tr('sendFail') + (r.error || ''); box.focus(); return; }
+          if (!r.ok) { box.hidden = false; box.textContent = sendFailMsg(r.error); box.focus(); return; }
           box.hidden = true; ok.hidden = false;
           const text = r.duplicate ? tr('sentDup') : r.state === 'scheduled' ? tr('schedOk', { at: fmtAt(r.scheduledFor), who }) : tr('sentOk', { who, bell: num(r.bell), mail: num(r.emailQueued) });
           ok.innerHTML = `${esc(text)} ${r.noticeId ? link('#/website/notifications/n-' + r.noticeId, tr('viewRead'), 'wn-a') : ''}`;
@@ -446,7 +458,7 @@
     const f = U.form;
     if (!f.en.t.trim() || !f.en.b.trim()) return say(view, tr('testNeed')), showErrors(view, [!f.en.t.trim() ? ['eEnT', 'm-title'] : ['eEnB', 'm-body']]);
     const b = buildBody(f, { action: 'send-test' });
-    const r = await post('notices', { action: 'send-test', title: b.title, message: b.message, titleKo: b.titleKo, messageKo: b.messageKo, link: b.link });
+    const r = await post('notices', { action: 'send-test', title: b.title, message: b.message, titleKo: b.titleKo, messageKo: b.messageKo, link: b.link, kind: f.kind });
     const ok = view.querySelector('#wn-ok'); ok.hidden = false;
     ok.textContent = r.ok && r.sent ? tr('testOk') : tr('testFail', { r: r.ok ? r.reason || 'error' : r.error || 'error' });
     say(view, ok.textContent);
@@ -470,7 +482,7 @@
       const items = res.items.map((x) => `<li class="${x.read ? '' : 'unread '}${x.done ? 'done' : ''}" data-id="${esc(x.id)}"><label class="wn-ck"><input type="checkbox" data-wn="done" data-id="${esc(x.id)}"${x.done ? ' checked' : ''} aria-label="${esc(tr('markDone') + ': ' + x.title)}"></label>
         <div class="wn-tx"><span class="wn-ti">${x.read ? '' : `<span class="sr-only">${esc(tr('unreadAria'))}</span>`}<i class="wn-ud${x.read ? ' off' : ''}" aria-hidden="true"></i>${esc(x.title)}</span>
           ${x.message ? `<span class="wn-bd">${esc(x.message)}</span>` : ''}
-          <span class="wn-mt">${esc([x.campaignId ? campTitle(x.campaignId) : '', tr('createdBy') + x.createdBy + ' (' + fmtShort(x.createdAt) + ')', x.dueDate ? tr('dueOn') + x.dueDate : ''].filter(Boolean).join(' · '))}</span>
+          <span class="wn-mt">${esc([x.campaignId ? campTitle(x.campaignId) : '', tr('createdBy') + x.createdBy + ' (' + fmtShort(x.createdAt) + ')', x.dueDate ? tr('dueOn') + dueFmt(x.dueDate) : ''].filter(Boolean).join(' · '))}</span>
           ${x.done ? `<span class="wn-dn">${esc(tr('doneBy') + (x.doneBy || '-') + ' (' + fmtShort(x.doneAt) + ')')}</span>` : ''}
           <span class="wn-rowacts">${x.read ? '' : `<button type="button" class="wb-btn xs" data-wn="markread" data-id="${esc(x.id)}">${esc(tr('markRead'))}</button>`}<button type="button" class="wb-btn xs" data-wn="readers" data-id="${esc(x.id)}">${esc(tr('whoUnread'))}</button></span>
           <span class="wn-readers" data-for="${esc(x.id)}" hidden></span></div></li>`).join('');
@@ -498,8 +510,8 @@
     if (wrap._wired) return;
     wrap._wired = true;
     const cur = () => wrap._wn;
-    const again = () => { const { mine, ctx } = cur(); if (ctx.staff) return renderStaff(view, mine); if (ctx.id) return renderDetail(view, mine, ctx.id); return renderList(view, mine, ctx.page || 1); };
-    const rerender = () => (cur().ctx.compose ? paintCompose(view, cur().mine) : again());
+    const again = () => { const { mine, ctx } = cur(); if (ctx.result) return paintResult(view, mine); if (ctx.staff) return renderStaff(view, mine); if (ctx.id) return renderDetail(view, mine, ctx.id); return renderList(view, mine, ctx.page || 1); };
+    const rerender = () => (cur().ctx.result ? paintResult(view, cur().mine) : cur().ctx.compose ? paintCompose(view, cur().mine) : again());
     const F = () => U.form;
     wrap.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-wn]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT' || b.tagName === 'TEXTAREA') return;
@@ -510,9 +522,9 @@
       if (a === 'page') return renderList(view, mine, Number(b.dataset.p) || 1);
       if (a === 'dtab') return renderDetail(view, mine, ctx.id, b.dataset.t);
       if (a === 'cancel-notice') {
-        return confirmDialog(view, { title: tr('cancelAsk'), lines: [], yes: tr('cancelN'), no: tr('keep'), onYes: async () => {
+        return confirmDialog(view, { title: tr('cancelAsk'), lines: [], yes: tr('cancelN'), no: tr('keepSched'), onYes: async () => {
           const r = await post('notices', { action: 'cancel', noticeId: b.dataset.id });
-          if (!r.ok) return say(view, tr('sendFail') + (r.error || ''));
+          if (!r.ok) return say(view, sendFailMsg(r.error));
           say(view, tr('cancelled')); renderDetail(view, mine, ctx.id);
         } });
       }
@@ -563,18 +575,74 @@
   }
 
   /* ---------------------------------------------------------------- entry */
+  /* ---- application results: pick campaign + result, see the exact text and the count, then confirm ---- */
+  const resState = () => (U.res = U.res || { camp: '', result: 'not_selected', reason: '', email: true });
+  async function renderResult(view, mine) {
+    view.innerHTML = frame('result', `<h2>${esc(tr('resH'))}</h2>${skel()}`);
+    await campaignList();
+    if (!view.isConnected || K.S.seq !== mine) return;
+    paintResult(view, mine);
+  }
+  function paintResult(view, mine) {
+    const s = resState(), wrap = view.querySelector('.wn');
+    const rad = (v, label) => `<label class="wn-rr"><input type="radio" name="res" value="${v}"${s.result === v ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+    wrap.innerHTML = nav('result') + '<div class="wn-live sr-only" role="status" aria-live="polite"></div>' + `<h2>${esc(tr('resH'))}</h2><p class="wn-help">${esc(tr('resLead'))}</p>
+      <div class="wn-field"><label for="r-camp">${esc(tr('campaign'))}</label><select class="wn-fl on" id="r-camp"><option value="">${esc(tr('resPick'))}</option>${optionsHtml((U.campaigns || []).map((c) => [c.id, c.title]), s.camp)}</select></div>
+      <fieldset class="wn-fs"><legend>${esc(tr('cType'))}</legend>${rad('not_selected', tr('resNot'))}${rad('selected', tr('resSel'))}</fieldset>
+      <p class="wn-help"><b>${esc(tr('resWho'))}:</b> ${esc(tr(s.result === 'selected' ? 'resSelWho' : 'resNotWho'))}</p>
+      <div class="wn-field"><label for="r-reason">${esc(tr('resReason'))}</label><input type="text" id="r-reason" maxlength="80" value="${esc(s.reason)}" autocomplete="off"><p class="wn-help">${esc(tr('resReasonH'))}</p></div>
+      <label class="wn-rr"><input type="checkbox" id="r-email"${s.email ? ' checked' : ''}><span>${esc(tr('resEmailNote'))}</span></label>
+      <div class="wb-note bad" id="r-err" role="alert" tabindex="-1" hidden></div><div class="wb-note" id="r-ok" role="status" hidden></div>
+      <p><button type="button" class="wb-btn primary" id="r-go">${esc(tr('resPreview'))}</button></p>`;
+    wire(view, mine, { result: true });
+    const err = (m) => { const b = wrap.querySelector('#r-err'); b.hidden = !m; b.textContent = m || ''; if (m) b.focus(); };
+    wrap.querySelector('#r-camp').addEventListener('change', (e) => { s.camp = e.target.value; });
+    wrap.querySelectorAll('input[name=res]').forEach((i) => i.addEventListener('change', (e) => { s.result = e.target.value; paintResult(view, mine); }));
+    wrap.querySelector('#r-reason').addEventListener('input', (e) => { s.reason = e.target.value.slice(0, 80); });
+    wrap.querySelector('#r-email').addEventListener('change', (e) => { s.email = e.target.checked; });
+    wrap.querySelector('#r-go').addEventListener('click', async () => {
+      if (!ID_RE.test(s.camp)) return err(tr('resPick'));
+      err('');
+      const body = { kind: 'application_result', result: s.result, audience: { type: 'campaign', campaignId: s.camp }, channels: { bell: true, email: s.email }, reason: s.reason.trim() || undefined };
+      const btn = wrap.querySelector('#r-go'); btn.disabled = true;
+      try {
+        const pv = await post('notices', Object.assign({ action: 'preview' }, body));
+        if (!pv.ok) return err(sendFailMsg(pv.error));
+        if (!pv.count) return err(tr('resNobody'));
+        const who = tr('peopleN', { n: num(pv.count) });
+        const em = s.email ? (pv.email.mode === 'live' ? tr('emailLive', { n: pv.email.eligible, a: pv.email.skippedNoOptIn, b: pv.email.skippedNoEmail }) : tr('emailDry')) : tr('emailNone');
+        const t = pv.text || {};
+        confirmDialog(view, {
+          title: tr('confirmH', { who }),
+          lines: [[tr('cAud'), campTitle(s.camp) + ' · ' + (U.lang === 'ko' ? num(pv.count) + '명' : num(pv.count))], [tr('cType'), tr('typeService')], [tr('cChannel'), tr(channelKey({ bell: true, email: s.email }))], ['', em],
+            [tr('resEn'), (t.title || '') + ' / ' + (t.message || '')], [tr('resKo'), (t.titleKo || '') + ' / ' + (t.messageKo || '')]],
+          yes: tr('sendTo', { n: who }), no: tr('keep'),
+          onYes: async () => {
+            const r = await post('notices', Object.assign({ action: 'send', requestId: requestId(), confirmCount: pv.count }, body));
+            if (!r.ok) return err(sendFailMsg(r.error));
+            const ok = wrap.querySelector('#r-ok'); ok.hidden = false;
+            const msg = r.duplicate ? tr('sentDup') : tr('sentOk', { who, bell: num(r.bell), mail: num(r.emailQueued) });
+            ok.innerHTML = `${esc(msg)} ${r.noticeId ? link('#/website/notifications/n-' + r.noticeId, tr('viewRead'), 'wn-a') : ''}`;
+            say(view, msg);
+          }
+        });
+      } finally { if (view.isConnected) btn.disabled = false; }
+    });
+  }
+
   function render(view, tab) {
     const mine = K.S.seq;
     if (!tab) return renderList(view, mine, 1);
     if (tab === 'new') return renderCompose(view, mine, false);
     if (tab === 'staff') return renderStaff(view, mine);
     if (tab === 'rules') return renderRules(view);
+    if (tab === 'result') return renderResult(view, mine);
     const m = /^n-([a-f0-9]{24})$/.exec(tab);
     if (m) return renderDetail(view, mine, m[1]);
     return renderList(view, mine, 1);
   }
 
-  const api = { render, _t: { T, tr, fmtAt, fmtShort, atToIso, buildBody, validate, newForm, requestId, matches, channelKey, audKey, typeKey, readCell, statusCell, listRows, composeHtml, previewHtml, setLang: (l) => { U.lang = l; }, state: U } };
+  const api = { render, _t: { sendFailMsg, dueFmt, T, tr, fmtAt, fmtShort, atToIso, buildBody, validate, newForm, requestId, matches, channelKey, audKey, typeKey, readCell, statusCell, listRows, composeHtml, previewHtml, setLang: (l) => { U.lang = l; }, state: U } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteNotifications = api;
 })(typeof window !== 'undefined' ? window : globalThis);
