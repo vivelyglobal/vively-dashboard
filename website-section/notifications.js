@@ -51,7 +51,7 @@
     /* compose */
     back: ['All notifications', '전체 알림'], who: ['Who gets it', '받는 대상'], allCreators: ['All creators', '모든 크리에이터'], oneCamp: ['Creators of one campaign', '특정 캠페인의 크리에이터'],
     staffOnly: ['Staff only (internal reminder)', '스태프 전용 (내부 리마인더)'], pickCamp: ['Pick a campaign', '캠페인을 선택해 주세요'], include: ['Include creators who are', '포함할 크리에이터 상태'],
-    st_applied: ['Applied', '지원함'], st_pending: ['Pending', '대기 중'], st_shortlisted: ['Shortlisted', '후보'], st_selected: ['Selected', '확정'], st_approved: ['Approved', '확정'], st_confirmed: ['Confirmed', '확정'], st_done: ['Done', '완료'],
+    st_applied: ['Applied', '지원함'], st_pending: ['Pending', '대기 중'], st_shortlisted: ['Shortlisted', '후보'], st_selected: ['Selected', '확정'], st_approved: ['Approved', '확정'], st_confirmed: ['Confirmed', '확정'], st_done: ['Done', '완료'], st_rejected: ['Not selected', '미선정'],
     kindH: ['What it is', '알림 종류'], k_launch: ['New campaign', '새 캠페인 안내'], k_announcement: ['Announcement', '공지'], k_application_result: ['Application result', '지원 결과'], k_update: ['Update for creators already on the campaign', '캠페인 참여 크리에이터 안내'],
     k_launchH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '광고성 알림으로 발송합니다. 이메일은 새 캠페인 소식 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
     k_announcementH: ['Sent as a promotional notice. Email goes only to creators who agreed to email about new campaigns.', '광고성 알림으로 발송합니다. 이메일은 새 캠페인 소식 이메일 수신에 동의한 크리에이터에게만 보냅니다.'],
@@ -127,11 +127,11 @@
     resH: ['Notify creators of an application result', '지원 결과 알림 보내기'],
     resLead: ['This is sent by you, per campaign. It is never automatic. It is a service notice about the creator\'s own application, so the email goes to the creators concerned without an opt-in. Each creator gets it once per campaign and result.', '이 알림은 담당자가 캠페인별로 직접 보냅니다. 자동으로 발송되지 않습니다. 크리에이터 본인의 지원 결과에 대한 서비스 알림이므로, 해당 크리에이터에게는 수신 동의 없이 이메일도 발송됩니다. 캠페인과 결과별로 크리에이터당 한 번만 발송됩니다.'],
     resSel: ['Notify confirmed (확정)', '확정 안내 보내기'], resNot: ['Notify not selected', '미선정 안내 보내기'],
-    resWho: ['Goes to', '받는 대상'], resSelWho: ['Creators of this campaign whose status is selected or confirmed (확정)', '이 캠페인에서 확정 상태인 크리에이터'], resNotWho: ['Creators of this campaign whose application was not accepted (status rejected)', '이 캠페인에서 미선정 상태인 크리에이터'],
+    resWho: ['Goes to', '받는 대상'], resSelWho: ['Creators of this campaign whose status is confirmed (확정) only. Earlier steps (applied, shortlisted, selected, approved) are never told', '이 캠페인에서 확정 상태인 크리에이터만 (이전 단계는 대상이 아닙니다)'], resNotWho: ['Creators of this campaign whose application was not accepted (status rejected)', '이 캠페인에서 미선정 상태인 크리에이터'],
     resReason: ['Note to creators (optional, up to 80 characters)', '크리에이터에게 전할 메시지 (선택, 80자 이내). 정중한 해요체로 써 주세요.'], resReasonH: ['No reason for the decision is given unless you type one here.', '여기에 입력하지 않으면 결정 이유는 안내하지 않습니다.'],
     resPreview: ['Preview and send', '미리 보기 후 발송'], resEn: ['English', '영어'], resKo: ['Korean', '한국어'],
     resNobody: ['Nobody is left to notify for this campaign and result (everyone concerned was already notified, or there is nobody with that status).', '이 캠페인과 결과에 알릴 대상이 없습니다. 해당하는 크리에이터가 없거나 이미 모두에게 알렸습니다.'],
-    resEmailNote: ['Also send by email', '이메일로도 보내기'], resPick: ['Pick a campaign', '캠페인을 선택해 주세요'],
+    resStatus: ['Application status', '지원 상태'], resEmailNote: ['Also send by email', '이메일로도 보내기'], resPick: ['Pick a campaign', '캠페인을 선택해 주세요'],
     /* errors */
     needSample: ['Sample mode has no notifications. They need the real website connection.', '샘플 모드에서는 알림을 사용할 수 없습니다. 실제 웹사이트 연결이 필요합니다.']
   };
@@ -614,7 +614,7 @@
         const t = pv.text || {};
         confirmDialog(view, {
           title: tr('confirmH', { who }),
-          lines: [[tr('cAud'), campTitle(s.camp) + ' · ' + (U.lang === 'ko' ? num(pv.count) + '명' : num(pv.count))], [tr('cType'), tr('typeService')], [tr('cChannel'), tr(channelKey({ bell: true, email: s.email }))], ['', em],
+          lines: [[tr('cAud'), campTitle(s.camp) + ' · ' + (U.lang === 'ko' ? num(pv.count) + '명' : num(pv.count))], [tr('cType'), tr('typeService')], [tr('resStatus'), (pv.statuses || []).map((x) => tr('st_' + x)).join(', ')], [tr('cChannel'), tr(channelKey({ bell: true, email: s.email }))], ['', em],
             [tr('resEn'), (t.title || '') + ' / ' + (t.message || '')], [tr('resKo'), (t.titleKo || '') + ' / ' + (t.messageKo || '')]],
           yes: tr('sendTo', { n: who }), no: tr('keep'),
           onYes: async () => {
