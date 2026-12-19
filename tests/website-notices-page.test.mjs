@@ -46,7 +46,7 @@ async function open(t, hash, opts = {}) {
       if (opts.fail && b.action === opts.fail) return json({ ok: false, code: 'upstream_error', error: 'The website returned an error.' }, 502);
       if (b.action === 'list') return json({ ok: true, items: opts.empty ? [] : [N1, N2], hasMore: false, page: 1 });
       if (b.action === 'detail') return json({ ok: true, notice: { ...(b.noticeId === NID ? N1 : N2), message: 'Body text', titleKo: '', messageKo: '', link: '' } });
-      if (b.action === 'preview') return json({ ok: true, ...(b.kind === 'application_result' ? { result: b.result, text: { title: 'Update on your application to "Skincare clinic visit"', message: 'Thank you for applying.', titleKo: '"Skincare clinic visit" 지원 결과를 알려드려요', messageKo: '지원해 주셔서 감사해요.', link: 'campaigns.html' } } : {}), audience: b.audience.type, category: b.kind === 'update' || b.kind === 'application_result' ? 'service' : 'promo', count: b.kind === 'application_result' ? 2 : 340, staffCount: 0, channels: b.channels, email: { eligible: 120, skippedNoOptIn: 200, skippedNoEmail: 20, mode: 'live', promoAudience: 'optin', sendHours: '08:00-20:59' }, caps: { recipients: 2000, creatorWideToday: 0, creatorWidePerDay: 2, emailPerCreatorPerDay: 1, wouldExceed: false } });
+      if (b.action === 'preview') return json({ ok: true, ...(b.kind === 'application_result' ? { result: b.result, statuses: [b.result === 'selected' ? 'confirmed' : 'rejected'], text: { title: 'Update on your application to "Skincare clinic visit"', message: 'Thank you for applying.', titleKo: '"Skincare clinic visit" 지원 결과를 알려드려요', messageKo: '지원해 주셔서 감사해요.', link: 'campaigns.html' } } : {}), audience: b.audience.type, category: b.kind === 'update' || b.kind === 'application_result' ? 'service' : 'promo', count: b.kind === 'application_result' ? 2 : 340, staffCount: 0, channels: b.channels, email: { eligible: 120, skippedNoOptIn: 200, skippedNoEmail: 20, mode: 'live', promoAudience: 'optin', sendHours: '08:00-20:59' }, caps: { recipients: 2000, creatorWideToday: 0, creatorWidePerDay: 2, emailPerCreatorPerDay: 1, wouldExceed: false } });
       if (b.action === 'send') return json({ ok: true, noticeId: NID, state: 'sent', count: 340, bell: 340, emailQueued: 120 });
       if (b.action === 'send-test') return json({ ok: true, sent: false, reason: 'brevo-error' });
       if (b.action === 'cancel') return json({ ok: true, state: 'cancelled' });
@@ -209,7 +209,7 @@ test('application results: pick campaign and result, see the exact text in both 
     await page.getByRole('button', { name: 'Preview and send' }).click();
     await page.waitForSelector('dialog.wn-dlg');
     const dlg = await page.locator('dialog.wn-dlg').innerText();
-    assert.match(dlg, /Thank you for applying/); assert.match(dlg, /지원해 주셔서 감사해요/); assert.match(dlg, /Service/);
+    assert.match(dlg, /Application status\s*Not selected/); assert.match(dlg, /Thank you for applying/); assert.match(dlg, /지원해 주셔서 감사해요/); assert.match(dlg, /Service/);
     const pv = o.calls.find((c) => c.action === 'preview');
     assert.equal(pv.kind, 'application_result'); assert.equal(pv.result, 'not_selected'); assert.equal(pv.reason, 'Thanks for the effort');
     assert.ok(!('category' in pv) && !('title' in pv) && !('statuses' in pv.audience), 'the text, statuses and type are never typed here');

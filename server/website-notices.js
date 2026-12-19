@@ -160,7 +160,7 @@ function shapeNotices(action) {
     if (action === "preview") {
       const e = isObj(j.email) ? j.email : {}, c = isObj(j.caps) ? j.caps : {};
       Object.assign(out, { audience: pick(j.audience, AUDIENCES, "all_creators"), category: pick(j.category, ["promo", "service"], "promo"), count: count(j.count), staffCount: count(j.staffCount),
-        ...(RESULTS.indexOf(j.result) !== -1 && isObj(j.text) ? { result: j.result, text: { title: one(j.text.title, TITLE_MAX), message: many(j.text.message, BODY_MAX), titleKo: one(j.text.titleKo, TITLE_MAX), messageKo: many(j.text.messageKo, BODY_MAX), link: LINK_RE.test(j.text.link || "") ? j.text.link : "" } } : {}),
+        ...(RESULTS.indexOf(j.result) !== -1 && isObj(j.text) ? { result: j.result, statuses: (Array.isArray(j.statuses) ? j.statuses : []).filter((s) => CAMPAIGN_STATUSES.indexOf(s) !== -1).slice(0, 10), text: { title: one(j.text.title, TITLE_MAX), message: many(j.text.message, BODY_MAX), titleKo: one(j.text.titleKo, TITLE_MAX), messageKo: many(j.text.messageKo, BODY_MAX), link: LINK_RE.test(j.text.link || "") ? j.text.link : "" } } : {}),
         channels: { bell: !!(j.channels && j.channels.bell), email: !!(j.channels && j.channels.email) },
         email: { eligible: count(e.eligible), skippedNoOptIn: count(e.skippedNoOptIn), skippedNoEmail: count(e.skippedNoEmail), mode: pick(e.mode, ["live", "dry-run"], "dry-run"),
           promoAudience: pick(e.promoAudience, ["optin", "all"], "optin"), sendHours: one(e.sendHours, 40) },

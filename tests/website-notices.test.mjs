@@ -212,3 +212,9 @@ test('확정 is one word: one box covers selected, approved and confirmed; no �
   assert.ok(!/확정 \(선정\)|선정 포함|승인|채택|홍보성/.test(ko), 'old status words are gone');
   assert.equal(N.T.st_selected[1], '확정'); assert.equal(N.T.st_approved[1], '확정');
 });
+
+test('result preview shows the application status the website will use (confirmed or rejected only)', () => {
+  const shaped = notices.shapeNotices('preview')({ ok: true, result: 'selected', statuses: ['confirmed', 'bogus'], text: { title: 'T', message: 'M', titleKo: '', messageKo: '', link: '' }, audience: 'campaign', category: 'service', count: 1, channels: { bell: true, email: true }, email: {}, caps: {} });
+  assert.deepEqual(shaped.statuses, ['confirmed']);
+  N.setLang('ko'); try { assert.equal(N.tr('st_confirmed'), '확정'); assert.equal(N.tr('st_rejected'), '미선정'); } finally { N.setLang('en'); }
+});
