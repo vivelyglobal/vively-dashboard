@@ -17,8 +17,8 @@ const source = fs.readFileSync(new URL('../website-section/editor.js', import.me
 test('dropdown choices: the labels asked for, stored as values the website already understands', () => {
   assert.deepEqual(OPTIONS.category, [['Beauty & Care', 'Skincare & Beauty'], ['Hospital or Clinic', 'Hospital or Clinic'], ['Dining', 'Restaurant'], ['Other', 'Other']]);
   assert.deepEqual(OPTIONS.experienceType.map((o) => o[1]), ['Offline Visit Needed', 'Online Only (No-visit)', 'Hybrid Model']);
-  assert.deepEqual(OPTIONS.contentType.map((o) => o[1]), ['Image/Static', 'Story', 'Reel', 'Reel & Story']);
-  assert.deepEqual(PLATFORMS, ['Instagram', 'TikTok', 'XHS', 'Snapchat']);
+  assert.deepEqual(OPTIONS.contentType.map((o) => o[1]), ['Short-form video', 'Long-form video', 'Photo', 'Story']);
+  assert.deepEqual(PLATFORMS, ['Instagram', 'TikTok', 'XiaoHongShu', 'YouTube']);
 });
 test('an older value stays selectable and is not duplicated', () => {
   const o = optionsFor('category', ['Casting', 'Casting', 'Dining', '', undefined]);
@@ -29,7 +29,7 @@ test('platform text: old spellings are read, order changes are not a change, unk
   assert.deepEqual(splitPlatforms('TikTok/Instagram'), ['TikTok', 'Instagram']);
   assert.deepEqual(splitPlatforms('instagram, tiktok and YouTube'), ['Instagram', 'TikTok', 'YouTube']);
   assert.deepEqual(splitPlatforms(''), []);
-  assert.equal(joinPlatforms(['YouTube', 'Snapchat', 'Instagram']), 'Instagram/Snapchat/YouTube');
+  assert.equal(joinPlatforms(['YouTube', 'Snapchat', 'Instagram']), 'Instagram/YouTube/Snapchat');
   assert.equal(platformKey('TikTok/Instagram'), platformKey('Instagram, TikTok'));
   assert.ok(joinPlatforms(PLATFORMS).length <= 100);
 });

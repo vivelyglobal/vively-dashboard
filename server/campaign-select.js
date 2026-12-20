@@ -58,7 +58,7 @@ const KEY_RE = /^[A-Za-z0-9_-]{16}$/;
 const MAX_CHANGES = 50;
 const MAX_APPLICANTS = 500;
 /* Website application statuses a brand may still choose between, and those Vively has already
-   approved (shown as confirmed, not changeable). Rejected and withdrawn are never on the list.
+   approved (marked as confirmed by Vively). Rejected and withdrawn are never on the list.
    ASSUMED: "selected" has not been confirmed yet. */
 const OPEN_STATUSES = ["pending", "applied", "under_review", "shortlisted", "selected"];
 const CONFIRMED_STATUSES = ["approved", "done", "confirmed"];
@@ -135,8 +135,8 @@ function buildBrandApplicants(items, salt) {
 }
 
 const emptyCounts = () => ({ accept: 0, optional: 0, reject: 0, none: 0 });
-/* a creator Vively has already approved takes a place whatever the brand marked */
-const choiceFor = (a, choices) => (a.vivelyConfirmed ? "accept" : choices && CHOICES.indexOf(choices[a.key]) !== -1 ? choices[a.key] : "none");
+/* Staff confirmation and brand acceptance are independent. */
+const choiceFor = (a, choices) => (choices && CHOICES.indexOf(choices[a.key]) !== -1 ? choices[a.key] : "none");
 function countChoices(applicants, choices) {
   const c = emptyCounts();
   (applicants || []).forEach((a) => { c[choiceFor(a, choices)]++; });
@@ -296,7 +296,7 @@ function createCampaignSelect(deps) {
     if (action === "request_change") {
       if (sel.state === "change_requested") return res.json({ ok: true, already: true, version: sel.version, state: sel.state });
       if (sel.state === "open") return res.status(409).json({ error: "Nothing has been sent yet.", version: sel.version, state: sel.state });
-    } else if (sel.state !== "open") {
+    } else if (sel.state !== (action === "schedule" ? "sent" : "open")) {
       return res.status(423).json({ error: "This list is locked. Ask Vively to reopen it if you need to change it.", state: sel.state, version: sel.version });
     }
     const busy = sel.listBusyAt && now() - Date.parse(sel.listBusyAt) < BUSY_MS;
@@ -309,7 +309,7 @@ function createCampaignSelect(deps) {
     if (!await event(c, Object.assign(base, built.eventExtra || {}, { outcome: "attempt" }))) {
       return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
     }
-    const filter = action === "request_change" ? { _id: rid, state: "sent" } : { _id: rid, version: sel.version, state: "open" };
+    const filter = action === "request_change" ? { _id: rid, state: "sent" } : { _id: rid, version: sel.version, state: sel.state };
     const r = await c.selections.updateOne(filter, { $set: Object.assign({ updatedAt: iso() }, built.set), $inc: { version: 1 } });
     if (!r || r.matchedCount !== 1) {
       const now2 = await c.selections.findOne({ _id: rid });
@@ -337,7 +337,25 @@ function createCampaignSelect(deps) {
       const ctx = await brandContext(req, res);
       if (!ctx) return;
       /* no stored choices yet means an open, empty list */
-      return res.json(brandSelection(ctx.snap, ctx.sel, await headcountOf(ctx.c, ctx.rid)));
+      const result = brandSelection(ctx.snap, ctx.sel, await headcountOf(ctx.c, ctx.rid));
+      for (const a of result.applicants) {
+        const slot = ctx.sel && ctx.sel.schedule && ctx.sel.schedule[a.key];
+        if (result.state !== "open" && a.choice === "accept" && slot) a.slot = slot;
+      }
+      return res.json(result);
+    }));
+
+    app.post("/api/client/:token/selection/schedule", json(async (req, res) => {
+      if (!needJson(req, res)) return;
+      const { version, key, slot } = req.body || {};
+      if (Object.keys(req.body || {}).length !== 3 || !Number.isInteger(version) || typeof key !== "string" || !KEY_RE.test(key) ||
+          typeof slot !== "string" || !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(slot) ||
+          !Number.isFinite(Date.parse(slot + "Z")) || new Date(slot + "Z").toISOString().slice(0,16) !== slot)
+        return res.status(400).json({ error: "Invalid visit time." });
+      return brandWrite(req, res, "schedule", { version }, async (sel, snap) => {
+        if (!snap.items.some(a => a.key === key && choiceFor(a, sel.choices) === "accept")) return { error: "Choose an accepted creator." };
+        return { set: { schedule: { ...sel.schedule, [key]: slot } }, eventExtra: { key, slot } };
+      });
     }));
 
     app.post("/api/client/:token/selection", json(async (req, res) => {
@@ -347,8 +365,6 @@ function createCampaignSelect(deps) {
       return brandWrite(req, res, "set", p, (sel, snap) => {
         const keys = new Set((snap.items || []).map((a) => a.key));
         if (p.changes.some((x) => !keys.has(x.key))) return { error: "That creator is not on this list." };
-        const fixed = new Set((snap.items || []).filter((a) => a.vivelyConfirmed).map((a) => a.key));
-        if (p.changes.some((x) => fixed.has(x.key))) return { error: "Vively has already confirmed this creator." };
         const choices = Object.assign({}, isObj(sel.choices) ? sel.choices : {});
         p.changes.forEach((x) => { if (x.choice === "none") delete choices[x.key]; else choices[x.key] = x.choice; });
         return { set: { choices }, eventExtra: { changes: p.changes } };
@@ -361,12 +377,9 @@ function createCampaignSelect(deps) {
       if (!p.ok) return res.status(400).json({ error: "That request was not understood." });
       return brandWrite(req, res, "send", p, async (sel, snap, ctx) => {
         const counts = countChoices(snap.items, sel.choices);
-        if (!counts.accept) return { error: "Accept at least one creator before sending." };
-        /* places: 0 or unknown means no limit. Creators Vively already approved take places, but
-           they alone never stop a send: only the brand's own Confirmed can be taken back. */
+        if (!counts.accept && (!counts.reject || counts.reject !== snap.items.length)) return { error: "Accept at least one creator before sending." };
         const places = await headcountOf(ctx.c, ctx.rid);
-        const approved = (snap.items || []).filter((a) => a.vivelyConfirmed).length;
-        if (places > 0 && counts.accept > places && counts.accept > approved) {
+        if (places > 0 && counts.accept > places) {
           return {
             error: "You marked " + counts.accept + " as Confirmed but there " + (places === 1 ? "is only 1 place" : "are only " + places + " places") + ". Move some to Optional (backup) or Rejected, then send.",
             extra: { code: "over_headcount", accept: counts.accept, headcount: places,
@@ -398,6 +411,27 @@ function createCampaignSelect(deps) {
 
   /* what the team page shows about the brand link, this campaign's tab, and the brand's choices.
      `nameOf(campaignId)` supplies campaign names for links made before names were stored. */
+  // The grid needs accepted handles only. Load links once for all cards.
+  async function cardSelections(ids) {
+    const c = await cols();
+    if (!c) return null;
+    const links = await c.links.find({}).toArray();
+    const result = [];
+    for (const link of links) {
+      for (const member of CV.membersOf(link)) {
+        if (!ids.has(member.campaignId)) continue;
+        const rid = CV.viewIdOf(link, member);
+        const sel = await c.selections.findOne({ _id: rid });
+        if (!sel || !["sent", "change_requested"].includes(sel.state)) continue;
+        const snap = await listFor(c, { link, member, rid }, sel);
+        if (!snap) continue;
+        const handles = snap.items.filter(a => choiceFor(a, sel.choices) === "accept").map(a => a.handle);
+        result.push({ id: member.campaignId, handles });
+      }
+    }
+    return result;
+  }
+
   async function summary(campaignId, nameOf, brandOf) {
     const c = await cols();
     if (!c) return null;
@@ -429,8 +463,47 @@ function createCampaignSelect(deps) {
       state, version: sel && Number.isInteger(sel.version) ? sel.version : 0,
       sentAt: state === "open" ? null : (sel && sel.sentAt) || null,
       changeRequestedAt: state === "change_requested" ? (sel && sel.changeRequestedAt) || null : null,
+      decisions: !snap || state === "open" ? [] : snap.items.map(a => ({
+        handle: a.handle, choice: choiceFor(a, sel.choices),
+        slot: choiceFor(a, sel.choices) === "accept" && sel.schedule ? sel.schedule[a.key] || "" : ""
+      })),
       counts: snap ? countChoices(snap.items, sel && sel.choices) : emptyCounts()
     };
+  }
+
+  async function isAcceptedHandle(campaignId, handle) {
+    const key=String(handle||"").replace(/^@/,"").trim().toLowerCase();
+    if(!key)return false;
+    const view=await summary(campaignId);
+    return !!view && ["sent","change_requested"].includes(view.state) &&
+      (view.decisions||[]).some((row)=>row.choice==="accept"&&String(row.handle||"").replace(/^@/,"").trim().toLowerCase()===key);
+  }
+
+  /* Vively is the schedule authority. Admin edits update the same selection
+     record the brand portal reads, so reschedules and cancellations propagate
+     back to that page instead of leaving a stale portal appointment behind. */
+  async function adminSchedule(campaignId, handle, slot, reason, actor) {
+    const c = await cols();
+    if (!c) return { status: 503, json: { error: "Database not configured on the server yet." } };
+    const h = String(handle || "").replace(/^@/, "").trim().toLowerCase();
+    if (!h || (slot && (typeof slot !== "string" || !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(slot) ||
+        !Number.isFinite(Date.parse(slot + "Z")) || new Date(slot + "Z").toISOString().slice(0, 16) !== slot)))
+      return { status: 400, json: { error: "Enter a valid visit date and time." } };
+    const found = await findFor(c, campaignId);
+    if (!found) return { status: 404, json: { error: "This campaign has no brand selection to sync." } };
+    const sel = await c.selections.findOne({ _id: found.rid });
+    if (!sel || sel.state === "open") return { status: 409, json: { error: "Send the confirmed creator list before syncing visit dates." } };
+    const snap = await listFor(c, found, sel);
+    const item = snap && snap.items.find(a => String(a.handle || "").replace(/^@/, "").trim().toLowerCase() === h);
+    if (!item || choiceFor(item, sel.choices) !== "accept") return { status: 403, json: { error: "Only brand-accepted creators can have a synced visit date." } };
+    const schedule = Object.assign({}, isObj(sel.schedule) ? sel.schedule : {});
+    if (slot) schedule[item.key] = slot; else delete schedule[item.key];
+    const eventBase = { linkId: found.link._id, campaignId, by: String(actor || "vively").slice(0, 120), action: "admin_schedule", key: item.key, slot: slot || "", reason: String(reason || "").slice(0, 300) };
+    if (!await event(c, Object.assign({}, eventBase, { outcome: "attempt" }))) return { status: 502, json: { error: "The schedule change could not be recorded." } };
+    const changed = await c.selections.updateOne({ _id: found.rid, version: sel.version }, { $set: { schedule, updatedAt: iso() }, $inc: { version: 1 } });
+    if (!changed || changed.matchedCount !== 1) return { status: 409, json: { error: "The brand list changed at the same time. Refresh and try again." } };
+    await event(c, Object.assign({}, eventBase, { outcome: "saved" }));
+    return { status: 200, json: { ok: true, slot: slot || "", version: sel.version + 1 } };
   }
 
   /* keys and the brand's choice for the team's applicants table.
@@ -663,7 +736,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, picks, bookedVisits, summary, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, picks, bookedVisits, cardSelections, summary, isAcceptedHandle, adminSchedule, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {

@@ -114,8 +114,8 @@
 
   /* ---------------------------------------------------------- field helpers */
   const FIELDS = [
-    ['title', 'Title', 'text', 200], ['brand', 'Brand', 'text', 200], ['category', 'Category', 'select', 100], ['description', 'Description', 'textarea', 5000],
-    ['location', 'Location', 'text', 200], ['venueAddress', 'Venue address (required for offline visit and hybrid)', 'text', 300], ['experienceType', 'Experience type', 'select', 200], ['contentType', 'Content type', 'select', 200], ['platform', 'Platforms (choose at least one)', 'platforms', 100],
+    ['title', 'Title', 'text', 200], ['brand', 'Brand', 'text', 200], ['category', 'Category', 'select', 100], ['description', 'Description of the company', 'textarea', 5000],
+    ['location', 'Location', 'text', 200], ['venueAddress', 'Venue address (required for offline visit and hybrid)', 'text', 300], ['experienceType', 'Experience type', 'select', 200], ['contentType', 'Content type', 'formats', 200], ['platform', 'Platforms (choose at least one)', 'platforms', 100],
     ['visitSlots', 'Visit dates without a time (one per line: YYYY-MM-DD)', 'visitdates', 0, 'Approved creators book one of these. Times are Korea time. With no dates and no times, they cannot book.'],
     ['visitTimeSlots', 'Visit date and time slots (one per line: YYYY-MM-DD HH:mm)', 'visittimes', 0, 'If a date has time slots here, creators choose a time for that date.'],
     ['allowVisitReschedule', 'Booked visits', 'toggle', 0, 'Changes to the dates of a live campaign wait for approval, like any other edit.'],
@@ -124,13 +124,23 @@
     ['guidelines', 'Guidelines (one per line)', 'lines'], ['targetAudience', 'Target audience (one per line: Label | Value)', 'pairs'],
     ['applyQuestions', 'Optional application questions', 'questions', 0, 'Used only when the website\'s new application form is switched on. Name, contact, Instagram and the agreements are always asked.'],
     ['contentRequirement', 'Content requirement', 'text', 200], ['rewardItems', 'Reward items (one product or variant per line)', 'note', 4000],
-    ['rewardProducts', 'Reward products (one per line: Name | Image URL | Option | Hex color)', 'products', 0, 'Up to 20. Only the name is required. These take precedence over the plain reward items.'],
+    ['rewardProducts', 'Reward products', 'products', 0, 'Up to 20 products, one per line. Only the name is required.'],
     ['shippingDetails', 'Shipping details', 'note', 1000], ['brandAvatar', 'Brand avatar image URL', 'text', 1000],
     ['selectionDate', 'Selection announcement', 'date'], ['shipmentDate', 'Product shipment', 'date'], ['contentDueDate', 'Content upload deadline', 'date'],
     ['referenceUrl', 'Reference link (a secure https address)', 'text', 1000], ['avoidGuidelines', 'What to avoid', 'note', 4000], ['recommendedGuidelines', 'Recommended approaches', 'note', 4000],
     ['tagAccounts', 'Accounts to tag', 'note', 1000], ['requiredHashtags', 'Required hashtags', 'note', 1000], ['captionGuidelines', 'Caption requirements', 'note', 4000],
     ['captionProhibitions', 'Caption prohibitions', 'note', 4000], ['captionRecommendations', 'Caption recommendations', 'note', 4000]
   ];
+  const SECTIONS = [
+    ['Campaign details', 'title brand category description imageUrl brandAvatar'],
+    ['Experience & content', 'experienceType location venueAddress visitSlots visitTimeSlots allowVisitReschedule contentType platform'],
+    ['Creators & applications', 'minFollowers spots targetAudience applyQuestions'],
+    ['Rewards & shipping', 'budget rewardProducts shippingDetails'],
+    ['Timeline', 'deadline selectionDate shipmentDate contentDueDate'],
+    ['Content guide', 'referenceUrl guidelines avoidGuidelines recommendedGuidelines'],
+    ['Posting guide', 'tagAccounts requiredHashtags captionGuidelines captionProhibitions captionRecommendations']
+  ];
+  const FIELD_BY_NAME = new Map(FIELDS.map(field => [field[0], field]));
   const NAMES = FIELDS.map((f) => f[0]);
 
   /* optional questions of the website's application form, and their defaults
@@ -169,9 +179,9 @@
   const OPTIONS = {
     category: [['Beauty & Care', 'Skincare & Beauty'], ['Hospital or Clinic', 'Hospital or Clinic'], ['Dining', 'Restaurant'], ['Other', 'Other']],
     experienceType: same(['Offline Visit Needed', 'Online Only (No-visit)', 'Hybrid Model']),
-    contentType: same(['Image/Static', 'Story', 'Reel', 'Reel & Story'])
+    contentType: same(['Short-form video', 'Long-form video', 'Photo', 'Story'])
   };
-  const PLATFORMS = ['Instagram', 'TikTok', 'XHS', 'Snapchat'];
+  const PLATFORMS = ['Instagram', 'TikTok', 'XiaoHongShu', 'YouTube'];
   /* the choices, plus any older value this campaign already has, so it is not lost */
   const optionsFor = (name, current) => {
     const list = OPTIONS[name].slice();
@@ -182,11 +192,16 @@
   const splitPlatforms = (s) => {
     const out = [];
     String(s || '').split(/\s*(?:[\/,&+|]|\band\b)\s*/i).map((t) => t.trim()).filter(Boolean).forEach((t) => {
-      const known = PLATFORMS.find((p) => p.toLowerCase() === t.toLowerCase()) || t;
+      const known = /^xhs$/i.test(t) ? 'XiaoHongShu' : PLATFORMS.find((p) => p.toLowerCase() === t.toLowerCase()) || t;
       if (out.indexOf(known) === -1) out.push(known);
     });
     return out;
   };
+  const formats = OPTIONS.contentType.map(([value]) => value);
+  const splitFormats = value => String(value || '').replace(/image\/static/ig, 'Photo')
+    .split(/\s*(?:[\/,&+|]|\band\b)\s*/i).map(t => t.trim()).filter(Boolean)
+    .map(t => /^reels?$/i.test(t) ? formats[0] : formats.find(f => f.toLowerCase() === t.toLowerCase()) || t);
+  const groupDigits = digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const joinPlatforms = (list) => PLATFORMS.filter((p) => list.indexOf(p) !== -1).concat(list.filter((p) => PLATFORMS.indexOf(p) === -1)).join('/');
   const platformKey = (s) => splitPlatforms(s).map((p) => p.toLowerCase()).sort().join('|');
 
@@ -231,7 +246,7 @@
     const context = [['Title', v.title], ['Brand', v.brand], ['Category', cat], ['Experience type', v.experienceType], ['Content type', v.contentType], ['Platforms', splitPlatforms(v.platform).join(', ')]]
       .filter((r) => String(r[1] || '').trim()).map((r) => r[0] + ': ' + redact(r[1]).trim());
     return [
-      'Improve the English of the campaign description below. Content creators will read it.',
+      'Improve the English of the company description below. Content creators will read it.',
       '',
       'Rules:',
       '- Clear and warm, and easy to read for people whose first language is not English.',
@@ -254,6 +269,7 @@
   const COPIED = 'Copied. Paste into your AI chat, then paste the result back here.';
   const toForm = (name, v) => {
     if (v === undefined || v === null) return '';
+    if (name === 'minFollowers' && /^[\d,]+$/.test(v)) return groupDigits(String(v).replace(/,/g, ''));
     if (name === 'guidelines') return Array.isArray(v) ? v.join('\n') : '';
     if (name === 'targetAudience') return Array.isArray(v) ? v.map((r) => r.label + ' | ' + r.value).join('\n') : '';
     if (name === 'visitSlots' || name === 'visitTimeSlots') return Array.isArray(v) ? v.map((s) => String(s).replace('T', ' ')).join('\n') : '';
@@ -263,6 +279,7 @@
   };
   /* the form text back into the value the server expects; null means "not valid" */
   const fromForm = (name, text) => {
+    if (name === 'minFollowers' && /^[\d,]*$/.test(text)) return text.replace(/,/g, '');
     if (name === 'guidelines') return text.split('\n').map((s) => s.trim()).filter(Boolean);
     if (name === 'targetAudience') {
       const rows = text.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => { const k = s.indexOf('|'); return k < 0 ? { label: s, value: '' } : { label: s.slice(0, k).trim(), value: s.slice(k + 1).trim() }; });
@@ -359,10 +376,11 @@
       const ro = canEdit ? '' : ' readonly';
       let ctl;
       const off = canEdit ? '' : ' disabled';
-      if (type === 'platforms') {
-        const on = splitPlatforms(base[name]);
-        const boxes = PLATFORMS.concat(splitPlatforms((cur.fields.platform || '') + '/' + (base.platform || '')).filter((p) => PLATFORMS.indexOf(p) === -1));
-        return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend>${boxes.map((p) => `<label class="wb-check"><input type="checkbox" data-pf="${esc(p)}"${on.indexOf(p) !== -1 ? ' checked' : ''}${off}>${esc(p)}</label>`).join('')}<input type="hidden" data-f="${name}" value="${esc(val)}"><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
+      if (type === 'platforms' || type === 'formats') {
+        const platform = type === 'platforms';
+        const on = platform ? splitPlatforms(val) : splitFormats(val);
+        const boxes = [...new Set([...(platform ? PLATFORMS : formats), ...on])];
+        return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend>${boxes.map((p) => `<label class="wb-check"><input type="checkbox" ${platform ? 'data-pf' : 'data-format'}="${esc(p)}"${on.indexOf(p) !== -1 ? ' checked' : ''}${off}>${esc(p)}</label>`).join('')}<input type="hidden" data-f="${name}" value="${esc(val)}"><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
       }
       if (type === 'questions') {
         return `<fieldset class="wb-row wb-checks"><legend>${esc(label)}</legend>${QUESTIONS.map((q) => `<label class="wb-check"><input type="checkbox" data-aq="${q[0]}"${base[name][q[0]] === true ? ' checked' : ''}${off}>${esc(q[1])}</label>`).join('')}<input type="hidden" data-f="${name}" value="${esc(val)}"><span class="small">${esc(hint)}</span><span class="wb-err" data-err="${name}" role="alert"></span></fieldset>`;
@@ -373,7 +391,8 @@
       if (type === 'visitdates' || type === 'visittimes') ctl = `<textarea id="${id}" data-f="${name}" rows="4"${ro}>${esc(val)}</textarea>`;
       else if (type === 'select') ctl =`<select id="${id}" data-f="${name}"${off}><option value="">Choose…</option>${optionsFor(name, [cur.fields[name], base[name]]).map((o) => `<option value="${esc(o[0])}"${o[0] === val ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
       else if (type === 'image') ctl = `<input id="${id}" data-f="${name}" type="text" maxlength="${max}" value="${esc(val)}"${ro}>${canEdit ? `<label class="small" for="ed_file">Or upload a file from this computer</label><input id="ed_file" type="file" accept="${IMAGE_TYPES.join(',')}" data-ed="file"><span class="small" data-ed="upstate" role="status" aria-live="polite"></span>` : ''}<img class="wb-preview" data-ed="preview" alt="Campaign picture" referrerpolicy="no-referrer"${pictureSrc(val) ? ` src="${esc(pictureSrc(val))}"` : ' hidden'}><span class="small" data-ed="picnote">${val ? '' : 'No picture yet.'}</span>`;
-      else if (type === 'textarea' || type === 'lines' || type === 'pairs' || type === 'note' || type === 'products') ctl = `<textarea id="${id}" data-f="${name}" rows="${type === 'textarea' ? 7 : type === 'note' ? 3 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
+      else if (name === 'minFollowers') ctl = `<input id="${id}" data-f="${name}" type="text" inputmode="numeric" maxlength="66" value="${esc(val)}"${ro}>`;
+      else if (type === 'textarea'  || type === 'lines' || type === 'pairs' || type === 'note' || type === 'products') ctl = `<textarea id="${id}" data-f="${name}" ${type === 'products' ? 'placeholder="Name | Image URL | Option | Hex color"' : ''} rows="${type === 'textarea' ? 7 : type === 'note' ? 3 : 4}"${max ? ` maxlength="${max}"` : ''}${ro}>${esc(val)}</textarea>`;
       else if (type === 'number') ctl = `<input id="${id}" data-f="${name}" type="number" min="0" step="1" value="${esc(val)}"${ro}>`;
       else if (type === 'date') ctl = `<input id="${id}" data-f="${name}" type="date" value="${esc(val)}"${ro}>${val && !/^\d{4}-\d{2}-\d{2}$/.test(val) || (name === 'deadline' && legacyDeadline) ? `<span class="small">Existing text: ${esc(base[name])} (not a date). It is kept unless you pick a date.</span>` : ''}`;
       else ctl = `<input id="${id}" data-f="${name}" type="text"${max ? ` maxlength="${max}"` : ''} value="${esc(val)}"${ro}>`;
@@ -400,7 +419,11 @@
       ${banners.join('')}
       ${from && from.state === 'drafted' && formId ? `<p class="wb-note warn" role="note"><b>A draft already exists for this form response.</b> ${from.campaignId ? `<a href="#/website/edit/${esc(from.campaignId)}">Open that draft</a>` : ''}</p>` : ''}
       ${from ? formPanel(from) : ''}
-      <form data-ed="form" novalidate autocomplete="off">${FIELDS.map(inputHtml).join('')}</form>
+      <form data-ed="form" novalidate autocomplete="off">${SECTIONS.map(([heading, names], index) => `
+        <section class="wb-edit-card" aria-labelledby="wb-group-${index}">
+          <h2 id="wb-group-${index}"><span aria-hidden="true">${index + 1}</span>${heading}</h2>
+          <div class="wb-edit-fields">${names.split(' ').map(name => inputHtml(FIELD_BY_NAME.get(name))).join('')}</div>
+        </section>`).join('')}</form>
       <p class="small">Who can apply (nationality and residence) is not available yet.</p>
       <div class="wb-actions" data-ed="actions"></div>
       <div class="wb-savestate small" data-ed="savestate" role="status" aria-live="polite"></div>
@@ -519,6 +542,23 @@
       const hidden = form.querySelector('input[data-f="platform"]');
       const boxes = Array.from(form.querySelectorAll('[data-pf]'));
       boxes.forEach((b) => b.addEventListener('input', () => { hidden.value = joinPlatforms(boxes.filter((x) => x.checked).map((x) => x.dataset.pf)); }));
+
+      const content = form.querySelector('[data-f="contentType"]');
+      const types = Array.from(form.querySelectorAll('[data-format]'));
+      types.forEach(box => box.addEventListener('input', () => {
+        content.value = types.filter(b => b.checked).map(b => b.dataset.format).join(', ');
+      }));
+      const followers = form.querySelector('[data-f="minFollowers"]');
+      followers.addEventListener('input', () => {
+        const raw = followers.value;
+        const before = raw.slice(0, followers.selectionStart).replace(/\D/g, '').length;
+        followers.value = groupDigits(raw.replace(/\D/g, '').slice(0, 50));
+        let pos = 0, count = 0;
+        while (count < before && pos < followers.value.length) {
+          if (followers.value[pos++] !== ',') count++;
+        }
+        followers.setSelectionRange(pos, pos);
+      });
 
       const asked = form.querySelector('input[data-f="applyQuestions"]');
       const questions = Array.from(form.querySelectorAll('[data-aq]'));
@@ -765,7 +805,7 @@
     view.innerHTML = '<div class="wb"><div class="wb-empty"><b>Not found</b></div></div>';
   }
 
-  const api = { render, count: () => E.pending, _t: { formPanel, fieldNote, FORM_ROUTE, venueNeeded, defaultQuestions,toForm, fromForm, FIELDS, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, pictureSrc, DRIVE_RE, buildPrompt, COPIED } };
+  const api = { render, count: () => E.pending, _t: { formPanel, fieldNote, FORM_ROUTE, venueNeeded, defaultQuestions,toForm, fromForm, FIELDS, SECTIONS, splitFormats, NAMES, esc, OPTIONS, PLATFORMS, optionsFor, splitPlatforms, joinPlatforms, platformKey, kindFor, pictureSrc, DRIVE_RE, buildPrompt, COPIED } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WebsiteEditor = api;
 })(typeof window !== 'undefined' ? window : globalThis);

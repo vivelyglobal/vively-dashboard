@@ -161,7 +161,7 @@ test('AFTER THE BRAND SENT the team cannot send or remove until Reopen', async (
   } finally { h.close(); }
 });
 
-test('APPROVED stays and shows as confirmed by Vively (not changeable); REJECTED and WITHDRAWN drop off, even after the brand sent', async () => {
+test('APPROVED stays and shows as confirmed by Vively (brand decides separately); REJECTED and WITHDRAWN drop off, even after the brand sent', async () => {
   const h = await harness();
   try {
     await h.load(); await h.send([1, 2, 3, 4]);
@@ -181,7 +181,10 @@ test('APPROVED stays and shows as confirmed by Vively (not changeable); REJECTED
     await h.reopen();
     list = (await h.brand(token)).json;
     const r = await h.write(token, '', { version: list.version, changes: [{ key: list.applicants[0].key, choice: 'reject' }] });
-    assert.equal(r.status, 400); assert.match(r.json.error, /already confirmed/);
+    assert.equal(r.status, 200);
+    const after = (await h.brand(token)).json.applicants[0];
+    assert.equal(after.choice, 'reject');
+    assert.equal(after.vivelyConfirmed, true);
   } finally { h.close(); }
 });
 

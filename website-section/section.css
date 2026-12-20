@@ -562,3 +562,40 @@ dialog.wa-dlg::backdrop { background: rgba(0, 0, 0, .5); }
   .wn-tbl tr.row td[data-l]::before { content: attr(data-l); display: block; color: var(--text-3); font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .wn * { transition: none !important; animation: none !important; } }
+
+/* Campaign editor */
+.wb-edit-card {
+  margin: 18px 0; padding: clamp(14px, 3%, 24px);
+  border: 1px solid var(--line); border-radius: 20px; background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.wb-edit-card h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; margin-bottom: 18px; }
+.wb-edit-card h2 span {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--text); color: var(--surface); font-size: 12px;
+}
+.wb-edit-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.wb-edit-fields .wb-row { grid-column: 1 / -1; min-width: 0; margin: 0; gap: 6px; }
+.wb-edit-fields .wb-row:has(:is(#ed_brand,#ed_category,#ed_experienceType,#ed_location,#ed_minFollowers,#ed_spots)) { grid-column: auto; }
+.wb-edit-card .wb-row :is(input,select,textarea)[data-f] {
+  background: var(--surface-2); border-radius: 11px; width: 100%; min-width: 0;
+  border: 1px solid transparent; padding: 11px 13px;
+}
+.wb-edit-card .wb-row [data-f]:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 1px; }
+.wb-edit-fields textarea[data-f] { field-sizing: content; min-height: 76px; }
+.wb-edit-fields #ed_description { min-height: 140px; }
+.wb-edit-fields .wb-checks .wb-check { background: var(--surface-2); padding: 9px 12px; border-radius: 10px; margin: 0; }
+.wb-edit-fields .wb-check:has(:checked) { box-shadow: inset 0 0 0 1px var(--blue-hi); }
+.wb-edit-fields:has(#ed_deadline) { padding-left: 20px; position: relative; }
+.wb-edit-fields:has(#ed_deadline)::before { content: ''; position: absolute; left: 4px; top: 10px; bottom: 0; width: 1px; background: var(--line); }
+.wb-edit-fields label:has(+ input[type=date]) { position: relative; }
+.wb-edit-fields label:has(+ input[type=date])::before {
+  content: ''; position: absolute; left: -20px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--text);
+}
+.wb-edit-fields label:is([for=ed_guidelines],[for=ed_captionGuidelines])::before { content: '✓ '; color: #16845c; }
+.wb-edit-fields label:is([for=ed_avoidGuidelines],[for=ed_captionProhibitions])::before { content: '✕ '; color: var(--critical); }
+.wb-edit-fields label:is([for=ed_recommendedGuidelines],[for=ed_captionRecommendations])::before { content: '★ '; color: #9067dc; }
+@media (max-width: 720px) {
+  .wb-edit-fields { grid-template-columns: minmax(0, 1fr); }
+  .wb-edit-fields input[type=file] { max-width: 100%; }
+}

@@ -366,8 +366,9 @@ test('markup: drawer is a labelled modal dialog with a named close button; toast
 });
 
 test('campaign cards are real links (keyboard reachable) with an accessible name, not a clickable div', () => {
-  assert.match(html, /<div class="card card-linked">/);
-  assert.match(html, /<a class="card-link" href="#\/campaigns\/\$\{esc\(cp\.id\)\}\/overview">/);
+  const cards = fs.readFileSync(new URL('../campaign-ui.js', import.meta.url), 'utf8');
+  assert.match(cards, /<article class="card cv-card">/);
+  assert.match(cards, /<a class="card-link" href="#\/campaigns\/\$\{esc\(cp\.id\)\}\/overview">/);
   assert.ok(!/<div class="card" style="cursor:pointer" onclick="location\.hash='#\/campaigns\/\$\{cp\.id\}\/roster'">/.test(html));
   assert.match(html, /\.card-link::after \{ content: ''; position: absolute; inset: 0;/, 'the whole card is the click target');
 });

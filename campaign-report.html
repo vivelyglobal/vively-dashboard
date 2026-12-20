@@ -1,0 +1,17 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>VIVELY · 캠페인 성과 보고서</title>
+<link rel="stylesheet" href="/campaign-ui.css"><style>
+body{--line:#dce1e9;--text-2:#465369;--text-3:#63718a;--surface:#fff;--surface-2:#edf0f5;color:#1d2636;background:#f6f7f9;font:14px system-ui;margin:4vw auto;padding:0 4vw}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:14px;border-bottom:1px solid var(--line)}a{color:#235dd8}*{box-sizing:border-box}
+</style></head><body><main>보고서를 불러오는 중입니다.</main><script src="/campaign-report.js"></script><script>
+const target=document.querySelector('main');
+async function loadReport(){
+  try{
+    const token=location.hash.slice(1);
+    if(!/^[\w-]{43}$/.test(token))throw Error();
+    const res=await fetch('/api/campaign-report/'+token,{credentials:'omit',cache:'no-store'});
+    if(!res.ok)throw Error();
+    const data=await res.json();
+    campaignReport(target,data.title,data.posts);
+  } catch {target.textContent='보고서 링크가 만료되었거나 유효하지 않습니다. / This report is unavailable or the link has expired.';}
+}
+loadReport();
+</script></body></html>

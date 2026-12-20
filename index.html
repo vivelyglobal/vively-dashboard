@@ -239,7 +239,7 @@ button, input, select, textarea { font-family: inherit; }
 
 /* ============================ layout ============================ */
 /* three layers: icon rail (what) -> side menu (which) -> tabbed content (view of it) */
-.app { display: grid; grid-template-columns: 76px var(--panelw) 1fr; min-height: 100vh; }
+.app { display: grid; grid-template-columns: 76px minmax(0,1fr); min-height: 100vh; }
 body { --panelw: 268px; }
 body.panel-closed { --panelw: 0px; }
 
@@ -285,6 +285,8 @@ body.panel-closed { --panelw: 0px; }
   position: sticky; top: 0; height: 100vh; overflow: hidden;
   display: flex; flex-direction: column; min-width: 0;
 }
+.panel { display:none !important; }
+.panel-scrim { display:none !important; }
 body.panel-closed .panel { border-right: 0; }
 .panel-head {
   height: 64px; flex-shrink: 0; display: flex; align-items: center; gap: 8px;
@@ -329,6 +331,11 @@ body.panel-closed .panel { border-right: 0; }
 }
 .tabbar::-webkit-scrollbar { height: 0; }
 .tabbar:empty { display: none; }
+.contextbar{display:none;align-items:center;gap:8px;padding:8px 20px;border-bottom:1px solid var(--line);background:var(--bg)}
+.contextbar.has-items{display:flex}
+.contextbar label{font-size:11px;color:var(--text-3);white-space:nowrap}
+.contextbar select{width:min(360px,100%);min-height:34px;padding:5px 30px 5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font:500 12px var(--font)}
+@media(max-width:760px){.contextbar{padding:7px 12px}.contextbar select{flex:1;width:auto}}
 
 .searchbox {
   display: flex; align-items: center; gap: 8px; background: var(--surface-2);
@@ -958,7 +965,7 @@ tr.preferred-row td:first-child { box-shadow: inset 3px 0 0 var(--good); }
   body.panel-open { --panelw: 250px; }
 }
 @media (max-width: 880px) {
-  .app { grid-template-columns: 60px var(--panelw) 1fr; }
+  .app { grid-template-columns: 60px minmax(0,1fr); }
   .g2, .g4, .g6 { grid-template-columns: 1fr; }
   .content { padding: 14px; }
   .rail-item { width: 50px; }
@@ -1002,6 +1009,7 @@ tr.preferred-row td:first-child { box-shadow: inset 3px 0 0 var(--good); }
   body, body.panel-open, body.panel-closed { --panelw: 0px; }
   .rail { display: none; }
   .panel-scrim { display: none !important; }
+  .panel { display:none !important; }
 
   /* --- the header: one row, ~52px, not three rows and 113px --- */
   .topbar {
@@ -1051,7 +1059,8 @@ tr.preferred-row td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 
   /* one at a time */
   body.m-detail .panel { display: none; }
-  body:not(.m-detail) .main { display: none; }
+  body:not(.m-detail) .main { display: flex !important; }
+  .main { display:flex !important; }
 
   /* --- the bottom bar --- */
   /* A rounded screen takes a bite out of both bottom corners, and that
@@ -1350,7 +1359,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   <!-- layer 3 — tabbed content -->
   <div class="main">
     <header class="topbar">
-      <button class="icon-btn no-print" id="panelToggle" title="Show / hide menu">&#9776;</button>
       <div>
         <div class="crumb" id="crumb"></div>
         <h1 id="pageTitle">Overview</h1>
@@ -1380,6 +1388,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
       </div>
     </header>
 
+    <div class="contextbar no-print" id="contextbar" aria-label="Section navigation"></div>
     <nav class="tabbar no-print" id="tabbar"></nav>
     <main class="content" id="view"></main>
   </div>
@@ -1427,6 +1436,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
       <p class="auth-note">API: POST /api/login</p>
     </form>
 
+    <div id="localDemoEntry" style="display:none;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)">
+      <button type="button" class="btn" id="openLocalDemo" style="width:100%">Open dashboard demo</button>
+      <p class="auth-note" style="margin-bottom:0">Uses sample data saved only in this browser. No account or live data required.</p>
+    </div>
+
     <form class="auth-form" id="signupForm">
       <div class="field">
         <label for="signupCode">Invite code</label>
@@ -1458,7 +1472,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   </section>
 </div>
 
-<script src="/website-section/section.js"></script><script src="/website-section/editor.js"></script><script src="/website-section/applications.js"></script><script src="/website-section/notifications.js"></script><script>
+<link rel="stylesheet" href="/campaign-ui.css"><script src="/campaign-report.js"></script><script src="/campaign-ui.js"></script><script src="/website-section/section.js"></script><script src="/website-section/editor.js"></script><script src="/website-section/applications.js"></script><script src="/website-section/notifications.js"></script><script>
 "use strict";
 /* ============================================================
    DATA LAYER — starts empty.
@@ -1505,12 +1519,12 @@ const STAGE_IDX = Object.fromEntries(STAGES.map((s, i) => [s.id, i]));
 const stageOf = (id) => STAGES.find((s) => s.id === id) || STAGES[0];
 
 const CAMPAIGN_STATUS = {
-  planning:  { label: 'Planning',   cls: 'grey'   },
-  outreach:  { label: 'Outreach',   cls: 'blue'   },
-  confirming:{ label: 'Confirming', cls: 'purple' },
-  production:{ label: 'Production', cls: 'yellow' },
-  live:      { label: 'Live',       cls: 'green'  },
-  wrapped:   { label: 'Wrapped',    cls: 'grey'   }
+  planning:  { label: 'Recruiting',   cls: 'yellow' },
+  outreach:  { label: 'Recruiting',   cls: 'yellow' },
+  confirming:{ label: 'On-going', cls: 'green' },
+  production:{ label: 'On-going', cls: 'green' },
+  live:      { label: 'Reporting',       cls: 'blue'   },
+  wrapped:   { label: 'Closed',    cls: 'grey'   }
 };
 
 /* ---------------- vocab ---------------- */
@@ -1804,6 +1818,8 @@ function dbPayload() {
    not a server. Use Export workspace (JSON) for a real backup.
    ------------------------------------------------------------------ */
 const STORE_KEY = 'vively-workspace-v1';
+const DEMO_STORE_KEY = 'vively-demo-workspace-v1';
+let localDemoMode = false;
 let persistState = { on: false, at: null, bytes: 0, error: null };
 let persistTimer = null;
 
@@ -1818,7 +1834,7 @@ function persist(now) {
     if (persistState.on) {
       try {
         const json = JSON.stringify({ savedAt: new Date().toISOString(), db: dbPayload(), settings: SETTINGS });
-        localStorage.setItem(STORE_KEY, json);
+        localStorage.setItem(localDemoMode ? DEMO_STORE_KEY : STORE_KEY, json);
         persistState.at = new Date();
         persistState.bytes = json.length;
         persistState.error = null;
@@ -2173,7 +2189,7 @@ function loadPersisted() {
 }
 
 function clearPersisted() {
-  try { localStorage.removeItem(STORE_KEY); } catch (e) { /* nothing to clear */ }
+  try { localStorage.removeItem(localDemoMode ? DEMO_STORE_KEY : STORE_KEY); } catch (e) { /* nothing to clear */ }
   DB.creators.length = 0; DB.campaigns.length = 0; DB.participants.length = 0;
   /* the other three were left behind, which meant a "cleared" browser
      still held the partner links and the content library */
@@ -2307,6 +2323,23 @@ function recomputeCreatorStats() {
     cr.bestViews = live.reduce((a, p) => Math.max(a, p.content.views || 0), 0);
     const confirmed = ps.filter((p) => p.stage !== 'dropped' && STAGE_IDX[p.stage] >= 4).length;
     cr.deliveredRate = confirmed ? live.length / confirmed : 0;
+    const completed = live.length;
+    if (!completed) cr.reliability = null;
+    else {
+      const assigned = ps.filter(p => p.stage !== 'dropped' && (STAGE_IDX[p.stage] >= 4 || p.content));
+      const onTime = assigned.filter(p => {
+        const posted=p.content?.postedAt||p.content?.publishedAt;
+        let deadline=p.content?.deadline||p.deadline;
+        const visit=p.confirmedVisitAt||p.visitAt;
+        if(!deadline&&visit){const d=new Date(String(visit).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(Number(POST_DUE_DAYS)||7));deadline=d.toISOString().slice(0,10);}
+        return !!posted&&!!deadline&&String(posted).slice(0,10)<=String(deadline).slice(0,10);
+      }).length;
+      const denominator = Math.max(1, new Set(ps.map(p=>p.campaignId)).size);
+      const completion = new Set(live.map(p=>p.campaignId)).size / denominator;
+      const target = Number(cr.targetViews || cr.benchmarkViews || Math.round((Number(cr.followers)||0)*0.35));
+      const viewScore = target > 0 ? Math.min((Number(cr.avgViews)||Number(cr.totalViews)/completed||0)/target,1) : 1;
+      cr.reliability = Math.round(((assigned.length ? onTime/assigned.length : 1)*2.5 + completion*1.25 + viewScore*1.25)*10)/10;
+    }
     const posted = live.map((p) => p.content.postedAt).filter(Boolean).sort().pop();
     if (posted) cr.lastWorked = posted;
   });
@@ -2360,7 +2393,7 @@ function campaignSpend(cp) {
 
 function campaignStats(cp) {
   const ps = partsOf(cp.id);
-  const live = ps.filter((p) => p.stage === 'live' && p.content);
+  const live = liveOf(cp.id);
   const views = live.reduce((a, p) => a + p.content.views, 0);
   const paid  = live.reduce((a, p) => a + p.content.paidViews, 0);
   const reach = live.reduce((a, p) => a + p.content.reach, 0);
@@ -2800,7 +2833,7 @@ function stagePill(stageId) {
 }
 function statusPill(status) {
   const s = CAMPAIGN_STATUS[status];
-  return `<span class="pill ${s.cls}"><i class="dot"></i>${s.label}</span>`;
+  return `<span class="pill ${s.cls}" data-campaign-stage="${esc(status)}"><i class="dot"></i>${s.label}</span>`;
 }
 function tierPill(t) {
   const map = { nano: 'grey', micro: 'blue', mid: 'purple', macro: 'yellow' };
@@ -3443,19 +3476,19 @@ function homeNeeds(m) {
   const out = [];
   const L = m.local, N = m.notion, P = m.perf;
   if (L) {
-    L.noDate.slice(0, HOME_MAX_VISIT_ROWS).forEach((c) => out.push({ key: 'visit-date:' + c.id, tone: 'todo', count: 1,
-      title: c.name + ': ' + homePlural(c.n, 'confirmed creator has', 'confirmed creators have') + ' no visit date',
-      why: 'Book a time so they can be reminded.', label: 'Set visit dates', href: '#/campaigns/' + encodeURIComponent(c.id) }));
-    if (L.noDate.length > HOME_MAX_VISIT_ROWS) {
-      const more = L.noDate.length - HOME_MAX_VISIT_ROWS;
-      out.push({ key: 'visit-date:more', tone: 'todo', count: more, title: homePlural(more, 'more campaign has', 'more campaigns have') + ' creators with no visit date',
-        why: 'Open the list to see which.', label: 'Open campaigns', href: '#/campaigns/all' });
-    }
-    if (L.overdue.n) out.push({ key: 'not-posted', tone: 'now', count: 1,
-      title: homePlural(L.overdue.n, 'creator has', 'creators have') + ' not posted past the deadline',
-      why: 'Posts are due ' + POST_DUE_DAYS + ' days after the visit.', label: 'See who to chase',
-      href: L.overdue.camps.length === 1 ? '#/campaigns/' + encodeURIComponent(L.overdue.camps[0]) : '#/campaigns/all' });
+    const missingVisitDates = homeVisitDateRows().length;
+    if (missingVisitDates) out.push({ key: 'creators-no-date', tone: 'todo', count: missingVisitDates,
+      title: 'Creators without a visit date', why: 'Confirmed creators who still need a visit booked.', label: 'View list' });
+    const overdue=homeOverdueRows();
+    if (overdue.length) out.push({ key: 'overdue-content', tone: 'now', count: overdue.length,
+      title: homePlural(overdue.length, 'creator has', 'creators have') + ' overdue content',
+      why: 'Posts are due ' + POST_DUE_DAYS + ' days after the visit.', label: 'View list' });
   }
+  const reminders = homeReminderRows().length;
+  if (reminders) out.push({ key: 'remind-today', tone: 'now', count: reminders,
+    title: "Need to send today's reminder", why: 'Copy a visit reminder for each creator who needs one today.', label: 'View list' });
+  const unpaid=homeUnpaidRows().length;
+  if(unpaid)out.push({key:'pending-payouts',tone:'todo',count:unpaid,title:'Pending payouts',why:'Creators with an unpaid reward.',label:'View list'});
   if (N && N.state === 'ok' && N.waiting) out.push({ key: 'applicants', tone: 'todo', count: 1,
     title: homePlural(N.waiting, 'applicant is', 'applicants are') + ' waiting for approval',
     why: N.why.length ? N.why.map((w) => w.n + ' waiting: ' + w.why).join(' · ') : 'Waiting for the next check.',
@@ -3517,8 +3550,10 @@ function homeNeedsHtml(m) {
   if (!m.local) body = homeNoteHtml('Could not work out the visits and deadlines from the workspace.', 'warn') + homeRetryHtml();
   else if (m.needs.length) {
     body = `<ul class="hm2-needs">${m.needs.map((x) => `<li class="hm2-need ${esc(x.tone)}" data-need="${esc(x.key)}">
-      <div class="hm2-nt"><div class="t">${esc(x.title)}</div><div class="w">${esc(x.why)}</div></div>
-      <a class="btn sm primary" href="${esc(x.href)}">${esc(x.label)}</a></li>`).join('')}</ul>`;
+      <div class="hm2-nt"><div class="t">${esc(x.title)} <span class="hm2-count">${esc(num(x.count))}</span></div><div class="w">${esc(x.why)}</div></div>
+      ${['creators-no-date','remind-today','pending-payouts','overdue-content'].includes(x.key)
+        ? `<button type="button" class="btn sm primary" data-home-modal="${esc(x.key)}">${esc(x.label)} →</button>`
+        : `<a class="btn sm primary" href="${esc(x.href)}">${esc(x.label)}</a>`}</li>`).join('')}</ul>`;
   } else body = homeNoteHtml(m.pending ? 'Nothing so far. Still checking Notion and the sheet.' : 'Nothing needs a person right now.');
   /* what could not be read, so an empty list is not mistaken for "all clear" */
   const foot = [];
@@ -3526,7 +3561,7 @@ function homeNeedsHtml(m) {
     if (['unreachable', 'unavailable', 'forbidden', 'signin'].includes(m.notion.state)) foot.push('Notion: ' + m.notion.text);
     if (['error', 'forbidden', 'signin'].includes(m.perf.state)) foot.push('Live performance: ' + m.perf.text);
   }
-  return homeCardHtml('needs', 'Needs you', '', body + foot.map((t) => homeNoteHtml(t, 'warn')).join(''));
+  return homeCardHtml('needs', '⚠ Needs your attention', '', body + foot.map((t) => homeNoteHtml(t, 'warn')).join(''));
 }
 
 function homeWeekHtml(m) {
@@ -3544,24 +3579,20 @@ function homeWeekHtml(m) {
 
 function homePerfHtml(m) {
   const P = m.perf;
-  const link = '<a class="hm2-more" href="#/social/performance">Open Performance →</a>';
-  let body;
-  if (P.state === 'ok') {
-    const top = P.top.length ? `<ol class="hm2-top">${P.top.map((p, i) => `<li><div class="h">${esc('#' + (i + 1) + ' · ' + (p.handle || 'unknown creator'))}</div>
-      <div class="m">${esc([p.campaign || 'No campaign', p.platform, p.posted ? 'posted ' + p.posted : ''].filter(Boolean).join(' · '))}</div>
-      <div class="n"><strong>${esc(num(p.views))}</strong> views · rate ${perfEr(p.er)}
-        ${p.url ? ` · <a class="pf-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc('Open post by ' + (p.handle || 'this creator') + ' (opens in a new tab)')}">Open post</a>` : ''}</div></li>`).join('')}</ol>`
-      : homeNoteHtml('No post from the last 30 days has a views reading yet.');
-    const er = P.last30.avgEr == null ? 'Average ER: — (no rate given)' : 'Average ER: ' + P.last30.avgEr.toFixed(2) + '% (mean of ' + homePlural(P.last30.erCount, 'post', 'posts') + ')';
-    body = `<div class="hm2-chiprow">${perfChipHtml(P.chip)}</div>${P.note ? homeNoteHtml(P.note, 'warn') : ''}
-      <p class="hm2-sub2">Top 3 posts, last 30 days by posted date</p>${top}
-      <p class="hm2-er">${esc(er)}</p>
-      <p class="hm2-def">Average ER is the plain average of the rates the sheet gives. A post with no rate is left out, not counted as zero. Top 3 is the most views; a tie goes to the newer post.</p>`;
-  } else if (P.state === 'loading') body = homeNoteHtml(P.text);
-  else if (P.state === 'empty') body = homeNoteHtml(P.text);
-  else if (P.state === 'off') body = homeNoteHtml(P.text);
-  else body = homeNoteHtml(P.text, 'warn') + (P.state === 'error' ? homeRetryHtml() : '');
-  return homeCardHtml('perf', 'Performance highlights', link, body);
+  const link = '<a class="hm2-more" href="#/social/performance">Check details →</a>';
+  const posts = DB.socialContent || [];
+  const total = (key) => posts.reduce((n, c) => n + (Number(c[key]) || 0), 0);
+  const views = total('views') || (P.state === 'ok' ? P.last30.views : 0);
+  const likes = total('likes') || (P.state === 'ok' ? P.last30.likes : 0);
+  const comments = total('comments'), saved = total('saves');
+  const body = `${P.state === 'ok' ? `<div class="hm2-chiprow">${perfChipHtml(P.chip)}</div>` : ''}${P.note ? homeNoteHtml(P.note, 'warn') : ''}
+    <div class="hm2-performance-grid" aria-label="Performance totals">
+      <div class="hm2-performance-cell views"><span>Total views</span><strong>${esc(num(views))}</strong></div>
+      <div class="hm2-performance-cell"><span>Total likes</span><strong>${esc(num(likes))}</strong></div>
+      <div class="hm2-performance-cell"><span>Total comments</span><strong>${esc(num(comments))}</strong></div>
+      <div class="hm2-performance-cell"><span>Total saved</span><strong>${esc(num(saved))}</strong></div>
+    </div>${P.state !== 'ok' ? homeNoteHtml(P.text, ['loading','empty','off'].includes(P.state) ? '' : 'warn') : ''}${link}`;
+  return homeCardHtml('perf', 'Performance highlights', '', body);
 }
 
 function homeNotionHtml(m) {
@@ -3613,6 +3644,7 @@ function ensureHomeMorningStyles() {
   .hm2-need.now{border-left-color:var(--danger)}
   .hm2-nt{min-width:0;overflow-wrap:anywhere}
   .hm2-nt .t{font:600 var(--fs-body,14px)/1.35 var(--font);color:var(--text)}
+  .hm2-count{display:inline-flex;min-width:22px;justify-content:center;padding:1px 6px;border-radius:999px;background:var(--surface);font-size:12px;font-variant-numeric:tabular-nums}
   .hm2-nt .w{font:400 var(--fs-caption,12px)/1.4 var(--font);color:var(--text-3)}
   .hm2-need .btn,.hm2-card .btn{min-height:var(--hit,40px);display:inline-flex;align-items:center;justify-content:center}
   .hm2-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--sp-2,8px)}
@@ -3633,6 +3665,21 @@ function ensureHomeMorningStyles() {
   .hm2-top .m{font:400 var(--fs-caption,12px)/1.4 var(--font);color:var(--text-3)}
   .hm2-top .n{font:400 var(--fs-body,14px)/1.4 var(--font);font-variant-numeric:tabular-nums}
   .hm2-er{margin:var(--sp-3,12px) 0 var(--sp-1,4px);font:600 var(--fs-body,14px)/1.4 var(--font)}
+  .hm2-performance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:var(--sp-2,8px) 0}
+  .hm2-performance-cell{display:grid;gap:5px;padding:12px 14px;border-bottom:1px solid var(--line);min-width:0}
+  .hm2-performance-cell:nth-child(odd){border-right:1px solid var(--line)}
+  .hm2-performance-cell:nth-child(n+3){border-bottom:0}
+  .hm2-performance-cell span{font:400 var(--fs-caption,12px)/1.3 var(--font);color:var(--text-3)}
+  .hm2-performance-cell strong{font:650 22px/1.2 var(--font);font-variant-numeric:tabular-nums;color:var(--text)}
+  .hm2-performance-cell.views strong{color:#21864a}
+  .hm2-alert{color:var(--warn-ink);margin-right:5px}
+  .hm2-modal{width:min(820px,calc(100vw - 28px));max-height:82vh;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text)}
+  .hm2-modal::backdrop{background:#0008}
+  .hm2-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .hm2-modal-head h3{margin:0;font:650 17px/1.3 var(--font)}
+  .hm2-modal-body{max-height:65vh;overflow:auto}
+  .hm2-modal .tbl{min-width:560px}
+  .hm2-modal .tbl td:last-child{text-align:right}
   .hm2-def{margin:0;font:400 var(--fs-caption,12px)/1.5 var(--font);color:var(--text-3)}
   .hm2-why{margin:0;padding-left:18px;font:400 var(--fs-caption,12px)/1.5 var(--font);color:var(--text-2)}
   .hm2-foot{display:flex;flex-wrap:wrap;gap:var(--sp-2,8px) var(--sp-4,16px);margin:var(--sp-4,16px) 0 0}
@@ -3674,6 +3721,9 @@ function homeWire(body, view) {
     const t = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!t || !body.contains(t)) return;
     if (t.hasAttribute('data-hm2-day')) { DESK.day = t.getAttribute('data-hm2-day'); location.hash = '#/desk'; return; }
+    if (t.hasAttribute('data-home-modal')) { openHomeAttentionModal(t.getAttribute('data-home-modal')); return; }
+    if (t.hasAttribute('data-home-copy')) { const row=homeReminderRows().find(x=>x.p.id===t.getAttribute('data-home-copy')); if(row)copyText(reminderMessage(row.cp,row.p),'Reminder'); return; }
+    if (t.hasAttribute('data-home-send')) { toast('Instagram DM auto-send (MUSE) integration coming soon'); return; }
     if (t.hasAttribute('data-hm2-retry')) {
       if (!HOME_ENV.signedIn()) { homePaint(view); return; }
       const my = HOME.run;
@@ -3681,6 +3731,57 @@ function homeWire(body, view) {
       homePaint(view);
     }
   });
+}
+function homeVisitDateRows() {
+  return DB.participants.filter((p) => {
+    const cp=byCampaign[p.campaignId];
+    return cp&&!campaignShips(cp)&&PLANNER_CONFIRMED.includes(p.stage)&&p.stage!=='dropped'
+      &&attendanceOf(p)!=='cancelled'&&!plannerRow(p).at;
+  }).map(p=>({p,cp:byCampaign[p.campaignId],cr:byCreator[p.creatorId]||{}}));
+}
+function homeReminderRows() {
+  return todayItems().filter((x) => x.kind === 'remind').map((x) => {
+    const p=DB.participants.find((q)=>q.id===x.participantId),cp=byCampaign[x.campaignId];
+    const r=p&&plannerRow(p);
+    return p&&cp&&r&&visitDayOffset(r)===0?{p,cp,cr:byCreator[p.creatorId]||{}}:null;
+  }).filter(Boolean);
+}
+function homeOverdueRows() {
+  return DB.participants.filter(p=>p.stage!=='dropped'&&byCampaign[p.campaignId]&&postedState(p).state==='overdue')
+    .map(p=>({p,cp:byCampaign[p.campaignId],cr:byCreator[p.creatorId]||{}}));
+}
+function homeUnpaidRows() { return payoutRows().filter(r=>!r.pay.paid); }
+function openHomeAttentionModal(kind) {
+  const dlg=document.createElement('dialog');dlg.className='hm2-modal';
+  const close='<button type="button" class="icon-btn" data-modal-close aria-label="Close">×</button>';
+  const ig=raw=>{const h=String(raw||'').replace(/^@/,'').trim();return /^[\w.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener noreferrer">@${esc(h)}</a>`:esc(raw||'—');};
+  let title='',head=[],rows=[],empty='No matching creators.';const messages=[];
+  if(kind==='creators-no-date'){
+    title='Creators without a visit date';head=['Name','Instagram handle','Campaign',''];
+    rows=homeVisitDateRows().map(({p,cp,cr})=>{const h=cr.handle||p.instagram;const msg=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [esc(p.fullName||cr.name||'—'),ig(h),esc(cp.name||cp.brand),`<button class="btn sm" data-message-index="${messages.push(msg)-1}">Copy message</button>`];});
+    empty='No creators are waiting for a visit date.';
+  }else if(kind==='remind-today'){
+    title='Creators visiting today';head=['Name','Instagram handle','Reminder',''];
+    rows=homeReminderRows().map(({p,cp,cr})=>[esc(p.fullName||cr.name||'—'),ig(cr.handle||p.instagram),`<button class="btn sm" data-message-index="${messages.push(reminderMessage(cp,p))-1}">Copy message</button>`,`<button class="btn sm primary" data-home-send="${esc(p.id)}">Send</button>`]);
+    empty='No creators are due to visit today.';
+  }else if(kind==='pending-payouts'){
+    title='Pending payouts';head=['Name','Instagram handle','Campaign','Reward'];
+    rows=homeUnpaidRows().map(({p,cp,cr,pay})=>[esc(p.fullName||cr.name||'—'),ig(cr.handle||p.instagram),esc(cp.name||cp.brand),esc(wonK(pay.amount))]);
+    empty='No unpaid creator rewards.';
+  }else if(kind==='overdue-content'){
+    title='Overdue content';head=['Name','Instagram handle','Campaign','Reminder',''];
+    rows=homeOverdueRows().map(({p,cp,cr})=>[esc(p.fullName||cr.name||'—'),ig(cr.handle||p.instagram),esc(cp.name||cp.brand),`<button class="btn sm" data-message-index="${messages.push(chaseMessage(cp,p))-1}">Copy message</button>`,`<button class="btn sm primary" data-home-send="${esc(p.id)}">Send</button>`]);
+    empty='No overdue content.';
+  }else return;
+  dlg.innerHTML=`<div class="hm2-modal-head"><h3>${esc(title)}</h3>${close}</div><div class="hm2-modal-body"><table class="tbl"><thead><tr>${head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>${rows.length?'':`<p>${esc(empty)}</p>`}</div>`;
+  document.body.append(dlg);dlg.showModal();
+  dlg.addEventListener('click',(ev)=>{
+    const t=ev.target.closest('button');
+    if(t?.hasAttribute('data-modal-close')||ev.target===dlg){dlg.close();return;}
+    if(t?.hasAttribute('data-message-index')){const message=messages[Number(t.getAttribute('data-message-index'))];if(message)copyText(message,'Message');}
+    if(t?.hasAttribute('data-home-send'))toast('Instagram DM auto-send (MUSE) integration coming soon');
+  });
+  dlg.addEventListener('close',()=>dlg.remove(),{once:true});
 }
 function renderToday(view, item) {
   if (item && item !== 'all' && (item === 'creators' || byCampaign[item])) { renderTodayCreators(view, item); return; }
@@ -4013,7 +4114,7 @@ function ovContent(view, tab) {
    layer 2 = the campaign list · layer 3 = tabs on one campaign
    ============================================================ */
 const CAMPAIGN_TABS = [
-  ['overview', 'Overview'], ['planner', 'Planner'], ['roster', 'Roster & pipeline'], ['booking', 'Booking'], ['calendar', 'Visit calendar'], ['content', 'Content review'],
+  ['overview', 'Overview'], ['planner', 'Planner'], ['roster', 'Roster & pipeline'], ['booking', 'Schedule'], ['calendar', 'Visit calendar'], ['content', 'Content review'],
   ['performance', 'Performance'], ['creators', 'Creator results'], ['messages', 'Messages'],
   ['brief', 'Brief'], ['report', 'Report']
 ];
@@ -4022,12 +4123,11 @@ const CAMPAIGN_TABS = [
    #/campaigns/x/booking and every bookmark like it lands where it did. */
 const CAMPAIGN_GROUPS = [
   ['overview', 'Overview', ['overview']],
-  ['planner', 'Planner', ['planner']],
   ['roster', 'Creators', ['roster']],
-  ['booking', 'Schedule', ['booking', 'calendar']],
+  ['calendar', 'Calendar', ['calendar']],
+  ['booking', 'Schedule', ['booking']],
   ['content', 'Content', ['content', 'performance', 'creators']],
   ['messages', 'Messages', ['messages']],
-  ['brief', 'Brand', ['brief', 'report']]
 ];
 function campaignGroupOf(tab) {
   return CAMPAIGN_GROUPS.find((g) => g[2].includes(tab)) || CAMPAIGN_GROUPS[0];
@@ -4041,7 +4141,7 @@ function campaignSubNav(cp, tab) {
 }
 
 function renderCampaignSection(view, item, tab) {
-  if (!item || item === 'all') return renderCampaignGrid(view, tab || 'active');
+  if (!item || item === 'all') return renderCampaignGrid(view, tab || 'production');
   return renderCampaign(view, item, tab || 'overview');
 }
 
@@ -4055,10 +4155,11 @@ function renderCampaignSection(view, item, tab) {
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /* every participant who has a readable visit slot, grouped by day */
-function visitsByDay(campaignId) {
+function visitsByDay(campaignId, deliveries=false) {
   const map = {};
   DB.participants.forEach((p) => {
-    const slot = visitSlotOf(p);
+    if(p.stage==='dropped'||attendanceOf(p)==='cancelled')return;
+    const slot = visitSlotOf(p) || (deliveries && p.arrivingDate);
     if (!slot) return;
     if (campaignId && p.campaignId !== campaignId) return;
     const d = parseVisitSlot(slot);
@@ -4075,7 +4176,7 @@ function visitsByDay(campaignId) {
 /* `scope` = a campaign to lock the calendar to (the per-campaign tab).
    Left out, it's the cross-campaign view with its own campaign filter. */
 function renderCampaignCalendar(view, scope) {
-  const map = visitsByDay(scope ? scope.id : state.calCampaign);
+  const map = visitsByDay(scope ? scope.id : state.calCampaign,true);
   const total = Object.values(map).reduce((n, l) => n + l.length, 0);
   /* Open on the month the visits are actually in — landing on an empty
      "this month" and making someone page around to find their bookings is
@@ -4111,7 +4212,7 @@ function renderCampaignCalendar(view, scope) {
       <span style="font-size:14px;font-weight:500;min-width:170px;text-align:center">${esc(monthLabel)}</span>
       <button class="icon-btn sm" id="calNext" title="Next month">&#8250;</button>
       <button class="btn sm" id="calToday">Today</button>
-      ${!scope && notionLinkedCampaigns().length ? `<button class="btn sm" id="calSyncAll" title="Pull the latest bookings for every campaign linked to a Notion form">Sync all from Notion</button>` : ''}
+      ${!scope ? '<button class="btn sm" id="calSyncAll">Refresh</button>' : ''}
       <div class="sp"></div>
       <span style="font-size:12px;color:var(--text-3)">${monthCount} visit${monthCount === 1 ? '' : 's'} this month · ${total} booked${scope ? '' : ' overall'}</span>
       ${scope ? '' : `<select id="calCampaign" style="padding:5px 8px;font-size:12px;max-width:220px">
@@ -4138,23 +4239,22 @@ function renderCampaignCalendar(view, scope) {
           const isToday = k === todayKey;
           return `<div class="cal-cell${isToday ? ' cal-today' : ''}${list.length ? ' cal-has' : ''}" data-day="${k}">
             <div class="cal-date">${d.getDate()}${list.length ? `<span class="cal-count">${list.length}</span>` : ''}</div>
-            ${list.slice(0, 4).map((v) => {
-              const vSlot = visitSlotOf(v.p);
+            ${list.map((v) => {
+              const vSlot = visitSlotOf(v.p)||v.p.arrivingDate||'';
               const time = /\d{1,2}:\d{2}/.test(vSlot) ? vSlot.slice(-5) : '';
               return `<div class="cal-item" title="${esc(v.cr.handle)} · ${esc(v.cp.brand)} — ${esc(vSlot)}${visitSlotMoved(v.p) ? ` (moved from ${esc(v.p.visitAt)})` : ''}" data-pid="${esc(v.p.id)}">
                 <span class="cal-dot" style="background:${avColor(v.cr.handle)}"></span>${visitMismatchMark(v.p)}
                 <span class="cal-name">${time ? `<span class="cal-time">${time}</span> ` : ''}${esc(v.cr.handle)}</span>
               </div>`;
             }).join('')}
-            ${list.length > 4 ? `<div class="cal-more">+${list.length - 4} more</div>` : ''}
+
           </div>`;
         }).join('')}
       </div>
     </div>
-    ${appointmentsPanel(scope)}`;
+    `;
 
   wireCalendarGoogleStrip();
-  wireAppointmentsPanel();
 
   $('#calPrev').addEventListener('click', () => { state.calMonth = new Date(cur.getFullYear(), cur.getMonth() - 1, 1); render(); });
   $('#calNext').addEventListener('click', () => { state.calMonth = new Date(cur.getFullYear(), cur.getMonth() + 1, 1); render(); });
@@ -4163,12 +4263,10 @@ function renderCampaignCalendar(view, scope) {
   if (calSel) calSel.addEventListener('change', (e) => { state.calCampaign = e.target.value; render(); });
   const calSync = $('#calSyncAll');
   if (calSync) calSync.addEventListener('click', () => {
-    calSync.disabled = true; calSync.textContent = 'Syncing…';
-    /* new bookings may land in another month — let it re-pick */
-    state.calSeededFor = null;
-    syncAllNotionCampaigns().finally(() => render());
+    state.calSeededFor=null;
+    refreshCampaigns(calSync);
   });
-  $$('.cal-item', view).forEach((el) => el.addEventListener('click', () => showParticipant(el.dataset.pid)));
+  $$('.cal-item', view).forEach((el) => el.addEventListener('click', () => campaignUI.openReminder(el.dataset.pid)));
 }
 
 /* the same calendar, locked to one campaign */
@@ -4205,97 +4303,168 @@ function upcomingVisitsStrip(cp) {
 }
 
 /* ------------------------------ all campaigns ------------------------------ */
+let campaignCategoryFilter = '';
 function renderCampaignGrid(view, tab) {
+  tab = ['all','recruiting','production','wrapped','calendar'].includes(tab) ? tab : 'production';
   if (tab === 'calendar') return renderCampaignCalendar(view);
-  const list = DB.campaigns.filter((c) =>
-    tab === 'all' ? true : tab === 'wrapped' ? c.status === 'wrapped' : c.status !== 'wrapped');
-
-  if (!DB.campaigns.length) {
-    view.innerHTML = emptyState('No campaigns yet',
-      'Upload a delivery or 방문 sheet to build a campaign from your existing creator list, or set one up by hand and add creators from the database.',
-      { icon: '▤' });
-    return;
-  }
+  const categoryOptions = [...new Set(DB.campaigns.map((c) => String(c.category || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  if (campaignCategoryFilter && !categoryOptions.includes(campaignCategoryFilter)) campaignCategoryFilter = '';
+  const list = DB.campaigns.filter((c) => {
+    const s=campaignUI.stage(c);
+    const statusMatch=tab === 'all' ? true : tab === 'wrapped' ? s === 'wrapped' : tab === 'recruiting' ? s === 'outreach' : s === 'production';
+    return statusMatch && (!campaignCategoryFilter || String(c.category || '').trim() === campaignCategoryFilter);
+  });
 
   view.innerHTML = `
     ${duplicateIdBanner()}
     <div class="card-head" style="margin-bottom:14px;">
       <span style="font-size:13px;color:var(--text-3)">${list.length} campaigns</span>
       <div class="sp"></div>
-      <button class="btn sm" id="cpExport">Export list (CSV)</button>
-      <button class="btn sm" id="cpImport">Import from Excel</button>
-      <button class="btn sm" id="cpImportNotion">Import from Notion</button>
-      ${notionLinkedCampaigns().length ? `<button class="btn sm" id="cpSyncAll" title="Pull new submissions for every campaign linked to a Notion form">Sync all from Notion (${notionLinkedCampaigns().length})</button>` : ''}
+      <select id="cpCategory" class="btn sm" aria-label="Filter campaigns by category" style="min-width:145px"><option value="">All categories</option>${categoryOptions.map((category)=>`<option value="${esc(category)}" ${campaignCategoryFilter===category?'selected':''}>${esc(category)}</option>`).join('')}</select>
+      <button class="btn sm" id="cpExport">Export list</button>
+      <button class="btn sm" id="cpRefresh">Refresh</button>
       <button class="btn primary sm" id="cpNew">New campaign</button>
     </div>
     <div class="grid g3" id="cpGrid"></div>`;
 
-  $('#cpGrid').innerHTML = list.map((cp) => {
-    const s = campaignStats(cp);
-    const spark = s.views ? sparkSvg(dailySeries([cp], 21).views, SERIES_HEX[0]) : '';
-    return `<div class="card card-linked">
-      <div class="card-head" style="align-items:flex-start">
-        <div style="min-width:0">
-          <div style="font-size:15px;font-weight:500;"><a class="card-link" href="#/campaigns/${esc(cp.id)}/overview">${esc(cp.brand)}<span class="sr-only"> — ${esc(cp.name)}</span></a></div>
-          <div style="font-size:12px;color:var(--text-3);margin-top:2px;">${esc(cp.kind)} · ${esc(cp.market)}</div>
-        </div>
-        <div class="sp"></div>${statusPill(cp.status)}
-      </div>
-      <div style="font-size:11.5px;color:var(--text-3);margin:10px 0 12px;">${dLabel(cp.start)} – ${dLabel(cp.end)} · owner ${esc(cp.owner)}${
-        cp.notionDatabaseId ? ` · <span title="${cp.notionSyncedAt ? 'Last Notion sync ' + new Date(cp.notionSyncedAt).toLocaleString() : 'Linked to Notion but never synced'}">Notion ${cp.notionSyncedAt ? dLabel(cp.notionSyncedAt.slice(0, 10)) : 'not synced'}</span>` : ''}</div>
-      <div class="bar"><i style="width:${(s.progress * 100).toFixed(0)}%"></i></div>
-      <div class="tnum" style="display:flex;gap:14px;font-size:11.5px;color:var(--text-3);margin-top:6px;">
-        <span>${s.confirmed}/${cp.targetCreators} confirmed</span><span>${s.delivered} live</span>
-      </div>
-      ${spark ? `<div style="margin-top:12px">${spark}</div>` : '<div style="height:34px;margin-top:12px"></div>'}
-      <div class="tnum" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);">
-        <div><div style="font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em">Views</div><div style="font-size:16px;">${kmb(s.views)}</div></div>
-        <div><div style="font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em">ER</div><div style="font-size:16px;">${s.views ? pct(s.er) : '—'}</div></div>
-        <div><div style="font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em">CPM</div><div style="font-size:16px;">${s.reach ? money2(s.cpm) : '—'}</div></div>
-      </div>
-    </div>`;
-  }).join('') || `<div class="empty">No campaigns in this view.</div>`;
-
+  campaignUI.grid($('#cpGrid'), list);
   wireDuplicateIdBanner();
+  $('#cpCategory').addEventListener('change', (e) => { campaignCategoryFilter=e.currentTarget.value; render(); });
   $('#cpNew').addEventListener('click', () => openNewCampaign());
-  $('#cpImport').addEventListener('click', () => openImportWizard());
-  $('#cpImportNotion').addEventListener('click', () => openNotionImportWizard());
-  const syncAll = $('#cpSyncAll');
-  if (syncAll) syncAll.addEventListener('click', () => {
-    syncAll.disabled = true; syncAll.textContent = 'Syncing…';
-    syncAllNotionCampaigns().finally(() => render());
-  });
+  $('#cpRefresh').onclick=e=>refreshCampaigns(e.currentTarget);
   $('#cpExport').addEventListener('click', () => {
     const rows = list.map((cp) => {
-      const s = campaignStats(cp);
-      return [cp.id, cp.brand, cp.name, cp.kind, cp.status, cp.market, cp.start, cp.end, cp.targetCreators,
-              s.confirmed, s.delivered, s.views, s.eng, (s.er * 100).toFixed(2) + '%', Math.round(s.spend), Math.round(s.cpm), s.cpv.toFixed(2)];
+      const {views,er,sum}=campaignUI.totals(cp);
+      const engagements=sum('likes')+sum('comments')+sum('shares')+sum('saves');
+      return [cp.id, cp.category, cp.brand, cp.name, cp.kind, CAMPAIGN_STATUS[campaignUI.stage(cp)].label,
+        cp.market, cp.start, cp.end, cp.targetCreators, campaignUI.accepted(cp).length, views,
+        er!=null ? pct(er,2) : views ? pct(engagements/views,2) : '', campaignUI.pending(cp).length]
+        .map(value=>/^[=+@-]/.test(String(value))?"'"+value:value);
     });
-    downloadFile(toCsv(['id','brand','campaign','type','status','market','start','end','target','confirmed','delivered','views','engagements','er','spend_krw','cpm','cpv'], rows),
+    downloadFile(toCsv(['id','brand_type','brand','campaign','service','status','market','start','end','target','brand_confirmed','views','er','waiting_upload'], rows),
       'vively-campaigns.csv', 'text/csv;charset=utf-8');
   });
 }
 
-function openNewCampaign() {
+function openNewCampaign(){
+  const popup=document.createElement('dialog');
+  popup.className='cp-picker';
+  popup.innerHTML='<form method="dialog"><div class="cv-flex"><h3>New campaign</h3><button class="icon-btn" aria-label="Close">×</button></div><button value="manual">Manual input</button><button value="notion">Import from Notion</button><button value="excel">Import from Excel</button></form>';
+  document.body.append(popup);
+  popup.onclose=()=>{
+    popup.remove();
+    ({manual:openManualCampaign,notion:openNotionImportWizard,excel:openImportWizard})[popup.returnValue]?.();
+  };
+  popup.showModal();
+}
+function campaignChecks(key,label,items){
+  return `<fieldset class="cp-checks"><legend>${label}</legend>${items.map((name,i)=>`<label><input name="${key}" type="checkbox" value="${name}" ${i?'':'checked'}> ${name}</label>`).join('')}</fieldset>`;
+}
+async function workbookLink(link){
+  const u=new URL(link);
+  if(u.protocol!=='https:'||u.username||u.password)throw Error('Use an HTTPS workbook link.');
+  const g=u.hostname==='docs.google.com' && u.pathname.match(/^\/spreadsheets\/d\/([\w-]+)/);
+  if(g){u.pathname='/spreadsheets/d/'+g[1]+'/export';u.search='?format=xlsx';}
+  if(u.hostname==='onedrive.live.com'||u.hostname.endsWith('.sharepoint.com'))u.searchParams.set('download','1');
+  const res=await fetch(u,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)});
+  if(!res.ok || /html/i.test(res.headers.get('content-type')))throw Error('Use a direct download link or upload the file below.');
+  const blob=await res.blob();
+  if(blob.size>25*1024*1024)throw Error('Choose a workbook under 25 MB.');
+  const csv=/csv/i.test(blob.type)||/\.csv$/i.test(u.pathname);
+  return new File([blob],csv?'campaign.csv':'campaign.xlsx');
+}
+
+async function refreshCampaigns(btn){
+  btn.disabled=true;btn.textContent='Refreshing…';
+  const notes=[];
+  try {
+    if(notionLinkedCampaigns().length){
+      try{if(await syncAllNotionCampaigns())notes.push('Some Notion campaigns failed');}catch{notes.push('Notion unavailable');}
+    }
+    try{await campaignUI.loadListings(true);}catch{notes.push('Website unavailable');}
+    const files=DB.campaigns.filter(c=>c.importedFrom && !c.notionDatabaseId && !c.websiteCampaignId && (c.workbook || /\.(csv|xlsx)$/i.test(c.importedFrom)));
+    const local=[];
+    for(const cp of files){
+      if(!cp.workbook?.link){local.push(cp);continue;}
+      try{refreshWorkbook(cp,await readCampaignSheet(await workbookLink(cp.workbook.link),cp.workbook));}
+      catch{local.push(cp);notes.push(cp.name+' needs a file');}
+    }
+    persist(true);render();
+    if(files.length>local.length)await serverSave({silent:true});
+    if(local.length){
+      openDrawer('Refresh Excel campaigns','<p>Select a current copy for each workbook without a readable link.</p>'+local.map((c,i)=>`<div class="field"><label>${esc(c.name)} · ${esc(c.importedFrom)}</label><input type="file" accept=".xlsx,.csv" data-refresh-file="${i}"></div>`).join(''));
+      $$('[data-refresh-file]').forEach(input=>input.onchange=async()=>{
+        const cp=local[input.dataset.refreshFile];
+        if(!input.files[0])return;
+        try{
+          const data=await readCampaignSheet(input.files[0],cp.workbook);
+          refreshWorkbook(cp,data);persist(true);input.disabled=true;
+          toastAfterSave('Workbook updated',await serverSave({silent:true}));
+          if(!document.querySelector('[data-refresh-file]:enabled')){closeDrawer();render();}
+        }catch(err){toast(err.message);}
+      });
+    }
+    toast(notes.join(' · ')||'Campaigns refreshed');
+  }finally{btn.disabled=false;btn.textContent='Refresh';}
+}
+async function readCampaignSheet(file,source){
+  const sheets=/\.csv$/i.test(file.name)?[{name:'CSV',rows:parseCsvText(await file.text())}]:(await readXlsx(file)).sheets;
+  const sheet=source?sheets.find(x=>x.name===source.sheet):sheets.sort((a,b)=>b.rows.length-a.rows.length)[0];
+  if(!sheet?.rows.length)throw Error('Original sheet not found.');
+  const [headers,...rows]=sheet.rows;
+  if(source && JSON.stringify(headers)!==JSON.stringify(source.headers))throw Error('The workbook columns changed. Use the original layout.');
+  const mapping=source?.mapping||Object.fromEntries(headers.map((h,i)=>[i,guessField(h,i,rows.slice(0,20).map(r=>r[i]))]));
+  const parsed=parseImportRows(rows,mapping).filter(r=>r.handle);
+  if(!parsed.length)throw Error('No creator handles found.');
+  return parsed;
+}
+function refreshWorkbook(cp,parsed){
+  const roster=new Map(partsOf(cp.id).map(p=>[normHandle(byCreator[p.creatorId]?.handle),p]));
+  if(!cp.workbook && roster.size && !parsed.some(r=>roster.has(normHandle(r.handle))))throw Error('No creators match this campaign.');
+  const additions=[];
+  for(const r of parsed){
+    const key=normHandle(r.handle);
+    if(!key)continue;
+    if(!roster.has(key)){additions.push(r);roster.set(key,null);continue;}
+    const p=roster.get(key);
+    if(!p || p.source!=='Excel import')continue;
+    const cr=byCreator[p.creatorId];
+    if(r.statusRaw && r.statusRaw!==p.importedStatus && STATUS_MAP[r.statusRaw.toLowerCase()] && !p.content && p.stage!=='dropped'){
+      p.stage=r.stage;p.importedStatus=r.statusRaw;p.dropReason=r.dropReason;
+    }
+    if(r.visitAt)p.visitAt=r.visitAt.toISOString().slice(0,16).replace('T',' ');
+    if(r.arrivingDate)p.arrivingDate=iso(r.arrivingDate);
+    if(r.address)p.address=r.address;
+    if(r.contact)p.contact=r.contact;
+    if(r.followers && !cr.followersAppliedAt){cr.followers=r.followers;cr.tier=tierOf(r.followers).id;}
+    if(r.contentUrl && !p.content)attachContent(p,cr,{url:r.contentUrl,platform:r.platform,dataSource:'import',postedAt:iso(TODAY)});
+  }
+  appendWorkbookRows(cp,additions,true,cp.workbook?.skipBlocked!==false);
+}
+
+function openManualCampaign() {
   openDrawer('New campaign', `
     <div class="field"><label>Brand</label><input type="text" id="ncBrand" placeholder="e.g. TONYMOLY"/></div>
     <div class="field"><label>Campaign name</label><input type="text" id="ncName" placeholder="e.g. Autumn Seeding"/></div>
     <div class="grid g2">
       <div class="field"><label>Type</label><select id="ncKind">${['Seeding','Store visit','Paid collab','Product launch','Market validation'].map((k) => `<option>${k}</option>`).join('')}</select></div>
-      <div class="field"><label>Category</label><select id="ncCat">${CATEGORIES.map((k) => `<option>${k}</option>`).join('')}</select></div>
+      <div class="field"><label>Category</label><select id="ncCat">${[...CATEGORIES,'F&B','Service','Wellness','Other'].map((k) => `<option>${k}</option>`).join('')}</select></div>
       <div class="field"><label>Market</label><select id="ncMarket">${COUNTRIES.map((k) => `<option>${k}</option>`).join('')}</select></div>
       <div class="field"><label>Target creators</label><input type="number" id="ncTarget" value="30"/></div>
       <div class="field"><label>Start</label><input type="date" id="ncStart" value="${iso(TODAY)}"/></div>
       <div class="field"><label>End</label><input type="date" id="ncEnd" value="${iso(addDays(TODAY, 35))}"/></div>
       <div class="field"><label>Min followers</label><input type="number" id="ncMin" value="10000"/></div>
-      <div class="field"><label>Product cost / creator (₩)</label><input type="number" id="ncCost" value="45000"/></div>
+      <div class="field"><label>Venue address (visits)</label><input id="ncVenue" type="text"></div>
     </div>
-    <div class="field"><label>Deliverables</label><input type="text" id="ncDeliv" value="1 Reel + 2 Stories"/></div>
+    ${campaignChecks('ncDeliv','Deliverables',['Short form','Long form','Stories','Carousel'])}
+    ${campaignChecks('ncMedia','Media',['Instagram','TikTok','XiaoHongShu','YouTube'])}
     <div class="field"><label>Campaign note — this is what the message generator writes from</label>
       <textarea id="ncNote" style="min-height:180px" placeholder="Product, what the creator gets, what we need back, posting window, tags, do's and don'ts…"></textarea></div>
     <button class="btn primary" id="ncSave">Create campaign</button>
   `);
   $('#ncSave').addEventListener('click', () => {
+    const selected=key=>Array.from(document.querySelectorAll('input[name="'+key+'"]:checked'),x=>x.value);
+    if(!selected('ncDeliv').length||!selected('ncMedia').length)return toast('Choose at least one deliverable and one platform.');
     const id = newId('cp');
     const cp = {
       id,
@@ -4305,9 +4474,8 @@ function openNewCampaign() {
       status: 'planning', start: $('#ncStart').value, end: $('#ncEnd').value,
       targetCreators: +$('#ncTarget').value || 30,
       minFollowers: +$('#ncMin').value || 0,
-      platforms: ['Instagram'], deliverables: $('#ncDeliv').value,
-      budget: (+$('#ncCost').value || 0) * (+$('#ncTarget').value || 30),
-      productCostPer: +$('#ncCost').value || 0, adSpend: 0,
+      platforms:selected('ncMedia'),deliverables:selected('ncDeliv').join(', '),venue:$('#ncVenue').value.trim(),
+      budget:0,productCostPer:0,adSpend:0,
       hashtags: ['#vively'], owner: 'Kunzang', note: $('#ncNote').value, createdAt: iso(TODAY)
     };
     DB.campaigns.push(cp); byCampaign[id] = cp;
@@ -4316,7 +4484,7 @@ function openNewCampaign() {
        dropped the campaign existed only in this tab's memory and a
        refresh lost it with nothing to recover from. */
     persist(true);
-    closeDrawer(); location.hash = '#/campaigns/' + id + '/brief';
+    closeDrawer(); location.hash = '#/campaigns/' + id + '/overview';
     serverSave({ force: true, silent: true }).then((r) =>
       toastAfterSave('Campaign created', r));
   });
@@ -4331,11 +4499,11 @@ function renderCampaign(view, id, tab) {
   view.innerHTML = `
     <div class="card-head" style="margin-bottom:14px;">
       <div style="font-size:12.5px;color:var(--text-3);">
-        ${esc(cp.name)} · ${dLabel(cp.start)}–${dLabel(cp.end)} · ${esc(cp.market)} · ${esc(cp.deliverables)} · owner ${esc(cp.owner)}
+        ${esc(cp.name)} · ${dLabel(cp.start)}–${dLabel(cp.end)} · ${esc(cp.market)} · ${esc(cp.deliverables)}
       </div>
       <div class="sp"></div>
       ${s.viralCount ? `<span class="pill green">${s.viralCount} viral</span>` : ''}
-      <select id="cpStatus" style="width:145px" aria-label="Campaign stage">${Object.entries(CAMPAIGN_STATUS).map(([k, v]) => `<option value="${k}" ${cp.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
+      <select id="cpStatus" style="width:145px" aria-label="Campaign stage">${campaignUI.options(cp)}</select>
       <button class="btn sm no-print" id="cpEdit">Edit</button>
       <button class="icon-btn no-print" id="cpDelete" title="Delete this campaign" aria-label="Delete this campaign">&#128465;</button>
     </div>
@@ -4352,14 +4520,18 @@ function renderCampaign(view, id, tab) {
 
     <div id="cpTab"></div>`;
 
-  $('#cpStatus').addEventListener('change', (e) => { cp.status = e.target.value; toast('Status updated'); render(); });
+  $('#cpStatus').addEventListener('change', (e) => { campaignUI.setStage(cp,e.target.value); toast('Status updated'); render(); });
   $('#cpEdit').addEventListener('click', () => openEditCampaign(cp));
   $('#cpDelete').addEventListener('click', () => confirmDeleteCampaign(cp));
 
   const mount = $('#cpTab');
+  $('#cpDelete').hidden=campaignUI.linked(cp);
+  if(tab==='overview')campaignUI.report(mount,cp);
+  if(['overview','booking','calendar','messages','roster'].includes(tab))return campaignUI.attach(mount,cp,tab);
   ({ overview: overviewTab, planner: plannerTab, roster: rosterTab, booking: bookingTab, calendar: campaignCalendarTab, content: contentTab,
      performance: campaignPerformanceTab, creators: campaignCreatorsTab, messages: messagesTab,
      brief: briefTab, report: reportTab }[tab] || plannerTab)(mount, cp);
+
 }
 
 /* ------------------------------ campaign hub (Overview tab) ------------------------------
@@ -4690,12 +4862,11 @@ function campaignFormHtml(cp) {
       <div class="field"><label>Type</label><select id="ecKind">${
         ['Seeding','Store visit','Paid collab','Product launch','Market validation']
           .map((k) => `<option ${cp.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
-      <div class="field"><label>Category</label><select id="ecCat">${
-        CATEGORIES.map((k) => `<option ${cp.category === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      <div class="field"><label>Brand type</label><select id="ecCat">${
+        [...new Set([...CATEGORIES,'F&B','Service','Wellness','Other'])].map((k) => `<option ${cp.category === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
       <div class="field"><label>Market</label><select id="ecMarket">${
         [...new Set([cp.market, ...COUNTRIES])].filter(Boolean).map((k) => `<option ${cp.market === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
-      <div class="field"><label>Status</label><select id="ecStatus">${
-        Object.entries(CAMPAIGN_STATUS).map(([k, v]) => `<option value="${k}" ${cp.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+      <div class="field"><label>Status</label><select id="ecStatus">${campaignUI.options(cp)}</select></div>
       <div class="field"><label>Start</label><input type="date" id="ecStart" value="${esc(cp.start)}"/></div>
       <div class="field"><label>End</label><input type="date" id="ecEnd" value="${esc(cp.end)}"/></div>
       <div class="field"><label>Target creators</label><input type="number" id="ecTarget" value="${cp.targetCreators}"/></div>
@@ -4734,7 +4905,7 @@ function readCampaignForm(cp) {
   cp.kind = $('#ecKind').value;
   cp.category = $('#ecCat').value;
   cp.market = $('#ecMarket').value;
-  cp.status = $('#ecStatus').value;
+  campaignUI.setStage(cp,$('#ecStatus').value);
   cp.start = $('#ecStart').value;
   cp.end = $('#ecEnd').value;
   cp.targetCreators = +$('#ecTarget').value || 0;
@@ -4761,6 +4932,7 @@ function readCampaignForm(cp) {
 }
 
 function openEditCampaign(cp) {
+  if (campaignUI.linked(cp)) return toast('Please edit this campaign through Website → Website campaigns.');
   openDrawer(`Edit — ${esc(cp.brand)}`, campaignFormHtml(cp) + `
     <div style="display:flex;gap:8px;margin-top:6px">
       <button class="btn primary" id="ecSave">Save changes</button>
@@ -5674,24 +5846,7 @@ function contentTab(mount, cp) {
     $$('[data-revise]', mount).forEach((b) => b.addEventListener('click', () => openRevision(b.dataset.revise)));
   }
 
-  $('#contentTbl').innerHTML = ps.length ? `<table class="tbl"><thead><tr>
-      <th>Creator</th><th>Format</th><th>Stage</th><th>Posted</th><th class="num">Views</th><th class="num">Organic</th>
-      <th class="num">Likes</th><th class="num">Comments</th><th class="num">Saves</th><th class="num">ER</th><th class="num">Viral</th><th></th>
-    </tr></thead><tbody>${ps.map((p) => {
-      const cr = byCreator[p.creatorId], c = p.content, v = viralScore(p);
-      return `<tr>
-        <td>${whoHtml(cr)}</td>
-        <td><span class="tag">${esc(c.format)}</span>${c.boosted ? ' <span class="pill yellow">Ad</span>' : ''}</td>
-        <td>${stagePill(p.stage)}</td>
-        <td>${c.postedAt ? dLabel(c.postedAt) : '—'}</td>
-        <td class="num">${c.views ? num(c.views) : '—'}</td>
-        <td class="num">${c.views ? pct(c.organicViews / c.views, 0) : '—'}</td>
-        <td class="num">${num(c.likes)}</td><td class="num">${num(c.comments)}</td><td class="num">${num(c.saves)}</td>
-        <td class="num">${c.views ? pct(engagementsOf(c) / c.views) : '—'}</td>
-        <td class="num" style="color:${v >= 6 ? 'var(--good)' : v >= 3 ? 'var(--warning)' : 'var(--text-2)'}">${v ? v.toFixed(1) + '×' : '—'}</td>
-        <td><button class="btn xs" onclick="showParticipant('${p.id}')">Open</button></td>
-      </tr>`;
-    }).join('')}</tbody></table>` : `<div class="empty">No content submitted yet.</div>`;
+  $('#contentTbl').innerHTML = campaignUI.content(ps);
 }
 
 function openRevision(pid) {
@@ -6327,6 +6482,7 @@ const MSG_KINDS = [
   ['address',     'Address / visit booking', 'confirmed'],
   ['shipped',     'Shipped + guidelines',   'shipped'],
   ['reminder',    'Posting reminder',       'shipped'],
+  ['visitday',    'D-Day · Visit reminder', 'confirmed'],
   ['thanks',      'Post-live thank you + analytics request', 'live'],
   ['decline',     'Polite decline',         'replied']
 ];
@@ -6478,6 +6634,14 @@ If you need a couple more days, just tell me and I'll adjust the schedule. And i
 
 ${t.sign}`,
 
+    visitday: `${t.hi(n)}
+
+Just a friendly reminder that your ${brand} visit is today${slot ? ` at ${slot}` : ''}. Please arrive on time. If anything changes, please message us as soon as you can.
+
+See you soon!
+
+${t.sign}`,
+
     thanks: `${t.hi(n)}
 
 Your post is live and it's doing really well — thank you! 🙌
@@ -6589,6 +6753,12 @@ VIVELY 드림`,
 캠페인이 ${deadline}에 종료되어 그 전에 업로드 부탁드리려고 연락드렸어요. 일정 조정이 필요하시면 편하게 말씀해주세요.
 
 후킹이나 캡션 아이디어가 필요하시면 몇 가지 보내드릴게요!
+
+VIVELY 드림`,
+
+    visitday: `안녕하세요 ${n}님 :) 오늘은 ${brand} 방문 일정이 있는 날이에요${slot ? ` (${slot})` : ''}. 예약 시간에 맞춰 방문 부탁드리며, 변동 사항이 있으면 가능한 한 빨리 연락 부탁드립니다.
+
+곧 뵙겠습니다!
 
 VIVELY 드림`,
 
@@ -6944,7 +7114,7 @@ const CREATOR_SEGMENTS = [
   { id: 'mid',       label: 'Mid · 60–250K',     test: (c) => c.tier === 'mid' },
   { id: 'macro',     label: 'Macro · 250K+',     test: (c) => c.tier === 'macro' }
 ];
-const CREATOR_TABS = [['directory', 'Directory'], ['insights', 'Insights']];
+const CREATOR_TABS = [['directory', 'Directory'], ['insights', 'Insights'], ['blacklisted', 'Blacklisted']];
 
 function segmentOf(id) { return CREATOR_SEGMENTS.find((s) => s.id === id) || CREATOR_SEGMENTS[0]; }
 
@@ -6954,79 +7124,127 @@ function filteredCreators(segId) {
   const terms = f.q.trim() ? f.q.trim().toLowerCase().split(/\s+/) : [];
   const showBlocked = segId === 'blocked' || segId === 'all';
   return DB.creators.filter((c) => {
-    if (!seg.test(c)) return false;
+    if (c.directoryRemoved || !seg.test(c)) return false;
     if (isBlocked(c) && !showBlocked && SETTINGS.hideBlocked) return false;
-    if (f.tier && c.tier !== f.tier) return false;
-    if (f.cat && !c.categories.includes(f.cat)) return false;
-    if (f.country && c.country !== f.country) return false;
+    if (f.tier && creatorTier(c) !== f.tier) return false;
+    if (f.cat && !(c.categories||[]).includes(f.cat)) return false;
+    if (f.country && directoryCountry(c) !== f.country) return false;
     if (f.platform && c.platform !== f.platform) return false;
     if (!terms.length) return true;
-    const hay = (c.handle + ' ' + c.name + ' ' + c.categories.join(' ') + ' ' + c.country + ' ' + c.platform + ' ' + c.tags.join(' ')).toLowerCase();
+    const hay = (c.handle + ' ' + c.name + ' ' + (c.categories||[]).join(' ') + ' ' + directoryCountry(c) + ' ' + c.platform + ' ' + (c.tags||[]).join(' ')).toLowerCase();
     return terms.every((t) => hay.includes(t));
   });
 }
 
-function renderCreators(view, item, tab) {
-  if (!DB.creators.length) {
-    view.innerHTML = emptyState('The creator database is empty',
-      'Creators are added when you import a campaign sheet, or you can bring a list in on its own from <a href="#/settings/sources">Setup → Data sources</a>.',
-      { icon: '◎' });
-    return;
+const countryNames = new Map();
+const countryKey = s => String(s||'').normalize('NFKC').toLowerCase().replace(/[\s.\-_,]/g,'');
+function directoryCountry(c) {
+  const raw=String(!c.country || c.country==='Other' ? c.nationality || c.country || '' : c.country).trim();
+  if(!countryNames.size) {
+    const names=['en','ko','ja','zh','es','fr','de','ru','ar','pt','it','th','vi','id','tr','hi'].map(locale=>new Intl.DisplayNames(locale,{type:'region',fallback:'none'}));
+    for(let i=0;i<676;i++){
+      const code=String.fromCharCode(65+Math.floor(i/26),65+i%26);
+      const english=names[0].of(code);
+      if(!english)continue;
+      for(const n of names)if(n.of(code))countryNames.set(countryKey(n.of(code)),english);
+      countryNames.set(code.toLowerCase(),english);
+      countryNames.set(String.fromCodePoint(...Array.from(code,x=>127397+x.charCodeAt(0))),english);
+    }
+    for(const [key,value] of Object.entries({...NATIONALITY_TO_COUNTRY,...COUNTRY_LOOKUP}))
+      countryNames.set(countryKey(key),value==='Korea'?'South Korea':value==='USA'?'United States':value);
+    for(const [key,value] of Object.entries({skorea:'South Korea',kor:'South Korea',한국인:'South Korea',uk:'United Kingdom',british:'United Kingdom',england:'United Kingdom',chinese:'China',german:'Germany',italian:'Italy',australian:'Australia',canadian:'Canada',brazilian:'Brazil',mexican:'Mexico',dutch:'Netherlands',polish:'Poland',portuguese:'Portugal',filipina:'Philippines',turkey:'Türkiye',turkish:'Türkiye'}))countryNames.set(key,value);
   }
-  const segId = item || 'all';
-  const list = filteredCreators(segId);
-  if (tab === 'insights') return creatorInsights(view, list, segId);
+  return countryNames.get(countryKey(raw)) || raw;
+}
 
-  const f = state.creatorFilters;
-  view.innerHTML = `
-    <div class="card" style="margin-bottom:14px;">
-      <div class="inline-fields">
-        <div class="field" style="flex:2;min-width:220px"><label>Search</label>
-          <input type="text" id="crQ" value="${esc(f.q)}" placeholder="handle, name, category, tag…"/></div>
-        <div class="field"><label>Tier</label><select id="crTier">${optList(['nano','micro','mid','macro'], f.tier, 'Any tier')}</select></div>
-        <div class="field"><label>Category</label><select id="crCat">${optList(CATEGORIES, f.cat, 'Any category')}</select></div>
-        <div class="field"><label>Country</label><select id="crCountry">${optList(allCountries(), f.country, 'Any country')}</select></div>
-        <div class="field"><label>Platform</label><select id="crPlatform">${optList(PLATFORMS, f.platform, 'Any platform')}</select></div>
-        <button class="btn sm" id="crReset">Reset</button>
-        <button class="btn sm" id="crExport">Export ${list.length}</button>
-        <button class="btn primary sm" id="crImport">Import creators</button>
-      </div>
-    </div>
+function updateApplicationFollowers(cr,count,appliedAt){
+  const at=Date.parse(appliedAt);
+  if(!Number.isSafeInteger(count)||count<=0 || (!at && cr.followers) || at<=Date.parse(cr.followersAppliedAt))return false;
+  cr.followers=count;
+  cr.tier=tierOf(count).id;
+  if(at)cr.followersAppliedAt=new Date(at).toISOString();
+  return true;
+}
 
-    <div class="card" style="padding:0">
-      <div class="tbl-wrap" style="max-height:62vh;overflow-y:auto">
-        <table class="tbl"><thead><tr>
-          ${th('Creator', 'handle')}<th>Flag</th><th>Tier</th><th>Category</th><th>Country</th>
-          ${th('Followers', 'followers', 1)}${th('ER', 'er', 1)}${th('Avg views', 'avgViews', 1)}
-          ${th('Campaigns', 'campaignsDone', 1)}${th('Best post', 'bestViews', 1)}${th('Rating', 'reliability', 1)}
-          <th>Last worked</th><th></th>
-        </tr></thead><tbody id="crBody"></tbody></table>
-      </div>
-    </div>`;
-
-  const sorted = sortTable(list, (c) => c[creatorSort.key], creatorSort.dir);
-  $('#crBody').innerHTML = sorted.slice(0, 400).map((c) => `<tr class="clickable ${c.flag === 'blocked' ? 'blocked-row' : c.flag === 'preferred' ? 'preferred-row' : ''}" onclick="showCreator('${c.id}')">
-      <td>${whoHtml(c, c.name)}</td>
-      <td>${flagPill(c.flag) || '<span style="color:var(--text-3)">—</span>'}</td>
-      <td>${tierPill(c.tier)}</td>
-      <td>${c.categories.slice(0, 2).map((x) => `<span class="tag">${esc(x)}</span>`).join(' ')}</td>
-      <td>${esc(c.country)}</td>
-      <td class="num">${num(c.followers)}</td>
-      <td class="num">${erPct(c.er)}</td>
-      <td class="num">${kmb(c.avgViews)}</td>
-      <td class="num">${c.campaignsDone || '—'}</td>
-      <td class="num">${c.bestViews ? kmb(c.bestViews) : '—'}</td>
-      <td class="num">${c.reliability ? '★ ' + c.reliability : '—'}</td>
-      <td>${daysAgo(c.lastWorked)}</td>
-      <td><button class="btn xs" onclick="event.stopPropagation();showCreator('${c.id}')">View</button></td>
-    </tr>`).join('') || `<tr><td colspan="13"><div class="empty">No creators match those filters.</div></td></tr>`;
-
+let nextFollowerRead=0, latestApplication=0;
+setInterval(()=>{
+  if(!document.hidden && location.hash.startsWith('#/creators') && !document.querySelector('#drawer.open')) refreshDirectoryFollowers();
+},60000);
+async function refreshDirectoryFollowers(){
+  if(Date.now()<nextFollowerRead)return;
+  nextFollowerRead=Infinity;
+  const db=DB, byHandle=new Map();
+  for(const cr of db.creators){
+    if(cr.platform && cr.platform!=='Instagram')continue;
+    const key=normHandle(cr.handle);
+    if(key)byHandle.set(key,byHandle.has(key)?null:cr);
+  }
+  let changed=false, newest=latestApplication;
+  try{
+    for(let page=1;db===DB;page++){
+      const res=await fetch('/api/website/person',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'applications',page,sort:'created_desc',includeTest:false})});
+      if(!res.ok)break;
+      const batch=await res.json();
+      if(!batch.ok || db!==DB)break;
+      for(const a of batch.items){
+        newest=Math.max(newest,Date.parse(a.appliedAt)||0);
+        const cr=byHandle.get(normHandle(a.instagram));
+        if(cr && !a.isTest && updateApplicationFollowers(cr,a.instagramFollowers,a.appliedAt))changed=true;
+      }
+      if(page>=batch.totalPages || !batch.items.length || Date.parse(batch.items.at(-1).appliedAt)<latestApplication){latestApplication=newest;break;}
+      if(!location.hash.startsWith('#/creators'))break;
+      await new Promise(resolve=>setTimeout(resolve,1300));
+    }
+  }catch{ /* Keep saved counts when the website relay is offline. */ }
+  finally{
+    nextFollowerRead=Date.now()+60000;
+    if(changed && db===DB){persist();if(location.hash.startsWith('#/creators') && !document.querySelector('#drawer.open') && document.activeElement!==$('#crQ')) render();}
+  }
+}
+let directoryPanel='',directoryLimit=200;
+const directoryColumns=[
+  ['name','Name'],['handle','Instagram handle'],['tier','Tier'],['country','Country'],
+  ['followers','Followers',1],['avgViews','Avg views',1],['campaignsDone','Campaign',1],
+  ['bestViews','Best post',1],['lastWorked','Last work']
+];
+const hiddenColumns=new Set();
+try{for(const key of JSON.parse(localStorage.getItem('directory-hidden')||'[]'))hiddenColumns.add(key);}catch{}
+function renderCreators(view, item, tab) {
+  const segId=item||'all', list=tab==='blacklisted'?filteredCreators('all').filter(isBlocked):filteredCreators(segId);
+  if(tab==='insights')return creatorInsights(view,list,segId);
+  refreshDirectoryFollowers();
+  const f=state.creatorFilters;
+  const filters=[['Tier','tier',['nano','micro','mid','macro']],['Category','cat',[...new Set([...CATEGORIES,...DB.creators.flatMap(c=>c.categories||[])])]],['Country','country',allCountries()],['Platform','platform',[...new Set([...PLATFORMS,...DB.creators.map(c=>c.platform).filter(Boolean)])]]];
+  const count=filters.filter(([,k])=>f[k]).length;
+  const cols=directoryColumns.filter(([key])=>!hiddenColumns.has(key));
+  const value=(c,k)=>k==='country'?directoryCountry(c):k==='tier'?creatorTier(c):k==='handle' && c.platform && c.platform!=='Instagram'?null:c[k];
+  const sorted=sortTable(list,c=>value(c,creatorSort.key),creatorSort.dir);
+  const icon=path=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  view.innerHTML=`<div class="dir-tools">
+    <span>${num(list.length)} creators</span>
+    <label>${icon('M17 17l5 5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0')}<input type="search" id="crQ" aria-label="Search creators" value="${esc(f.q)}" placeholder="Search name or handle"/></label>
+    <button aria-label="Filters" title="Filters" data-panel-dir="filters" aria-expanded="${directoryPanel==='filters'}">${icon('M2 4h20l-8 10v6l-4 2v-8Z')}${count||''}</button>
+    <button aria-label="Edit columns" title="Edit columns" data-panel-dir="columns" aria-expanded="${directoryPanel==='columns'}">${icon('M2 5h20M2 12h11M2 19h8M14 20l1-4 6-6 3 3-6 6Z')}</button>
+  </div>
+  ${directoryPanel?`<div class="dir-panel">${directoryPanel==='filters'?filters.map(([label,key,values])=>`<label>${label}<select data-filter-dir="${key}">${optList(values.filter(Boolean),f[key],'Any '+label.toLowerCase())}</select></label>`).join(''):directoryColumns.map(([k,l])=>`<label><input type="checkbox" data-col-dir="${k}" ${hiddenColumns.has(k)?'':'checked'} ${cols.length===1&&!hiddenColumns.has(k)?'disabled':''}> ${l}</label>`).join('')}</div>`:''}
+  <div class="card" style="padding:0"><div class="tbl-wrap" style="max-height:64vh;overflow:auto"><table class="tbl"><thead><tr>${cols.map(([k,l,n])=>th(l,k,n)).join('')}<th>View</th></tr></thead><tbody id="crBody"></tbody></table></div></div>
+  <div class="dir-footer">${sorted.length>directoryLimit?'<button class="btn sm" id="dirMore">Show more</button>':''}<button class="btn sm" id="crExport">Export Excel ↓</button></div>`;
+  $('#crBody').innerHTML=sorted.slice(0,directoryLimit).map((c,i)=>`<tr class="${isBlocked(c)?'blocked-row':''}">${cols.map(([k,,n])=>{
+    const v=value(c,k);
+    const text=k==='handle' && v?'@'+normHandle(v):k==='tier'?v[0].toUpperCase()+v.slice(1):n&&Number.isFinite(v)?num(v):v||'—';
+    return `<td class="${n?'num':''}">${esc(String(text))}${k==='name'&&isBlocked(c)?' · Blocked':''}</td>`;
+  }).join('')}<td><button class="btn xs" data-dir-view="${i}">View</button></td></tr>`).join('')||`<tr><td colspan="${cols.length+1}" class="empty">No matching creators.</td></tr>`;
+  $$('[data-dir-view]').forEach(b=>b.onclick=()=>showCreator(sorted[b.dataset.dirView].id));
+  $$('[data-panel-dir]').forEach(b=>b.onclick=()=>{directoryPanel=directoryPanel===b.dataset.panelDir?'':b.dataset.panelDir;render();});
+  $$('[data-filter-dir]').forEach(s=>s.onchange=()=>{f[s.dataset.filterDir]=s.value;render();});
+  $$('[data-col-dir]').forEach(s=>s.onchange=()=>{
+    if(s.checked)hiddenColumns.delete(s.dataset.colDir);else hiddenColumns.add(s.dataset.colDir);
+    try{localStorage.setItem('directory-hidden',JSON.stringify([...hiddenColumns]));}catch{}
+    render();
+  });
+  if($('#dirMore'))$('#dirMore').onclick=()=>{directoryLimit+=200;render();};
+  $('#crExport').onclick=()=>downloadXlsx('Creators',[cols.map(([,l])=>l),...sorted.map(c=>cols.map(([k])=>value(c,k)))],'vively-creators.xlsx');
   restoreCreatorSearchCaret();
-
-  /* the selects fire once per choice, so they redraw straight away */
-  const bind = (id, key) => $('#' + id).addEventListener('input', () => { state.creatorFilters[key] = $('#' + id).value; render(); });
-  bind('crTier', 'tier'); bind('crCat', 'cat'); bind('crCountry', 'country'); bind('crPlatform', 'platform');
-
   /* the text box fires per keystroke: record where the caret is, write
      the filter immediately, and let the redraw wait for a short pause.
      Paste, backspace and clearing all arrive as 'input' too, so they
@@ -7039,17 +7257,6 @@ function renderCreators(view, item, tab) {
     creatorSearchTimer = setTimeout(() => render(), CREATOR_SEARCH_DEBOUNCE_MS);
   });
 
-  $('#crReset').addEventListener('click', () => {
-    clearTimeout(creatorSearchTimer); creatorSearchCaret = null;
-    state.creatorFilters = { q: '', tier: '', cat: '', country: '', platform: '', worked: '' }; render();
-  });
-  $('#crImport').addEventListener('click', () => openCreatorImport());
-  $('#crExport').addEventListener('click', () => {
-    downloadFile(toCsv(['handle','name','platform','followers','er','avg_views','tier','categories','country','languages','source','rate_krw','campaigns','best_views','rating','last_worked','tags','email','flag','flag_reason'],
-      sorted.map((c) => [c.handle, c.name, c.platform, c.followers, c.er, c.avgViews, c.tier, c.categories.join('|'), c.country, c.languages.join('|'),
-        c.source, c.rate, c.campaignsDone, c.bestViews, c.reliability || '', c.lastWorked || '', c.tags.join('|'), c.email, c.flag || '', c.flagReason || ''])),
-      `vively-creators-${segId}.csv`, 'text/csv;charset=utf-8');
-  });
   $$('th.sortable').forEach((h) => h.addEventListener('click', () => {
     const k = h.dataset.k;
     creatorSort = { key: k, dir: creatorSort.key === k ? -creatorSort.dir : -1 };
@@ -7058,40 +7265,54 @@ function renderCreators(view, item, tab) {
 }
 
 function creatorInsights(view, list, segId) {
-  const worked = list.filter((c) => c.campaignsDone);
   view.innerHTML = `
-    <div class="grid g4" style="margin-bottom:16px;">
-      ${statCard('In this segment', num(list.length), { foot: `${num(worked.length)} have worked with us` })}
-      ${statCard('Median ER', pct(median(list.map((c) => c.er)) / 100), { foot: 'engagement rate' })}
-      ${statCard('Median followers', kmb(median(list.map((c) => c.followers))), { foot: 'audience size' })}
-      ${statCard('Content on file', num(list.reduce((a, c) => a + c.contentCount, 0)), { foot: 'posts with metrics' })}
-    </div>
-    <div class="grid g3">
+    <div class="grid ci-insight-cards">
+      <div class="card"><div class="card-head"><h3>By gender</h3></div><div id="ciGender" style="margin-top:12px"></div></div>
       <div class="card"><div class="card-head"><h3>By tier</h3></div><div id="ciTier" style="margin-top:12px"></div></div>
       <div class="card"><div class="card-head"><h3>By platform</h3></div><div id="ciPlat" style="margin-top:12px"></div></div>
       <div class="card"><div class="card-head"><h3>By country</h3></div><div id="ciCountry" style="margin-top:12px"></div></div>
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><div class="card-head"><h3>Top categories</h3></div><p class="card-sub">Creators can sit in more than one.</p><div id="ciCat"></div></div>
-      <div class="card"><div class="card-head"><h3>Best performers in this segment</h3></div><p class="card-sub">By best single post.</p><div class="tbl-wrap" id="ciTop" style="margin-top:8px"></div></div>
+      <div class="card"><div class="card-head"><h3>Best performance</h3><div class="sp"></div><select id="ciRank" class="ci-rank-select" aria-label="Rank by"><option value="campaigns">Total campaigns</option><option value="views">Total views</option></select></div><div class="tbl-wrap" id="ciTop" style="margin-top:8px"></div><button class="btn sm" id="ciSeeMore" style="margin-top:10px">See more</button></div>
     </div>`;
 
+  const gender=c=>({f:'Female',female:'Female','여성':'Female',m:'Male',male:'Male','남성':'Male'})[String(c.gender||'').toLowerCase()]||(c.gender?'Other':'Unknown');
+  splitBar($('#ciGender'),['Female','Male','Other','Unknown'].map((label,i)=>({label,color:SERIES_HEX[i],value:list.filter(c=>gender(c)===label).length})).filter(r=>r.value));
   splitBar($('#ciTier'), ['nano', 'micro', 'mid', 'macro'].map((t, i) => ({
     label: t[0].toUpperCase() + t.slice(1), color: SERIES_HEX[[0, 2, 4, 3][i]], value: list.filter((c) => c.tier === t).length
   })).filter((x) => x.value));
   splitBar($('#ciPlat'), PLATFORMS.map((p, i) => ({ label: p, color: SERIES_HEX[i], value: list.filter((c) => c.platform === p).length })).filter((x) => x.value));
-  const byCountry = COUNTRIES.map((k, i) => ({ label: k, color: SERIES_HEX[i % 7], value: list.filter((c) => c.country === k).length }))
+  const byCountry = allCountries().map((k, i) => ({ label: k, color: SERIES_HEX[i % 7], value: list.filter((c) => directoryCountry(c) === k).length }))
     .filter((x) => x.value).sort((a, b) => b.value - a.value).slice(0, 5);
   splitBar($('#ciCountry'), byCountry);
 
-  barsH($('#ciCat'), CATEGORIES.map((k) => ({ label: k, value: list.filter((c) => c.categories.includes(k)).length, color: 'var(--s1)' }))
+  barsH($('#ciCat'), CATEGORIES.map((k) => ({ label: k, value: list.filter((c) => (c.categories||[]).includes(k)).length, color: 'var(--s1)' }))
     .sort((a, b) => b.value - a.value).slice(0, 8), { labelHead: 'Category', valueHead: 'Creators', format: num, barH: 16 });
 
-  const top = worked.slice().sort((a, b) => b.bestViews - a.bestViews).slice(0, 8);
-  $('#ciTop').innerHTML = top.length ? `<table class="tbl"><thead><tr><th>Creator</th><th class="num">Best post</th><th class="num">Campaigns</th><th class="num">Rating</th></tr></thead>
-    <tbody>${top.map((c) => `<tr class="clickable" onclick="showCreator('${c.id}')"><td>${whoHtml(c, c.name)}</td>
-      <td class="num">${kmb(c.bestViews)}</td><td class="num">${c.campaignsDone}</td><td class="num">${c.reliability ? '★ ' + c.reliability : '—'}</td></tr>`).join('')}</tbody></table>`
-    : `<div class="empty">Nobody in this segment has published yet.</div>`;
+  const scores=new Map(list.map(c=>[c.id,{c,campaigns:0,views:0,ids:new Set()}]));
+  for(const p of DB.participants){
+    const score=scores.get(p.creatorId);
+    if(!score || p.stage==='dropped'||(!PLANNER_CONFIRMED.includes(p.stage)&&!p.content))continue;
+    score.ids.add(p.campaignId);score.campaigns=score.ids.size;
+    score.views+=Number(p.content?.views)||0;
+  }
+  function rank(){
+    const key=$('#ciRank').value;
+    const top=[...scores.values()].filter(s=>s[key]>0).sort((a,b)=>b[key]-a[key]||b.views-a.views||b.campaigns-a.campaigns).slice(0,3);
+    $('#ciTop').innerHTML=top.length?`<table class="tbl"><thead><tr><th>Creator</th><th class="num">Total campaigns</th><th class="num">Total views</th></tr></thead><tbody>${top.map(({c,campaigns,views},i)=>`<tr class="clickable" data-best="${i}"><td><div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><strong>${esc(c.handle?'@'+normHandle(c.handle):c.name||'—')}</strong><small style="color:var(--text-3)">${esc(c.name||'')}</small></div></td><td class="num">${num(campaigns)}</td><td class="num">${num(views)}</td></tr>`).join('')}</tbody></table>`:'<p>No results yet.</p>';
+    $$('[data-best]').forEach(r=>r.onclick=()=>showCreator(top[r.dataset.best].c.id));
+  }
+  $('#ciRank').onchange=rank;rank();
+  $('#ciSeeMore').onclick=()=>{
+    const all=[...scores.values()].sort((a,b)=>b[$('#ciRank').value]-a[$('#ciRank').value]||b.views-a.views||b.campaigns-a.campaigns);
+    const dlg=document.createElement('dialog');dlg.className='ci-more-modal';
+    dlg.innerHTML=`<div class="card-head"><h3>Best performance</h3><div class="sp"></div><select id="ciMoreMonth"><option value="">All months</option>${Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map((m,i)=>`<option value="${m}">${new Date(Date.UTC(2026,i,1)).toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})}</option>`).join('')}</select><select id="ciMoreYear"><option value="">All years</option>${[...new Set(DB.campaigns.map(c=>String(c.start||'').slice(0,4)).filter(Boolean))].sort().reverse().map(y=>`<option>${esc(y)}</option>`).join('')}</select><button class="icon-btn" id="ciMoreClose" aria-label="Close">×</button></div><div id="ciMoreRows" class="tbl-wrap"></div>`;
+    document.body.append(dlg);
+    const body=dlg.querySelector('#ciMoreRows');
+    const draw=()=>{const m=dlg.querySelector('#ciMoreMonth').value,y=dlg.querySelector('#ciMoreYear').value;const rows=all.filter(s=>{const dates=[...s.ids].map(id=>byCampaign[id]?.start||'');return (!m||dates.some(d=>d.slice(5,7)===m))&&(!y||dates.some(d=>d.slice(0,4)===y));});body.innerHTML=rows.length?`<table class="tbl"><thead><tr><th>Creator</th><th>Campaigns</th><th>Total views</th></tr></thead><tbody>${rows.map(s=>`<tr class="clickable" data-ci-person="${esc(s.c.id)}"><td><div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px"><strong>${esc(s.c.handle?'@'+normHandle(s.c.handle):s.c.name||'—')}</strong><small style="color:var(--text-3)">${esc(s.c.name||'')}</small></div></td><td>${num(s.campaigns)}</td><td>${num(s.views)}</td></tr>`).join('')}</tbody></table>`:'<p>No results for these filters.</p>';body.querySelectorAll('[data-ci-person]').forEach(row=>row.onclick=()=>{dlg.close();dlg.remove();showCreator(row.dataset.ciPerson);});};
+    dlg.querySelector('#ciMoreMonth').onchange=draw;dlg.querySelector('#ciMoreYear').onchange=draw;dlg.querySelector('#ciMoreClose').onclick=()=>{dlg.close();dlg.remove();};dlg.onclose=()=>dlg.remove();draw();dlg.showModal();
+  };
 }
 
 function th(label, key, isNum) {
@@ -7099,22 +7320,21 @@ function th(label, key, isNum) {
   return `<th class="sortable${isNum ? ' num' : ''}" data-k="${key}">${label}${on ? ` <span class="sort-ind">${creatorSort.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
 }
 function optList(arr, val, any) {
-  return `<option value="">${any}</option>` + arr.map((a) => `<option value="${a}" ${val === a ? 'selected' : ''}>${a[0].toUpperCase() + a.slice(1)}</option>`).join('');
+  return `<option value="">${any}</option>` + arr.map((a) => `<option value="${esc(a)}" ${val === a ? 'selected' : ''}>${esc(a[0].toUpperCase() + a.slice(1))}</option>`).join('');
 }
-function allCountries() { return [...new Set(DB.creators.map((c) => c.country).filter(Boolean))].sort(); }
+function allCountries() { return [...new Set(DB.creators.filter(c=>!c.directoryRemoved).map(directoryCountry).filter(Boolean))].sort(); }
 function median(a) { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; }
 
 function showCreator(id) {
   const c = byCreator[id];
   if (!c) return;
   const ps = DB.participants.filter((p) => p.creatorId === id);
-  const live = ps.filter((p) => p.stage === 'live' && p.content);
 
-  openDrawer(`${avatarHtml(c.handle)} <span style="margin-left:8px">${esc(c.handle)}</span>`, `
+  openDrawer(`<span>${esc(c.name||c.fullName||c.handle)}</span><small style="display:block;color:var(--text-3);font-weight:400">@${esc(String(c.handle||'').replace(/^@/,''))}</small>`, `
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;">
-      ${tierPill(c.tier)}<span class="pill grey">${esc(c.platform)}</span><span class="pill grey">${esc(c.country)}</span>
-      ${c.categories.map((x) => `<span class="pill blue">${esc(x)}</span>`).join('')}
-      ${c.tags.map((t) => `<span class="pill grey">${esc(t)}</span>`).join('')}
+      ${tierPill(creatorTier(c))}<span class="pill grey">${esc(c.platform)}</span><span class="pill grey">${esc(directoryCountry(c))}</span>
+      ${(c.categories||[]).map((x) => `<span class="pill blue">${esc(x)}</span>`).join('')}
+      ${(c.tags||[]).map((t) => `<span class="pill grey">${esc(t)}</span>`).join('')}
       ${flagPill(c.flag)}
     </div>
     ${c.flag && c.flagReason ? `<div class="note ${c.flag === 'blocked' ? 'warn' : ''}" style="margin-bottom:16px">
@@ -7127,16 +7347,13 @@ function showCreator(id) {
     </div>
 
     <dl class="kv" style="margin-bottom:18px">
-      <dt>Name</dt><dd>${esc(c.name)}</dd>
-      <dt>Languages</dt><dd>${c.languages.join(', ')}</dd>
-      <dt>Found via</dt><dd>${esc(c.source)}</dd>
+      <dt>Languages</dt><dd>${esc((c.languages||[]).join(', '))}</dd>
       <dt>Typical rate</dt><dd>${won(c.rate)}</dd>
-      <dt>Reliability</dt><dd>${c.reliability ? '★ ' + c.reliability + ' / 5' : 'not rated yet'}</dd>
+      <dt>Reliability</dt><dd>${c.reliability == null ? 'New' : '★ ' + c.reliability.toFixed(1) + ' / 5'}</dd>
       <dt>Turnaround</dt><dd>${c.avgTurnaroundDays ? c.avgTurnaroundDays + ' days avg' : '—'}</dd>
       <dt>Contact</dt><dd>${esc(c.email || c.contact || '—')}</dd>
       ${c.address ? `<dt>Address</dt><dd style="white-space:pre-wrap">${esc(c.address)}</dd>` : ''}
       ${c.nationality ? `<dt>Nationality</dt><dd>${esc(c.nationality)}</dd>` : ''}
-      <dt>Last worked</dt><dd>${c.lastWorked || 'never'} <span style="color:var(--text-3)">${daysAgo(c.lastWorked)}</span></dd>
     </dl>
 
     <div class="lbl">Campaign history (${ps.length})</div>
@@ -7148,20 +7365,6 @@ function showCreator(id) {
           <td>${stagePill(p.stage)}</td><td class="num">${ct && ct.views ? num(ct.views) : '—'}</td>
           <td class="num">${ct && ct.views ? pct(engagementsOf(ct) / ct.views) : '—'}</td></tr>`;
       }).join('') || `<tr><td colspan="4"><div class="empty">No campaigns yet.</div></td></tr>`}</tbody></table></div>
-
-    <div class="lbl">Content archive (${live.length})</div>
-    <div class="grid g2" style="gap:10px;margin-bottom:18px">
-      ${live.map((p) => {
-        const ct = p.content, cp = byCampaign[p.campaignId];
-        return `<div class="card tight">
-          <div style="aspect-ratio:16/10;border-radius:6px;background:linear-gradient(140deg, ${ct.thumbTint}33, ${ct.thumbTint}11);display:grid;place-items:center;color:${ct.thumbTint};margin-bottom:8px;">▶</div>
-          <div style="font-size:12px;font-weight:500">${esc(cp.brand)}</div>
-          <div style="font-size:11px;color:var(--text-3);margin-bottom:6px">${esc(ct.format)} · ${ct.postedAt ? dLabel(ct.postedAt) : ''}</div>
-          <div style="font-size:12px">${num(ct.views)} views · ${pct(engagementsOf(ct) / (ct.views || 1))}</div>
-          <a href="${ct.url}" target="_blank" rel="noopener" style="font-size:11.5px">open post</a>
-        </div>`;
-      }).join('') || `<div class="empty" style="grid-column:1/-1">No published content on file.</div>`}
-    </div>
 
     <div class="divider"></div>
     <div class="lbl">Flag this creator</div>
@@ -7177,8 +7380,14 @@ function showCreator(id) {
       <button class="btn primary sm" id="crSaveNote">Save</button>
       <button class="btn sm" id="crEdit">Edit details</button>
       <button class="btn sm" id="crAddTo">Add to a campaign</button>
+    </div><div style="margin-top:18px"><button class="btn sm" id="dirRemove">${c.directoryRemoved?"Restore creator":"Remove creator"}</button>
     </div>
   `);
+  $('#dirRemove').onclick=()=>{
+    if(!c.directoryRemoved && !confirm('Remove this creator from the directory? Campaign history and notes will be kept.'))return;
+    c.directoryRemoved=!c.directoryRemoved;
+    closeDrawer();persist();render();
+  };
   let pendingFlag = c.flag;
   $$('#crFlags .chip').forEach((b) => b.addEventListener('click', () => {
     $$('#crFlags .chip').forEach((x) => x.classList.remove('on'));
@@ -9924,12 +10133,13 @@ async function runNotionSync(cp, opts) {
       DB.creators.push(cr); byCreator[crId] = cr; newCreators++;
     } else {
       matched++;
-      if (ap.followers && !cr.followers) cr.followers = ap.followers;
+
       if (ap.email && !cr.email) cr.email = ap.email;
       if (ap.contact && !cr.contact) cr.contact = ap.contact;
       if (ap.address && !cr.address) cr.address = ap.address;
       if (ap.nationality && !cr.nationality) cr.nationality = ap.nationality;
     }
+    updateApplicationFollowers(cr,ap.followers,row.createdTime);
 
     /* Match the submission to the roster row it belongs to. A row that
        predates this Notion link — imported from an Excel sheet, added by
@@ -10126,8 +10336,9 @@ async function syncAllNotionCampaigns() {
   ok.filter((r) => r.visitWarning).forEach((r) =>
     toast(`${r.campaign.brand}: no visit dates — ${r.visitWarning}`));
 
-  serverSave({ force: true, silent: true }).then((r) =>
+  await serverSave({ force: true, silent: true }).then((r) =>
     toastAfterSave(summary, r));
+  return failed.length;
 }
 
 /* A mapping saved before a field existed simply has no entry for it, and
@@ -10525,7 +10736,7 @@ function notionImportStep1Html() {
     </div>
     <div class="field"><label>Notion database link or ID</label>
       <input type="text" id="niDbInput" placeholder="https://www.notion.so/.../1a2b3c4d5e6f..."/></div>
-    <button class="btn primary" id="niDbContinue">Continue</button>
+    <button class="btn primary" id="niDbContinue">Generate</button>
     <div id="niResult" style="margin-top:18px"></div>`;
 }
 
@@ -10608,6 +10819,7 @@ async function loadNotionImportRows() {
       const ap = notionRowToApplicant(row.properties, notionImportState.mapping);
       ap.rowNo = i + 1;
       ap.notionPageId = row.pageId;
+      ap.appliedAt = row.createdTime;
       ap.issues = ap.handle ? [] : ['no Instagram / TikTok match — cannot match a creator'];
       return ap;
     });
@@ -10650,7 +10862,7 @@ function renderNotionImportStep3() {
           .map((k) => `<option ${k === 'Seeding' ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
       <div class="field"><label>Category</label><select id="niCat">${CATEGORIES.map((k) => `<option>${k}</option>`).join('')}</select></div>
       <div class="field"><label>Market</label><select id="niMarket">${['Korea', ...COUNTRIES.filter((c) => c !== 'Korea')].map((k) => `<option>${k}</option>`).join('')}</select></div>
-      <div class="field"><label>Status</label><select id="niStatus">${Object.entries(CAMPAIGN_STATUS).map(([k, v]) => `<option value="${k}" ${k === 'production' ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+      <div class="field"><label>Status</label><select id="niStatus">${Object.entries(CAMPAIGN_STATUS).filter(([k])=>!['planning','confirming'].includes(k)).map(([k, v]) => `<option value="${k}" ${k === 'production' ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
       <div class="field"><label>Start</label><input type="date" id="niStart" value="${iso(TODAY)}"/></div>
       <div class="field"><label>End</label><input type="date" id="niEnd" value="${iso(addDays(TODAY, 35))}"/></div>
       <div class="field"><label>Target creators</label><input type="number" id="niTarget" value="${Math.max(10, st.parsed.length || 30)}"/></div>
@@ -10715,7 +10927,7 @@ function commitNotionImport() {
     brand: $('#niBrand').value.trim() || 'Untitled brand',
     name: $('#niName').value.trim() || 'Notion campaign',
     kind: $('#niKind').value, category: $('#niCat').value, market: $('#niMarket').value,
-    status: $('#niStatus').value,
+    status: $('#niStatus').value, manualStage: $('#niStatus').value,
     start: $('#niStart').value, end: $('#niEnd').value,
     targetCreators: target, minFollowers: 0,
     platforms: ['Instagram', 'TikTok'],
@@ -10759,13 +10971,14 @@ function commitNotionImport() {
       DB.creators.push(cr); byCreator[crId] = cr; created++;
     } else {
       matched++;
-      if (r.followers && !cr.followers) cr.followers = r.followers;
+
       if (r.email && !cr.email) cr.email = r.email;
       if (r.contact && !cr.contact) cr.contact = r.contact;
       if (r.address && !cr.address) cr.address = r.address;
       if (r.nationality && !cr.nationality) cr.nationality = r.nationality;
     }
 
+    updateApplicationFollowers(cr,r.followers,r.appliedAt);
     const p = {
       id: cp.id + '-' + cr.id, campaignId: cp.id, creatorId: cr.id,
       stage: r.stage, source: 'Notion form', fee: 0,
@@ -10809,15 +11022,9 @@ function openImportWizard() {
 
 function importWizardHtml() {
   return `
-    <div class="note" style="margin-bottom:16px;">
-      Upload one of the VIVELY creator sheets. The influencer rows are read automatically —
-      you still enter the project name, type and budget by hand below.
-      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn xs" onclick="downloadTemplate('delivery')">Blank delivery template</button>
-        <button class="btn xs" onclick="downloadTemplate('visit')">Blank 방문 template</button>
-      </div>
-    </div>
-
+    <div class="field"><label>Excel link</label><input id="impLink" type="url" placeholder="https://…"></div>
+    <button class="btn primary" id="impGenerate">Generate</button>
+    <p>Use a browser-readable .xlsx or CSV download link, or upload a file.</p>
     <div class="dz" id="impDrop">
       <div><strong>Click or drop an .xlsx / .csv file</strong></div>
       <div style="margin-top:4px;font-size:12px;color:var(--text-3)">e.g. “VIVELY x JAIMDANG.xlsx”</div>
@@ -10827,6 +11034,13 @@ function importWizardHtml() {
 }
 
 function wireImportStep1() {
+  $('#impGenerate').onclick=async e=>{
+    const link=$('#impLink').value.trim(),btn=e.currentTarget;
+    btn.disabled=true;
+    try{await loadImportFile(await workbookLink(link),link);}
+    catch{toast('Unable to download this link. Use a direct link or upload a file.');}
+    finally{btn.disabled=false;}
+  };
   const dz = $('#impDrop'), input = $('#impFile');
   dz.addEventListener('click', () => input.click());
   dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
@@ -10835,7 +11049,8 @@ function wireImportStep1() {
   input.addEventListener('change', () => { if (input.files[0]) loadImportFile(input.files[0]); });
 }
 
-async function loadImportFile(file) {
+async function loadImportFile(file,link="") {
+  importState.link=link;
   const res = $('#impResult');
   res.innerHTML = `<div class="empty">Reading ${esc(file.name)}…</div>`;
   try {
@@ -10929,7 +11144,7 @@ function renderImportStep2() {
           .map((k) => `<option ${((st.template === 'visit' && k === 'Store visit') || (st.template === 'delivery' && k === 'Seeding')) ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
       <div class="field"><label>Category</label><select id="impCat">${CATEGORIES.map((k) => `<option>${k}</option>`).join('')}</select></div>
       <div class="field"><label>Market</label><select id="impMarket">${['Korea', ...COUNTRIES.filter((c) => c !== 'Korea')].map((k) => `<option>${k}</option>`).join('')}</select></div>
-      <div class="field"><label>Status</label><select id="impStatus">${Object.entries(CAMPAIGN_STATUS).map(([k, v]) => `<option value="${k}" ${k === 'production' ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+      <div class="field"><label>Status</label><select id="impStatus">${Object.entries(CAMPAIGN_STATUS).filter(([k])=>!['planning','confirming'].includes(k)).map(([k, v]) => `<option value="${k}" ${k === 'production' ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
       <div class="field"><label>Start</label><input type="date" id="impStart" value="${iso(TODAY)}"/></div>
       <div class="field"><label>End</label><input type="date" id="impEnd" value="${iso(addDays(TODAY, 35))}"/></div>
       <div class="field"><label>Target creators</label><input type="number" id="impTarget" value="${Math.max(10, st.parsed.filter((r) => r.stage !== 'dropped' && STAGE_IDX[r.stage] >= 4).length || 30)}"/></div>
@@ -10990,36 +11205,9 @@ function renderImportStep2() {
   $('#impGo').addEventListener('click', commitImport);
 }
 
-function commitImport() {
-  const st = importState;
-  const merge = $('#impMerge').checked;
-  const skipBlocked = $('#impSkipBlocked').checked;
-  const template = st.template;
-
-  const id = newId('cp');
-  const cost = +$('#impCost').value || 0;
-  const target = +$('#impTarget').value || 30;
-  const cp = {
-    id,
-    brand: $('#impBrand').value.trim() || 'Untitled brand',
-    name: $('#impName').value.trim() || 'Imported campaign',
-    kind: $('#impKind').value, category: $('#impCat').value, market: $('#impMarket').value,
-    status: $('#impStatus').value,
-    start: $('#impStart').value, end: $('#impEnd').value,
-    targetCreators: target, minFollowers: 0,
-    platforms: ['Instagram', 'TikTok'],
-    deliverables: $('#impDeliv').value,
-    budget: cost * target,
-    productCostPer: cost, adSpend: 0,
-    hashtags: ['#vively'], owner: 'Kunzang',
-    note: $('#impNote').value,
-    createdAt: iso(TODAY),
-    fulfilment: template,                 /* delivery | visit */
-    importedFrom: st.file.name
-  };
-
+function appendWorkbookRows(cp,parsed,merge,skipBlocked){
   let created = 0, matched = 0, skipped = 0;
-  st.parsed.forEach((r) => {
+  parsed.forEach((r) => {
     if (!r.handle) { skipped++; return; }
     let cr = merge ? findCreatorByHandle(r.handle) : null;
 
@@ -11070,6 +11258,39 @@ function commitImport() {
     DB.participants.push(p);
   });
 
+  return {created,matched,skipped};
+}
+
+function commitImport() {
+  const st = importState;
+  const merge = $('#impMerge').checked;
+  const skipBlocked = $('#impSkipBlocked').checked;
+  const template = st.template;
+
+  const id = newId('cp');
+  const cost = +$('#impCost').value || 0;
+  const target = +$('#impTarget').value || 30;
+  const cp = {
+    id,
+    brand: $('#impBrand').value.trim() || 'Untitled brand',
+    name: $('#impName').value.trim() || 'Imported campaign',
+    kind: $('#impKind').value, category: $('#impCat').value, market: $('#impMarket').value,
+    status: $('#impStatus').value, manualStage: $('#impStatus').value,
+    start: $('#impStart').value, end: $('#impEnd').value,
+    targetCreators: target, minFollowers: 0,
+    platforms: ['Instagram', 'TikTok'],
+    deliverables: $('#impDeliv').value,
+    budget: cost * target,
+    productCostPer: cost, adSpend: 0,
+    hashtags: ['#vively'], owner: 'Kunzang',
+    note: $('#impNote').value,
+    createdAt: iso(TODAY),
+    fulfilment: template,                 /* delivery | visit */
+    workbook:{link:st.link,sheet:st.sheets[st.sheetIdx].name,headers:st.headers,mapping:st.mapping,skipBlocked},
+    importedFrom: st.file.name
+  };
+
+  const {created,matched,skipped}=appendWorkbookRows(cp,st.parsed,merge,skipBlocked);
   byCampaign[id] = cp;
   DB.campaigns.push(cp);
 
@@ -18103,7 +18324,7 @@ function invitableParticipants(cp, scope) {
   const test = (INVITE_SCOPES.find((x) => x[0] === scope) || inviteScope())[2];
   return partsOf(cp.id).filter((p) => {
     const cr = byCreator[p.creatorId];
-    return cr && !isBlocked(cr) && test(p);
+    return cr && !isBlocked(cr) && test(p) && campaignUI.isAccepted(cp,p);
   });
 }
 
@@ -18268,6 +18489,9 @@ function bookingBoard(mount, cp) {
   const taken = BOOKING.slots.reduce((a, s) => a + (s.booked || 0), 0);
   const unmatched = BOOKING.bookings.filter((b) => !b.participantId);
   const toInvite = bookableParticipants(cp);
+  const brandAccepted = BOOKING.brandAccepted || [];
+  const brandVisits = (BOOKING.brandVisits || []).slice().sort((a, b) =>
+    String(a.visitDate || '').concat(a.visitTime || '').localeCompare(String(b.visitDate || '').concat(b.visitTime || '')));
 
   /* dates as rows, their times inside — a fortnight of slots is thirty
      rows if every time is one, and fourteen if the day is */
@@ -18294,6 +18518,14 @@ function bookingBoard(mount, cp) {
       ${statCard('Links to send', invitableParticipants(cp).filter((p) => sendState(p).key === 'tosend').length,
         { foot: toInvite.length ? `${toInvite.length} still need a link` : 'not sent to anyone yet' })}
       ${statCard('Needs matching', unmatched.length, { foot: unmatched.length ? 'booked, not on the roster' : 'all matched' })}
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><h3>Visit schedule · synced from brand portal</h3><span class="pill blue">Auto-sync</span></div>
+      <p class="card-sub">Brand-confirmed creators sync here automatically. Admin edits are written back to the brand portal and take precedence.</p>
+      ${brandAccepted.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Creator</th><th>Visit · KST</th><th>Admin notes / reason</th><th></th></tr></thead><tbody>
+        ${brandAccepted.map(a => { const h=String(a.handle||'').replace(/^@/,'').trim(), key=h.toLowerCase(); const v=brandVisits.find(x=>String(x.handle||'').replace(/^@/,'').trim().toLowerCase()===key); const slot=v?String(v.visitDate||'')+'T'+String(v.visitTime||''):''; const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===key); const name=p?.fullName||byCreator[p?.creatorId]?.name||''; return `<tr data-portal-row="${esc(h)}" data-current="${esc(slot)}"><td>${/^[A-Za-z0-9_.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`:esc(h||'—')}${name?`<small style="display:block;color:var(--text-3)">${esc(name)}</small>`:''}</td><td><input type="datetime-local" data-portal-slot value="${esc(slot)}" style="min-width:190px;padding:6px 8px"/></td><td><input type="text" data-portal-reason placeholder="Required to reschedule or cancel" style="min-width:210px;padding:6px 8px"/></td><td style="white-space:nowrap"><button class="btn xs primary" data-portal-save>Save</button>${slot?` <button class="btn xs" data-portal-cancel>Cancel visit</button>`:''}</td></tr>`; }).join('')}
+      </tbody></table></div>` : '<p class="card-sub" style="margin-top:10px">No brand-accepted creators yet.</p>'}
     </div>
 
     ${unmatched.length ? `<div class="card" style="margin-bottom:14px">
@@ -18388,6 +18620,22 @@ function wireBookingBoard(cp) {
      that is usually idle — the list says when it was read and offers to
      read it again. */
   $('#bkRefresh').addEventListener('click', () => guard(async () => {}, null));
+  $$('[data-portal-save],[data-portal-cancel]').forEach((button) => button.addEventListener('click', async (e) => {
+    const btn=e.currentTarget,row=btn.closest('[data-portal-row]'),handle=row?.dataset.portalRow||'';
+    const slotInput=row?.querySelector('[data-portal-slot]'),reason=row?.querySelector('[data-portal-reason]');
+    if(!row||!handle||!slotInput||!reason)return;
+    const cancel=e.currentTarget.hasAttribute('data-portal-cancel'),old=row.dataset.current||'',slot=cancel?'':slotInput.value.slice(0,16),note=reason.value.trim();
+    if((cancel||(old&&slot!==old))&&!note)return toast('Add an admin note or reason before rescheduling or cancelling.');
+    if(!cancel&&!slot)return toast('Choose a visit date and time.');
+    btn.disabled=true;
+    try{
+      await bookingCall('/api/campaign-dash/'+encodeURIComponent(cp.id)+'/visit-schedule',{handle,slot,reason:note});
+      const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===handle.toLowerCase());
+      if(p){if(cancel){delete p.confirmedVisitAt;p.attendance='cancelled';p.cancelReason=note;}else{p.confirmedVisitAt=slot;delete p.attendance;delete p.cancelReason;}persist(true);const saved=await serverSave();if(!saved?.ok)throw new Error('Brand schedule updated, but the admin workspace could not be saved.');}
+      toast(cancel?'Visit cancelled and synced to the brand portal.':'Visit updated and synced to the brand portal.');
+      render();
+    }catch(err){toast(err.message||'Could not update the visit schedule.');btn.disabled=false;}
+  }));
   wireBookingAvailability(cp);
   wireBookingShare(cp);
 
@@ -20010,9 +20258,10 @@ function deskClashes(day) {
    the grid. Deliberately over the whole window, not one day. */
 function deskChores() {
   const d = DESK.data || {};
+  const openSchedules = new Set((d.schedules || []).filter((sc) => sc.status === 'open').map((sc) => sc.campaignId));
   const booked = new Set((d.bookings || []).map((b) => b.participantId).filter(Boolean));
   const unused = (d.invites || []).filter((i) => i.participantId && !booked.has(i.participantId)
-    && (!DESK.only || i.campaignId === DESK.only));
+    && openSchedules.has(i.campaignId) && (!DESK.only || i.campaignId === DESK.only));
   const byCamp = {};
   unused.forEach((i) => { (byCamp[i.campaignId] = byCamp[i.campaignId] || []).push(i); });
   return Object.entries(byCamp).map(([cid, list]) => ({
@@ -20063,8 +20312,8 @@ function ensureDeskStyles() {
     border-radius:var(--r);padding:8px 11px;min-width:166px}
   .dk-nx .t{font-size:15px;font-weight:600}
   .dk-nx .m{font-size:12px;color:var(--text-3);margin-top:2px}
-  .dk-days{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px}
-  .dk-day{min-width:96px;flex:0 0 auto;background:var(--surface);border:1px solid var(--line);
+  .dk-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding:2px 0 10px}
+  .dk-day{min-width:0;width:100%;background:var(--surface);border:1px solid var(--line);
     border-radius:var(--r);padding:8px 10px;cursor:pointer;text-align:left;color:var(--text);font:inherit}
   .dk-day.on{border-color:var(--blue);background:var(--blue-soft)}
   .dk-day .d{font-size:12px;color:var(--text-3)} .dk-day .n{font-size:15px;font-weight:600;margin-top:2px}
@@ -20103,6 +20352,7 @@ function ensureDeskStyles() {
     border-radius:var(--r);padding:8px 12px;font-size:12.5px;margin-bottom:10px;display:flex;gap:10px;align-items:center}
   @media(max-width:1000px){.dk-band{grid-template-columns:repeat(2,1fr)}}
   @media(max-width:820px){
+    .dk-days{grid-template-columns:repeat(7,minmax(96px,1fr));overflow-x:auto}
     .dk-grid{display:block;background:none;border:0}
     .dk-head{border-radius:var(--r);margin-top:10px;border:1px solid var(--line)}
     .dk-time{text-align:left;font-weight:600;color:var(--text-2);background:none;padding:10px 2px 4px}
@@ -20243,7 +20493,7 @@ function deskQueueHtml(cs, chores, day) {
     ${chores.map((c) => `<div class="dk-q">
       <div class="ic" style="background:var(--surface-2)">↗</div>
       <div style="flex:1;min-width:0"><div class="t">${esc(c.text)}</div><div class="why">${esc(c.why)}</div>
-        <div class="act"><button class="btn xs" data-dkcamp="${esc(c.campaignId)}">Open the booking tab</button></div>
+        <div class="act"><button class="btn xs" data-dkclose-reservation="${esc(c.campaignId)}">Close Reservation</button><button class="btn xs" data-dkcamp="${esc(c.campaignId)}">Open the booking tab</button></div>
       </div></div>`).join('')}
   </div>`;
 }
@@ -20260,7 +20510,7 @@ function deskGridHtml(day) {
     const shut = deskClosed(sc, day);
     const cap = Math.max(0, Math.floor(Number(sc.maxPerDay) || 0));
     return `<div class="dk-head"><div class="v">${esc(v.name)}</div>
-      <div class="m">${esc(v.brand)} · ${shut ? (sc.status !== 'open' ? sc.status : 'closed today')
+      <div class="m">${shut ? (sc.status !== 'open' ? sc.status : 'closed today')
         : `${mine.length} team${mine.length === 1 ? '' : 's'}${cap ? ' of ' + cap : ''}`}</div>
       <button class="btn xs" style="margin-top:6px" data-dkaddtime="${esc(sc._id)}">+ time</button></div>`;
   }).join('');
@@ -20431,6 +20681,16 @@ function wireDeskBody(day) {
   });
   on('[data-dkaddtime]', 'click', (e) => openDeskAddTime(e.currentTarget.dataset.dkaddtime, day));
   on('[data-dkcamp]', 'click', (e) => { location.hash = '#/campaigns/' + e.currentTarget.dataset.dkcamp + '/booking'; });
+  on('[data-dkclose-reservation]', 'click', async (e) => {
+    e.stopPropagation();
+    const campaignId=e.currentTarget.dataset.dkcloseReservation, sc=(DESK.data?.schedules||[]).find(x=>x.campaignId===campaignId);
+    if(!sc)return toast('The booking schedule is no longer available. Refresh the Desk.');
+    if(!confirm('Close reservations for this campaign? Existing bookings will stay on the calendar.'))return;
+    try{
+      await bookingCall('/api/booking/schedule',{campaignId,status:'closed',timezone:sc.timezone,slotMinutes:sc.slotMinutes,deadlineHours:sc.deadlineHours,maxPartySize:sc.maxPartySize,maxPerDay:sc.maxPerDay,venueName:sc.venueName,noteForCreator:sc.noteForCreator,closedDates:sc.closedDates,rule:sc.rule,mode:sc.mode,language:sc.language,requestExpiryHours:sc.requestExpiryHours});
+      await loadDesk(true);toast('Reservation closed');render();
+    }catch(err){toast(err.message);}
+  });
   on('[data-dkinvite]', 'click', (e) => {
     const sc = deskSchedule(e.currentTarget.dataset.dkinvite);
     if (sc) location.hash = '#/campaigns/' + sc.campaignId + '/booking';
@@ -21364,7 +21624,7 @@ const SECTIONS = [
   { id: 'overview',  icon: ICONS.reports, label: 'Reports' },
   { id: 'settings',  icon: ICONS.settings, label: 'Setup' },
   /* Website (read-only): what the website holds. Last in the rail. See website-section/section.js */
-  { id: 'website',   icon: ICONS.website, label: 'Website', sep: true, get hidden() { return !WebsiteSection.allowed(); } },
+  { id: 'website',   icon: ICONS.website, label: 'Website', sep: true, get hidden() { return !localDemoMode && !WebsiteSection.allowed(); } },
   { id: 'messages',  icon: ICONS.messages, label: 'Messages', hidden: true },
   { id: 'contracts', icon: ICONS.contracts, label: 'Contracts', hidden: true },
   { id: 'analytics', icon: ICONS.reports, label: 'Analytics', hidden: true }
@@ -21397,7 +21657,7 @@ function tabsFor(section, item) {
   if (section === 'contracts') return CONTRACT_TABS;
   if (section === 'messages')  return MSG_KINDS.map(([k, l]) => [k, l]);
   if (section === 'campaigns') return (!item || item === 'all')
-    ? [['active', 'Active'], ['all', 'All'], ['wrapped', 'Wrapped'], ['calendar', 'Calendar']]
+    ? [['all', 'All'], ['recruiting', 'Recruiting'], ['production', 'On-going'], ['wrapped', 'Closed'], ['calendar', 'Calendar']]
     : CAMPAIGN_GROUPS.map((g) => [g[0], g[1]]);
   return [];
 }
@@ -21465,15 +21725,15 @@ function panelFor(section, item) {
   if (section === 'creators')
     return { title: 'Segments', search: true, searchPlaceholder: 'Filter segments…',
       groups: [{ items: CREATOR_SEGMENTS.filter((s) => match(s.label))
-        .map((s) => ({ id: s.id, title: s.label, right: num(DB.creators.filter(s.test).length) })) }] };
+        .map((s) => ({ id: s.id, title: s.label, right: num(DB.creators.filter(c=>!c.directoryRemoved && s.test(c)).length) })) }] };
 
   /* campaigns + messages both browse the campaign list */
-  const order = ['live', 'production', 'confirming', 'outreach', 'planning', 'wrapped'];
+  const order = ['outreach', 'production', 'live', 'wrapped'];
   const groups = [];
   if (section === 'campaigns' && match('all campaigns'))
     groups.push({ items: [{ id: 'all', title: 'All campaigns', sub: `${DB.campaigns.length} total`, plain: true }] });
   order.forEach((st) => {
-    const items = DB.campaigns.filter((c) => c.status === st && (match(c.brand) || match(c.name) || match(c.kind) || match(c.market)));
+    const items = DB.campaigns.filter((c) => campaignUI.stage(c) === st && (match(c.brand) || match(c.name) || match(c.kind) || match(c.market)));
     if (!items.length) return;
     groups.push({
       label: CAMPAIGN_STATUS[st].label,
@@ -21516,7 +21776,7 @@ function parseHash() {
   /* #/social/performance is the same page as #/social/overview */
   if (section === 'social' && item === 'performance') item = 'overview';
   const tabs = tabsFor(section, item);
-  const tab = parts[2] || (tabs[0] ? tabs[0][0] : '');
+  const tab = parts[2] || (section === 'campaigns' && item === 'all' ? 'production' : (tabs[0] ? tabs[0][0] : ''));
   return { section, item, tab, tabs };
 }
 
@@ -21555,6 +21815,21 @@ function renderPanel(section, item) {
   /* Picking something from the list is the one gesture that means
      "take me in". On a desktop it changes nothing. */
   $$('.panel-item', $('#panelList')).forEach((a) => a.addEventListener('click', wantDetailOnPick));
+
+  const context=$('#contextbar');
+  if(context){
+    const groups=(p.groups||[]).map(g=>({label:g.label,items:(g.items||[]).filter(it=>!it.disabled)})).filter(g=>g.items.length);
+    const total=groups.reduce((n,g)=>n+g.items.length,0);
+    if(total>1){
+      const routeOf=it=>`#/${it.section||section}/${encodeURIComponent(it.id)}`;
+      const options=groups.map(g=>g.items.length>1||g.label
+        ? `<optgroup label="${esc(g.label||p.title)}">${g.items.map(it=>`<option value="${esc(routeOf(it))}" ${((it.section||section)===section&&it.id===item)?'selected':''}>${esc(it.title)}${it.right?' · '+esc(it.right):''}</option>`).join('')}</optgroup>`
+        : g.items.map(it=>`<option value="${esc(routeOf(it))}" ${((it.section||section)===section&&it.id===item)?'selected':''}>${esc(it.title)}${it.right?' · '+esc(it.right):''}</option>`).join('')).join('');
+      context.innerHTML=`<label for="contextSelect">${esc(p.title)}</label><select id="contextSelect" aria-label="Choose ${esc(p.title.toLowerCase())}">${options}</select>`;
+      context.classList.add('has-items');
+      $('#contextSelect').onchange=e=>{if(e.currentTarget.value)location.hash=e.currentTarget.value;};
+    }else{context.replaceChildren();context.classList.remove('has-items');}
+  }
 }
 
 function renderTabs(section, item, tab, tabs) {
@@ -21657,7 +21932,7 @@ function render() {
 
   const view = $('#view');
   view.innerHTML = '';
-  if (section === 'today')          renderToday(view, item);
+  if (section === 'today')          item && item!=='all' ? renderToday(view,item) : campaignUI.home(view);
   else if (section === 'desk')      renderDesk(view, item);
   else if (section === 'payouts')   renderPayouts(view, item, tab);
   else if (section === 'campaigns') renderCampaignSection(view, item, tab);
@@ -21813,7 +22088,7 @@ function openMobileMore() {
 /* ☰ on a desktop, ← on a phone — the same button, because in the one
    place it appears on a phone (a detail page) "back" is the only thing
    it could usefully mean. */
-$('#panelToggle').addEventListener('click', () => {
+$('#panelToggle')?.addEventListener('click', () => {
   if (onPhone()) { mobileWant = 'list'; applyMobileShell(...routeKeyParts()); return; }
   togglePanel();
 });
@@ -21844,7 +22119,7 @@ function wireSearch() {
   inp.addEventListener('input', () => {
     const q = inp.value.trim().toLowerCase();
     if (q.length < 2) { box.classList.remove('open'); return; }
-    const cs = selectable(DB.creators).filter((c) => (c.handle + c.name + c.categories.join('')).toLowerCase().includes(q)).slice(0, 6);
+    const cs = selectable(DB.creators).filter((c) => (c.handle + c.name + (c.categories||[]).join('')).toLowerCase().includes(q)).slice(0, 6);
     const cps = DB.campaigns.filter((c) => (c.brand + c.name + c.kind).toLowerCase().includes(q)).slice(0, 5);
     box.innerHTML =
       (cps.length ? `<div class="ac-empty" style="padding:8px 12px 4px">Campaigns</div>` + cps.map((c) =>
@@ -22307,6 +22582,7 @@ async function bootAuth() {
 /* The shell's answer to a refusal from the server. Installed rather
    than imported so the data layer stays free of the login overlay. */
 AUTH_HOOKS.onRefused = (status, body) => {
+  if (localDemoMode) return;
   if (status === 401) {
     authState.user = null;
     saveAuthUser();
@@ -22369,6 +22645,51 @@ async function signOut() {
 authState.user = loadAuthUser();
 refreshAuthButtons();
 bootAuth();
+
+/* A local-only preview keeps demo edits separate from any real workspace
+   stored in this browser. The server endpoint returns synthetic seed data. */
+const localDemoEntry = $('#localDemoEntry');
+if (localDemoEntry && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)) {
+  localDemoEntry.style.display = 'block';
+}
+$('#openLocalDemo')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = 'Preparing demo…';
+  try {
+    const response = await fetch('/api/local-demo-workspace', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not load the local sample workspace (' + response.status + ').');
+    const sample = await response.json();
+    const data = sample.db || {};
+    Object.keys(byCreator).forEach((k) => delete byCreator[k]);
+    Object.keys(byCampaign).forEach((k) => delete byCampaign[k]);
+    DB.creators = data.creators || [];
+    DB.campaigns = data.campaigns || [];
+    DB.participants = data.participants || [];
+    DB.appointments = data.appointments || [];
+    DB.partnerLinks = [];
+    DB.socialContent = data.socialContent || [];
+    DB.creators.forEach((creator) => { byCreator[creator.id] = creator; });
+    DB.campaigns.forEach((campaign) => { byCampaign[campaign.id] = campaign; });
+    linkSocialContent();
+    applyStoredSettings(sample.settings);
+    recomputeCreatorStats();
+    localDemoMode = true;
+    window.__VIVELY_DEMO__ = true;
+    SERVER.configured = false;
+    SERVER.status = 'off';
+    SERVER.loadedOk = false;
+    localLoadedOk = false;
+    authState.user = { name: 'Demo Account', email: 'demo@vively.local' };
+    refreshAuthButtons();
+    setAuthLocked(false);
+    toast('Demo dashboard ready · sample data only');
+  } catch (error) {
+    toast(error.message || 'Could not open the dashboard demo.');
+    button.disabled = false;
+    button.textContent = 'Open dashboard demo';
+  }
+});
 
 /* On a phone the menu is a modal overlay: choosing something from it is
    the end of the interaction, so it closes itself rather than staying

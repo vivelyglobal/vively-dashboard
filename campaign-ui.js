@@ -1,0 +1,705 @@
+/* Staff dashboard. Brand decisions are a read-only overlay on the staff roster. */
+const campaignUI = (() => {
+  const snapshots = new Map(), listings = new Map(), cards = new Map();
+  const stages = {outreach:'Recruiting', production:'On-going', live:'Reporting', wrapped:'Closed'};
+  const linked = cp => !!cp.websiteCampaignId || cp.source === 'website';
+  const kst = () => new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const shift = (date,n) => new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
+  const uploaded = p => !!(p.stage!=='dropped' && p.content && (p.stage==='live' || p.content.postedAt || p.content.publishedAt || p.content.url || p.content.postUrl));
+  const handle = p => normHandle(byCreator[p.creatorId]?.handle);
+  const picks = cp => snapshots.get(cp.id)?.selection?.decisions || [];
+  const accepted = cp => cards.get(cp.id) || picks(cp).filter(a=>a.choice==='accept');
+  function pending(cp) {
+    const done = new Set(partsOf(cp.id).filter(uploaded).map(handle).filter(Boolean));
+    return accepted(cp).filter(a => !done.has(normHandle(a.handle)));
+  }
+  function isAccepted(cp,p){
+    const h=normHandle(byCreator[p?.creatorId]?.handle);
+    return !!h && accepted(cp).some(a=>normHandle(a.handle)===h);
+  }
+  function readyForReport(cp) {
+    if (accepted(cp).length) return !pending(cp).length;
+    if (linked(cp) || picks(cp).length) return false;
+    const confirmed = partsOf(cp.id).filter(p => STAGE_IDX[p.stage]>=4 && p.stage!=='dropped');
+    return confirmed.length>0 && confirmed.every(uploaded);
+  }
+  function totals(cp) {
+    const posts=partsOf(cp.id).filter(uploaded);
+    const sum=k=>posts.reduce((n,p)=>n+(Number(p.content[k])||0),0);
+    const rates=posts.map(p=>p.content.postEr).filter(Number.isFinite);
+    const views=sum('views');
+    const er=rates.length ? rates.reduce((a,b)=>a+b,0)/rates.length/100 : null;
+    return {posts,sum,views,er};
+  }
+  function stage(cp) {
+    if (cp.manualStage && Object.hasOwn(stages,cp.manualStage)) return cp.manualStage;
+    if (cp.status==='wrapped' || cp.reportSentAt) return 'wrapped';
+    const web = listings.get(cp.websiteCampaignId);
+    if (web && web.isActive!==false && !web.paused && (web.live || web.status==='published') &&
+        !['application_closed','in_progress','completed'].includes(web.status) && (!web.deadline || web.deadline>=kst()) &&
+        !(web.spots && web.applicants>=web.spots)) return 'outreach';
+    if (cp.reportGeneratedAt && readyForReport(cp)) return 'live';
+    if (web || accepted(cp).length) return 'production';
+    return ['planning','outreach'].includes(cp.status)?'outreach':'production';
+  }
+  function options(cp) {
+    return '<option value="">Auto · '+stages[stage({...cp,status:cp.autoStage || cp.status,manualStage:''})]+'</option>'+
+      Object.entries(stages).map(([id,title])=>`<option value="${id}" ${cp.manualStage===id?'selected':''}>${title}</option>`).join('');
+  }
+  function setStage(cp,value) {
+    if(value && value!=='wrapped') delete cp.reportSentAt;
+    if (value) { if(!cp.manualStage)cp.autoStage=cp.status; cp.manualStage=value; cp.status=value; }
+    else if (cp.manualStage) { delete cp.manualStage; cp.status=cp.autoStage || 'production';delete cp.reportSentAt; }
+  }
+  async function api(url,body) {
+    const res=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+    const data=await res.json();
+    if (!res.ok || !data.ok) throw Error(data.error || 'Could not load campaign');
+    return data;
+  }
+  const base=cp=>'/api/campaign-dash/'+encodeURIComponent(cp.id);
+  async function loadListings(fresh=false) {
+    const next=new Map();
+    for(let page=1; ;page++) {
+      const {data}=await api('/api/website/campaigns?pageSize=50&page='+page+'&sort=created_desc'+(fresh?'&fresh=1':''));
+      data.items.forEach(row=>next.set(row.id,row));
+      if (!(page<data.totalPages) || !data.items.length) break;
+    }
+    listings.clear();
+    next.forEach((value,key)=>listings.set(key,value));
+  }
+  function card(cp) {
+    const web=listings.get(cp.websiteCampaignId), s=totals(cp), count=accepted(cp).length;
+    const loaded=cards.has(cp.id) || !!snapshots.get(cp.id)?.selection;
+    const name=web?.title || cp.name || cp.brand;
+    return `<article class="card cv-card">
+      <div class="cv-flex"><small>${esc(web?.category || cp.category || 'Other')}</small>${statusPill(stage(cp))}</div>
+      <h3><a class="card-link" href="#/campaigns/${esc(cp.id)}/overview">${esc(name)}</a></h3>
+      <div class="cv-sub">${esc(web?.brand || cp.brand)} · ${esc(cp.kind)}</div>
+      <div class="cv-flex"><span>${esc(cp.start || '—')} – ${esc(cp.end || '—')}</span><button class="btn xs" data-edit-cp="${esc(cp.id)}">Edit</button></div>
+      <div class="cv-flex"><span>Brand confirmed</span><strong>${loaded?count:'—'} / ${web?.spots || Number(cp.targetCreators)||0}</strong></div>
+      <div class="bar"><i style="width:${Math.min(100,count*100/(web?.spots || Number(cp.targetCreators)||1))}%"></i></div>
+      <div class="cv-metrics">${[['Views',kmb(s.views)],['ER',s.er!=null?pct(s.er,2):s.views?pct((s.sum('likes')+s.sum('comments')+s.sum('shares')+s.sum('saves'))/s.views,2):'—'],['Waiting upload',loaded?pending(cp).length:'—']].map(([l,v])=>`<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>
+    </article>`;
+  }
+  function grid(el,list) {
+    el.onclick=e=>{const b=e.target.closest('[data-edit-cp]');if(b)openEditCampaign(byCampaign[b.dataset.editCp]);};
+    const draw=()=>{if(el.isConnected)el.innerHTML=list.map(card).join('') || '<div class="empty">No campaigns in this view.</div>';};
+    draw();
+    if(list.some(linked)&&!list.every(cp=>!linked(cp)||listings.has(cp.websiteCampaignId)))loadListings().then(draw).catch(()=>{});
+    api('/api/campaign-dash/cards/accepted').then(({items})=>{
+      if(!el.isConnected)return;
+      list.forEach(cp=>cards.set(cp.id,[]));
+      items.forEach(row=>cards.set(row.id,row.handles.map(handle=>({handle}))));
+      draw();
+    }).catch(()=>{cards.clear();draw();});
+  }
+  function table(labels,rows) {
+    return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${labels.map(l=>'<th>'+l+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')}</tbody></table>${rows.length?'':'<div class="empty">No records yet.</div>'}</div>`;
+  }
+  const ig=h=>/^[\w.]+$/.test(normHandle(h))?`<a target="_blank" rel="noopener noreferrer" href="https://www.instagram.com/${normHandle(h)}/">@${normHandle(h)}</a>`:esc(h);
+  const rate=c=>Number.isFinite(c.postEr)?c.postEr/100:c.views?engagementsOf(c)/c.views:null;
+  const postLink=c=>/^https?:\/\//i.test(c.postUrl||c.url||'')?`<a href="${esc(c.postUrl||c.url)}" target="_blank" rel="noopener noreferrer">View post ↗</a>`:'—';
+  function content(ps) {
+    return table(['Name','Instagram','Content link','Views','Likes','Comments','Saved','ER'],ps.map(p=>{
+      const cr=byCreator[p.creatorId]||{},c=p.content;
+      return [esc(p.fullName||cr.name||cr.fullName||cr.handle),ig(cr.handle),postLink(c),...['views','likes','comments','saves'].map(k=>c[k]==null?'—':num(c[k])),rate(c)==null?'—':pct(rate(c),2)];
+    }));
+  }
+  function report(el,cp) {
+    const entries=totals(cp).posts.map(p=>{
+      const c=p.content;
+      return {...c,handle:byCreator[p.creatorId]?.handle || c.username,url:c.postUrl||c.url,date:String(c.postedAt||c.publishedAt||'').slice(0,10)};
+    });
+    campaignReport(el,cp.name||cp.brand,entries,{
+      refresh:render, error:toast,
+      async share(){
+        const result=await api(base(cp)+'/report',{});
+        const url=new URL(result.path,location.origin).href;
+        if(result.count!==entries.length && !confirm(`The brand report includes ${result.count} published posts from saved data. This dashboard shows ${entries.length}. Copy the brand link?`))return;
+        if(await copyText(url,'Korean report link (valid for 30 days)')) {
+          cp.reportGeneratedAt=new Date().toISOString();
+          persist();
+          const status=document.getElementById('cpStatus');
+          if(status && el.isConnected)status.innerHTML=options(cp);
+        }else prompt('Copy the report link',url);
+      },
+      printed(){if(confirm('Was the report generated successfully?')){cp.reportGeneratedAt=new Date().toISOString();render();}},
+      sent(){if(confirm('Have you already sent the report to the brand?')){cp.reportSentAt=new Date().toISOString();setStage(cp,'wrapped');render();}}
+    });
+  }
+
+  // Keep applicant contact data scoped to this tab. The brand portal receives only the shortlist.
+  function applicants(cp,extra) {
+    const local=partsOf(cp.id), rows=[], used=new Set();
+    const decisions=picks(cp);
+    const booked=snapshots.get(cp.id)?.booked || [];
+    function add(a,p,decision) {
+      const cr=byCreator[p?.creatorId]||{};
+      const h=a?.instagram || cr.handle || decision?.handle || '';
+      const key=normHandle(h);
+      const matches=x=>key && normHandle(x.handle)===key;
+      const pick=decision || decisions.find(matches);
+      const booking=booked.find(matches);
+      const status=String(a?.status || p?.importedStatus || p?.stage || '').toLowerCase();
+      const removed=['withdrawn','cancelled','canceled'].includes(status) || /withdraw|cancel|ghost|no show/i.test(p?.dropReason||'');
+      const rejected=/reject|declin/.test(status) || (!a && p?.stage==='dropped' && /reject|declin/i.test(p.dropReason||''));
+      const confirmed=['approved','confirmed','done'].includes(status) || (!a && p && STAGE_IDX[p.stage]>=4 && p.stage!=='dropped');
+      let label='Applied',group='';
+      if(removed)label='Withdrawn';
+      else if(rejected){label=/brand/i.test(p?.dropReason||'')?'Brand rejected':'Vively rejected';group='rejected';}
+      else if(pick?.choice==='reject'){label='Brand rejected';group='rejected';}
+      else if(pick?.choice==='accept'){label='Accepted';group='accepted';}
+      else if(pick?.choice==='optional')label='Backup';
+      else if(pick || a?.sent)label='Awaiting brand';
+      else if(confirmed)label='Vively confirmed';
+      else if(p?.stage==='dropped')label='Dropped';
+      const brandAccepted=pick?.choice==='accept' || !!booking;
+      const slot=brandAccepted ? ((p && visitSlotOf(p)) || pick?.slot || (booking && booking.visitDate+'T'+(booking.visitTime||'')) ||
+        (a?.visitDate && a.visitDate+'T'+(a.visitTime||'')) || '') : '';
+      const name=a?.fullName || p?.fullName || cr.name || cr.fullName || '';
+      rows.push({h,name,followers:a?.followers??cr.followers,label,group,slot,p,blocked:cr.flag==='blocked',brandAccepted});
+      if(key)used.add(key);
+    }
+    for(const a of extra.rows||[]){
+      const key=normHandle(a.instagram);
+      add(a,local.find(p=>p.applicationId===a.id && a.id) || (key && local.find(p=>handle(p)===key)));
+    }
+    for(const p of local)if(!handle(p)||!used.has(handle(p)))add(null,p);
+    for(const d of decisions)if(!used.has(normHandle(d.handle)))add(null,null,d);
+    return rows;
+  }
+  const myPage='https://www.vivelyglobal.com/my-page.html#mp-applications';
+  const safeLink=s=>/^https:\/\/[^\s]+$/i.test(s||'')?s:'';
+  function messageText(cp,r,kind,extra) {
+    const f=extra.fields||{},brand=f.brand||cp.brand||cp.name;
+    const hello='Hi '+(r.name || r.h || 'there')+'!';
+    const date=r.slot.slice(0,10),time=r.slot.slice(11,16);
+    const visit=date ? new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'})+(time?' at '+time+' KST':'') : '';
+    if(kind==='reject')return `${hello}\n\nThank you for applying for the ${brand} campaign. We received more applications than we had spots, so unfortunately we couldn’t offer you a place this time.\n\nWe’d love to see you apply for another campaign. You can explore our open campaigns here: https://www.vivelyglobal.com/campaigns.html\n\nThanks again for your interest!\nThe Vively team`;
+    if(kind===0)return `${hello}\n\nWe’re looking forward to seeing you today for your ${brand} visit${visit?' at '+visit:''}. Please arrive on time, and let us know if anything changes.\n\nSee you soon!\nThe Vively team`;
+    if(kind===7)return `${hello}\n\nThank you for joining the ${brand} campaign! We’re excited to see what you created. If you haven’t posted your content yet, please upload it soon.\n\nAlready posted? Please submit your post link under My Page on the Vively website: ${myPage}\n\nIf you’ve already submitted your link, you’re all set. Thank you!`;
+    if(kind===-3 || kind===-1)return `${hello}\n\nJust a friendly reminder that your visit for the ${brand} campaign is ${kind===-3?'in three days':'tomorrow'}, on ${visit}. Please arrive on time, and let us know if you have any questions.\n\nSee you soon!`;
+    const book=extra.booking||{},sc=book.schedule;
+    const invite=r.p && book.invites?.find(i=>i.participantId===r.p.id && !i.revokedAt);
+    const slots=f.visitSlots?.length || f.visitTimeSlots?.length;
+    const reservation=sc?.status==='open' && invite?inviteUrl(invite._id):
+      sc?.status==='open' && sc.publicToken?bookingUrl(sc.publicToken):slots?myPage:'';
+    const guide=cp.websiteCampaignId?'https://www.vivelyglobal.com/campaign-detail.html?id='+encodeURIComponent(cp.websiteCampaignId):safeLink(cp.creatorGuidelineUrl);
+    const address=f.venueAddress || cp.venue || sc?.address || '';
+    const offline=visit || slots || address || sc || /visit|offline|hybrid/i.test(cp.kind||'') || /offline|hybrid/i.test(f.experienceType||'');
+    const details=offline?[`Visiting date: ${reservation || '[reservation link]'}`,visit?'Scheduled visit: '+visit:'',`Address: ${address || '[address]'}`]:[];
+    details.push('Guidelines: '+(guide||'[guidelines link]'));
+    return `${hello}\n\nCongratulations! You’ve been selected for the ${brand} campaign. We’re excited to have you join us!\n\n${details.filter(Boolean).join('\n')}${offline?'\n\nPlease arrive on time for your reservation. If you need to reschedule, please contact us at least three days before your visit.':''}\n\nThank you!\nThe Vively team`;
+  }
+  function messages(el,cp,extra){
+    const all=applicants(cp,extra);
+    const group=el.dataset.group||'accepted',reject=group==='rejected';
+    const texts=[];
+    const button=(r,k,label)=>{
+      if(r.blocked)return 'Blocked';
+      const text=messageText(cp,r,k,extra);
+      const missing=/\[(reservation link|address|guidelines link)\]/.test(text);
+      return `<button class="btn xs" data-msg="${texts.push({text,missing})-1}">${esc(label)} · ${missing?'Review':'Copy'}</button>`;
+    };
+    const rows=all.filter(r=>r.group===group).map(r=>{
+      const cells=[esc(r.name||'—'),ig(r.h)];
+      if(reject)return [...cells,button(r,'reject','Rejection')];
+      cells.push(esc(r.slot.replace('T',' ').trim()||'—'),button(r,'acceptance','Acceptance'));
+      const date=r.slot.slice(0,10);
+      for(const n of [-3,-1,0,7]){
+        if(n===7 && r.p && uploaded(r.p)){cells.push('Uploaded');continue;}
+        cells.push(/^\d{4}-\d{2}-\d{2}$/.test(date)?button(r,n,shift(date,n)):'—');
+      }
+      return cells;
+    });
+    const labels=reject?['Name','Instagram','Rejected message']:['Name','Instagram','Visit date · KST','Acceptance','DM H−3 · Visit','DM H−1 · Visit','DM D-Day · Visit','DM H+7 · Upload'];
+    el.innerHTML=`<div class="card cv-msg"><div class="seg">${['accepted','rejected'].map(g=>`<button data-group="${g}" aria-pressed="${g===group}" class="${g===group?'active':''}">${g==='accepted'?'Accepted':'Rejected'} (${all.filter(r=>r.group===g).length})</button>`).join('')}</div>
+      <p>Copy a message to send on Instagram. ${esc(extra.notice||'')}</p>${table(labels,rows)}</div>`;
+    el.onclick=e=>{
+      const d=e.target.dataset;
+      if(d.group){el.dataset.group=d.group;messages(el,cp,extra);}
+      if(d.msg==null)return;
+      const {text,missing}=texts[d.msg];
+      if(!missing)return copyText(text,'Message');
+      openDrawer('Complete the message',`<p>Fill in the missing details in brackets before copying.</p><textarea id="cvDraft" rows="16" style="width:100%">${esc(text)}</textarea><button class="btn primary" id="cvCopy">Copy message</button>`);
+      document.getElementById('cvCopy').onclick=()=>{
+        const value=document.getElementById('cvDraft').value.trim();
+        if(!value||/\[[^\]]+\]/.test(value))return toast('Complete the missing details first.');
+        copyText(value,'Message');
+      };
+    };
+  }
+  function reminder(cp,p,row={}){
+    const cr=byCreator[p?.creatorId]||{};
+    const r={name:row.name && row.name!=='—'?row.name:p?.fullName||cr.name||'',h:row.h||cr.handle||'',slot:row.slot||(p&&visitSlotOf(p))||'',p};
+    const delivery=!r.slot && cp.fulfilment!=='visit' && campaignShips(cp) && !cp.venue;
+    const instagram=cr.platform && cr.platform!=='Instagram'?p?.instagram:r.h;
+    const basis=delivery?p?.arrivingDate:r.slot;
+    const date=String(basis||'').slice(0,10);
+    const fields=[
+      ['Name',r.name],['Instagram',instagram],['Creator type',cr.categories?.join(', ')||p?.contentType||cp.deliverables],
+      ['Tier',cr.tier?cr.tier[0].toUpperCase()+cr.tier.slice(1):cr.followers?tierOf(cr.followers).label:'—'],['Campaign applied',cp.name||cp.brand],
+      ...(delivery?[['Delivery address',p?.address||cr.address],['Phone number',p?.phone||cr.phone||p?.contact||cr.contact]]:
+        [['Visiting date · KST',r.slot.replace('T',' ')],['Visit address',cp.venueAddress||cp.venue]])
+    ];
+    const restricted=cr.flag==='blocked'||p?.stage==='dropped'||(p&&attendanceOf(p)==='cancelled')||picks(cp).some(x=>normHandle(x.handle)===normHandle(r.h)&&x.choice==='reject');
+    const options=delivery?[7]:[-3,-1,0,7];
+    const initialSlot=String(r.slot||'').slice(0,16).replace('T',' ');
+    openDrawer('Creator summary',`<dl class="kv">${fields.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v||'—')}</dd>`).join('')}</dl>
+      <div class="divider"></div><h3>Visit booking</h3>
+      <label class="cv-book-field">Visit date and time · KST<input id="visitSlotEdit" type="datetime-local" value="${esc(initialSlot.replace(' ','T'))}"></label>
+      <label class="cv-book-field">Admin notes / reason<textarea id="visitAdminReason" rows="3" placeholder="Required for rescheduling or cancelling"></textarea></label>
+      <div class="cv-book-actions"><button class="btn sm" id="visitReschedule">Reschedule</button><button class="btn sm" id="visitCancel">Cancel visit</button><button class="btn primary sm" id="visitSave">Save</button></div>
+      <p class="card-sub">Saving updates the booking used by both the admin and brand calendars.</p>
+      <div class="divider"></div><h3>Send message</h3>
+      ${restricted?'<p>Reminders unavailable for this creator.</p>':options.map(n=>`<div class="cv-flex cp-dm"><span>${n===7?'D+7 · Upload':n===0?'D-Day · Visit':n===-3?'H-3 · Visit':'H-1 · Visit'}<small>${/^\d{4}-\d\d-\d\d$/.test(date)?shift(date,n):'Date not set'}</small></span><button class="btn sm" data-remind="${n}" ${n!==7&&!date?'disabled':''}>Copy message</button></div>`).join('')}`);
+    $$('[data-remind]').forEach(btn=>btn.onclick=()=>copyText(messageText(cp,r,Number(btn.dataset.remind),{}),'Reminder'));
+    let bookingAction='save';
+    const reason=$('#visitAdminReason'),slotInput=$('#visitSlotEdit');
+    $('#visitReschedule').onclick=()=>{bookingAction='reschedule';slotInput.focus();toast('Choose a new date and time, add a reason, then Save.');};
+    $('#visitCancel').onclick=()=>{bookingAction='cancel';toast('Add a cancellation reason, then Save.');};
+    $('#visitSave').onclick=async()=>{
+      const note=reason.value.trim(),value=slotInput.value;
+      const hadBooking=!!r.p.bookingId;
+      const editedSlot=!!value&&value.slice(0,16)!==String(r.slot||'').slice(0,16);
+      if(bookingAction==='save'&&editedSlot)bookingAction='reschedule';
+      if((bookingAction==='reschedule'||bookingAction==='cancel')&&!note)return toast('Add an admin note or reason before saving.');
+      if(bookingAction==='reschedule'&&!value)return toast('Choose a new visit date and time.');
+      if(!r.p)return toast('This calendar entry has no linked creator booking to update.');
+      const save=$('#visitSave');save.disabled=true;
+      try{
+        if(hadBooking){
+          if(bookingAction==='cancel'){
+            await api('/api/booking/booking/'+encodeURIComponent(r.p.bookingId)+'/cancel',{reason:note,adminAction:true});
+            r.p.attendance='cancelled';r.p.cancelReason=note;delete r.p.confirmedVisitAt;delete r.p.bookingId;
+          }
+          else if(bookingAction==='reschedule'){
+            const data=await api('/api/booking/campaign/'+encodeURIComponent(cp.id));
+            const slot=(data.slots||[]).find(s=>s.date===value.slice(0,10)&&s.time===value.slice(11,16));
+            if(!slot)throw Error('No available booking slot matches that date and time. Add or open the slot in Booking first.');
+            await fetch('/api/booking/booking/'+encodeURIComponent(r.p.bookingId)+'/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slotId:slot._id,reason:note,adminAction:true})}).then(async res=>{const x=await res.json();if(!res.ok||!x.ok)throw Error(x.error||'Could not move the booking.');});
+            r.p.confirmedVisitAt=value.replace('T',' ');delete r.p.attendance;delete r.p.cancelReason;
+          } else if(note)await fetch('/api/booking/booking/'+encodeURIComponent(r.p.bookingId),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({staffNote:note})});
+        }else{
+          if(bookingAction==='cancel'){r.p.attendance='cancelled';r.p.cancelReason=note;delete r.p.confirmedVisitAt;delete r.p.bookingId;}
+          else if(bookingAction==='reschedule'){r.p.confirmedVisitAt=value;delete r.p.attendance;delete r.p.cancelReason;}
+          else if(!value)return toast('Choose a visit date and time.');
+          persist(true);const saved=await serverSave();if(!saved?.ok)throw Error('The calendar change could not be saved to the workspace.');
+        }
+        if(hadBooking){persist(true);const saved=await serverSave();if(!saved?.ok)throw Error('Booking updated, but workspace save failed.');}
+        let portalSyncError='';
+        if(picks(cp).some(x=>x.choice==='accept'&&normHandle(x.handle)===normHandle(r.h))){
+          try{await api(base(cp)+'/visit-schedule',{handle:r.h,slot:bookingAction==='cancel'?'':String(value||r.slot||'').slice(0,16),reason:note});}
+          catch(err){portalSyncError=err.message;}
+        }
+        toast(portalSyncError?'Admin calendar updated, but portal sync failed: '+portalSyncError:
+          bookingAction==='cancel'?'Visit cancelled and calendar updated.':bookingAction==='reschedule'?'Visit rescheduled and calendars updated.':'Booking saved.');
+        closeDrawer();render();
+      }catch(err){toast(err.message||'Could not update this booking.');}
+      finally{save.disabled=false;}
+    };
+    if(!delivery && cp.websiteCampaignId){
+      const cell=$('#drawer dl dd:last-child');
+      api('/api/website/campaign?id='+encodeURIComponent(cp.websiteCampaignId)).then(x=>{
+        if(cell?.isConnected && x.data.fields.venueAddress)cell.textContent=x.data.fields.venueAddress;
+      }).catch(()=>{});
+    }
+  }
+  function openReminder(pid){
+    const p=DB.participants.find(x=>x.id===pid);
+    if(p)reminder(byCampaign[p.campaignId],p);
+  }
+  let homeMonth='',homeYear='',weekAnchor='';
+  function home(view){
+    const today=kst();
+    const root=document.createElement('section');
+    root.className='cp-home';view.replaceChildren(root);
+    const month=d=>String(d||'').slice(0,7);
+    const matches=d=>(!homeMonth||month(d).slice(5)===homeMonth)&&(!homeYear||month(d).slice(0,4)===homeYear);
+    const fmt=d=>new Date(d+'T00:00Z').toLocaleDateString('en-GB',{month:'short',day:'numeric',timeZone:'UTC'});
+    const postDate=c=>c.publishedAt||c.postedAt;
+    const months=new Set([month(today)]);
+    const add=d=>{if(/^\d{4}-\d\d$/.test(month(d)))months.add(month(d));};
+    for(const cp of DB.campaigns){
+      add(cp.start);add(cp.end);
+      for(let d=month(cp.start),i=0;d && d<month(cp.end)&&i<120;i++) {
+        const dt=new Date(d+'-01T00:00Z');if(!Number.isFinite(+dt))break;
+        dt.setUTCMonth(dt.getUTCMonth()+1);d=month(dt.toISOString());add(d);
+      }
+    }
+    DB.participants.forEach(p=>{add(p.appliedAt);add(visitSlotOf(p));});
+    DB.socialContent.forEach(c=>add(postDate(c)));
+    let webPending=null;
+    const brandProgress=new Map();
+    let brandProgressLoaded=false;
+    function draw(){
+      if(!root.isConnected)return;
+      const camps=DB.campaigns.filter(c=>{
+        const start=month(c.start),end=month(c.end||c.start);
+        if(homeMonth&&homeYear){const key=homeYear+'-'+homeMonth;return start<=key&&end>=key;}
+        const yearOK=!homeYear||start.slice(0,4)<=homeYear&&end.slice(0,4)>=homeYear;
+        const monthOK=!homeMonth||(start.slice(0,4)===end.slice(0,4)?start.slice(5,7)<=homeMonth&&end.slice(5,7)>=homeMonth:homeMonth>=start.slice(5,7)||homeMonth<=end.slice(5,7));
+        return yearOK&&monthOK;
+      });
+      const ids=new Set(camps.map(c=>c.id));
+      const rows=DB.participants.filter(p=>ids.has(p.campaignId));
+      const active=rows.filter(p=>stage(byCampaign[p.campaignId])!=='wrapped' && PLANNER_CONFIRMED.includes(p.stage) && attendanceOf(p)!=='cancelled');
+      const creators=new Set(DB.creators.filter(c=>!c.directoryRemoved&&(!homeMonth&&!homeYear||c.campaignIds?.some(id=>ids.has(id)))).map(c=>c.id));
+      rows.forEach(p=>{if(p.creatorId)creators.add(p.creatorId);});
+      const posts=DB.socialContent.filter(c=>matches(postDate(c)) && (c.url||c.postUrl||postDate(c)));
+      const views=posts.reduce((n,c)=>n+(Number(c.views)||0),0);
+      const visits=visitsByDay('');
+      const events=d=>(matches(d)?(visits[d]||[]):[]).filter(({p})=>p.stage!=='dropped'&&attendanceOf(p)!=='cancelled');
+      const stats=[
+        ['Open campaigns',camps.filter(c=>stage(c)==='outreach').length],
+        ['Campaigns on-going',camps.filter(c=>stage(c)==='production').length],
+        ['Campaigns closed',camps.filter(c=>stage(c)==='wrapped').length],
+        ['Reports needed',camps.filter(c=>stage(c)!=='wrapped'&&!c.reportGeneratedAt&&(stage(c)==='live'||readyForReport(c))).length],
+        ['Total creators',creators.size],['Content published',posts.length],['Blacklisted',[...creators].filter(id=>isBlocked(byCreator[id]||{})).length]
+      ];
+      const localPending=rows.filter(p=>!linked(byCampaign[p.campaignId])&&['sourced','contacted','replied','shortlisted'].includes(p.stage)&&matches(p.appliedAt||byCampaign[p.campaignId].start)).length;
+      const brandsToConfirm=camps.map(cp=>{
+        const progress=brandProgress.get(cp.id), target=Number(listings.get(cp.websiteCampaignId)?.spots)||Number(cp.targetCreators)||0;
+        if(!progress||!['sent','change_requested'].includes(progress.state)||!target||progress.approved>=target)return null;
+        return {cp,brand:listings.get(cp.websiteCampaignId)?.brand||cp.brand||cp.name,campaign:listings.get(cp.websiteCampaignId)?.title||cp.name||cp.brand,approved:progress.approved,target};
+      }).filter(Boolean);
+      const needs=[
+        ['Brands need to confirm creators',brandProgressLoaded?brandsToConfirm.length:'—','','brands-to-confirm'],
+        ['Creators without a visit date',active.filter(p=>!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).length,'','creators-no-date'],
+        ['Overdue content',active.filter(p=>postedState(p).state==='overdue').length,'','overdue-content'],
+        ['Pending payouts',payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).length,'','pending-payouts'],
+        ["Need to send today's reminder",active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).length,'','remind-today']
+      ];
+      function openAttention(key){
+        const dlg=document.createElement('dialog');dlg.className='hm2-modal';
+        const messages=[],ig=raw=>{const h=String(raw||'').replace(/^@/,'').trim();return /^[\w.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener noreferrer">@${esc(h)}</a>`:esc(raw||'—');};
+        const person=p=>({p,cp:byCampaign[p.campaignId],cr:byCreator[p.creatorId]||{}});
+        let title='',headers=[],data=[],empty='No matching creators.';
+        if(key==='creators-no-date'){
+          title='Creators without a visit date';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
+          data=active.filter(p=>!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
+          empty='No creators are waiting for a visit date.';
+        }else if(key==='remind-today'){
+          title='Creators visiting today';headers=['Name','Instagram handle','Copy message','Send'];
+          data=active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).map(p=>{const {cp,cr}=person(p);return [p.fullName||cr.name||'—',cr.handle||p.instagram,reminderMessage(cp,p),p.id];});
+          empty='No creators are due to visit today.';
+        }else if(key==='pending-payouts'){
+          title='Pending payouts';headers=['Name','Instagram handle','Campaign','Reward'];
+          data=payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).map(({p,cp,cr,pay})=>[p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,wonK(pay.amount)]);
+          empty='No unpaid creator rewards.';
+        }else if(key==='overdue-content'){
+          title='Overdue content';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
+          data=active.filter(p=>postedState(p).state==='overdue').map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! This is a friendly reminder that your ${cp.brand||cp.name} campaign content is overdue. Please upload your content and share the link with us as soon as possible. If you need help or more time, please let us know. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
+          empty='No overdue content.';
+        }else if(key==='brands-to-confirm'){
+          title='Brands need to confirm creators';headers=['Brand','Campaign','Approval progress','Copy message'];
+          data=brandsToConfirm.map(({brand,campaign,approved,target})=>{
+            const text=`안녕하세요, ${brand} 담당자님! 비블리 글로벌입니다. 원활한 시딩 진행을 위해 전달드린 크리에이터 리스트 확인 및 최종 선정(현재 ${approved}/${target}명 승인 완료)을 빠르게 부탁드립니다. 선정이 완료되는 대로 바로 시딩 절차를 시작하겠습니다. 감사합니다!`;
+            return [brand,campaign,`${approved} / ${target}`,text];
+          });
+          empty=brandProgressLoaded?'모든 브랜드가 크리에이터 선정을 완료했습니다.':'브랜드 승인 현황을 불러오는 중입니다.';
+        }else return;
+        const close='<button type="button" class="icon-btn" data-attn-close aria-label="Close">×</button>';
+        const body=data.map(row=>key==='brands-to-confirm'
+          ? `<tr><td>${esc(row[0])}</td><td>${esc(row[1])}</td><td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td></tr>`
+          : `<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td>${key==='remind-today'?`<td><button class="btn sm" data-copy="${messages.push(row[2])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[3])}">Send</button></td>`:key==='pending-payouts'?`<td>${esc(row[2])}</td><td>${esc(row[3])}</td>`:key==='creators-no-date'?`<td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[4])}">Send</button></td>`:`<td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[4])}">Send</button></td>`}</tr>`).join('');
+        dlg.innerHTML=`<div class="hm2-modal-head"><h3>${esc(title)}</h3>${close}</div><div class="hm2-modal-body"><table class="tbl"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${data.length?'':`<p>${esc(empty)}</p>`}</div>`;
+        document.body.append(dlg);dlg.showModal();
+        dlg.addEventListener('click',e=>{const b=e.target.closest('button');if(b?.hasAttribute('data-attn-close')||e.target===dlg){dlg.close();return;}if(b?.hasAttribute('data-copy'))copyText(messages[Number(b.dataset.copy)],'Message');if(b?.hasAttribute('data-send'))toast('Instagram DM auto-send (MUSE) integration coming soon');});
+        dlg.addEventListener('close',()=>dlg.remove(),{once:true});
+      }
+      const anchor=weekAnchor||today,start=shift(anchor,-new Date(anchor).getUTCDay());
+      const days=Array.from({length:7},(_,i)=>shift(start,i));
+      const hr=(new Date().getUTCHours()+9)%24,account=(typeof authState!=='undefined'&&authState.user?.name)||window.session?.user?.name||document.querySelector('#acctWho b')?.textContent?.trim()||'there';
+      const greeting=hr<12?'Good morning':hr<18?'Good afternoon':'Good night';
+      const yearNow=Number(today.slice(0,4)),years=[...new Set([...months].map(m=>m.slice(0,4)))];
+      root.innerHTML=`<div class="cv-flex hm-header"><h2>${greeting}, ${esc(account)}</h2><div class="hm-filters"><select aria-label="Filter by month" id="homeMonth"><option value="">All months</option>${Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(m=>`<option value="${m}" ${m===homeMonth?'selected':''}>${new Date('2026-'+m+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})}</option>`).join('')}</select><select aria-label="Filter by year" id="homeYear"><option value="">All years</option>${[...new Set([...years,...Array.from({length:5},(_,i)=>String(yearNow+i))])].sort().reverse().map(y=>`<option value="${y}" ${y===homeYear?'selected':''}>${y}</option>`).join('')}</select></div></div>
+        <div class="hm-stats card">${stats.map(([k,v])=>`<div>${k}<strong>${num(v)}</strong></div>`).join('')}</div>
+        <div class="hm-middle"><div class="card"><h3><span aria-hidden="true" style="color:#b77900">⚠</span> Needs your attention</h3>${needs.map(([label,n,url,key])=>key
+          ? `<button class="cv-flex hm-attn-action" type="button" data-home-modal="${key}"><span>${label}</span><b>${num(n)}　›</b></button>`
+          : `<a class="cv-flex" href="${url}"><span>${label}</span><b>${num(n)}　›</b></a>`).join('')}</div>
+        <div class="card hm-perf"><div class="hm-perf-head"><h3>Performance highlights</h3><a class="btn sm" href="#/social">Check details →</a></div><div class="hm-perf-grid">
+          <div class="hm-perf-cell views"><span>Total views</span><strong>${num(views)}</strong></div>
+          <div class="hm-perf-cell"><span>Total likes</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.likes)||0),0))}</strong></div>
+          <div class="hm-perf-cell"><span>Total comments</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.comments)||0),0))}</strong></div>
+          <div class="hm-perf-cell"><span>Total saved</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.saves)||0),0))}</strong></div>
+        </div></div></div>
+        <div class="card"><div class="cv-flex"><h3>Weekly calendar · KST</h3><div class="cv-flex">${fmt(start)} – ${fmt(days[6])}<button class="btn xs" data-week="-7" aria-label="Previous week">‹</button><button class="btn xs" data-week="0">Today</button><button class="btn xs" data-week="7" aria-label="Next week">›</button></div></div>
+        <div class="hm-week">${days.map((d,i)=>`<div class="${d===today?'is-today':''}"><b>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][i]} ${fmt(d)}</b>${events(d).map(({cr,cp,p})=>`<button data-visit="${esc(p.id)}">${esc(visitSlotOf(p).slice(11,16))} ${esc(cr.handle)}<small>${esc(cp.brand)}</small></button>`).join('')||'—'}</div>`).join('')}</div></div>`;
+      $('#homeMonth').onchange=e=>{homeMonth=e.target.value;weekAnchor=homeMonth?(homeYear||today.slice(0,4))+'-'+homeMonth+'-01':today;home(view);};
+      $('#homeYear').onchange=e=>{homeYear=e.target.value;weekAnchor=homeYear?(homeYear+'-'+(homeMonth||'01')+'-01'):today;home(view);};
+      $$('[data-home-modal]',root).forEach(b=>b.onclick=()=>openAttention(b.dataset.homeModal));
+      $$('[data-week]',root).forEach(b=>b.onclick=()=>{weekAnchor=+b.dataset.week?shift(anchor,+b.dataset.week):today;draw();});
+      $$('[data-visit]',root).forEach(b=>b.onclick=()=>openReminder(b.dataset.visit));
+    }
+    draw();
+    if(DB.campaigns.some(linked))loadListings().then(draw).catch(()=>{});
+    Promise.all(DB.campaigns.filter(linked).map(async cp=>{
+      try{
+        const result=await api('/api/campaign-dash/'+encodeURIComponent(cp.id)+'/summary');
+        const selection=result.selection||{};
+        brandProgress.set(cp.id,{state:selection.state||'open',approved:Number(selection.counts?.accept)||0});
+      }catch(_){brandProgress.set(cp.id,{state:'open',approved:0});}
+    })).then(()=>{if(root.isConnected){brandProgressLoaded=true;draw();}});
+    api('/api/campaign-dash/cards/accepted').then(({items})=>{
+      if(!root.isConnected)return;
+      for(const row of items)cards.set(row.id,row.handles.map(handle=>({handle})));
+      draw();
+    }).catch(()=>{});
+    (async()=>{
+      let n=0;
+      for(let page=1;root.isConnected;page++){
+        const result=await api('/api/website/person',{action:'applications',status:'pending',sort:'created_desc',includeTest:false,page});
+        if(!homeMonth&&!homeYear){n=result.total;break;}
+        n+=result.items.filter(a=>matches(a.appliedAt)).length;
+        if(page>=result.totalPages||!result.items.length)break;
+      }
+      webPending=n;draw();
+    })().catch(()=>{});
+  }
+  function people(cp) {
+    const rows=new Map();
+    function person(h,name,slot){
+      if(!h)return;
+      const key=normHandle(h), prev=rows.get(key);
+      rows.set(key,{h,name:name||prev?.name||'—',slot:slot||prev?.slot||''});
+    }
+    partsOf(cp.id).filter(p=>p.stage!=='dropped').forEach(p=>{
+      const c=byCreator[p.creatorId]||{};
+      const decision=picks(cp).find(a=>normHandle(a.handle)===normHandle(c.handle));
+      if(decision?.choice==='accept')person(c.handle,p.fullName||c.name||c.fullName,visitSlotOf(p)||decision.slot);
+    });
+    const snap=snapshots.get(cp.id);
+    (snap?.booked||[]).forEach(a=>person(a.handle,'',a.visitDate+'T'+a.visitTime));
+    for(const a of picks(cp)){
+      if(a.choice==='accept')person(a.handle,'',a.slot);
+      else rows.delete(normHandle(a.handle));
+    }
+    /* Reapply Vively's local booking state last: the brand snapshot is a
+       useful sync source, while an admin reschedule/cancel must win. */
+    partsOf(cp.id).forEach(p=>{
+      const c=byCreator[p.creatorId]||{},key=normHandle(c.handle);
+      if(!key||!picks(cp).some(a=>a.choice==='accept'&&normHandle(a.handle)===key))return;
+      if(p.attendance==='cancelled'){rows.delete(key);return;}
+      if(p.confirmedVisitAt){const prev=rows.get(key)||{};rows.set(key,{...prev,h:c.handle,name:p.fullName||c.name||c.fullName||prev.name||'—',slot:visitSlotOf(p)});}
+    });
+    return [...rows.values()].map(r=>({...r,date:r.slot.slice(0,10),time:r.slot.slice(11,16)}));
+  }
+  function calendar(el,cp){
+    let date=el.dataset.date||kst(),mode=el.dataset.mode||'Weekly';
+    function draw(){
+      const list=people(cp).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)).sort((a,b)=>a.slot.localeCompare(b.slot));
+      const first=mode==='Monthly'?date.slice(0,7)+'-01':date;
+      const start=shift(first,-new Date(first).getUTCDay());
+      const dates=Array.from({length:mode==='Monthly'?42:7},(_,i)=>shift(start,i));
+      const label=d=>new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+      const trigger=r=>`<button class="cv-event" data-person="${list.indexOf(r)}">${esc(r.time)} ${esc(r.h)}</button>`;
+      el.openPerson=index=>{
+        const r=list[index];
+        reminder(cp,partsOf(cp.id).find(p=>handle(p)===normHandle(r.h)),r);
+      };
+      const items=(d,h)=>list.filter(r=>r.date===d && (h==null || (r.time?Number(r.time.split(':')[0]):-1)===h)).map(trigger).join('');
+      const hours=[...new Set([...Array.from({length:11},(_,i)=>10+i),...list.filter(r=>dates.includes(r.date)).map(r=>r.time?Number(r.time.split(':')[0]):-1)])].sort((a,b)=>a-b);
+      const weekly=()=>table(['KST',...dates.map(label)],hours.map(h=>[h===-1?'TBD':h+':00',...dates.map(d=>items(d,h))]));
+      const monthly=()=>table(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],Array.from({length:6},(_,i)=>dates.slice(i*7,i*7+7).map(d=>d.slice(5)+items(d))));
+      el.innerHTML=`<div class="card cv-calendar"><div class="cv-flex"><div><h3>${mode==='Monthly'?date.slice(0,7):mode==='Weekly'?start+' – '+dates[6]:'All visits'}</h3>Korea time (KST)</div>
+      <div>${mode==='List'?'':'<button class="btn" data-step="-1">‹</button> <button class="btn" data-step="0">Today</button> <button class="btn" data-step="1">›</button>'}</div>
+      <div class="seg">${['Weekly','Monthly','List'].map(m=>`<button class="${m===mode?'active':''}" data-mode="${m}">${m}</button>`).join('')}</div></div>
+      ${mode==='List'?table(['Date','Time','Instagram'],list.map(r=>[esc(r.date),esc(r.time),trigger(r)])):mode==='Monthly'?monthly():weekly()}
+      <a href="#/campaigns/${esc(cp.id)}/booking">Manage booking slots</a></div>`;
+    }
+    el.onclick=e=>{
+      if(e.target.dataset.person!=null)return el.openPerson(e.target.dataset.person);
+      const {step,mode:m}=e.target.dataset;
+      if(m)mode=m;
+      else if(step!=null){
+        const dt=new Date(date.slice(0,7)+'-01');dt.setUTCMonth(dt.getUTCMonth()+Number(step));
+        date=step==='0'?kst():mode==='Weekly'?shift(date,step*7):dt.toISOString().slice(0,10);
+      } else return;
+      el.dataset.mode=mode; el.dataset.date=date;
+      draw();
+    };
+    draw();
+  }
+  function workflow(el,cp,extra){
+    let rows=applicants(cp,extra);
+    const statusFilter=extra.rosterStatus||'all',scheduleFilter=extra.rosterSchedule||'all',sortKey=extra.rosterSort||'name',sortDir=extra.rosterDir||1;
+    rows=rows.filter(r=>{
+      const statusOk=statusFilter==='all'||(statusFilter==='applied'&&['Applied','Awaiting brand','Backup'].includes(r.label))||
+        (statusFilter==='accepted'&&(r.brandAccepted||r.label==='Vively confirmed'))||(statusFilter==='rejected'&&r.group==='rejected');
+      const scheduleOk=scheduleFilter==='all'||(scheduleFilter==='scheduled'&&!!r.slot)||(scheduleFilter==='unscheduled'&&!r.slot);
+      return statusOk&&scheduleOk;
+    }).sort((a,b)=>{
+      const av=sortKey==='followers'?Number(a.followers)||0:sortKey==='status'?a.label:sortKey==='visit'?a.slot:a.name||a.h;
+      const bv=sortKey==='followers'?Number(b.followers)||0:sortKey==='status'?b.label:sortKey==='visit'?b.slot:b.name||b.h;
+      return (typeof av==='number'?av-bv:String(av).localeCompare(String(bv)))*sortDir;
+    });
+    const snap=snapshots.get(cp.id),sel=snap?.selection;
+    const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.brandAccepted?(r.slot?esc(r.slot.replace('T',' ').trim()):'<span class="pill amber">Not scheduled</span>'):'<span class="pill grey" title="A visit date is available after brand acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
+    el.innerHTML=`<div class="card cv-work"><div class="cv-flex cv-brand-review-head"><h3>Brand review · ${sel?esc(sel.state.replace('_',' ')):'Unavailable'}</h3>
+      <div class="cv-brand-actions"><a class="btn sm" href="/campaign/${encodeURIComponent(cp.id)}#creators" target="_blank" rel="noopener">Manage applicants & brand access ↗</a>
+      <button class="btn sm" data-copy>Copy brand link</button>
+      <button class="btn primary sm" data-send ${!sel||sel.state!=='open'?'disabled':''}>Send confirmed list to brand</button></div></div>
+      <p>Confirm creators first. Sending updates the brand portal. Share the link separately.</p>
+      <div class="cv-roster-tools"><strong>All applicants · ${rows.length}</strong><label>Status<select data-roster-status><option value="all" ${statusFilter==='all'?'selected':''}>All</option><option value="applied" ${statusFilter==='applied'?'selected':''}>Applied</option><option value="accepted" ${statusFilter==='accepted'?'selected':''}>Vively confirmed / Accepted</option><option value="rejected" ${statusFilter==='rejected'?'selected':''}>Brand rejected / Rejected</option></select></label><label>Schedule<select data-roster-schedule><option value="all" ${scheduleFilter==='all'?'selected':''}>All</option><option value="scheduled" ${scheduleFilter==='scheduled'?'selected':''}>Scheduled</option><option value="unscheduled" ${scheduleFilter==='unscheduled'?'selected':''}>Not scheduled</option></select></label><label>Sort by<select data-roster-sort><option value="name" ${sortKey==='name'?'selected':''}>Name</option><option value="followers" ${sortKey==='followers'?'selected':''}>Followers</option><option value="status" ${sortKey==='status'?'selected':''}>Status</option><option value="visit" ${sortKey==='visit'?'selected':''}>Visit · KST</option></select></label><button class="btn xs" data-roster-dir>${sortDir===1?'Ascending ↑':'Descending ↓'}</button></div><span role="status">${esc(extra.notice||'')}</span>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr>${['Name','Instagram','Followers','Status','Visit · KST'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tableRows.join('')||'<tr><td colspan="5"><div class="empty">No applicants match these filters.</div></td></tr>'}</tbody></table></div></div>`;
+    el.querySelector('[data-roster-status]').onchange=e=>{extra.rosterStatus=e.target.value;workflow(el,cp,extra);};
+    el.querySelector('[data-roster-schedule]').onchange=e=>{extra.rosterSchedule=e.target.value;workflow(el,cp,extra);};
+    el.querySelector('[data-roster-sort]').onchange=e=>{extra.rosterSort=e.target.value;workflow(el,cp,extra);};
+    el.querySelector('[data-roster-dir]').onclick=()=>{extra.rosterDir=-sortDir;workflow(el,cp,extra);};
+    el.querySelector('[data-copy]').onclick=()=>copyBrandLink(cp.id);
+    el.querySelector('[data-send]').onclick=async e=>{
+      const btn=e.currentTarget;btn.disabled=true;
+      try {
+        const url=base(cp);
+        if(linked(cp)){
+          const data=await api(url+'/applicants');
+          const ids=data.rows.filter(a=>a.canSend && ['confirmed','approved','done'].includes(a.status)&&!a.sent).map(a=>a.id);
+          if(data.truncated)throw Error('Review the complete applicant list first.');
+          if(!ids.length)throw Error('No new confirmed applicants to send.');
+          if(!confirm('Share '+ids.length+' confirmed applicants on the brand portal?'))return;
+          await api(url+'/shortlist',{applicationIds:ids,sent:true});
+        }else{
+          if(!confirm('Share the saved confirmed roster on the brand portal?'))return;
+          const saved=await serverSave();
+          if(!saved.ok)throw Error('Save the roster before sharing it.');
+          await api(url+'/send-confirmed',{});
+        }
+        toast('Brand list updated');render();
+      }catch(err){toast(err.message);}finally{btn.disabled=false;}
+    };
+  }
+  function scheduleInfo(el,cp,extra){
+    const website=!!cp.websiteCampaignId||cp.source==='website';
+    const f=extra.websiteFields||{},local=cp.visitInfo||{};
+    const address=website?String(f.venueAddress||''):String(local.venueAddress??cp.venueAddress??'');
+    const dates=website?(f.visitSlots||[]):(local.visitSlots||cp.visitSlots||[]);
+    const times=website?(f.visitTimeSlots||[]):(local.visitTimeSlots||cp.visitTimeSlots||[]);
+    const defaultRange=()=>({start:'10:00',last:'17:00',closed:false,breakEnabled:false,breakStart:'12:00',breakEnd:'13:00'});
+    let config=local.availability||{mode:'same',interval:'30',maxPerSlot:'1',duration:'60',ranges:{same:defaultRange()}};
+    if(!config.ranges)config.ranges={same:defaultRange()};
+    const modes=[['same','Same every day'],['weekend','Different weekdays & weekends'],['day','Different by day']];
+    const dayNames=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const groupNames=config.mode==='same'?['All days (Mon–Sun)']:config.mode==='weekend'?['Weekdays (Mon–Fri)','Weekends (Sat–Sun)']:dayNames;
+    const rangeKey=(i)=>config.mode==='same'?'same':config.mode==='weekend'?(i===0?'weekdays':'weekends'):dayNames[i].toLowerCase();
+    const timeOptions=()=>Array.from({length:73},(_,i)=>{const mins=360+i*15,h=Math.floor(mins/60),m=mins%60,v=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;return `<option value="${v}">${v}</option>`}).join('');
+    const pick=(value)=>timeOptions().replace(`value="${value}"`,`value="${value}" selected`);
+    const set=website?!!(address.trim()&&(dates.length||times.length)):!!(local.submitted&&address.trim()&&config.ranges);
+    const rangeMarkup=(key,label)=>{const r={...defaultRange(),...(config.ranges[key]||{})};const start=Math.max(0,(Number(r.start.slice(0,2))*60+Number(r.start.slice(3,5))-360)/60);const end=Math.max(start,(Number(r.last.slice(0,2))*60+Number(r.last.slice(3,5))-360)/60);const left=Math.min(100,start/18*100),width=Math.max(1,Math.min(100-left,(end-start)/18*100));const breakLeft=Math.max(left,Math.min(100,(Number(r.breakStart.slice(0,2))*60+Number(r.breakStart.slice(3,5))-360)/1080*100));const breakWidth=r.breakEnabled?Math.max(0,Math.min(100-breakLeft,(Number(r.breakEnd.slice(0,2))*60+Number(r.breakEnd.slice(3,5))-360)/1080*100-breakLeft)):0;return `<div class="cv-hour-card ${r.closed?'is-closed':''}" data-hour-card="${key}"><div class="cv-hour-head"><strong>${label}</strong>${config.mode==='day'?`<label class="cv-closed"><input type="checkbox" data-range="${key}" data-field="closed" ${r.closed?'checked':''}> Closed</label>`:''}</div><div class="cv-hour-range"><label>Start time<select data-range="${key}" data-field="start" ${r.closed?'disabled':''}>${pick(r.start)}</select></label><span>to</span><label>Last start time<select data-range="${key}" data-field="last" ${r.closed?'disabled':''}>${pick(r.last)}</select></label></div><button type="button" class="cv-break-toggle" data-break="${key}" ${r.closed?'disabled':''}>${r.breakEnabled?'− Hide break time':'+ Set break time'}</button>${r.breakEnabled?`<div class="cv-break-range"><label>Break starts<select data-range="${key}" data-field="breakStart">${pick(r.breakStart)}</select></label><label>Break ends<select data-range="${key}" data-field="breakEnd">${pick(r.breakEnd)}</select></label></div>`:''}<div class="cv-hour-timeline" aria-label="Available hours from 06:00 to 24:00"><i style="left:${left}%;width:${width}%"></i>${r.breakEnabled?`<b style="left:${breakLeft}%;width:${breakWidth}%"></b>`:''}</div><div class="cv-hour-scale"><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div></div>`};
+    el.innerHTML=`<section class="card cv-schedule-info">
+      <div class="cv-flex"><div><h3>Visit info</h3><p class="card-sub">${website?'Synced from the website campaign visit form.':'Manage visit information for this campaign.'}</p></div>
+      <span class="pill ${set?'green':'yellow'}">${set?'Schedule set':'Schedule unset'}</span></div>
+      ${website?`<div class="cv-visit-fields"><div><small>Visit address</small><strong>${esc(address||'Not provided')}</strong></div><div><small>Available dates</small><strong>${esc(dates.length?dates.join('\n'):'Not provided')}</strong></div><div><small>Available date & time slots · KST</small><strong>${esc(times.length?times.join('\n'):'Not provided')}</strong></div></div>
+        <button class="btn sm" data-schedule-brand-link>Copy brand portal link</button>`:
+        `<div class="cv-visit-form"><label>Visit address<input data-visit-address value="${esc(address)}" placeholder="Venue address"/></label>
+        <label>Available dates · one per line<textarea data-visit-dates rows="2" placeholder="YYYY-MM-DD\nYYYY-MM-DD">${esc(dates.join('\n'))}</textarea></label>
+        <section class="cv-availability"><div><h4>When creators can come</h4><p>Enter the hours creators are allowed to visit (not regular store business hours).</p></div><div class="cv-segments" role="group" aria-label="Scheduling mode">${modes.map(([v,l])=>`<button type="button" data-mode="${v}" class="${config.mode===v?'active':''}">${l}</button>`).join('')}</div>${groupNames.map((label,i)=>rangeMarkup(rangeKey(i),label)).join('')}<p class="cv-hour-note">'Last start time' is the latest time a creator can begin their visit. The visit may finish after this time.</p></section>
+        <section class="cv-slot-settings"><h4>Visit start interval</h4><div class="cv-segments cv-interval">${[['30','Every 30 min'],['60','Every 1 hour']].map(([v,l])=>`<button type="button" data-interval="${v}" class="${config.interval===v?'active':''}">${l}</button>`).join('')}</div><p>${config.interval==='30'?'With 30-min intervals, visits can start at 10:00, 10:30, 11:00, etc.':'Visits can start once every hour.'}</p><h4>Number of creators & visit duration</h4><div class="cv-capacity-grid"><label>Max creators per slot<select data-capacity><option value="1">1 creator</option><option value="2">2 creators</option><option value="3">3 creators</option><option value="4">4 creators</option><option value="5">5 creators</option><option value="6">6 creators</option></select><small>Number of creators who can visit together at the same time slot.</small></label><label>Visit duration<select data-duration><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1 hour 30 minutes</option><option value="120">2 hours</option></select><small>Estimated time from arrival until filming is finished and they leave.</small></label></div></section>
+        <div class="cv-visit-actions"><label class="cv-visit-set"><input type="checkbox" data-visit-set ${local.submitted?'checked':''}/> Mark schedule as set</label><button class="btn primary sm" data-visit-save>Save visit info</button></div></div>`}
+    </section><div id="cvBookingBoard"></div>`;
+    if(website){el.querySelector('[data-schedule-brand-link]').onclick=()=>copyBrandLink(cp.id);return;}
+    el.querySelector('[data-capacity]').value=config.maxPerSlot||'1';el.querySelector('[data-duration]').value=config.duration||'60';
+    const redraw=()=>{local.venueAddress=el.querySelector('[data-visit-address]').value;const d=el.querySelector('[data-visit-dates]').value.trim();local.visitSlots=d?d.split(/\n+/).map(x=>x.trim()).filter(Boolean):[];local.availability=config;scheduleInfo(el,cp,extra);bookingTab(el.querySelector('#cvBookingBoard'),cp);};
+    el.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{config.mode=b.dataset.mode;redraw();});
+    el.querySelectorAll('[data-interval]').forEach(b=>b.onclick=()=>{config.interval=b.dataset.interval;redraw();});
+    el.querySelectorAll('[data-range]').forEach(input=>input.onchange=()=>{const key=input.dataset.range;config.ranges[key]||=defaultRange();config.ranges[key][input.dataset.field]=input.type==='checkbox'?input.checked:input.value;redraw();});
+    el.querySelectorAll('[data-break]').forEach(b=>b.onclick=()=>{const key=b.dataset.break;config.ranges[key]||=defaultRange();config.ranges[key].breakEnabled=!config.ranges[key].breakEnabled;redraw();});
+    el.querySelector('[data-capacity]').onchange=e=>{config.maxPerSlot=e.target.value;local.availability=config;};el.querySelector('[data-duration]').onchange=e=>{config.duration=e.target.value;local.availability=config;};
+    el.querySelector('[data-visit-save]').onclick=async e=>{
+      const button=e.currentTarget,addr=el.querySelector('[data-visit-address]').value.trim(),dayText=el.querySelector('[data-visit-dates]').value.trim(),submitted=el.querySelector('[data-visit-set]').checked;
+      if(submitted&&(!addr||!dayText))return toast('Add a visit address and at least one available date before setting the schedule.');
+      button.disabled=true;
+      cp.visitInfo={...local,venueAddress:addr,visitSlots:dayText?dayText.split(/\n+/).map(x=>x.trim()).filter(Boolean):[],visitTimeSlots:times,availability:config,submitted};
+      cp.venueAddress=addr;cp.visitSlots=cp.visitInfo.visitSlots;cp.visitTimeSlots=cp.visitInfo.visitTimeSlots;
+      persist(true);
+      try{const saved=await serverSave();if(!saved?.ok)throw Error('Visit info could not be saved to the server.');toast(submitted?'Schedule set.':'Visit info saved.');}
+      catch(err){toast(err.message);button.disabled=false;}
+      scheduleInfo(el,cp,extra);
+      bookingTab(el.querySelector('#cvBookingBoard'),cp);
+    };
+  }
+  function attach(mount,cp,tab){
+    const area=document.createElement('div');
+    mount.prepend(area);
+    const extra={rows:[],notice:''};
+    const update=()=>{
+      const status=document.getElementById('cpStatus');
+      if(status)status.innerHTML=options(cp);
+    if(tab==='roster')workflow(area,cp,extra);
+      if(tab==='messages')messages(area,cp,extra);
+      if(tab==='calendar')calendar(area,cp);
+      if(tab==='booking'){
+        const snap=snapshots.get(cp.id)||{};
+        const accepted=(snap.selection?.decisions||[]).filter(x=>x.choice==='accept'&&x.slot).map(x=>({handle:x.handle,visitDate:x.slot.slice(0,10),visitTime:x.slot.slice(11,16)}));
+        const acceptedCreators=(snap.selection?.decisions||[]).filter(x=>x.choice==='accept').map(x=>({handle:x.handle,slot:x.slot||''}));
+        const acceptedHandles=new Set(acceptedCreators.map(x=>normHandle(x.handle)));
+        const synced=new Map((snap.booked||[]).map(x=>[normHandle(x.handle),x]));
+        accepted.forEach(x=>synced.set(normHandle(x.handle),x));
+        /* A Vively-side date is the operational source of truth. Fold local/admin
+           overrides onto the portal snapshot, and hide a cancelled visit. */
+        partsOf(cp.id).forEach(p=>{
+          const h=byCreator[p.creatorId]?.handle, key=normHandle(h);
+          if(!key||!acceptedHandles.has(key))return;
+          if(p.attendance==='cancelled'){synced.delete(key);return;}
+          if(p.confirmedVisitAt){const slot=String(p.confirmedVisitAt).replace(' ','T');synced.set(key,{handle:h,visitDate:slot.slice(0,10),visitTime:slot.slice(11,16)});}
+        });
+        BOOKING.brandVisits=[...synced.values()];
+        BOOKING.brandAccepted=acceptedCreators;
+        scheduleInfo(area,cp,extra);
+        bookingTab(area.querySelector('#cvBookingBoard'),cp);
+      }
+    };
+    if(tab==='messages'||tab==='roster'){
+      if(cp.websiteCampaignId){
+        extra.notice='Loading website applicants…';
+        api(base(cp)+'/applicants').then(async data=>{
+          extra.rows=data.rows;
+          extra.notice=data.truncated?'Loading remaining applicants…':'';
+          if(data.truncated && data.nextPage){
+            let page=data.nextPage;
+            while(page && mount.isConnected){
+              const batch=await api(base(cp)+'/applicants?page='+page);
+              extra.rows.push(...batch.rows);
+              page=batch.nextPage;
+            }
+            extra.notice='';
+          }else if(data.truncated)extra.notice='The website returned an incomplete list.';
+        }).catch(()=>{extra.notice='Website applications unavailable or incomplete. Check your approver access.';}).finally(()=>{if(mount.isConnected)update();});
+      }
+      if(tab==='messages'){
+        api('/api/booking/campaign/'+encodeURIComponent(cp.id)).then(data=>{extra.booking=data;if(mount.isConnected)update();}).catch(()=>{});
+        if(cp.websiteCampaignId)api('/api/website/campaign?id='+encodeURIComponent(cp.websiteCampaignId)).then(data=>{extra.fields=data.data.fields;if(mount.isConnected)update();}).catch(()=>{});
+      }
+    }
+    if(tab==='booking')api(base(cp)+'/summary').then(data=>{
+      if(!mount.isConnected)return;
+      cards.delete(cp.id);snapshots.set(cp.id,data);update();
+    }).catch(()=>{});
+    if(tab==='booking'&&cp.websiteCampaignId){
+      const loadVisitInfo=()=>api('/api/website/campaign?id='+encodeURIComponent(cp.websiteCampaignId)).then(data=>{
+        const next=data.data?.fields||{};
+        if(JSON.stringify(next)!==JSON.stringify(extra.websiteFields||{})){extra.websiteFields=next;if(mount.isConnected)update();}
+      }).catch(()=>{});
+      loadVisitInfo();
+      extra.visitInfoTimer=setInterval(()=>{if(mount.isConnected)loadVisitInfo();else clearInterval(extra.visitInfoTimer);},30000);
+    }
+    update();
+    let last=JSON.stringify(snapshots.get(cp.id));
+    async function refresh(){
+      if(!mount.isConnected)return;
+      if(!document.hidden){
+        try{
+          const data=await api(base(cp)+'/summary');
+          if(!mount.isConnected)return;
+          const next=JSON.stringify({selection:data.selection,booked:data.booked});
+          if(next!==last){last=next;cards.delete(cp.id);snapshots.set(cp.id,data);update();}
+        }catch{if(mount.isConnected && snapshots.delete(cp.id)){last='';update();}}
+      }
+      if(mount.isConnected)setTimeout(refresh,30000);
+    }
+    if(linked(cp))loadListings().then(()=>{if(mount.isConnected)update();}).catch(()=>{});
+    refresh();
+  }
+  return {messageText,applicants,grid,linked,options,setStage,stage,content,report,attach,accepted,pending,isAccepted,totals,loadListings,home,openReminder};
+})();

@@ -657,7 +657,7 @@ test('FILES: the page script writes only to the brand link\'s own selection addr
   assert.match(s, /fetch\(selUrl\(tail\), \{ method: 'POST', credentials: 'omit'/);
   assert.match(s, /const selUrl = \(tail\) => '\/api\/client\/' \+ encodeURIComponent\(KEY\) \+ '\/selection' \+ tail \+ tabQ\(\);/);
   assert.match(s, /const tabQ = \(\) => \(TAB \? '\?tab=' \+ encodeURIComponent\(TAB\) : ''\);/, 'the campaign tab rides in the address, never in the body');
-  assert.deepEqual([...s.matchAll(/selWrite\('([^']*)'/g)].map((m) => m[1]).sort(), ['', '/request-change', '/send'], 'only choose, send and request-change write');
+  assert.deepEqual([...s.matchAll(/selWrite\('([^']*)'/g)].map((m) => m[1]).sort(), ['', '/request-change', '/schedule', '/send'], 'only choose, send and request-change write');
   /* and no team route is ever called from the shared page code */
   assert.doesNotMatch(s, /campaign-dash\/[^']*'\s*,\s*\{\s*method/);
   /* the only script it can load is the team one, and only on the team door */

@@ -1876,3 +1876,15 @@ test('report 61: a later Notion status change on an existing row is reported as 
   assert.equal(store.doc.db.participants[0].stage, 'confirmed');
   assert.ok(JSON.stringify(run).includes('differs'));
 });
+
+test('a new campaign application updates followers and tier without replacing contact details', async () => {
+  const store = makeStore({campaigns:[campaign('cp1',DS1)],creators:[{...manualCreator(1),followers:99000,email:'saved@example.invalid'}],participants:[]});
+  const form = row(1);
+  const j = job(store, makeTable({[DS1]:[form]}));
+  await j.run();
+  const creator = store.doc.db.creators[0];
+  assert.equal(creator.followers,12000);
+  assert.equal(creator.tier,'nano');
+  assert.equal(creator.followersAppliedAt,form.createdTime);
+  assert.equal(creator.email,'saved@example.invalid');
+});

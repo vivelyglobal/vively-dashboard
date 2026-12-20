@@ -447,6 +447,12 @@ function applyRows(ctx) {
     if (str(obj[k]) !== str(v)) { obj[k] = v; rep.changed = true; return 1; }
     return 0;
   };
+  const applyFollowers = (cr,count,date) => {
+    const at = Date.parse(date);
+    if (!Number.isSafeInteger(count) || count <= 0 || (!at && cr.followers) || at <= Date.parse(cr.followersAppliedAt)) return 0;
+    return setField(cr, "followers", count) + setField(cr, "tier", shared.tierOf(count).id)
+      + (at ? setField(cr, "followersAppliedAt", new Date(at).toISOString()) : 0);
+  };
   const patchSnap = (pageId, k, v) => {
     const id = key(pageId);
     if (!rep.snapPatch.has(id)) rep.snapPatch.set(id, {});
@@ -508,7 +514,7 @@ function applyRows(ctx) {
       const cr = creatorsById.get(p.creatorId);
       if (cr) {
         if (ap.gender && !cr.gender) n += setField(cr, "gender", ap.gender);
-        if (ap.followers && !cr.followers) n += setField(cr, "followers", ap.followers);
+        if (!cr.followers) n += applyFollowers(cr, ap.followers, row.createdTime);
         ["email", "contact", "address", "nationality"].forEach((k) => { if (ap[k] && !cr[k]) n += setField(cr, k, ap[k]); });
       }
       if (n) note(rep.updated, { pageId, participantId: p.id, fields: n });
@@ -562,10 +568,11 @@ function applyRows(ctx) {
       if (ap.gender) cr.gender = ap.gender;
       db.creators.push(cr); creatorsById.set(crId, cr); indexCreator(cr); rep.newCreators++;
     } else {
-      if (ap.followers && !cr.followers) cr.followers = ap.followers;
+
       ["email", "contact", "address", "nationality"].forEach((k) => { if (ap[k] && !cr[k]) cr[k] = ap[k]; });
       if (ap.gender && !cr.gender) cr.gender = ap.gender;
     }
+    applyFollowers(cr, ap.followers, row.createdTime);
     const id = cp.id + "-" + cr.id;
     if (usedIds.has(id)) { hold(pageId, "id-collision"); return; }
     /* the dashboard-owned fields are set here, once, from the row as it is now */

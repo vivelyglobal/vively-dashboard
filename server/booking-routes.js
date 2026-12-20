@@ -74,7 +74,7 @@ const ipOf = (req) =>
 function mountBookingRoutes(app, deps) {
   const {
     getMongoClient, MONGODB_DB, MONGODB_URI,
-    loadWorkspaceDoc, requireStaff
+    loadWorkspaceDoc, requireStaff, isBrandAccepted
   } = deps;
 
   const col = async (name) => {
@@ -731,11 +731,14 @@ function mountBookingRoutes(app, deps) {
   /* Cancel from the dashboard. Recorded as staff, not as the creator. */
   app.post("/api/booking/booking/:id/cancel", requireStaff(async (req, res) => {
     if (needsDb(res)) return;
+    const body = req.body || {};
+    const reason = String(body.reason || "").trim().slice(0, 500);
+    if (body.adminAction && !reason) return res.status(400).json({ error: "Add a reason before cancelling this visit." });
     try {
       const bk = await (await bookings()).findOne({ _id: req.params.id });
       if (!bk) return res.status(404).json({ error: "No such booking." });
       if (bk.status !== "confirmed") return res.json({ ok: true, alreadyCancelled: true });
-      const did = await staffCancel(bk, (req.body || {}).reason || "cancelled by staff");
+      const did = await staffCancel(bk, reason || "cancelled by staff");
       return res.json({ ok: true, alreadyCancelled: !did });
     } catch (err) {
       console.error("POST /api/booking/booking/cancel failed:", err.message);
@@ -856,6 +859,9 @@ function mountBookingRoutes(app, deps) {
       const s = await schedules();
       const schedule = await s.findOne({ campaignId });
       if (!schedule) return res.status(404).json({ error: "Set up booking for this campaign first." });
+      if (isBrandAccepted && !await isBrandAccepted(campaignId, participantId)) {
+        return res.status(403).json({ error: "Only creators accepted by the brand can receive a booking link." });
+      }
 
       const i = await invites();
       const existing = await i.findOne({ campaignId, participantId, revokedAt: null });
@@ -886,8 +892,10 @@ function mountBookingRoutes(app, deps) {
   app.post("/api/booking/booking/:id/move", requireStaff(async (req, res) => {
     if (needsDb(res)) return;
     const nextSlotId = String((req.body || {}).slotId || "").trim();
+    const adminReason = String((req.body || {}).reason || "").trim().slice(0, 500);
     const over = !!(req.body || {}).overCapacity;
     if (!nextSlotId) return res.status(400).json({ error: "Which slot?" });
+    if ((req.body || {}).adminAction && !adminReason) return res.status(400).json({ error: "Add an admin note explaining this date change." });
 
     try {
       const bkCol = await bookings();
@@ -954,6 +962,7 @@ function mountBookingRoutes(app, deps) {
                      from: bk.date + " " + bk.time, to: next.date + " " + next.time,
                      overCapacity: over && !claimed,
                      overDailyLimit: breaksDayCap,
+                     reason: adminReason || undefined,
                      dayLimit: breaksDayCap ? dayCap : undefined,
                      dayCountBefore: breaksDayCap ? dayCount : undefined } } }
         );

@@ -737,3 +737,64 @@ test('TEAM-ENTERED FOLLOWERS: Reload applicants brings them to a list the brand 
   assert.ok(page.includes("followersText(a.followers)") && page.includes("followersText(r.followers)"));
   assert.ok(page.includes("const followersText = (n) => (n > 0 ? num(n) : '–');"));
 });
+
+test('brand schedules only accepted creators after sending and staff see the visit',async()=>{
+  const h=await harness();
+  try{
+    const {token,list}=await h.ready();
+    const [a,b]=list.applicants.map(x=>x.key);
+    const slot='2027-01-05T13:30';
+    const visit=(key,version)=>h.put(token,'/schedule',{key,version,slot});
+    assert.equal((await visit(a,0)).status,423);
+    await h.put(token,'',{version:0,changes:[{key:a,choice:'accept'},{key:b,choice:'reject'}]});
+    await h.put(token,'/send',{version:1});
+    assert.equal((await visit(b,2)).status,400);
+    assert.equal((await visit(a,2)).status,200);
+    assert.notEqual((await visit(a,2)).status,200);
+    const r=await h.st('/api/campaign-dash/'+CAMP+'/summary');
+    assert.equal(r.json.selection.decisions.find(d=>d.choice==='accept').slot,slot);
+    const cards=await h.st('/api/campaign-dash/cards/accepted');
+    assert.deepEqual(cards.json.items,[{id:CAMP,handles:[list.applicants[0].handle]}]);
+  }finally{h.close();}
+});
+
+test('staff roster can be reviewed independently of Vively confirmation',async()=>{
+  const db=workspace();
+  delete db.campaigns[0].websiteCampaignId;
+  db.creators=[{id:'c1',handle:'@first'},{id:'c2',handle:'@second'},{id:'c3',handle:'@third'}];
+  db.participants=db.creators.map((c,i)=>({id:'p'+i,creatorId:c.id,campaignId:CAMP,stage:i===2?'sourced':'confirmed'}));
+  const h=await harness({db});
+  try{
+    const {token}=await h.mintLink();
+    const sent=await h.st('/api/campaign-dash/'+CAMP+'/send-confirmed',{method:'POST',body:{}});
+    assert.equal(sent.status,200,sent.text);
+    const list=(await h.call('/api/client/'+token+'/selection')).json;
+    assert.equal(list.applicants.length,2);
+    assert.equal(list.counts.accept,0);
+    const changes=list.applicants.map((a,i)=>({key:a.key,choice:i?'reject':'accept'}));
+    const r=await h.put(token,'',{version:list.version,changes});
+    assert.equal(r.status,200,r.text);
+    assert.equal(r.json.counts.reject,1);
+  }finally{h.close();}
+});
+
+test('report link expires and exposes only published performance',async()=>{
+  const db=workspace();
+  db.creators=[{id:'c1',handle:'@first',name:'SECRET'},{id:'c2',handle:'@hidden'}];
+  db.participants=[{id:'p1',campaignId:CAMP,creatorId:'c1',stage:'live',content:{views:10}},{id:'p2',campaignId:CAMP,creatorId:'c2',stage:'dropped'}];
+  const h=await harness({db});
+  try{
+    const path='/api/campaign-dash/'+CAMP+'/report';
+    assert.ok((await h.call(path,{method:'POST',body:{}})).status>=400);
+    const result=await h.st(path,{method:'POST',body:{}});
+    assert.equal(result.status,200,result.text);
+    const url='/api/campaign-report/'+result.json.path.split('#')[1];
+    const get=await h.call(url);
+    assert.equal(get.status,200,get.text);
+    assert.equal(get.json.posts.length,1);
+    assert.equal(get.json.posts[0].views,10);
+    assert.doesNotMatch(get.text,/SECRET|hidden/);
+    h.clock(31*86400000);
+    assert.equal((await h.call(url)).status,404);
+  }finally{h.close();}
+});

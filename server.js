@@ -4,6 +4,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { execFileSync } = require("child_process");
 const { MongoClient } = require("mongodb");
 
 const app = express();
@@ -778,6 +779,40 @@ app.use((req, res, next) => {
 });
 
 app.use(express.static(__dirname));
+
+/* A loopback-only, sanitized sample workspace for local UI previews. This is
+   never available on production hosts or to non-loopback clients. */
+let localDemoWorkspace = null;
+app.get("/api/local-demo-workspace", (req, res) => {
+  const host = String(req.hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  const remote = String((req.socket && req.socket.remoteAddress) || "").toLowerCase();
+  const loopback = remote === "::1" || remote === "127.0.0.1" || remote === "::ffff:127.0.0.1";
+  if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "::1"].includes(host) || !loopback) {
+    return res.status(404).json({ error: "Not found" });
+  }
+  try {
+    if (!localDemoWorkspace) {
+      const raw = execFileSync(process.execPath, [path.join(__dirname, "tools", "seed.mjs")], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]
+      });
+      const sample = JSON.parse(raw);
+      const db = sample.db || {};
+      db.partnerLinks = []; /* the fixture's test link tokens are not needed in a demo */
+      (db.creators || []).forEach(c => { c.email = ""; c.contact = ""; c.address = ""; });
+      (db.participants || []).forEach(p => {
+        p.email = ""; p.contact = ""; p.address = ""; p.phone = "";
+        ["visitAt", "confirmedVisitAt", "contentDueAt", "createdAt"].forEach(field => {
+          if (typeof p[field] === "string" && p[field] && !Number.isFinite(Date.parse(p[field]))) p[field] = "";
+        });
+      });
+      localDemoWorkspace = { db, settings: sample.settings || {} };
+    }
+    res.set("Cache-Control", "no-store").json(localDemoWorkspace);
+  } catch (err) {
+    console.error("Local demo workspace could not be created:", err.message);
+    res.status(500).json({ error: "Could not prepare local sample data." });
+  }
+});
 
 app.get("/api/health", (req, res) => {
   res.json({
@@ -1607,6 +1642,7 @@ function partnerWithholds(st) {
 }
 
 function partnerStatusOf(p) {
+  if (p && p.attendance === "cancelled") return PARTNER_STATUS.dropped;
   const raw = String(p.importedStatus || "").trim().toLowerCase();
   if (raw && PARTNER_STATUS[raw]) return PARTNER_STATUS[raw];
   if (/brand.*reject/.test(raw)) return PARTNER_STATUS["brand rejected"];
@@ -2786,7 +2822,14 @@ app.get("/api/diagnostics/instagram-collab", async (req, res) => {
    what it needs rather than reaching for it. The handle it returns is
    what POST /api/workspace reads live bookings through. */
 bookingApi = bookingRoutes.mountBookingRoutes(app, {
-  getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, requireStaff
+  getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, requireStaff,
+  isBrandAccepted: async (campaignId, participantId) => {
+    const doc = await loadWorkspaceDocRead();
+    const db = doc && doc.db;
+    const p = db && Array.isArray(db.participants) ? db.participants.find((row) => row.id === participantId && row.campaignId === campaignId) : null;
+    const cr = p && db.creators && db.creators.find((row) => row.id === p.creatorId);
+    return !!(cr && campaignSelect && await campaignSelect.isAcceptedHandle(campaignId, cr.handle));
+  }
 });
 
 /* Setup → Sheet metrics: the two read-only Google Sheet reads the browser

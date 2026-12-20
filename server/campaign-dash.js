@@ -356,6 +356,57 @@ function createCampaignDash(deps) {
 
     /* only what changes after a click on this page: the brand link's state and the booked visits.
        The page asks for this instead of the whole campaign again. Same checks as the full read. */
+    // Report links share a fixed, read-only projection, never the staff or selection APIs.
+    const reports = async () => (await deps.getMongoClient()).db(deps.MONGODB_DB).collection("campaign_reports");
+    app.post("/api/campaign-dash/:id/report", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      const id = okId(req, res); if (!id) return;
+      try {
+        const { db } = await readWorkspace();
+        const view = CV.collectItems(db, id, h);
+        if (!view) return res.status(404).json({ error: "Campaign not found." });
+        const posts = view.items.filter(it => it.bucket === "posted").map(({ row, rec, p }) => {
+          const post = rec || p.content || {};
+          const result = { handle: row.handle, url: row.contentUrl, date: row.postedDate };
+          for (const key of ["views","likes","comments","saves","reposts","postEr"]) {
+            const v = post[key];
+            if (Number.isFinite(v) && v >= 0 && (key !== "postEr" || v <= 100)) result[key] = v;
+          }
+          return result;
+        });
+        if (!await audit({ action: "campaign.report", campaignId: id, by: actorOf(req), posts: posts.length }))
+          return res.status(502).json({ error: "Could not record this report." });
+        const token = crypto.randomBytes(32).toString("base64url");
+        const collection = await reports();
+        if (collection.createIndex) await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+        await collection.insertOne({ _id: CV.sha256Hex(token), expiresAt: new Date(now()+30*86400000),
+          title: CV.plainText(view.cp.name || view.cp.brand, 150), posts });
+        res.json({ ok: true, path: "/campaign-report.html#" + token, count: posts.length });
+      } catch (err) { res.status(502).json({ error: "Could not prepare a report link." }); }
+    }));
+    app.get("/api/campaign-report/:token", teamHeaders, async (req, res) => {
+      const token = req.params.token;
+      if (!/^[\w-]{43}$/.test(token) || !deps.MONGODB_URI) return res.sendStatus(404);
+      try {
+        const doc = await (await reports()).findOne({ _id: CV.sha256Hex(token) });
+        if (!doc || !(doc.expiresAt > now())) return res.sendStatus(404);
+        return res.json({ title: doc.title, posts: doc.posts });
+      } catch (err) { return res.sendStatus(503); }
+    });
+
+    app.get("/api/campaign-dash/cards/accepted", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      try {
+        const doc = await readWorkspace();
+        const ids = new Set(doc.db.campaigns.map(cp => cp.id));
+        const items = select && await select.cardSelections(ids);
+        if (!items) return res.status(503).json({ error: "Brand selections unavailable." });
+        return res.json({ ok: true, items });
+      } catch (err) {
+        return res.status(502).json({ error: "Unable to load brand selections." });
+      }
+    }));
+
     app.get("/api/campaign-dash/:id/summary", deps.requireStaff(async (req, res) => {
       if (needDb(res)) return;
       const id = okId(req, res); if (!id) return;
@@ -369,6 +420,25 @@ function createCampaignDash(deps) {
       } catch (err) {
         log.error("GET /api/campaign-dash summary failed:", err && err.message);
         return res.status(502).json({ error: "Could not reach the database." });
+      }
+    }));
+
+    app.post("/api/campaign-dash/:id/visit-schedule", deps.requireStaff(async (req, res) => {
+      try {
+        if (!select) return res.status(503).json({ error: "Brand selection is not set up." });
+        if (needDb(res)) return;
+        const id = okId(req, res); if (!id) return;
+        const body = req.body && typeof req.body === "object" ? req.body : {};
+        const handle = String(body.handle || "").trim();
+        const slot = body.slot == null ? "" : String(body.slot);
+        const reason = String(body.reason || "").slice(0, 300);
+        if (!handle || (slot && !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(slot)))
+          return res.status(400).json({ error: "A creator and valid visit time are required." });
+        const out = await select.adminSchedule(id, handle, slot, reason, actorOf(req));
+        return res.status(out.status).json(out.json);
+      } catch (err) {
+        log.error("POST /api/campaign-dash visit schedule failed:", err && err.message);
+        return res.status(502).json({ error: "Could not sync the visit schedule." });
       }
     }));
 
@@ -488,7 +558,7 @@ function createCampaignDash(deps) {
       };
       await Promise.all(Array.from({ length: Math.min(APPLICANT_CONCURRENCY, Math.max(0, last - 1)) }, worker));
       if (failed) return failed;
-      return { ok: true, items: [].concat(...pages), truncated };
+      return { ok: true, items: [].concat(...pages), truncated, nextPage: tp > last ? last + 1 : null };
     }
     async function applicantCampaign(req, res) {
       if (needDb(res)) return null;
@@ -522,11 +592,21 @@ function createCampaignDash(deps) {
         /* the website read and the brand link's keys do not depend on each other: asked together (after the record above) */
         const ringP = select ? select.keyring(ctx.id) : Promise.resolve(NO_RING);
         ringP.catch(() => {});
+        if (req.query.page !== undefined) {
+          const page = Number(req.query.page);
+          if (!Number.isSafeInteger(page) || page <= APPLICANT_PAGES) return res.sendStatus(400);
+          const batch = await website().people(req, { action: "applications", forCampaign: ctx.wid, includeTest: false, sort: "created_asc", page });
+          if (!batch.ok) return relayFail(res, batch);
+          const { totalPages, items } = batch.data;
+          if (!Number.isInteger(totalPages) || totalPages < page) return res.sendStatus(502);
+          const [ring, sent] = await Promise.all([ringP, select ? select.sentIds(ctx.id) : null]);
+          return res.json({ ok: true, rows: items.map(r => teamApplicantRow(r, ring, sent)), nextPage: page < totalPages ? page + 1 : null });
+        }
         const got = await readApplicants(req, ctx.wid);
         if (!got.ok) return relayFail(res, got);
         const out = await applicantRows(ctx, got, ringP);
         const ring = await ringP;
-        return res.json({ ok: true, staff: staffId(req), rows: out.rows, truncated: got.truncated, brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString(),
+        return res.json({ ok: true, staff: staffId(req), rows: out.rows, truncated: got.truncated, ...(got.nextPage ? { nextPage: got.nextPage } : {}), brandLink: ring.hasLink, fetchedAt: new Date(now()).toISOString(),
           selection: out.selection, booked: out.booked });
       } catch (err) {
         log.error("GET /api/campaign-dash applicants failed:", err && err.message);
@@ -584,6 +664,33 @@ function createCampaignDash(deps) {
     }));
 
     /* STAFF: "Send to brand" / "Remove". Stored in the dashboard only; recorded first. */
+    // Use the saved staff roster for campaigns without website applications.
+    app.post("/api/campaign-dash/:id/send-confirmed", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      const id = okId(req, res); if (!id) return;
+      try {
+        const { db } = await readWorkspace();
+        const campaigns = db.campaigns.filter(c => c.id === id);
+        if (!select || campaigns.length !== 1 || campaigns[0].websiteCampaignId || campaigns[0].source === "website")
+          return res.status(409).json({ error: "Use website applications for this campaign." });
+        const selection = await select.summary(id);
+        if (selection && selection.state !== "open") return res.status(409).json({error:"Reopen the brand list before updating it."});
+        const creators = new Map(db.creators.map(c => [c.id, c]));
+        const rows = db.participants.filter(p => p.campaignId === id && ["confirmed","shipped","production","submitted","review","live"].includes(p.stage))
+          .map(p => {
+            const cr = creators.get(p.creatorId) || {};
+            return { id: crypto.createHash("sha256").update(JSON.stringify([id,p.id,p.creatorId,cr.handle])).digest("hex").slice(0,24),
+              instagram: CV.igHandle(cr.handle), instagramFollowers: cr.followers, status: "confirmed", isTest: !!(p.isTest || cr.isTest) };
+          }).filter(r => r.instagram && !r.isTest);
+        if (!rows.length || rows.length > SEL.MAX_APPLICANTS) return res.status(400).json({ error: "Check the saved confirmed roster and Instagram handles." });
+        const wid = "roster-" + id;
+        const synced = await select.sync(id, wid, rows, false);
+        if (synced.status !== 200) return res.status(synced.status).json(synced.json);
+        const out = await select.setSent(id, wid, rows.map(r => r.id), true, actorOf(req));
+        return res.status(out.status).json(out.json);
+      } catch (e) { return res.status(502).json({ error: "Could not prepare the brand list." }); }
+    }));
+
     app.post("/api/campaign-dash/:id/shortlist", deps.requireStaff(async (req, res) => {
       try {
         if (!select) return res.status(503).json({ error: "Brand selection is not set up." });

@@ -46,3 +46,16 @@ test('the review screen warns that the note can be seen by the brand', () => {
   assert.match(t, /The brand can see this note\./);
   assert.ok(t.indexOf('The brand can see this note.') < t.indexOf('id="ed_note"'), 'the warning sits above the note box');
 });
+
+test('campaign cards omit retired inputs and show each remaining field once', () => {
+  const names = editor._t.SECTIONS.flatMap(([, fields]) => fields.split(' '));
+  assert.deepEqual(names.sort(), NAMES.filter(n => !['rewardItems', 'contentRequirement'].includes(n)).sort());
+});
+
+test('legacy formats, multiple selections and follower counts', () => {
+  assert.deepEqual(editor._t.splitFormats('Reel & Story'), ['Short-form video', 'Story']);
+  assert.deepEqual(editor._t.splitFormats('Image/Static, Long-form video'), ['Photo', 'Long-form video']);
+  assert.deepEqual(editor._t.splitPlatforms('XHS/YouTube'), ['XiaoHongShu', 'YouTube']);
+  assert.equal(toForm('minFollowers', 1000000), '1,000,000');
+  assert.equal(fromForm('minFollowers', '1,000'), '1000');
+});

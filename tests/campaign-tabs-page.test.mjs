@@ -70,15 +70,15 @@ test('TABS: choosing another tab asks the server for THAT tab (address only), ne
   assert.equal(r.fetches.length, before);
 });
 
-test('CHOICES: the three choices are Confirmed, Optional (backup) and Rejected; the count is against the spots needed; the note says it is a recommendation (English and Korean)', async () => {
+test('CHOICES: the three choices are Confirmed, Optional (backup) and Rejected; the count is against the spots needed; the note describes sending decisions (English and Korean)', async () => {
   const r = await page({ selection: sel({ counts: { accept: 1, optional: 1, reject: 0, none: 1 }, applicants: [ap(K1, '@sample_one', { choice: 'accept' }), ap(K2, '@sample_two', { choice: 'optional' }), ap(K3, '@sample_three')] }) });
   const t = r.out();
-  for (const w of ['>Confirmed</button>', '>Optional</button>', '>Rejected</button>', 'Send to Vively', 'recommendations', 'Confirmed <span class="cnt">1</span>', 'Picked 1 of 4 needed', 'Optional (backup) <span class="cnt">1</span>', 'Not decided <span class="cnt">1</span>']) assert.ok(t.includes(w), 'missing ' + w);
+  for (const w of ['>Confirmed</button>', '>Optional</button>', '>Rejected</button>', 'Send to Vively', 'Send your decisions', 'Confirmed <span class="cnt">1</span>', 'Picked 1 of 4 needed', 'Optional (backup) <span class="cnt">1</span>', 'Not decided <span class="cnt">1</span>']) assert.ok(t.includes(w), 'missing ' + w);
   assert.match(t, /data-pick="AAAAAAAAAAAAAAAA"/);
   assert.match(t, /data-pick="AAAAAAAAAAAAAAAA" data-choice="accept" aria-pressed="true"/);
   assert.ok(t.includes('Only your choices can be changed here') && !t.includes('View only'));
   const ko = await page({ lang: 'ko-KR' });
-  for (const w of ['확정', '예비', '거절', 'Vively에 보내기', '추천']) assert.ok(ko.out().includes(w), w);
+  for (const w of ['확정', '예비', '거절', 'Vively에 보내기', '선택 결과']) assert.ok(ko.out().includes(w), w);
 });
 
 test('CHOICES: a payload that wrongly carries personal details or an unknown choice shows none of it; hostile handles are text; an http profile link is not a link', async () => {

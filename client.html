@@ -578,7 +578,7 @@ const T = {
    choose: 'Choose creators', picked: (a, n) => n ? 'Picked ' + a + ' of ' + n + ' needed' : 'Picked ' + a,
    btn: { accept: 'Confirmed', optional: 'Optional', reject: 'Rejected' },
    byVively: 'Confirmed by Vively',
-   rec: 'Your choices are recommendations. Vively reviews them and confirms the final list. Creators hear nothing until Vively confirms.',
+   rec: 'Send your decisions to Vively. Creators are not messaged automatically.',
    optHint: 'Optional (backup) keeps a creator in reserve if a place opens.',
    dec: { none: 'Choose', accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected' },
    st: { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' },
@@ -586,7 +586,7 @@ const T = {
    show: 'Show', all: 'All',
    cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
    agreed: 'Agreed', notAgreed: 'Not agreed', notAsked: 'Not asked',
-   send: 'Send to Vively', needOne: 'Choose at least one creator as Confirmed before sending.',
+   send: 'Send to Vively', needOne: 'Confirm at least one creator or reject all creators.',
    sendTitle: 'Send your selection to Vively?',
    sendBody: (c) => c.accept + ' confirmed, ' + c.optional + ' optional (backup), ' + c.reject + ' rejected. The ' + c.none + ' not decided count as not chosen. After sending, the list locks; you can request a change.',
    sendNow: 'Send selection', back: 'Go back',
@@ -647,7 +647,7 @@ const T = {
    choose: '크리에이터 선택', picked: (a, n) => n ? '필요 인원 ' + n + '명 중 ' + a + '명 선택' : a + '명 선택',
    btn: { accept: '확정', optional: '예비', reject: '거절' },
    byVively: 'Vively 확정',
-   rec: '선택하신 내용은 추천입니다. Vively가 검토한 뒤 최종 명단을 확정하며, 확정 전에는 크리에이터에게 연락하지 않습니다.',
+   rec: '선택 결과를 Vively에 보내 주세요. 크리에이터에게 자동으로 메시지가 전송되지 않습니다.',
    optHint: '예비는 자리가 생길 때를 위한 후보입니다.',
    dec: { none: '선택', accept: '확정', optional: '예비', reject: '거절' },
    st: { accept: '확정', optional: '예비', reject: '거절', none: '미정' },
@@ -655,7 +655,7 @@ const T = {
    show: '보기', all: '전체',
    cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
    agreed: '동의', notAgreed: '미동의', notAsked: '확인 안 함',
-   send: 'Vively에 보내기', needOne: '보내기 전에 한 명 이상을 확정으로 선택해 주세요.',
+   send: 'Vively에 보내기', needOne: '한 명 이상 확정하거나 전원 거절해 주세요.',
    sendTitle: '선택 내용을 Vively에 보낼까요?',
    sendBody: (c) => '수락 ' + c.accept + '명, 예비 ' + c.optional + '명, 거절 ' + c.reject + '명. 미정 ' + c.none + '명은 선택하지 않은 것으로 처리됩니다. 보낸 뒤에는 목록이 잠기며, Vively에 다시 열어 달라고 요청할 수 있습니다.',
    sendNow: '선택 보내기', back: '돌아가기',
@@ -714,6 +714,13 @@ const visitRows = () => {
     if (!row) list.push({ handle, ig: str(b.igUrl, 300), date, time, people: 1, bucket: 'confirmed', posted: '', fullName: '' });
     else if (!row.date) { row.date = date; row.time = time; }
   });
+  if (!TEAM && SEL) for (const a of SEL.applicants || []) {
+    if (typeof a.slot !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(a.slot) || a.choice !== 'accept') continue;
+    const row = list.find(r => key(r.handle) === key(a.handle));
+    const [date, time] = a.slot.split('T');
+    if (row) Object.assign(row, { date, time });
+    else list.push({ handle:a.handle, date, time, people:1, fullName:'' });
+  }
   return list;
 };
 /* team only: coming slots that more than 2 creators share */
@@ -893,7 +900,7 @@ const selRows = () => (SEL && Array.isArray(SEL.applicants) ? SEL.applicants : [
   choice: CHOICE_KEYS.indexOf(a.choice) >= 0 ? a.choice : 'none', confirmed: a.vivelyConfirmed === true
 })).filter((a) => a.key);
 /* more Confirmed than places (and some of them are the brand's own): the server refuses to send */
-const overPlaces = (list) => { const need = Math.max(0, Math.floor(whole(SEL && SEL.headcount))), n = selCounts(list).accept; return need > 0 && n > need && n > list.filter((a) => a.confirmed).length; };
+const overPlaces = (list) => { const need = Math.max(0, Math.floor(whole(SEL && SEL.headcount))), n = selCounts(list).accept; return need > 0 && n > need; };
 const selCounts = (list) => { const c = { accept: 0, optional: 0, reject: 0, none: 0 }; list.forEach((a) => { c[a.choice]++; }); return c; };
 const selLocked = () => !SEL || SEL.state !== 'open';
 const kstTime = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(locale(), { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
@@ -904,14 +911,15 @@ function selection(t) {
   if (!SEL) return '';
   const all = selRows(), need = Math.max(0, Math.floor(whole(SEL.headcount))), c = selCounts(all), locked = selLocked();
   if (!all.length) return empty(s.noApps);
+  const decided = c.accept || c.reject === all.length;
   const over = overPlaces(all), shown = selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter);
   const offline = campaign().type === 'offline';
   const action = locked ? '<span class="pill">' + icon('lock') + esc(SEL.state === 'change_requested' ? s.asked : kstTime(SEL.sentAt)) + '</span>'
-    : '<button type="button" class="btn' + (sendStep ? '' : ' primary') + '" id="send"' + (c.accept && !selBusy && !over ? '' : ' aria-disabled="true"' + (!c.accept ? ' aria-describedby="needHint"' : over ? ' aria-describedby="overHint"' : '')) + '>' + icon('send') + s.send + '</button>';
+    : '<button type="button" class="btn' + (sendStep ? '' : ' primary') + '" id="send"' + (decided && !selBusy && !over ? '' : ' aria-disabled="true"' + (!decided ? ' aria-describedby="needHint"' : over ? ' aria-describedby="overHint"' : '')) + '>' + icon('send') + s.send + '</button>';
   const meter = need ? '<div class="meter' + (c.accept > need ? ' over' : '') + '" role="progressbar" aria-label="' + esc(s.picked(c.accept, need)) + '" aria-valuemin="0" aria-valuemax="' + need + '" aria-valuenow="' + Math.min(c.accept, need) + '"><i style="width:' + Math.min(100, c.accept / need * 100) + '%"></i></div>' : '';
   const sum = '<div class="sumbar"><p class="sumtx"><b>' + s.picked(c.accept, need) + '</b></p>' + action + meter +
     (over ? '<p class="warnline" id="overHint">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
-    (!locked && !c.accept ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
+    (!locked && !decided ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
     '<p class="muted" id="selMsg" role="status" style="flex-basis:100%"' + (selMsg ? '' : ' hidden') + '>' + esc(selMsg) + '</p></div>';
   const sendPanel = sendStep && !locked ? '<div class="panel2" role="group" aria-labelledby="cf-h"><h3 id="cf-h" tabindex="-1">' + s.sendTitle + '</h3><p>' + s.sendBody(c) + '</p>' +
     (over ? '<p class="warnline" style="margin-top:8px">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
@@ -923,10 +931,9 @@ function selection(t) {
   const filters = '<div class="seg filters" role="group" aria-label="' + s.show + '">' + fbtn('all', s.all, all.length) + ['accept', 'optional', 'reject', 'none'].map((k) => fbtn(k, s.st[k], c[k])).join('') + '</div>';
   const columns = ['ig', 'status', 'followers', 'sns', 'type'].concat(offline ? ['pref'] : [], ['usage']);
   const cell = (a, k) => k === 'status'
-    ? (a.confirmed ? '<span class="creator-status" data-status="accept">' + s.byVively + '</span>'
-      : locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
+    ? (locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
       : '<span class="pickset" role="group" aria-label="' + esc(s.decFor(a.handle)) + '">' + CHOICE_KEYS.map((d) => '<button type="button" data-pick="' + esc(a.key) + '" data-choice="' + d + '" aria-pressed="' + (d === a.choice) + '"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + (d === a.choice ? icon('check') : '') + s.btn[d] + '</button>').join('') + '</span>')
-    : k === 'ig' ? (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>')
+    : k === 'ig' ? (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>') + (a.confirmed ? '<br><span class="creator-status" data-status="accept">' + s.byVively + '</span>' : '')
     : k === 'followers' ? followersText(a.followers)
     : k === 'sns' ? esc(a.sns || '–') : k === 'type' ? esc(a.type || '–')
     : k === 'pref' ? (a.pref ? day(a.pref, { weekday: 'short' }) : '–')
@@ -1095,6 +1102,33 @@ function monthlyCalendar(t, by, year, month) {
   return '<div class="calendar-scroll" role="region" aria-label="' + t.scheduleViews.monthly + '" tabindex="0"><div class="month-grid">' + header + cells + '</div></div>';
 }
 
+function brandScheduleForm() {
+  if (TEAM || !SEL || SEL.state !== 'sent') return '';
+  return selRows().filter(a => a.choice === 'accept').map(a => {
+    const slot = SEL.applicants.find(r => r.key === a.key).slot || '';
+    return `<div class="row" data-visit="${esc(a.key)}"><label>${esc(a.handle)} · KST
+      <input type="datetime-local" required class="btn" value="${esc(slot)}"></label>
+      <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output></div>`;
+  }).join('');
+}
+async function saveBrandVisit(form) {
+  if (!form.querySelector('input').reportValidity()) return;
+  if (TEAM || selBusy || !SEL || SEL.state !== 'sent') return;
+  selBusy = true;
+  const selection = SEL;
+  const r = await selWrite('/schedule', { version: SEL.version, key: form.dataset.visit, slot: form.querySelector('input').value });
+  selBusy = false;
+  if (selection !== SEL) return;
+  if (!r.json.ok) { form.querySelector('output').textContent = lang === 'ko' ? '새로고침 후 다시 시도하세요.' : 'Reload and try again.'; return; }
+  const a = SEL.applicants.find(item => item.key === form.dataset.visit);
+  if (a) {
+    a.slot = form.querySelector('input').value;
+    SEL.version = r.json.version;
+    scheduleDate = a.slot.slice(0,10);
+  }
+  render();
+  $('live').textContent = lang === 'ko' ? '방문 일정 저장 완료' : 'Visit saved';
+}
 function schedule(t) {
   const list = visitRows(), by = {};
   list.filter((r) => r.date).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')).forEach((r) => (by[r.date] = by[r.date] || []).push(r));
@@ -1119,7 +1153,7 @@ function schedule(t) {
     (picked ? '<button type="button" class="btn" id="all">' + t.all + '</button>' : '') + '</div>' + agendaTable +
     (!dates.length ? '<p class="muted agenda-empty">' + (list.length ? t.noMonthVisits : t.eSchedule[0]) + '</p>' : '') + '</section>';
   const crowded = TEAM ? crowdedSlots(list).map((s) => '<p class="warnline" role="status">' + icon('warn') + '<span>' + esc(t.crowded(s.count, day(s.date), s.time)) + '</span></p>').join('') : '';
-  return '<div class="schedule-layout">' + crowded + '<section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
+  return '<div class="schedule-layout">' + brandScheduleForm() + crowded + '<section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
     '<div class="schedule-controls"><button type="button" class="btn" data-move="-1" aria-label="' + t.previous + '">' + icon('left') + '</button><button type="button" class="btn" id="schedule-today">' + t.today + '</button>' +
     '<button type="button" class="btn" data-move="1" aria-label="' + t.following + '">' + icon('right') + '</button></div>' +
     '<div class="seg schedule-switch" role="group" aria-label="' + t.scheduleView + '">' + Object.entries(t.scheduleViews).map(([key, label]) => '<button type="button" class="btn" data-schedule-mode="' + key + '" aria-pressed="' + (scheduleMode === key) + '">' + label + '</button>').join('') + '</div></div>' +
@@ -1215,6 +1249,7 @@ function holdPlace() {
 }
 const closest = (e, sel) => (e.target && e.target.closest) ? e.target.closest(sel) : null;
 function onPanelClick(e) {
+  if (closest(e, '[data-save-visit]')) return saveBrandVisit(closest(e, '[data-visit]'));
   let b;
   if ((b = closest(e, '[data-tv]'))) {
     const id = b.dataset.tv, on = !tv.has(id), card = b.closest('.card');
