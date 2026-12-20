@@ -4,13 +4,15 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 function dashboard(){
-  const entries = [{creatorId:'a', stage:'confirmed'}];
+  const entries = [{campaignId:'x',creatorId:'a', stage:'confirmed'}];
+  const creators=[{id:'a',handle:'@min'}],campaigns=[{id:'x',name:'X'}];
   const context = vm.createContext({
-    visitSlotOf:()=>"", partsOf:()=>entries, byCreator:{a:{handle:'@min'}}, normHandle:h=>h.replace(/^@/,''),
-    STAGE_IDX:{confirmed:4,live:8}
+    DB:{participants:entries,creators,campaigns},attendanceOf:p=>p.attendance||'',
+    visitSlotOf:p=>p.confirmedVisitAt||p.visitAt||'', partsOf:()=>entries, byCreator:{a:creators[0]},byCampaign:{x:campaigns[0]}, normHandle:h=>String(h||'').replace(/^@/,''),
+    STAGE_IDX:{sourced:0,contacted:1,replied:2,shortlisted:3,confirmed:4,shipped:5,submitted:6,review:7,live:8,dropped:9}
   });
   const source = fs.readFileSync(new URL('../campaign-ui.js',import.meta.url),'utf8');
-  vm.runInContext(source.replace('return {messageText,applicants,grid,linked,','return {cards,listings,pending,totals,messageText,applicants,grid,linked,')+';this.ui=campaignUI',context);
+  vm.runInContext(source.replace('return {messageText,applicants,people,grid,linked,','return {cards,listings,pending,totals,messageText,applicants,people,grid,linked,')+';this.ui=campaignUI',context);
   return {ui:context.ui,entries};
 }
 test('website recruitment, report, closure, and manual override',()=>{
@@ -59,7 +61,58 @@ test('early rejections, pending applicants and reminder copy',()=>{
   const person={name:'Min',slot:'2026-12-18T12:00'};
   assert.match(ui.messageText(cp,person,-1,{}),/tomorrow.*12:00 KST/);
   assert.match(ui.messageText(cp,person,7,{}),/my-page.html/);
-  assert.match(ui.messageText(cp,person,0,{}),/\[reservation link\]/);
+  assert.match(ui.messageText(cp,person,0,{}),/looking forward to seeing you today/);
+});
+
+test('legacy Notion and Excel campaign statuses and visits feed calendar, roster, and accepted messages',()=>{
+  const {entries}=dashboard();
+  const cp={id:'mongolian-uh-cell',slug:'mongolian-uh-cell',name:'Mongolian UH Cell',source:'notion'};
+  const creators=[
+    {id:'xuln',handle:'@_xuln_',name:'Xuln'},
+    {id:'marg',handle:'@iammargadeee',name:'Marga'},
+    {id:'miamor',handle:'@miamor.126',name:'Mia'},
+    {id:'visit',handle:'@visit_to_korea',name:'Visit'},
+    {id:'erin',handle:'@uronlyerinn',name:'Erin'},
+    {id:'no-date',handle:'@no_date',name:'No Date'},
+    {id:'reject',handle:'@reject_me',name:'Rejected'}
+  ];
+  const data=[
+    ['xuln','2026-12-20 12:00','Vively confirmed'],['marg','2026-12-21 00:00','Vively confirmed'],
+    ['miamor','2026-12-21 16:00','Accepted'],['visit','2026-12-23 14:00','Confirmed'],
+    ['erin','2026-12-26 15:00','Vively confirmed'],['no-date','','Vively confirmed'],['reject','','Brand Rejected']
+  ];
+  const participants=data.map(([id,slot,status])=>({campaignId:'Mongolian UH Cell',creatorId:id,fullName:creators.find(c=>c.id===id).name,
+    stage:status==='Brand Rejected'?'dropped':'confirmed',importedStatus:status,visitAt:slot,dropReason:status==='Brand Rejected'?'Brand rejected':''}));
+  const ctx=vm.createContext({DB:{participants,creators,campaigns:[cp]},attendanceOf:p=>p.attendance||'',visitSlotOf:p=>p.confirmedVisitAt||p.visitAt||'',
+    partsOf:()=>participants,byCreator:Object.fromEntries(creators.map(c=>[c.id,c])),byCampaign:{[cp.id]:cp},normHandle:h=>String(h||'').replace(/^@/,''),
+    STAGE_IDX:{sourced:0,contacted:1,replied:2,shortlisted:3,confirmed:4,shipped:5,submitted:6,review:7,live:8,dropped:9}});
+  const source=fs.readFileSync(new URL('../campaign-ui.js',import.meta.url),'utf8');
+  vm.runInContext(source.replace('return {messageText,applicants,grid,linked,','return {messageText,applicants,people,grid,linked,')+';this.ui=campaignUI',ctx);
+  const ui=ctx.ui,rows=ui.applicants(cp,{rows:[]}),accepted=rows.filter(r=>r.group==='accepted');
+  assert.equal(accepted.length,6);
+  assert.equal(rows.find(r=>r.h==='@iammargadeee').slot,'2026-12-21T00:00');
+  assert.equal(rows.find(r=>r.h==='@no_date').brandAccepted,true);
+  assert.equal(rows.find(r=>r.h==='@reject_me').group,'rejected');
+  assert.equal(JSON.stringify(Array.from(ui.people(cp),r=>`${r.h} ${r.slot}`).sort()),JSON.stringify([
+    '@_xuln_ 2026-12-20T12:00','@iammargadeee 2026-12-21T00:00','@miamor.126 2026-12-21T16:00',
+    '@uronlyerinn 2026-12-26T15:00','@visit_to_korea 2026-12-23T14:00'
+  ].sort()));
+});
+
+test('Home Weekly Calendar resolves a legacy campaign name and normalized creator handle',()=>{
+  const cp={id:'mongolian-uh-cell',slug:'mongolian-uh-cell',name:'Mongolian UH Cell'};
+  const creators=[{id:'xuln',handle:'@_xuln_'}];
+  const participants=[{campaignId:'Mongolian UH Cell',instagram:'_xuln_',stage:'confirmed',visitAt:'2026-12-20 12:00'}];
+  const context=vm.createContext({DB:{campaigns:[cp],participants,creators},byCampaign:{[cp.id]:cp},byCreator:{},
+    attendanceOf:()=>'',findCreatorByHandle:h=>creators.find(c=>c.handle===`@${h.replace(/^@/,'')}`),
+    visitSlotOf:p=>p.visitAt,parseVisitSlot:v=>{const m=String(v).match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/);return m?new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):null;},
+    dayKey:d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`});
+  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=html.indexOf('function dashboardCampaignKey('),end=html.indexOf('/* `scope` = a campaign',start);
+  vm.runInContext(html.slice(start,end)+';this.getVisits=visitsByDay',context);
+  const visits=context.getVisits(cp.id);
+  assert.equal(visits['2026-12-20'][0].cr.handle,'@_xuln_');
+  assert.equal(visits['2026-12-20'][0].cp.id,cp.id);
 });
 
 test('workbook refresh adds new handles once, preserves confirmed reservations and ignores removed rows',()=>{

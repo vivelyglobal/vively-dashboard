@@ -5,26 +5,63 @@ const campaignUI = (() => {
   const linked = cp => !!cp.websiteCampaignId || cp.source === 'website';
   const kst = () => new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   const shift = (date,n) => new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
+  const identity = value => String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  function campaignParts(cp){
+    const ids=new Set([cp.id,cp.slug,cp.campaignId,cp.notionCampaignId,cp.excelCampaignId].map(x=>String(x||'').trim()).filter(Boolean));
+    const names=new Set([cp.name,cp.campaignName,cp.notionName,cp.title].map(identity).filter(Boolean));
+    return DB.participants.filter(p=>ids.has(String(p.campaignId||p.campaign_id||'').trim())||
+      names.has(identity(p.campaignId))||
+      names.has(identity(p.campaignName||p.campaign||p.notionCampaignName||p.campaignTitle))||
+      (p.campaignSlug&&identity(p.campaignSlug)===identity(cp.slug)));
+  }
+  function creatorFor(p){
+    const byId=byCreator[p?.creatorId||p?.creator_id];if(byId)return byId;
+    const h=normHandle(p?.instagram||p?.handle||p?.username||p?.instagramHandle);
+    return h?DB.creators.find(c=>normHandle(c.handle)===h)||{}:{};
+  }
+  const participantHandle = p => creatorFor(p)?.handle || p?.instagram || p?.handle || p?.username || p?.instagramHandle || '';
+  function normalizeVisit(value){
+    const s=String(value||'').trim();if(!s)return '';
+    const m=s.match(/^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/);
+    if(m&&!/(?:Z|[+-]\d\d(?::?\d\d)?)$/i.test(s))return `${m[1]}T${m[2]}`;
+    const d=new Date(s);if(Number.isNaN(+d))return '';
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d);
+    const get=k=>parts.find(x=>x.type===k)?.value||'';return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+  }
+  const participantSlot = p => normalizeVisit(p?.confirmedVisitAt||p?.visitAt||p?.visitDateTime||p?.visitDate&&`${p.visitDate} ${p.visitTime||''}`||'');
+  function importedDecision(p){
+    const raw=String(p?.importedStatus||p?.status||'').trim().toLowerCase();
+    if(/brand\s*reject|reject|declin|withdraw|cancel|no\s*show|ghost/.test(raw)||p?.stage==='dropped')return 'rejected';
+    if(/vively\s*confirm|brand\s*accept|accepted|confirmed|confirmation sent|shipped|booked|visited|waiting upload|uploaded|posted|in review|live/.test(raw))return 'accepted';
+    return (STAGE_IDX[p?.stage]??-1)>=STAGE_IDX.confirmed?'accepted':'';
+  }
   const uploaded = p => !!(p.stage!=='dropped' && p.content && (p.stage==='live' || p.content.postedAt || p.content.publishedAt || p.content.url || p.content.postUrl));
-  const handle = p => normHandle(byCreator[p.creatorId]?.handle);
+  const handle = p => normHandle(participantHandle(p));
   const picks = cp => snapshots.get(cp.id)?.selection?.decisions || [];
-  const accepted = cp => cards.get(cp.id) || picks(cp).filter(a=>a.choice==='accept');
+  const accepted = cp => {
+    const rows=new Map((cards.get(cp.id)||picks(cp).filter(a=>a.choice==='accept')).map(a=>[normHandle(a.handle),a]));
+    campaignParts(cp).forEach(p=>{const h=participantHandle(p),key=normHandle(h);if(!key)return;
+      if(importedDecision(p)==='rejected'||p.attendance==='cancelled')rows.delete(key);
+      else if(importedDecision(p)==='accepted'&&!rows.has(key))rows.set(key,{handle:h});
+    });
+    return [...rows.values()];
+  };
   function pending(cp) {
-    const done = new Set(partsOf(cp.id).filter(uploaded).map(handle).filter(Boolean));
+    const done = new Set(campaignParts(cp).filter(uploaded).map(handle).filter(Boolean));
     return accepted(cp).filter(a => !done.has(normHandle(a.handle)));
   }
   function isAccepted(cp,p){
-    const h=normHandle(byCreator[p?.creatorId]?.handle);
+    const h=normHandle(participantHandle(p));
     return !!h && accepted(cp).some(a=>normHandle(a.handle)===h);
   }
   function readyForReport(cp) {
     if (accepted(cp).length) return !pending(cp).length;
     if (linked(cp) || picks(cp).length) return false;
-    const confirmed = partsOf(cp.id).filter(p => STAGE_IDX[p.stage]>=4 && p.stage!=='dropped');
+    const confirmed = campaignParts(cp).filter(p => importedDecision(p)==='accepted' && p.stage!=='dropped');
     return confirmed.length>0 && confirmed.every(uploaded);
   }
   function totals(cp) {
-    const posts=partsOf(cp.id).filter(uploaded);
+    const posts=campaignParts(cp).filter(uploaded);
     const sum=k=>posts.reduce((n,p)=>n+(Number(p.content[k])||0),0);
     const rates=posts.map(p=>p.content.postEr).filter(Number.isFinite);
     const views=sum('views');
@@ -131,20 +168,21 @@ const campaignUI = (() => {
 
   // Keep applicant contact data scoped to this tab. The brand portal receives only the shortlist.
   function applicants(cp,extra) {
-    const local=partsOf(cp.id), rows=[], used=new Set();
+    const local=campaignParts(cp), rows=[], used=new Set();
     const decisions=picks(cp);
     const booked=snapshots.get(cp.id)?.booked || [];
     function add(a,p,decision) {
-      const cr=byCreator[p?.creatorId]||{};
-      const h=a?.instagram || cr.handle || decision?.handle || '';
+      const cr=creatorFor(p)||{};
+      const h=a?.instagram || cr.handle || p?.instagram || p?.handle || decision?.handle || '';
       const key=normHandle(h);
       const matches=x=>key && normHandle(x.handle)===key;
       const pick=decision || decisions.find(matches);
       const booking=booked.find(matches);
       const status=String(a?.status || p?.importedStatus || p?.stage || '').toLowerCase();
       const removed=['withdrawn','cancelled','canceled'].includes(status) || /withdraw|cancel|ghost|no show/i.test(p?.dropReason||'');
-      const rejected=/reject|declin/.test(status) || (!a && p?.stage==='dropped' && /reject|declin/i.test(p.dropReason||''));
-      const confirmed=['approved','confirmed','done'].includes(status) || (!a && p && STAGE_IDX[p.stage]>=4 && p.stage!=='dropped');
+      const decisionState=importedDecision(p);
+      const rejected=/reject|declin/.test(status) || decisionState==='rejected' || (!a && p?.stage==='dropped' && /reject|declin/i.test(p.dropReason||''));
+      const confirmed=['approved','confirmed','done','vively confirmed','brand accepted','accepted'].includes(status) || decisionState==='accepted';
       let label='Applied',group='';
       if(removed)label='Withdrawn';
       else if(rejected){label=/brand/i.test(p?.dropReason||'')?'Brand rejected':'Vively rejected';group='rejected';}
@@ -152,11 +190,11 @@ const campaignUI = (() => {
       else if(pick?.choice==='accept'){label='Accepted';group='accepted';}
       else if(pick?.choice==='optional')label='Backup';
       else if(pick || a?.sent)label='Awaiting brand';
-      else if(confirmed)label='Vively confirmed';
+      else if(confirmed){label=decisionState==='accepted'&&/accepted|brand accepted|confirmed/.test(status)?'Accepted':'Vively confirmed';group='accepted';}
       else if(p?.stage==='dropped')label='Dropped';
-      const brandAccepted=pick?.choice==='accept' || !!booking;
-      const slot=brandAccepted ? ((p && visitSlotOf(p)) || pick?.slot || (booking && booking.visitDate+'T'+(booking.visitTime||'')) ||
-        (a?.visitDate && a.visitDate+'T'+(a.visitTime||'')) || '') : '';
+      const brandAccepted=pick?.choice==='accept' || !!booking || confirmed;
+      const slot=participantSlot(p) || normalizeVisit(pick?.slot) || normalizeVisit(booking&&booking.visitDate+'T'+(booking.visitTime||'')) ||
+        normalizeVisit(a?.visitDate && a.visitDate+'T'+(a.visitTime||'')) || '';
       const name=a?.fullName || p?.fullName || cr.name || cr.fullName || '';
       rows.push({h,name,followers:a?.followers??cr.followers,label,group,slot,p,blocked:cr.flag==='blocked',brandAccepted});
       if(key)used.add(key);
@@ -179,7 +217,8 @@ const campaignUI = (() => {
     if(kind==='reject')return `${hello}\n\nThank you for applying for the ${brand} campaign. We received more applications than we had spots, so unfortunately we couldn’t offer you a place this time.\n\nWe’d love to see you apply for another campaign. You can explore our open campaigns here: https://www.vivelyglobal.com/campaigns.html\n\nThanks again for your interest!\nThe Vively team`;
     if(kind===0)return `${hello}\n\nWe’re looking forward to seeing you today for your ${brand} visit${visit?' at '+visit:''}. Please arrive on time, and let us know if anything changes.\n\nSee you soon!\nThe Vively team`;
     if(kind===7)return `${hello}\n\nThank you for joining the ${brand} campaign! We’re excited to see what you created. If you haven’t posted your content yet, please upload it soon.\n\nAlready posted? Please submit your post link under My Page on the Vively website: ${myPage}\n\nIf you’ve already submitted your link, you’re all set. Thank you!`;
-    if(kind===-3 || kind===-1)return `${hello}\n\nJust a friendly reminder that your visit for the ${brand} campaign is ${kind===-3?'in three days':'tomorrow'}, on ${visit}. Please arrive on time, and let us know if you have any questions.\n\nSee you soon!`;
+    if(kind===-3 || kind===-1)return `${hello}\n\nJust a friendly reminder that your visit for the ${brand} campaign is ${kind===-3?'in three days':'tomorrow'}${visit?', on '+visit:' ([visit date and time])'}. Please arrive on time, and let us know if you have any questions.\n\nSee you soon!`;
+    if(kind===0 && !visit)return `${hello}\n\nThis is a friendly reminder about your visit for the ${brand} campaign today. Your confirmed visit time is [visit time]. Please arrive on time, and let us know if anything changes.\n\nSee you soon!`;
     const book=extra.booking||{},sc=book.schedule;
     const invite=r.p && book.invites?.find(i=>i.participantId===r.p.id && !i.revokedAt);
     const slots=f.visitSlots?.length || f.visitTimeSlots?.length;
@@ -199,17 +238,17 @@ const campaignUI = (() => {
     const button=(r,k,label)=>{
       if(r.blocked)return 'Blocked';
       const text=messageText(cp,r,k,extra);
-      const missing=/\[(reservation link|address|guidelines link)\]/.test(text);
+      const missing=/\[(reservation link|address|guidelines link|visit date and time|visit time)\]/.test(text);
       return `<button class="btn xs" data-msg="${texts.push({text,missing})-1}">${esc(label)} · ${missing?'Review':'Copy'}</button>`;
     };
     const rows=all.filter(r=>r.group===group).map(r=>{
       const cells=[esc(r.name||'—'),ig(r.h)];
       if(reject)return [...cells,button(r,'reject','Rejection')];
-      cells.push(esc(r.slot.replace('T',' ').trim()||'—'),button(r,'acceptance','Acceptance'));
+      cells.push(esc(r.slot.replace('T',' ').trim()||'Not scheduled'),button(r,'acceptance','Acceptance'));
       const date=r.slot.slice(0,10);
       for(const n of [-3,-1,0,7]){
         if(n===7 && r.p && uploaded(r.p)){cells.push('Uploaded');continue;}
-        cells.push(/^\d{4}-\d{2}-\d{2}$/.test(date)?button(r,n,shift(date,n)):'—');
+        cells.push(/^\d{4}-\d{2}-\d{2}$/.test(date)?button(r,n,shift(date,n)):button(r,n,n===-3?'H−3 · Visit':n===-1?'H−1 · Visit':n===0?'D-Day · Visit':'D+7 · Upload'));
       }
       return cells;
     });
@@ -465,24 +504,26 @@ const campaignUI = (() => {
       const key=normHandle(h), prev=rows.get(key);
       rows.set(key,{h,name:name||prev?.name||'—',slot:slot||prev?.slot||''});
     }
-    partsOf(cp.id).filter(p=>p.stage!=='dropped').forEach(p=>{
-      const c=byCreator[p.creatorId]||{};
+    campaignParts(cp).filter(p=>p.stage!=='dropped'&&attendanceOf(p)!=='cancelled').forEach(p=>{
+      const c=creatorFor(p)||{};
       const decision=picks(cp).find(a=>normHandle(a.handle)===normHandle(c.handle));
-      if(decision?.choice==='accept')person(c.handle,p.fullName||c.name||c.fullName,visitSlotOf(p)||decision.slot);
+      if(decision?.choice==='reject')return;
+      const slot=participantSlot(p)||normalizeVisit(decision?.slot);
+      if(slot)person(c.handle||participantHandle(p),p.fullName||c.name||c.fullName,slot);
     });
     const snap=snapshots.get(cp.id);
-    (snap?.booked||[]).forEach(a=>person(a.handle,'',a.visitDate+'T'+a.visitTime));
+    (snap?.booked||[]).forEach(a=>person(a.handle,'',normalizeVisit(a.visitDate+'T'+(a.visitTime||''))));
     for(const a of picks(cp)){
       if(a.choice==='accept')person(a.handle,'',a.slot);
       else rows.delete(normHandle(a.handle));
     }
     /* Reapply Vively's local booking state last: the brand snapshot is a
        useful sync source, while an admin reschedule/cancel must win. */
-    partsOf(cp.id).forEach(p=>{
-      const c=byCreator[p.creatorId]||{},key=normHandle(c.handle);
-      if(!key||!picks(cp).some(a=>a.choice==='accept'&&normHandle(a.handle)===key))return;
+    campaignParts(cp).forEach(p=>{
+      const c=creatorFor(p)||{},key=normHandle(c.handle||participantHandle(p));
+      if(!key)return;
       if(p.attendance==='cancelled'){rows.delete(key);return;}
-      if(p.confirmedVisitAt){const prev=rows.get(key)||{};rows.set(key,{...prev,h:c.handle,name:p.fullName||c.name||c.fullName||prev.name||'—',slot:visitSlotOf(p)});}
+      const slot=participantSlot(p);if(slot){const prev=rows.get(key)||{};rows.set(key,{...prev,h:c.handle||participantHandle(p),name:p.fullName||c.name||c.fullName||prev.name||'—',slot});}
     });
     return [...rows.values()].map(r=>({...r,date:r.slot.slice(0,10),time:r.slot.slice(11,16)}));
   }
@@ -497,7 +538,7 @@ const campaignUI = (() => {
       const trigger=r=>`<button class="cv-event" data-person="${list.indexOf(r)}">${esc(r.time)} ${esc(r.h)}</button>`;
       el.openPerson=index=>{
         const r=list[index];
-        reminder(cp,partsOf(cp.id).find(p=>handle(p)===normHandle(r.h)),r);
+        reminder(cp,campaignParts(cp).find(p=>handle(p)===normHandle(r.h)),r);
       };
       const items=(d,h)=>list.filter(r=>r.date===d && (h==null || (r.time?Number(r.time.split(':')[0]):-1)===h)).map(trigger).join('');
       const hours=[...new Set([...Array.from({length:11},(_,i)=>10+i),...list.filter(r=>dates.includes(r.date)).map(r=>r.time?Number(r.time.split(':')[0]):-1)])].sort((a,b)=>a-b);
@@ -536,7 +577,7 @@ const campaignUI = (() => {
       return (typeof av==='number'?av-bv:String(av).localeCompare(String(bv)))*sortDir;
     });
     const snap=snapshots.get(cp.id),sel=snap?.selection;
-    const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.brandAccepted?(r.slot?esc(r.slot.replace('T',' ').trim()):'<span class="pill amber">Not scheduled</span>'):'<span class="pill grey" title="A visit date is available after brand acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
+    const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.slot?esc(r.slot.replace('T',' ').trim()):r.brandAccepted?'<span class="pill amber">Not scheduled</span>':'<span class="pill grey" title="A visit date is available after acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
     el.innerHTML=`<div class="card cv-work"><div class="cv-flex cv-brand-review-head"><h3>Brand review · ${sel?esc(sel.state.replace('_',' ')):'Unavailable'}</h3>
       <div class="cv-brand-actions"><a class="btn sm" href="/campaign/${encodeURIComponent(cp.id)}#creators" target="_blank" rel="noopener">Manage applicants & brand access ↗</a>
       <button class="btn sm" data-copy>Copy brand link</button>
@@ -701,5 +742,5 @@ const campaignUI = (() => {
     if(linked(cp))loadListings().then(()=>{if(mount.isConnected)update();}).catch(()=>{});
     refresh();
   }
-  return {messageText,applicants,grid,linked,options,setStage,stage,content,report,attach,accepted,pending,isAccepted,totals,loadListings,home,openReminder};
+  return {messageText,applicants,people,grid,linked,options,setStage,stage,content,report,attach,accepted,pending,isAccepted,totals,loadListings,home,openReminder};
 })();

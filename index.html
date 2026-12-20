@@ -4155,17 +4155,28 @@ function renderCampaignSection(view, item, tab) {
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /* every participant who has a readable visit slot, grouped by day */
+function dashboardCampaignKey(value) { return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function campaignForParticipant(p) {
+  const direct=byCampaign[p.campaignId||p.campaign_id];if(direct)return direct;
+  const id=String(p.campaignSlug||p.campaign_id||p.campaignId||'').trim();
+  if(id){const found=DB.campaigns.find(c=>[c.id,c.slug,c.campaignId,c.notionCampaignId,c.excelCampaignId].some(x=>String(x||'').trim()===id));if(found)return found;}
+  const name=dashboardCampaignKey(p.campaignName||p.notionCampaignName||p.campaignTitle||p.campaign||p.campaignId);
+  return name?DB.campaigns.find(c=>[c.name,c.campaignName,c.notionName,c.title].some(x=>dashboardCampaignKey(x)===name)):null;
+}
 function visitsByDay(campaignId, deliveries=false) {
   const map = {};
+  const target=campaignId?(byCampaign[campaignId]||DB.campaigns.find(c=>[c.id,c.slug,c.name,c.campaignName].some(x=>String(x||'')===String(campaignId)))):null;
   DB.participants.forEach((p) => {
     if(p.stage==='dropped'||attendanceOf(p)==='cancelled')return;
     const slot = visitSlotOf(p) || (deliveries && p.arrivingDate);
     if (!slot) return;
-    if (campaignId && p.campaignId !== campaignId) return;
+    const cp=campaignForParticipant(p);
+    if (campaignId && (!target||!cp||cp.id!==target.id)) return;
     const d = parseVisitSlot(slot);
     if (!d) return;
-    const cr = byCreator[p.creatorId], cp = byCampaign[p.campaignId];
-    if (!cr || !cp) return;
+    const rawHandle=p.instagram||p.handle||p.username||p.instagramHandle;
+    const cr = byCreator[p.creatorId||p.creator_id] || (rawHandle&&findCreatorByHandle(rawHandle)) || {handle:rawHandle||'',name:p.fullName||p.name||''};
+    if (!cp || !cr.handle) return;
     const k = dayKey(d);
     (map[k] = map[k] || []).push({ p, cr, cp, at: d });
   });
@@ -9772,7 +9783,14 @@ function parseVisitSlot(v) {
    time is what the outside world sees. The request is still on the row,
    shown beside it when the two disagree. */
 function visitSlotOf(p) {
-  return (p && (p.confirmedVisitAt || p.visitAt)) || '';
+  if(!p)return '';
+  const raw=p.confirmedVisitAt||p.visitAt||p.scheduledVisitAt||p.visitDateTime||
+    (p.visitDate?`${p.visitDate}${p.visitTime?' '+p.visitTime:''}`:'')||'';
+  const value=String(raw).trim();
+  if(/(?:Z|[+-]\d\d(?::?\d\d)?)$/i.test(value)){
+    const d=new Date(value);if(!Number.isNaN(+d)){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d);const get=k=>parts.find(x=>x.type===k)?.value||'';return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;}
+  }
+  return value;
 }
 
 /* True when someone moved the booking off what the creator asked for. */
