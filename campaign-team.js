@@ -17,7 +17,7 @@
   var draft = null, draftRevision = -1, errors = {}, saved = '', conflict = false, busy = false;
   var wc = { state: 'idle', items: [], msg: '' };                 /* the website campaigns the Edit tab picks from */
   var open = {};                                                    /* phone cards: whose full details are shown */
-  var ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {} };   /* applicants (personal details) */
+  var ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {}, slotMode: '', slotId: '', slotDraft: {} };   /* applicants (personal details) */
 
   /* ---- loaded applicants kept in THIS TAB only (sessionStorage: gone when the tab closes) ----
      One copy per campaign, at most AP_KEEP_MS old. Showing it makes no server call, so it writes no
@@ -240,7 +240,7 @@
           ctx.data.revision = r.json.revision === undefined ? ctx.data.revision : r.json.revision;
           draftRevision = ctx.data.revision;
           saved = r.json.unchanged ? 'Nothing changed.' : 'Saved to the dashboard record.';
-          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {} }; apForget(); }   /* another website campaign: old rows must go */
+          if (ap.state !== 'idle') { ap = { state: 'idle', rows: [], truncated: false, msg: '', busy: false, brandMsg: '', picked: {}, filter: 'all', link: '', linkNote: '', editing: '', draft: {}, slotMode: '', slotId: '', slotDraft: {} }; apForget(); }   /* another website campaign: old rows must go */
         } else if (r.status === 400 && r.json.errors) {
           errors = {}; Object.keys(r.json.errors).forEach(function (k) { errors[k] = String(r.json.errors[k]); });
           saved = errors._ || '';
@@ -265,14 +265,15 @@
 
   /* ---------------- applicants: full details, team only ---------------- */
   var CHOICE_WORD = { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' };
+  var CHANGE_WORD = { requested: 'Requested', accepted: 'Confirmed change', declined: 'Declined by brand', countered: 'Brand chose another time', withdrawn: 'Withdrawn' };
   var AP_COLS = [
     ['submitted', 'Submission time'], ['brandChoice', "Brand's choice"], ['status', 'Status'], ['fullName', 'Full name'], ['nationality', 'Nationality'],
     ['gender', 'Gender'], ['email', 'Email address'], ['phone', 'Phone'], ['kakao', 'Kakao ID'], ['instagram', 'Instagram'], ['followers', 'Instagram followers'],
     ['tiktok', 'TikTok'], ['tiktokFollowers', 'TikTok followers'], ['youtube', 'YouTube'], ['youtubeSubscribers', 'YouTube subscribers'], ['otherSns', 'Other SNS'], ['contentTypes', 'Type of content'], ['preferred', 'Preferred visit'],
-    ['usage', 'Secondary usage'], ['sent', 'Sent to brand']
+    ['usage', 'Secondary usage'], ['sent', 'Sent to brand'], ['visitSlot', 'Visit time (set)'], ['slotChange', 'Change request']
   ];
   /* on screen the handle leads (sticky) and the actions sit beside it; Copy and CSV use AP_COLS */
-  var AP_FIRST = ['brandChoice', 'status', 'followers'];
+  var AP_FIRST = ['brandChoice', 'status', 'visitSlot', 'slotChange', 'followers'];
   var AP_SHOWN = AP_FIRST.map(function (k) { return AP_COLS.filter(function (c) { return c[0] === k; })[0]; })
     .concat(AP_COLS.filter(function (c) { return c[0] !== 'instagram' && AP_FIRST.indexOf(c[0]) === -1; }));
   /* ---- creator details the team may fill in or correct (approvers only; the server checks) ----
@@ -328,6 +329,8 @@
     if (k === 'preferred') return r.preferredDate ? r.preferredDate + (r.preferredTime ? ' ' + r.preferredTime : '') : '';
     if (k === 'usage') return r.secondaryUsage === true ? 'Agreed' : r.secondaryUsage === false ? 'Not agreed' : 'Not asked';
     if (k === 'sent') return r.sent ? 'Yes' : 'No';
+    if (k === 'visitSlot') return r.slot ? r.slot.replace('T', ' ') + ' KST (' + (r.slotBy === 'staff' ? 'by staff' : r.slotBy === 'brand' ? 'by brand' : 'source unknown') + ')' : '';
+    if (k === 'slotChange') return r.change ? (CHANGE_WORD[r.change.status] || r.change.status) + ' (' + (r.change.source === 'creator' ? 'creator' : 'team') + ')' + (r.changes.length > 1 ? ', ' + r.changes.length + ' in all' : '') : '';
     return String(r[k] == null ? '' : r[k]);
   }
   function when(iso, esc) {
@@ -511,6 +514,50 @@
     });
   }
 
+  /* ---- the creator's own visit time and its change requests (research/pm-next/236) ----
+     Staff set the time (shown as set by staff) or raise / withdraw a change request. The BRAND answers a request on its own
+     page; the team cannot decide it. Nothing here emails anyone. */
+  function canSlot(r) { return !!(wl.edit && r.handle && r.sent && r.brandChoice === 'accept'); }
+  function slotCell(r, esc) {
+    var text = apCell(r, 'visitSlot'), when = r.slotAt ? 'Set ' + String(r.slotAt).slice(0, 16).replace('T', ' ') + ' UTC' + (r.slotBy ? ' by ' + r.slotBy : '') : '';
+    var btn = function (act, label) { return '<button type="button" class="btn" data-slot-act="' + act + '" data-id="' + esc(r.id) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
+    return (text ? '<span title="' + esc(when || text) + '">' + esc(text) + '</span>' : '<span class="muted">' + (canSlot(r) ? 'No time set' : '–') + '</span>') +
+      (canSlot(r) ? ' ' + btn('set', r.slot ? 'Change time' : 'Set time') : '');
+  }
+  function changeCell(r, esc) {
+    var c = r.change;
+    var btn = function (act, label) { return '<button type="button" class="btn" data-slot-act="' + act + '" data-id="' + esc(r.id) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
+    var out = c ? '<span class="creator-status-text" data-change-status="' + esc(c.status) + '">' + esc(apCell(r, 'slotChange')) + '</span>' : '';
+    if (c && (c.status === 'accepted' || c.status === 'countered')) {
+      /* the brand's answer lives in the dashboard until an approver puts it on the creator's application */
+      out += c.syncedAt ? ' <span class="muted" data-synced>Creator updated</span>'
+        : ' <span class="pill" data-unsynced>Creator not updated</span>' + (wl.edit && wl.approver && r.id ? ' ' + btn('sync', 'Update creator') : '');
+    }
+    if (c && c.status === 'requested') out += ' ' + btn('withdraw', 'Withdraw');
+    else if (canSlot(r) && r.slot) out += ' ' + btn('raise', 'Request change');
+    return out || '<span class="muted">–</span>';
+  }
+  function slotRow() { return ap.slotId ? ap.rows.filter(function (r) { return r.id === ap.slotId; })[0] : null; }
+  function slotForm(esc) {
+    var r = slotRow();
+    if (!r || !ap.slotMode) return '';
+    var who = esc(r.instagram || r.handle || 'creator'), d = ap.slotDraft;
+    var field = function (label, html) { return '<label>' + label + '<br>' + html + '</label>'; };
+    var dt = function (key) { return '<input class="input" type="datetime-local" data-sl="' + key + '" value="' + esc(d[key] || '') + '">'; };
+    var body;
+    if (ap.slotMode === 'set') {
+      body = '<p class="muted">Korea time. Saved to the brand\'s schedule for this creator and shown as set by staff. Nobody is emailed. If this creator is approved later, the approval email carries this time.</p>' +
+        '<div class="row" style="margin-top:8px">' + field('Visit date and time (KST)', dt('slot')) + field('Note (optional, kept in the log)', '<input class="input" type="text" data-sl="reason" maxlength="300" autocomplete="off" value="' + esc(d.reason || '') + '">') + '</div>';
+    } else {
+      body = '<p class="muted">The brand sees that a change was requested, who asked and the proposed time, never the reason: the reason stays with the team. The brand answers (accept, decline or propose another time) and its answer is final. The proposed time must be at least one day ahead. Nobody is emailed from here: tell the creator yourself.</p>' +
+        '<div class="row" style="margin-top:8px">' + field('Who asked', '<select class="input" data-sl="source"><option value="creator"' + (d.source !== 'staff' ? ' selected' : '') + '>The creator (email or My Page)</option><option value="staff"' + (d.source === 'staff' ? ' selected' : '') + '>The Vively team</option></select>') +
+        field('Reason', '<input class="input" type="text" data-sl="reason" maxlength="300" autocomplete="off" value="' + esc(d.reason || '') + '">') + field('Proposed new time (optional, KST)', dt('proposed')) + '</div>';
+    }
+    return '<div class="panel2" role="group" aria-labelledby="slH"><h3 id="slH">' + (ap.slotMode === 'set' ? 'Visit time' : 'Request a different time') + ': ' + who + '</h3>' + body +
+      '<div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="slSave"' + (ap.busy ? ' disabled' : '') + '>' + (ap.slotMode === 'set' ? 'Save time' : 'Send request to brand page') + '</button>' +
+      '<button type="button" class="btn" id="slCancel"' + (ap.busy ? ' disabled' : '') + '>Cancel</button></div></div>';
+  }
+
   function applicantsHtml(ctx) {
     var esc = ctx.esc, data = ctx.data, linked = !!(data.campaign && data.campaign.websiteCampaignId);
     if (!apTried) { apTried = true; if (ap.state === 'idle' && linked) apRestore(ctx, data.campaign.websiteCampaignId); }
@@ -523,7 +570,7 @@
     var note = linked ? '' : '<p class="note">Choose the website campaign on the Edit tab first. Applicants are read from it.</p>';
     var table = '', back = linked ? '<p><a class="link" href="/#/website/campaigns">Back to website campaigns</a></p>' : '';
     if (ready) {
-      table = ap.rows.length ? listBar(ctx) + teamForm(esc) + '<div class="scroll creator-scroll cards" role="region" tabindex="0" aria-label="Applicants"><table class="creator-db"><thead><tr>' +
+      table = ap.rows.length ? listBar(ctx) + teamForm(esc) + slotForm(esc) + '<div class="scroll creator-scroll cards" role="region" tabindex="0" aria-label="Applicants"><table class="creator-db"><thead><tr>' +
         '<th scope="col" class="pin">Instagram</th><th scope="col">Brand list</th><th scope="col">Approve / Reject (emails now)</th>' +
         AP_SHOWN.map(function (c) { return '<th scope="col">' + esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         shownRows().map(function (r) {
@@ -535,6 +582,8 @@
             td('Brand list', listCell(ctx, r), 'act') + td('Approve / Reject (emails now)', approveCell(r, esc), 'act') + AP_SHOWN.map(function (c) {
             var k = c[0], v = apCell(r, k), more = AP_FIRST.indexOf(k) === -1 ? 'more' : '';
             if (k === 'otherSns' || k === 'contentTypes') return td(c[1], '<span class="t long" title="' + esc(v) + '">' + esc(v || '–') + '</span>', more);
+            if (k === 'visitSlot') return td(c[1], slotCell(r, esc), more);
+            if (k === 'slotChange') return td(c[1], changeCell(r, esc), more);
             if (k === 'brandChoice') return td(c[1], '<span class="creator-status-text" data-status="' + esc(r.brandChoice || 'none') + '">' + esc(v) + '</span>', more);
             var html = esc(v || '–') + teamMark(r, k);
             if (k === 'followers' && wl.edit && wl.approver && r.id) html += ' <button type="button" class="btn" data-team="' + esc(r.id) + '" aria-label="' + esc('Edit follower numbers and handles of ' + (r.instagram || r.fullName || 'applicant')) + '">Edit</button>';
@@ -613,6 +662,61 @@
           return (ok ? takeSummary(ctx, a.json) : refreshSummary(ctx)).then(function () { done(msg); });
         });
       }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
+    });
+    var slotReload = function (msg) {
+      return getJson(BASE + '/applicants').then(function (a) {
+        var ok = a.status === 200 && a.json.ok && Array.isArray(a.json.rows);
+        if (ok) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; apSave(wid, a.json); } else apForget();
+        return (ok ? takeSummary(ctx, a.json) : refreshSummary(ctx)).then(function () { done(ok ? msg : msg + ' Press Reload applicants to update the table.'); });
+      });
+    };
+    all('[data-slot-act]', 'click', function (el) {
+      var act = el.getAttribute('data-slot-act'), id = el.getAttribute('data-id'), r = ap.rows.filter(function (x) { return x.id === id; })[0];
+      if (ap.busy || !r) return;
+      if (act === 'withdraw') {
+        if (!r.change || !confirm('Withdraw this change request? The brand will no longer see it as open.')) return;
+        ap.busy = true; ap.msg = 'Withdrawing.'; ctx.rerender();
+        post(BASE + '/slot-change', { handle: r.handle, type: 'withdraw', id: r.change.id }).then(function (res) {
+          if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not withdrawn. Reload applicants and try again.'));
+          return slotReload('Request withdrawn. Nobody was emailed.');
+        }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
+        return;
+      }
+      if (act === 'sync') {
+        if (!confirm('Put the agreed visit time on the creator\'s My Page and reminders? The creator is NOT emailed: tell them yourself. It is refused if the creator holds a different time.')) return;
+        ap.busy = true; ap.msg = 'Updating the creator.'; ctx.rerender();
+        post('/api/website/person', { action: 'set-visit', applicationId: r.id }).then(function (res) {
+          if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not updated. Reload applicants and try again.'));
+          return slotReload(res.json.changed ? 'The creator\'s visit time is updated. Nobody was emailed: tell them.' : 'The creator already holds this time.');
+        }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
+        return;
+      }
+      ap.slotMode = act; ap.slotId = id; ap.msg = '';
+      ap.slotDraft = act === 'set' ? { slot: r.slot || '', reason: '' } : { source: 'creator', reason: '', proposed: '' };
+      ctx.rerender();
+    });
+    all('[data-sl]', 'input', function (el) { ap.slotDraft[el.getAttribute('data-sl')] = el.value; });
+    all('[data-sl]', 'change', function (el) { ap.slotDraft[el.getAttribute('data-sl')] = el.value; });
+    on('#slCancel', function () { ap.slotMode = ''; ap.slotId = ''; ap.slotDraft = {}; ctx.rerender(); });
+    on('#slSave', function () {
+      var r = slotRow(), d = ap.slotDraft, dtOk = function (v) { return /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(v || ''); };
+      if (ap.busy || !r) return;
+      var req;
+      if (ap.slotMode === 'set') {
+        if (!dtOk(d.slot)) return done('Choose a visit date and time.');
+        req = post(BASE + '/visit-schedule', { handle: r.handle, slot: d.slot, reason: String(d.reason || '').slice(0, 300) });
+      } else {
+        if (!String(d.reason || '').trim() && !dtOk(d.proposed)) return done('Give a reason or a proposed time.');
+        if (d.proposed && !dtOk(d.proposed)) return done('The proposed time is not valid.');
+        req = post(BASE + '/slot-change', { handle: r.handle, type: 'raise', source: d.source === 'staff' ? 'staff' : 'creator', reason: String(d.reason || '').slice(0, 300), proposed: d.proposed || '' });
+      }
+      var setting = ap.slotMode === 'set';
+      ap.busy = true; ap.msg = 'Saving.'; ctx.rerender();
+      req.then(function (res) {
+        if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not saved. Reload applicants and try again.'));
+        ap.slotMode = ''; ap.slotId = ''; ap.slotDraft = {};
+        return slotReload(setting ? 'Visit time saved as set by staff. Nobody was emailed.' : 'Change request sent to the brand page. Nobody was emailed.');
+      }).catch(function () { done('No answer. Reload applicants to see whether it was saved.'); });
     });
     all('[data-team]', 'click', function (el) {
       ap.editing = el.getAttribute('data-team');

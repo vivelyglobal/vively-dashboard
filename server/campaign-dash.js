@@ -148,6 +148,7 @@ function buildTeamView(db, campaignId, h) {
 function teamApplicantRow(r, ring, sent) {
   const bare = CV.igHandle(r.instagram);
   const key = ring.keyOf(r.id);
+  const slotInfo = (key && ring.slotOf && ring.slotOf(key)) || {};
   const followers = Math.floor(Number(r.instagramFollowers));
   const types = Array.isArray(r.creatorContentTypes) && r.creatorContentTypes.length ? r.creatorContentTypes.join(", ") : r.contentType;
   return {
@@ -181,7 +182,14 @@ function teamApplicantRow(r, ring, sent) {
     visitDate: /^\d{4}-\d{2}-\d{2}$/.test(String(r.visitDate || "")) ? r.visitDate : "",
     visitTime: /^\d{1,2}:\d{2}$/.test(String(r.visitTime || "")) ? r.visitTime : "",
     secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null,
-    brandChoice: key ? ring.choiceOf(key) : "none"
+    brandChoice: key ? ring.choiceOf(key) : "none",
+    /* the creator's own visit time, who set it and when, and its change requests (research/pm-next/236). Empty when none. */
+    handle: bare ? "@" + bare : "",
+    slot: slotInfo.slot || "",
+    slotBy: slotInfo.by || "",
+    slotAt: slotInfo.at || null,
+    changes: slotInfo.changes || [],
+    change: slotInfo.changes && slotInfo.changes.length ? slotInfo.changes[slotInfo.changes.length - 1] : null
   };
 }
 
@@ -224,6 +232,7 @@ function createCampaignDash(deps) {
   }
   /* a short stable id for the signed-in account: lets the page tell whether a saved copy is this person's */
   const staffId = (req) => crypto.createHash("sha256").update(String((req.session && req.session.email) || "").trim().toLowerCase()).digest("hex").slice(0, 16);
+  const slotLimit = (deps.rateLimiter || require("./booking-routes.js").rateLimiter)({ windowMs: 60000, max: 30 });
   const actorOf = (req) => String((req.session && req.session.email) || "").slice(0, 120);
   const needDb = (res) => {
     if (deps.MONGODB_URI) return false;
@@ -439,6 +448,32 @@ function createCampaignDash(deps) {
       } catch (err) {
         log.error("POST /api/campaign-dash visit schedule failed:", err && err.message);
         return res.status(502).json({ error: "Could not sync the visit schedule." });
+      }
+    }));
+
+    /* Staff raise or withdraw a change request on a creator's visit time. The brand answers it on its page; nobody is sent
+       anything from here. Body: { handle, type: "raise", source: "creator" | "staff", reason, proposed } or { handle, type: "withdraw", id } */
+    app.post("/api/campaign-dash/:id/slot-change", deps.requireStaff(async (req, res) => {
+      /* 30 a minute per signed-in person */
+      if (!slotLimit("slot|" + actorOf(req))) { res.set("Retry-After", "60"); return res.status(429).json({ error: "Too many requests. Please wait a minute and try again." }); }
+      try {
+        if (!select) return res.status(503).json({ error: "Brand selection is not set up." });
+        if (needDb(res)) return;
+        const id = okId(req, res); if (!id) return;
+        const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+        const handle = String(body.handle || "").trim();
+        const type = body.type;
+        const allowed = type === "raise" ? ["handle", "type", "source", "reason", "proposed"] : ["handle", "type", "id"];
+        if (!handle || handle.length > 80 || (type !== "raise" && type !== "withdraw") || Object.keys(body).some((k) => allowed.indexOf(k) === -1))
+          return res.status(400).json({ error: "That request was not understood." });
+        const op = type === "raise"
+          ? { type, source: body.source, reason: typeof body.reason === "string" ? body.reason.slice(0, 600) : "", proposed: typeof body.proposed === "string" ? body.proposed : "" }
+          : { type, id: typeof body.id === "string" ? body.id : "" };
+        const out = await select.slotChange(id, handle, op, actorOf(req));
+        return res.status(out.status).json(out.json);
+      } catch (err) {
+        log.error("POST /api/campaign-dash slot change failed:", err && err.message);
+        return res.status(502).json({ error: "Could not save the change request." });
       }
     }));
 

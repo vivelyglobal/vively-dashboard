@@ -1105,11 +1105,57 @@ function monthlyCalendar(t, by, year, month) {
 function brandScheduleForm() {
   if (TEAM || !SEL || SEL.state !== 'sent') return '';
   return selRows().filter(a => a.choice === 'accept').map(a => {
-    const slot = SEL.applicants.find(r => r.key === a.key).slot || '';
-    return `<div class="row" data-visit="${esc(a.key)}"><label>${esc(a.handle)} · KST
+    const full = SEL.applicants.find(r => r.key === a.key);
+    const slot = full.slot || '';
+    const by = full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively 팀이 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '';
+    return `<div class="row" data-visit="${esc(a.key)}"><label>${esc(a.handle)} · ${lang === 'ko' ? '한국 시간' : 'KST'}
       <input type="datetime-local" required class="btn" value="${esc(slot)}"></label>
-      <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output></div>`;
+      <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
   }).join('');
+}
+/* A request to change one creator's visit time (raised by Vively on the creator's behalf, or by Vively). The brand answers:
+   accept the proposed time, decline (the time stays), or propose another time. Its answer is final. All text escaped. */
+const CH_WORD = {
+  en: { requested: 'Change requested', accepted: 'Change accepted', declined: 'Change declined', countered: 'Another time proposed', withdrawn: 'Request withdrawn',
+    creator: 'The creator asked for a different visit time.', staff: 'The Vively team asked for a different visit time.', proposed: 'Requested time',
+    accept: 'Change to the requested time', decline: 'Decline and keep the current time', counter: 'Propose another time', send: 'Set this time', now: 'Current visit time', answer: 'Time chosen' },
+  ko: { requested: '변경 요청됨', accepted: '변경 수락', declined: '변경 거절', countered: '대안 제안', withdrawn: '요청 철회',
+    creator: '크리에이터가 다른 방문 시간을 요청했습니다.', staff: 'Vively 팀이 다른 방문 시간을 요청했습니다.', proposed: '희망 시간',
+    accept: '희망 시간으로 변경', decline: '거절하고 현재 시간 유지', counter: '대안 시간 제안', send: '이 시간으로 정하기', now: '현재 방문 시간', answer: '정한 시간' }
+};
+function changeBlock(key, full) {
+  const c = full.change;
+  if (!c || !/^[a-f0-9]{16}$/.test(String(c.id))) return '';
+  const w = CH_WORD[lang] || CH_WORD.en, when = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? esc(String(v).replace('T', ' ')) + (lang === 'ko' ? ' 한국 시간' : ' KST') : '';
+  const head = '<strong data-change-status="' + esc(c.status) + '">' + esc(w[c.status] || c.status) + '</strong> · ' + esc(w[c.source] || w.staff);
+  const lines = (c.proposed ? '<p>' + esc(w.proposed) + ': ' + when(c.proposed) + '</p>' : '') +
+    (c.status === 'countered' && c.counter ? '<p>' + esc(w.answer) + ': ' + when(c.counter) + '</p>' : '');
+  if (c.status !== 'requested') return '<div class="note" data-change="' + esc(key) + '" role="status">' + head + lines + '</div>';
+  return '<div class="note" data-change="' + esc(key) + '" data-change-id="' + esc(c.id) + '" role="group" aria-label="' + esc(w.requested) + '">' + head + lines +
+    '<p class="muted">' + esc(w.now) + ': ' + when(full.slot) + '</p><div class="row">' +
+    (c.proposed ? '<button type="button" class="btn primary" data-change-act="accept">' + esc(w.accept) + '</button>' : '') +
+    '<button type="button" class="btn" data-change-act="decline">' + esc(w.decline) + '</button></div>' +
+    '<div class="row"><label>' + esc(w.counter) + ' · ' + (lang === 'ko' ? '한국 시간' : 'KST') + ' <input type="datetime-local" class="btn" data-change-counter></label>' +
+    '<button type="button" class="btn" data-change-act="counter">' + esc(w.send) + '</button></div><output data-change-out></output></div>';
+}
+async function answerChange(box, decision) {
+  if (TEAM || selBusy || !SEL || SEL.state !== 'sent' || !box) return;
+  const key = box.dataset.change, id = box.dataset.changeId;
+  const body = { version: SEL.version, key, id, decision };
+  if (decision === 'counter') {
+    const input = box.querySelector('[data-change-counter]');
+    if (!input || !input.reportValidity() || !input.value) { if (input) input.focus(); return; }
+    body.counter = input.value;
+  }
+  selBusy = true;
+  const selection = SEL;
+  const r = await selWrite('/slot-change', body);
+  selBusy = false;
+  if (selection !== SEL) return;
+  if (!r.json.ok) { const out = box.querySelector('[data-change-out]'); if (out) out.textContent = lang === 'ko' ? '페이지를 새로고침한 뒤 다시 시도해 주세요.' : 'Reload and try again.'; return; }
+  await loadSel();
+  render();
+  $('live').textContent = lang === 'ko' ? '답변을 저장했습니다' : 'Your answer was saved';
 }
 async function saveBrandVisit(form) {
   if (!form.querySelector('input').reportValidity()) return;
@@ -1119,7 +1165,7 @@ async function saveBrandVisit(form) {
   const r = await selWrite('/schedule', { version: SEL.version, key: form.dataset.visit, slot: form.querySelector('input').value });
   selBusy = false;
   if (selection !== SEL) return;
-  if (!r.json.ok) { form.querySelector('output').textContent = lang === 'ko' ? '새로고침 후 다시 시도하세요.' : 'Reload and try again.'; return; }
+  if (!r.json.ok) { form.querySelector('output').textContent = lang === 'ko' ? '페이지를 새로고침한 뒤 다시 시도해 주세요.' : 'Reload and try again.'; return; }
   const a = SEL.applicants.find(item => item.key === form.dataset.visit);
   if (a) {
     a.slot = form.querySelector('input').value;
@@ -1127,7 +1173,7 @@ async function saveBrandVisit(form) {
     scheduleDate = a.slot.slice(0,10);
   }
   render();
-  $('live').textContent = lang === 'ko' ? '방문 일정 저장 완료' : 'Visit saved';
+  $('live').textContent = lang === 'ko' ? '방문 일정을 저장했습니다' : 'Visit saved';
 }
 function schedule(t) {
   const list = visitRows(), by = {};
@@ -1250,6 +1296,7 @@ function holdPlace() {
 const closest = (e, sel) => (e.target && e.target.closest) ? e.target.closest(sel) : null;
 function onPanelClick(e) {
   if (closest(e, '[data-save-visit]')) return saveBrandVisit(closest(e, '[data-visit]'));
+  if (closest(e, '[data-change-act]')) return answerChange(closest(e, '[data-change]'), closest(e, '[data-change-act]').dataset.changeAct);
   let b;
   if ((b = closest(e, '[data-tv]'))) {
     const id = b.dataset.tv, on = !tv.has(id), card = b.closest('.card');
