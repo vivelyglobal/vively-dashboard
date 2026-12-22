@@ -541,3 +541,36 @@ test('SYNC route: the browser names only the application; the server fills in sl
     } finally { server.close(); }
   }
 });
+
+/* ================= round 3 ================= */
+test('the brand\'s direct Save visit follows the same rules: 24 h to a year ahead, nothing after the visit', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    const save = async (slot) => h.put(s.token, '/schedule', { version: (await s.brandGet()).version, key: s.a, slot });
+    assert.equal((await save('2026-12-09T12:00')).status, 400, 'past');
+    assert.equal((await save('2026-12-10T10:00')).status, 400, 'less than 24 h ahead');
+    assert.equal((await save('2028-06-01T10:00')).status, 400, 'more than a year ahead');
+    assert.equal((await save(SLOT1)).status, 200);
+    h.clock(60 * 24 * 3600 * 1000);
+    assert.equal((await save('2027-03-01T10:00')).status, 400, 'the visit has passed: no change');
+    assert.equal(s.sel().schedule[s.a], SLOT1);
+  } finally { h.close(); }
+});
+
+test('the shortlist gets an entries.id index (once, best effort); the staff slot-change route is limited to 30 a minute per person', async () => {
+  const h = await harness();
+  try {
+    const made = [];
+    const col = h.m.client.db().collection('campaign_shortlist');
+    col.createIndex = async (keys) => { made.push(JSON.stringify(keys)); };
+    const s = await sentList(h);
+    await h.select.visitFor(s.aId); await h.select.visitFor(s.aId);
+    assert.deepEqual(made, ['{"entries.id":1}'], 'created once');
+    await setSlot(h, s.handle, SLOT1, '');
+    const url = '/api/campaign-dash/' + CAMP + '/slot-change';
+    let last = 0;
+    for (let i = 0; i < 32; i++) last = (await h.st(url, { method: 'POST', body: { handle: s.handle, type: 'withdraw', id: 'x' } })).status;
+    assert.equal(last, 429);
+  } finally { h.close(); }
+});

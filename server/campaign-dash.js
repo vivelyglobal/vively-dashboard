@@ -232,6 +232,7 @@ function createCampaignDash(deps) {
   }
   /* a short stable id for the signed-in account: lets the page tell whether a saved copy is this person's */
   const staffId = (req) => crypto.createHash("sha256").update(String((req.session && req.session.email) || "").trim().toLowerCase()).digest("hex").slice(0, 16);
+  const slotLimit = (deps.rateLimiter || require("./booking-routes.js").rateLimiter)({ windowMs: 60000, max: 30 });
   const actorOf = (req) => String((req.session && req.session.email) || "").slice(0, 120);
   const needDb = (res) => {
     if (deps.MONGODB_URI) return false;
@@ -453,6 +454,8 @@ function createCampaignDash(deps) {
     /* Staff raise or withdraw a change request on a creator's visit time. The brand answers it on its page; nobody is sent
        anything from here. Body: { handle, type: "raise", source: "creator" | "staff", reason, proposed } or { handle, type: "withdraw", id } */
     app.post("/api/campaign-dash/:id/slot-change", deps.requireStaff(async (req, res) => {
+      /* 30 a minute per signed-in person */
+      if (!slotLimit("slot|" + actorOf(req))) { res.set("Retry-After", "60"); return res.status(429).json({ error: "Too many requests. Please wait a minute and try again." }); }
       try {
         if (!select) return res.status(503).json({ error: "Brand selection is not set up." });
         if (needDb(res)) return;

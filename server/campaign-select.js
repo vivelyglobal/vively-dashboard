@@ -225,11 +225,18 @@ function createCampaignSelect(deps) {
   const slotPassed = (slot) => !validSlot(slot) || slot <= kstAt(now());
   const NOT_FOUND = { error: "This link is not valid, or has been turned off." };
 
+  let indexed = false;
   async function cols() {
     const base = await deps.clientViews.collections();
     if (!base) return null;
     const client = await deps.getMongoClient();
     const d = client.db(deps.MONGODB_DB);
+    /* the approval lookup finds a list by the application id inside its entries: index that field, once per process, best effort
+       (same way client-views.js makes its indexes; a failure only means a slower lookup) */
+    if (!indexed) {
+      indexed = true;
+      try { await d.collection("campaign_shortlist").createIndex({ "entries.id": 1 }); } catch (err) { indexed = false; log.error("shortlist index:", err && err.message); }
+    }
     return { links: base.links, views: base.views, applicants: d.collection("campaign_applicants"),
       selections: d.collection("campaign_selections"), events: d.collection("selection_events"),
       pool: d.collection("campaign_pool"), shortlist: d.collection("campaign_shortlist") };
@@ -393,6 +400,10 @@ function createCampaignSelect(deps) {
         return res.status(400).json({ error: "Invalid visit time." });
       return brandWrite(req, res, "schedule", { version }, async (sel, snap) => {
         if (!snap.items.some(a => a.key === key && choiceFor(a, sel.choices) === "accept")) return { error: "Choose an accepted creator." };
+        /* the same rules as answering a change request: a visit that has passed stays as it was, a new time is 24 h to a year ahead */
+        const before = isObj(sel.schedule) ? sel.schedule[key] : "";
+        if (before && slotPassed(before)) return { error: "This visit time has already passed, so it can no longer be changed." };
+        if (!slotInWindow(slot)) return { error: "Choose a time at least one day ahead and within a year." };
         const set = { schedule: { ...sel.schedule, [key]: slot }, scheduleMeta: { ...(isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}), [key]: { by: "brand", at: iso() } } };
         /* saving a time directly while a change request is open answers that request: the brand chose its own time */
         const open = openChangeOf(sel, key);
