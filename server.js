@@ -2848,7 +2848,9 @@ websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff,
   },
   brandPicks: (wid) => campaignSelect.picks(wid),
   /* an approve or reject made here reaches the brand's list at once */
-  onDecision: (applicationId, status) => campaignSelect.onDecision(applicationId, status) });
+  onDecision: (applicationId, status) => campaignSelect.onDecision(applicationId, status),
+  /* the creator's own visit time, put in the approval email (research/pm-next/236) */
+  visitFor: (applicationId) => campaignSelect.visitFor(applicationId) });
 
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));

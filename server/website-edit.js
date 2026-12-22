@@ -416,7 +416,17 @@ function mount(app, deps) {
     if (cfg.mode !== "live") return fail(res, 503, "not_configured");
     if (limited("person:" + who(req), PEOPLE_PER_MINUTE)) return fail(res, 429, "too_many");
     const action = p.body.action;
-    const r = await send(p.body, who(req), people.PATH, people.shapePerson(action), PEOPLE_TIMEOUT_MS);
+    let outBody = p.body;
+    /* An approval carries the visit time the brand or the team set for THIS creator (if any), so the website puts it in the
+       approval email and on the application. Looked up here on the server, never taken from the browser (parsePerson allows no
+       "visit" key). A failed lookup just means the email has no own time. */
+    if (action === "decide" && outBody.decision === "approved" && deps.visitFor) {
+      try {
+        const v = await deps.visitFor(outBody.applicationId);
+        if (v && typeof v.slot === "string" && (v.by === "brand" || v.by === "staff")) outBody = Object.assign({}, outBody, { visit: { slot: v.slot, by: v.by } });
+      } catch (e) { console.error("Visit time not looked up for an approval."); }
+    }
+    const r = await send(outBody, who(req), people.PATH, people.shapePerson(action), PEOPLE_TIMEOUT_MS);
     const decision = people.DECISION_ACTIONS.indexOf(action) !== -1;
     if (r.result) {
       if (decision) invalidate();

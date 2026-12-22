@@ -269,6 +269,17 @@ const campaignUI = (() => {
       };
     };
   }
+  /* who set the brand-portal time, when, and any change request on it (set by brand / set by staff) */
+  function slotSource(cp,r){
+    const d=picks(cp).find(x=>normHandle(x.handle)===normHandle(r.h)&&x.choice==='accept'&&x.slot);
+    if(!d)return '';
+    const by=d.slotBy==='staff'?'set by staff'+(d.slotActor?' ('+d.slotActor+')':''):d.slotBy==='brand'?'set by brand':'source not recorded';
+    const at=d.slotAt?' · '+String(d.slotAt).slice(0,16).replace('T',' ')+' UTC':'';
+    const c=d.change;
+    const words={requested:'Change requested',accepted:'Change confirmed by brand',declined:'Change declined by brand',countered:'Brand chose another time',withdrawn:'Request withdrawn'};
+    return '<p class="card-sub" data-slot-source>Portal time '+esc(String(d.slot).replace('T',' '))+' KST · '+esc(by+at)+'</p>'+
+      (c?'<p class="card-sub" data-slot-change>'+esc((words[c.status]||c.status)+' ('+(c.source==='creator'?'asked by the creator':'asked by the team')+')'+(c.proposed?' · proposed '+c.proposed.replace('T',' ')+' KST':''))+'</p>':'');
+  }
   function reminder(cp,p,row={}){
     const cr=byCreator[p?.creatorId]||{};
     const r={name:row.name && row.name!=='—'?row.name:p?.fullName||cr.name||'',h:row.h||cr.handle||'',slot:row.slot||(p&&visitSlotOf(p))||'',p};
@@ -287,6 +298,7 @@ const campaignUI = (() => {
     const initialSlot=String(r.slot||'').slice(0,16).replace('T',' ');
     openDrawer('Creator summary',`<dl class="kv">${fields.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v||'—')}</dd>`).join('')}</dl>
       <div class="divider"></div><h3>Visit booking</h3>
+      ${slotSource(cp,r)}
       <label class="cv-book-field">Visit date and time · KST<input id="visitSlotEdit" type="datetime-local" value="${esc(initialSlot.replace(' ','T'))}"></label>
       <label class="cv-book-field">Admin notes / reason<textarea id="visitAdminReason" rows="3" placeholder="Required for rescheduling or cancelling"></textarea></label>
       <div class="cv-book-actions"><button class="btn sm" id="visitReschedule">Reschedule</button><button class="btn sm" id="visitCancel">Cancel visit</button><button class="btn primary sm" id="visitSave">Save</button></div>

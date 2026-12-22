@@ -197,6 +197,8 @@ function shapePerson(action) {
       const allowed = action === "decide" ? ["approved", "rejected"] : BRAND_STATUSES;
       if (!hex(j.id) || allowed.indexOf(j.status) === -1) throw new Error("shape");
       Object.assign(out, { id: j.id, status: j.status, changed: j.changed === true, emailSent: j.emailSent === true });
+      /* an approval may say what its email carried about the visit: "book" (the booking link) or "slot" (the creator's own time) */
+      if (action === "decide" && (j.visitMode === "book" || j.visitMode === "slot")) Object.assign(out, { visitMode: j.visitMode, visitSaved: j.visitSaved === true });
     }
     return out;
   };
