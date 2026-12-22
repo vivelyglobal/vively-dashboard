@@ -20,7 +20,7 @@ const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 
 const BRAND_STATUSES = ["pending", "approved", "rejected", "suspended"];
 /* the actions that change something */
-const DECISION_ACTIONS = ["decide", "team-details", "brand-decide", "brand-suspend"];
+const DECISION_ACTIONS = ["decide", "team-details", "brand-decide", "brand-suspend", "set-visit"];
 
 /* what the team may fill in on an application: follower numbers and two handles, nothing
    used to reach or identify the person. The website checks the handle format again. */
@@ -55,6 +55,8 @@ function parsePerson(raw) {
       (raw.decision === "approved" || raw.decision === "rejected") && STATUSES.indexOf(raw.expectedStatus) !== -1) {
     return { ok: true, body: { action: raw.action, applicationId: raw.applicationId, decision: raw.decision, expectedStatus: raw.expectedStatus } };
   }
+  /* put the agreed visit time on the creator's application (the browser names only the application; the server fills in the time) */
+  if (raw.action === "set-visit" && only("applicationId") && id) return { ok: true, body: { action: raw.action, applicationId: raw.applicationId } };
   if (raw.action === "team-details" && only("applicationId", "fields") && id && isObj(raw.fields)) {
     const keys = Object.keys(raw.fields);
     if (!keys.length || !keys.every((k) => TEAM_FIELDS.indexOf(k) !== -1 && teamValueOk(k, raw.fields[k]))) return { ok: false };
@@ -176,6 +178,9 @@ function shapePerson(action) {
         joinedAt: when(c.joinedAt), marketingOptIn: c.marketingOptIn === true, isActive: c.isActive !== false,
         applications: c.applications.filter(isObj).slice(0, 100).map(applicationRow), applicationsTruncated: c.applicationsTruncated === true
       });
+    } else if (action === "set-visit") {
+      if (!hex(j.id)) throw new Error("shape");
+      Object.assign(out, { id: j.id, changed: j.changed === true, visit: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(j.visit || "")) ? j.visit : "" });
     } else if (action === "team-details") {
       if (!hex(j.id)) throw new Error("shape");
       Object.assign(out, { id: j.id, changed: j.changed === true, fields: teamFields(j.fields) });

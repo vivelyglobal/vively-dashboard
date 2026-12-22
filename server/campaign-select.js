@@ -84,16 +84,20 @@ const CHANGE_SOURCES = ["creator", "staff"];
 const CHANGE_ID_RE = /^[a-f0-9]{16}$/;
 const MAX_CHANGE_HISTORY = 20;
 const REASON_MAX = 300;
+/* a changed time must be at least this far ahead (ASSUMED product choice, not tested with users) and no more than a year out */
+const MIN_LEAD_MS = 24 * 3600 * 1000, MAX_AHEAD_MS = 366 * 24 * 3600 * 1000;
 const changesOf = (sel, key) => (sel && isObj(sel.slotChanges) && Array.isArray(sel.slotChanges[key]) ? sel.slotChanges[key] : []);
 const openChangeOf = (sel, key) => changesOf(sel, key).find((x) => x && x.status === "requested") || null;
 const staffChange = (e) => ({
   id: String(e.id || ""), status: CHANGE_STATUSES.indexOf(e.status) !== -1 ? e.status : "requested", source: CHANGE_SOURCES.indexOf(e.source) !== -1 ? e.source : "staff",
   reason: String(e.reason || ""), proposed: validSlot(e.proposed) ? e.proposed : "", counter: validSlot(e.counter) ? e.counter : "",
   raisedAt: e.raisedAt || null, raisedBy: String(e.raisedBy || "").slice(0, 120), decidedAt: e.decidedAt || null, decidedBy: e.decidedBy === "brand" ? "brand" : "",
-  withdrawnAt: e.withdrawnAt || null, withdrawnBy: String(e.withdrawnBy || "").slice(0, 120)
+  withdrawnAt: e.withdrawnAt || null, withdrawnBy: String(e.withdrawnBy || "").slice(0, 120),
+  from: validSlot(e.from) ? e.from : "", syncedAt: e.syncedAt || null, syncedBy: String(e.syncedBy || "").slice(0, 120)
 });
-/* what the BRAND may read of a request: no staff names */
-const brandChange = (e) => { const x = staffChange(e); return { id: x.id, status: x.status, source: x.source, reason: x.reason, proposed: x.proposed, counter: x.counter, raisedAt: x.raisedAt, decidedAt: x.decidedAt }; };
+/* what the BRAND may read of a request: status, who asked (creator or team), the proposed time. NEVER the reason (it can hold a
+   creator's private circumstances; staff see it). No staff names. */
+const brandChange = (e) => { const x = staffChange(e); return { id: x.id, status: x.status, source: x.source, proposed: x.proposed, counter: x.counter, raisedAt: x.raisedAt, decidedAt: x.decidedAt }; };
 const metaOf = (sel, key) => (sel && isObj(sel.scheduleMeta) && isObj(sel.scheduleMeta[key]) ? { by: sel.scheduleMeta[key].by === "staff" ? "staff" : "brand", at: sel.scheduleMeta[key].at || null, actor: sel.scheduleMeta[key].by === "staff" ? String(sel.scheduleMeta[key].actor || "").slice(0, 120) : "" } : null);
 
 const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
@@ -214,6 +218,11 @@ function createCampaignSelect(deps) {
   const now = deps.now || (() => Date.now());
   const log = deps.log || console;
   const iso = () => new Date(now()).toISOString();
+  const kstAt = (ms) => new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 16);
+  /* a time that may be proposed or chosen in a change: a real slot, 24 h or more ahead, within a year (Korea time) */
+  const slotInWindow = (slot) => validSlot(slot) && slot >= kstAt(now() + MIN_LEAD_MS) && slot <= kstAt(now() + MAX_AHEAD_MS);
+  /* the visit already happened (or is happening): it can no longer be changed */
+  const slotPassed = (slot) => !validSlot(slot) || slot <= kstAt(now());
   const NOT_FOUND = { error: "This link is not valid, or has been turned off." };
 
   async function cols() {
@@ -384,7 +393,11 @@ function createCampaignSelect(deps) {
         return res.status(400).json({ error: "Invalid visit time." });
       return brandWrite(req, res, "schedule", { version }, async (sel, snap) => {
         if (!snap.items.some(a => a.key === key && choiceFor(a, sel.choices) === "accept")) return { error: "Choose an accepted creator." };
-        return { set: { schedule: { ...sel.schedule, [key]: slot }, scheduleMeta: { ...(isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}), [key]: { by: "brand", at: iso() } } }, eventExtra: { key, slot } };
+        const set = { schedule: { ...sel.schedule, [key]: slot }, scheduleMeta: { ...(isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}), [key]: { by: "brand", at: iso() } } };
+        /* saving a time directly while a change request is open answers that request: the brand chose its own time */
+        const open = openChangeOf(sel, key);
+        if (open) set.slotChanges = Object.assign({}, sel.slotChanges, { [key]: changesOf(sel, key).map((x) => (x.id === open.id ? Object.assign({}, x, { status: "countered", decidedAt: iso(), decidedBy: "brand", counter: slot }) : x)) });
+        return { set, eventExtra: { key, slot, from: (isObj(sel.schedule) && sel.schedule[key]) || "" } };
       });
     }));
 
@@ -404,12 +417,18 @@ function createCampaignSelect(deps) {
         const list = changesOf(sel, b.key);
         const open = list.find((x) => x && x.id === b.id && x.status === "requested");
         if (!open) return { error: "That request is no longer open. Reload the page." };
+        const current = isObj(sel.schedule) ? sel.schedule[b.key] : "";
         let status, slot = "";
+        if (b.decision !== "decline" && slotPassed(current)) return { error: "This visit time has already passed, so it can no longer be changed." };
         if (b.decision === "accept") {
           if (!validSlot(open.proposed)) return { error: "This request has no proposed time. Propose a time or decline." };
+          if (!slotInWindow(open.proposed)) return { error: "The proposed time is too soon or too far ahead. Propose another time or decline." };
           status = "accepted"; slot = open.proposed;
         } else if (b.decision === "decline") status = "declined";
-        else { status = "countered"; slot = b.counter; }
+        else {
+          if (!slotInWindow(b.counter)) return { error: "Choose a time at least one day ahead and within a year." };
+          status = "countered"; slot = b.counter;
+        }
         const at = iso();
         const next = list.map((x) => (x.id === b.id ? Object.assign({}, x, { status, decidedAt: at, decidedBy: "brand" }, b.decision === "counter" ? { counter: slot } : {}) : x));
         const set = { slotChanges: Object.assign({}, isObj(sel.slotChanges) ? sel.slotChanges : {}, { [b.key]: next }) };
@@ -417,7 +436,7 @@ function createCampaignSelect(deps) {
           set.schedule = Object.assign({}, isObj(sel.schedule) ? sel.schedule : {}, { [b.key]: slot });
           set.scheduleMeta = Object.assign({}, isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}, { [b.key]: { by: "brand", at, viaChange: b.id } });
         }
-        return { set, eventExtra: { key: b.key, changeId: b.id, decision: b.decision, slot } };
+        return { set, eventExtra: { key: b.key, changeId: b.id, decision: b.decision, slot, from: current || "" } };
       });
     }));
 
@@ -570,7 +589,7 @@ function createCampaignSelect(deps) {
     const scheduleMeta = Object.assign({}, isObj(sel.scheduleMeta) ? sel.scheduleMeta : {});
     if (slot) { schedule[item.key] = slot; scheduleMeta[item.key] = { by: "staff", at: iso(), actor: String(actor || "vively").slice(0, 120) }; }
     else { delete schedule[item.key]; delete scheduleMeta[item.key]; }
-    const eventBase = { linkId: found.link._id, campaignId, by: String(actor || "vively").slice(0, 120), action: "admin_schedule", key: item.key, slot: slot || "", reason: String(reason || "").slice(0, 300) };
+    const eventBase = { linkId: found.link._id, campaignId, by: String(actor || "vively").slice(0, 120), action: "admin_schedule", key: item.key, slot: slot || "", from: (isObj(sel.schedule) && sel.schedule[item.key]) || "", reason: String(reason || "").slice(0, 300) };
     if (!await event(c, Object.assign({}, eventBase, { outcome: "attempt" }))) return { status: 502, json: { error: "The schedule change could not be recorded." } };
     const changed = await c.selections.updateOne({ _id: found.rid, version: sel.version }, { $set: { schedule, scheduleMeta, updatedAt: iso() }, $inc: { version: 1 } });
     if (!changed || changed.matchedCount !== 1) return { status: 409, json: { error: "The brand list changed at the same time. Refresh and try again." } };
@@ -602,7 +621,9 @@ function createCampaignSelect(deps) {
       const proposed = op.proposed ? String(op.proposed) : "";
       if (!reason && !proposed) return { status: 400, json: { error: "Give a reason or a proposed time." } };
       if (proposed && !validSlot(proposed)) return { status: 400, json: { error: "The proposed time is not valid." } };
+      if (proposed && !slotInWindow(proposed)) return { status: 400, json: { error: "The proposed time must be at least one day ahead and within a year." } };
       if (!isObj(sel.schedule) || !validSlot(sel.schedule[item.key])) return { status: 409, json: { error: "This creator has no visit time yet. Set one first." } };
+      if (slotPassed(sel.schedule[item.key])) return { status: 409, json: { error: "This visit time has already passed." } };
       if (openChangeOf(sel, item.key)) return { status: 409, json: { error: "A change request is already open for this creator." } };
       const entry = { id: crypto.randomBytes(8).toString("hex"), status: "requested", source: op.source, reason, proposed, from: sel.schedule[item.key], raisedAt: at, raisedBy: by };
       next = list.concat([entry]).slice(-MAX_CHANGE_HISTORY);
@@ -622,13 +643,11 @@ function createCampaignSelect(deps) {
     return { status: 200, json: { ok: true, version: sel.version + 1, change: staffChange(next[next.length - 1]) } };
   }
 
-  /* The visit time to put in the APPROVAL email of one application, or null (the email then has no own time).
-     Only a time the brand or the team set for this creator, while the list is sent and the brand accepted them.
-     { slot, by: "brand" | "staff" }. Reads only. */
-  async function visitFor(applicationId) {
-    const c = await cols();
-    if (!c || !APP_ID_RE.test(String(applicationId))) return null;
-    for (const doc of await c.shortlist.find({}).toArray()) {
+  /* Where one application sits: its campaign's list, selection and opaque key, but only while the list is sent and the brand
+     accepted the creator. One indexed lookup on the entry id (not a scan of every list). */
+  async function locate(c, applicationId) {
+    if (!APP_ID_RE.test(String(applicationId))) return null;
+    for (const doc of await c.shortlist.find({ "entries.id": applicationId }).toArray()) {
       if (!Array.isArray(doc.entries) || !doc.entries.some((e) => e.id === applicationId)) continue;
       const found = await findFor(c, doc._id);
       const sel = found && await c.selections.findOne({ _id: found.rid });
@@ -637,19 +656,56 @@ function createCampaignSelect(deps) {
       if (!salt) continue;
       const key = applicantKey(salt, applicationId);
       if (choiceFor({ key }, sel.choices) !== "accept") continue;
-      const slot = isObj(sel.schedule) ? sel.schedule[key] : "";
-      if (!validSlot(slot)) continue;
-      let by = metaOf(sel, key) ? metaOf(sel, key).by : "";
-      if (!by) {
-        /* a time saved before who-set-it was recorded: the newest event for this creator says */
-        try {
-          const rows = (await c.events.find({ campaignId: doc._id, key }).toArray()).filter((x) => x.action === "schedule" || x.action === "admin_schedule").sort((x, y) => String(y.at).localeCompare(String(x.at)));
-          by = rows[0] && rows[0].action === "admin_schedule" ? "staff" : "brand";
-        } catch (e) { by = "brand"; }
-      }
-      return { slot, by };
+      return { doc, found, sel, key };
     }
     return null;
+  }
+
+  /* The visit time to put in the APPROVAL email of one application, or null (the email then has no own time).
+     Only a time the brand or the team set for this creator. { slot, by: "brand" | "staff" }. Reads only. */
+  async function visitFor(applicationId) {
+    const c = await cols();
+    const at = c && await locate(c, applicationId);
+    if (!at) return null;
+    const slot = isObj(at.sel.schedule) ? at.sel.schedule[at.key] : "";
+    if (!validSlot(slot)) return null;
+    let by = metaOf(at.sel, at.key) ? metaOf(at.sel, at.key).by : "";
+    if (!by) {
+      /* a time saved before who-set-it was recorded: the newest event for this creator says */
+      try {
+        const rows = (await c.events.find({ campaignId: at.doc._id, key: at.key }).toArray()).filter((x) => x.action === "schedule" || x.action === "admin_schedule").sort((x, y) => String(y.at).localeCompare(String(x.at)));
+        by = rows[0] && rows[0].action === "admin_schedule" ? "staff" : "brand";
+      } catch (e) { by = "brand"; }
+    }
+    return { slot, by };
+  }
+
+  /* An answered change request (accepted, or the brand chose another time) that has not yet been put on the creator's
+     website application. { slot, from, changeId } or null. The website compares "from" with what the creator holds. */
+  async function syncFor(applicationId) {
+    const c = await cols();
+    const at = c && await locate(c, applicationId);
+    if (!at) return null;
+    const list = changesOf(at.sel, at.key);
+    const last = list[list.length - 1];
+    const slot = isObj(at.sel.schedule) ? at.sel.schedule[at.key] : "";
+    if (!last || (last.status !== "accepted" && last.status !== "countered") || last.syncedAt || !validSlot(slot) || !validSlot(last.from)) return null;
+    return { slot, from: last.from, changeId: last.id };
+  }
+
+  /* the website took the time: remember it on the request (who, when) */
+  async function markSynced(applicationId, changeId, actor) {
+    const c = await cols();
+    const at = c && await locate(c, applicationId);
+    if (!at || !CHANGE_ID_RE.test(String(changeId))) return false;
+    const list = changesOf(at.sel, at.key);
+    if (!list.some((x) => x.id === changeId)) return false;
+    const stamp = iso();
+    const next = list.map((x) => (x.id === changeId ? Object.assign({}, x, { syncedAt: stamp, syncedBy: String(actor || "").slice(0, 120) }) : x));
+    const r = await c.selections.updateOne({ _id: at.found.rid, version: at.sel.version }, { $set: { slotChanges: Object.assign({}, at.sel.slotChanges, { [at.key]: next }), updatedAt: stamp }, $inc: { version: 1 } });
+    if (!r || r.matchedCount !== 1) return false;
+    await event(c, { linkId: at.found.link._id, campaignId: at.doc._id, by: String(actor || "").slice(0, 120), action: "slot_change_synced", key: at.key, changeId, outcome: "saved" });
+    return true;
   }
 
   /* keys and the brand's choice for the team's applicants table.
@@ -892,7 +948,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, picks, bookedVisits, cardSelections, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, picks, bookedVisits, cardSelections, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, syncFor, markSynced, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {

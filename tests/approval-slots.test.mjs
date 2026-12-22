@@ -28,7 +28,10 @@ const dupErr = () => Object.assign(new Error('E11000 duplicate key'), { code: 11
 class Col {
   constructor(name, log) { this.name = name; this.docs = new Map(); this.log = log; this.n = 0; this.failInsert = false; }
   _m(d, f) {
-    return Object.entries(f).every(([k, v]) => (v && typeof v === 'object' && '$exists' in v) ? ((d[k] !== undefined) === v.$exists) : d[k] === v);
+    return Object.entries(f).every(([k, v]) => {
+      if (k.includes('.')) { const [a, b] = k.split('.'); return Array.isArray(d[a]) && d[a].some((x) => x && x[b] === v); }   /* "entries.id": a field inside an array of objects */
+      return (v && typeof v === 'object' && '$exists' in v) ? ((d[k] !== undefined) === v.$exists) : d[k] === v;
+    });
   }
   async findOne(f) { for (const d of this.docs.values()) if (this._m(d, f)) return structuredClone(d); return null; }
   find(f) { const out = [...this.docs.values()].filter((d) => this._m(d, f)).map((d) => structuredClone(d)); return { toArray: async () => out }; }
@@ -294,7 +297,9 @@ test('CHANGE: staff raise a request (creator asked); the Team row and the brand 
     const g = (await s.brandGet()).applicants.find((x) => x.key === s.a);
     assert.equal(g.change.status, 'requested'); assert.equal(g.change.proposed, SLOT2); assert.equal(g.change.source, 'creator');
     assert.ok(!json(g).includes('staff-person'));
-    assert.deepEqual(Object.keys(g.change).sort(), ['counter', 'decidedAt', 'id', 'proposed', 'raisedAt', 'reason', 'source', 'status']);
+    assert.deepEqual(Object.keys(g.change).sort(), ['counter', 'decidedAt', 'id', 'proposed', 'raisedAt', 'source', 'status'], 'no reason field for the brand');
+    assert.ok(!json(await s.brandGet()).includes('Class clash'), 'the private reason never reaches the brand page data');
+    assert.ok(json(sum).includes('Class clash'), 'staff keep the reason');
     /* withdraw */
     const w = await h.st('/api/campaign-dash/' + CAMP + '/slot-change', { method: 'POST', body: { handle: s.handle, type: 'withdraw', id: r.json.change.id } });
     assert.equal(w.status, 200, w.text);
@@ -400,8 +405,8 @@ test('CHANGE: brand page source: the request text is escaped, the answer buttons
   const page = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.ok(page.includes("'/slot-change'") && page.includes('function changeBlock'));
   const block = page.slice(page.indexOf('function changeBlock'), page.indexOf('async function answerChange'));
-  for (const field of ['c.reason', 'c.proposed', 'c.status', 'c.id', 'c.counter']) assert.ok(!new RegExp("\\+\\s*" + field.replace('.', '\\.') + "\\s*\\+").test(block), field + ' is not concatenated raw');
-  assert.ok(/esc\(c\.reason\)/.test(block) && /esc\(c\.id\)/.test(block) && /esc\(c\.status\)/.test(block));
+  for (const field of ['c.proposed', 'c.status', 'c.id', 'c.counter']) assert.ok(!new RegExp("\\+\\s*" + field.replace('.', '\\.') + "\\s*\\+").test(block), field + ' is not concatenated raw');
+  assert.ok(!/reason/.test(block), 'the brand page never renders a reason'); assert.ok(/esc\(c\.id\)/.test(block) && /esc\(c\.status\)/.test(block));
   assert.ok(page.includes("closest(e, '[data-change-act]')"));
 });
 
@@ -438,4 +443,101 @@ test('APPROVAL: the dashboard adds the visit time to the signed decide request (
     } finally { server.close(); }
   }
   void edit;
+});
+
+/* ================= round 2: time limits, direct save closes a request, creator sync ================= */
+test('LIMITS: a proposed or counter time must be 24 h or more ahead and within a year; a visit that has passed cannot be changed', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    await setSlot(h, s.handle, SLOT1, '');
+    assert.equal((await raise(h, s.handle, { proposed: '2026-12-09T12:00' })).status, 400, 'in the past (clock is 2026-12-09 11:00 Korea time)');
+    assert.equal((await raise(h, s.handle, { proposed: '2026-12-10T10:00' })).status, 400, 'less than 24 h ahead');
+    assert.equal((await raise(h, s.handle, { proposed: '2028-06-01T10:00' })).status, 400, 'more than a year ahead');
+    const r = await raise(h, s.handle, { proposed: '' });
+    assert.equal(r.status, 200, r.text);
+    const v = (await s.brandGet()).version;
+    assert.equal((await s.slotPost(v, { key: s.a, id: r.json.change.id, decision: 'counter', counter: '2026-12-09T12:00' })).status, 400);
+    assert.equal((await s.slotPost(v, { key: s.a, id: r.json.change.id, decision: 'counter', counter: '2026-12-10T10:00' })).status, 400);
+    assert.equal((await s.slotPost(v, { key: s.a, id: r.json.change.id, decision: 'counter', counter: '2030-01-01T10:00' })).status, 400);
+    assert.equal(s.sel().schedule[s.a], SLOT1, 'refused attempts change nothing');
+    /* after the visit happened: no accept, no counter; a decline is still fine; staff cannot raise a request either */
+    h.clock(60 * 24 * 3600 * 1000);
+    const v2 = (await s.brandGet()).version;
+    assert.equal((await s.slotPost(v2, { key: s.a, id: r.json.change.id, decision: 'counter', counter: '2027-03-01T10:00' })).status, 400);
+    assert.equal((await raise(h, s.handle, { proposed: '' })).status, 409);
+    assert.equal((await s.slotPost(v2, { key: s.a, id: r.json.change.id, decision: 'decline' })).status, 200);
+  } finally { h.close(); }
+});
+
+test('a direct "Save visit" by the brand while a request is open answers that request (countered) and the event keeps the time before', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    await setSlot(h, s.handle, SLOT1, '');
+    const r = await raise(h, s.handle);
+    const v = (await s.brandGet()).version;
+    assert.equal((await h.put(s.token, '/schedule', { version: v, key: s.a, slot: SLOT3 })).status, 200);
+    const c = s.sel().slotChanges[s.a][0];
+    assert.equal(c.id, r.json.change.id); assert.equal(c.status, 'countered'); assert.equal(c.counter, SLOT3); assert.equal(c.decidedBy, 'brand');
+    const ev = [...h.m.cols.selection_events.docs.values()].filter((e) => e.action === 'schedule' || e.action === 'admin_schedule');
+    assert.ok(ev.some((e) => e.action === 'schedule' && e.from === SLOT1 && e.slot === SLOT3), 'brand save event holds from and to');
+    assert.ok(ev.some((e) => e.action === 'admin_schedule' && e.from === '' && e.slot === SLOT1), 'staff save event holds from (empty) and to');
+  } finally { h.close(); }
+});
+
+test('SYNC: an answered request waits to be sent to the creator; syncFor gives the new time and the time the creator should hold; markSynced closes it', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    await setSlot(h, s.handle, SLOT1, '');
+    assert.equal(await h.select.syncFor(s.aId), null, 'nothing answered yet');
+    const r = await raise(h, s.handle, { proposed: SLOT2 });
+    assert.equal(await h.select.syncFor(s.aId), null, 'requested, not answered');
+    await s.slotPost((await s.brandGet()).version, { key: s.a, id: r.json.change.id, decision: 'accept' });
+    assert.deepEqual(await h.select.syncFor(s.aId), { slot: SLOT2, from: SLOT1, changeId: r.json.change.id });
+    const row = (await h.load()).json.rows.find((x) => x.handle === s.handle);
+    assert.equal(row.change.status, 'accepted'); assert.equal(row.change.syncedAt, null);
+    assert.equal(await h.select.markSynced(s.aId, r.json.change.id, 'approver@example.test'), true);
+    assert.equal(await h.select.syncFor(s.aId), null, 'done: not offered again');
+    const d = decisionOf(await summaryOf(h), s.handle);
+    assert.equal(d.change.syncedBy, 'approver@example.test'); assert.match(d.change.syncedAt, /^\d{4}-/);
+    assert.equal(await h.select.markSynced(s.aId, 'f'.repeat(16), 'x'), false, 'unknown change');
+    assert.equal(await h.select.syncFor('bad'), null);
+    /* a declined request has nothing to send */
+    const r2 = await raise(h, s.handle);
+    await s.slotPost((await s.brandGet()).version, { key: s.a, id: r2.json.change.id, decision: 'decline' });
+    assert.equal(await h.select.syncFor(s.aId), null);
+  } finally { h.close(); }
+});
+
+test('SYNC route: the browser names only the application; the server fills in slot and from; success marks the request; no waiting request is a 409', async () => {
+  const express2 = require('express');
+  const apiMod = require('../server/website-api.js');
+  const kp = crypto.generateKeyPairSync('ed25519');
+  const ENV = { WEBSITE_API_URL: 'https://website.example.invalid/api', WEBSITE_SERVICE_KEY_READ: 'test-read-key-0123456789abcdef-0123456789', WEBSITE_SERVICE_KEY_WRITE: 'test-write-key-9876543210fedcba-9876543210',
+    WEBSITE_APPROVAL_SIGNING_KEY: kp.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'), WEBSITE_SECTION_EMAILS: 'approver@example.test', ADMIN_EMAILS: 'approver@example.test', NODE_ENV: 'test' };
+  const AID = 'ab0000000000000000000001';
+  for (const waiting of [true, false]) {
+    const calls = [], marked = [];
+    const app2 = express2(); app2.use(express2.json());
+    apiMod.mountWebsiteApi(app2, {
+      requireStaff: (fn) => async (req, res) => { req.session = { email: 'approver@example.test' }; return fn(req, res); }, env: ENV,
+      syncFor: async () => (waiting ? { slot: SLOT2, from: SLOT1, changeId: 'a'.repeat(16) } : null),
+      onVisitSynced: async (...a) => { marked.push(a); },
+      fetchImpl: async (url, init) => { calls.push(JSON.parse(init.body)); return { ok: true, status: 200, headers: new Map(), text: async () => JSON.stringify({ ok: true, id: AID, changed: true, visit: SLOT2 }) }; }
+    });
+    const server = await new Promise((r) => { const s2 = app2.listen(0, '127.0.0.1', () => r(s2)); });
+    try {
+      const port = server.address().port;
+      const post = (body) => fetch('http://127.0.0.1:' + port + '/api/website/person', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:' + port }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
+      assert.equal((await post({ action: 'set-visit', applicationId: AID, slot: SLOT3, from: SLOT3 })).status, 400, 'the browser cannot name a time');
+      const res = await post({ action: 'set-visit', applicationId: AID });
+      if (waiting) {
+        assert.equal(res.status, 200, JSON.stringify(res.json));
+        assert.deepEqual(calls[0], { action: 'set-visit', applicationId: AID, slot: SLOT2, from: SLOT1 });
+        assert.deepEqual(marked[0], [AID, 'a'.repeat(16), 'approver@example.test']);
+      } else { assert.equal(res.status, 409); assert.equal(calls.length, 0); }
+    } finally { server.close(); }
+  }
 });

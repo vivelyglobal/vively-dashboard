@@ -464,7 +464,7 @@ function createCampaignDash(deps) {
         if (!handle || handle.length > 80 || (type !== "raise" && type !== "withdraw") || Object.keys(body).some((k) => allowed.indexOf(k) === -1))
           return res.status(400).json({ error: "That request was not understood." });
         const op = type === "raise"
-          ? { type, source: body.source, reason: typeof body.reason === "string" ? body.reason.slice(0, 2000) : "", proposed: typeof body.proposed === "string" ? body.proposed : "" }
+          ? { type, source: body.source, reason: typeof body.reason === "string" ? body.reason.slice(0, 600) : "", proposed: typeof body.proposed === "string" ? body.proposed : "" }
           : { type, id: typeof body.id === "string" ? body.id : "" };
         const out = await select.slotChange(id, handle, op, actorOf(req));
         return res.status(out.status).json(out.json);

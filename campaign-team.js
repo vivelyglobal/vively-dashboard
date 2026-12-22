@@ -329,7 +329,7 @@
     if (k === 'preferred') return r.preferredDate ? r.preferredDate + (r.preferredTime ? ' ' + r.preferredTime : '') : '';
     if (k === 'usage') return r.secondaryUsage === true ? 'Agreed' : r.secondaryUsage === false ? 'Not agreed' : 'Not asked';
     if (k === 'sent') return r.sent ? 'Yes' : 'No';
-    if (k === 'visitSlot') return r.slot ? r.slot.replace('T', ' ') + ' KST (' + (r.slotBy === 'staff' ? 'set by staff' : r.slotBy === 'brand' ? 'set by brand' : 'source unknown') + (r.slotAt ? ', ' + String(r.slotAt).slice(0, 16).replace('T', ' ') + ' UTC' : '') + ')' : '';
+    if (k === 'visitSlot') return r.slot ? r.slot.replace('T', ' ') + ' KST (' + (r.slotBy === 'staff' ? 'by staff' : r.slotBy === 'brand' ? 'by brand' : 'source unknown') + ')' : '';
     if (k === 'slotChange') return r.change ? (CHANGE_WORD[r.change.status] || r.change.status) + ' (' + (r.change.source === 'creator' ? 'creator' : 'team') + ')' + (r.changes.length > 1 ? ', ' + r.changes.length + ' in all' : '') : '';
     return String(r[k] == null ? '' : r[k]);
   }
@@ -519,15 +519,20 @@
      page; the team cannot decide it. Nothing here emails anyone. */
   function canSlot(r) { return !!(wl.edit && r.handle && r.sent && r.brandChoice === 'accept'); }
   function slotCell(r, esc) {
-    var text = apCell(r, 'visitSlot');
+    var text = apCell(r, 'visitSlot'), when = r.slotAt ? 'Set ' + String(r.slotAt).slice(0, 16).replace('T', ' ') + ' UTC' + (r.slotBy ? ' by ' + r.slotBy : '') : '';
     var btn = function (act, label) { return '<button type="button" class="btn" data-slot-act="' + act + '" data-id="' + esc(r.id) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
-    return (text ? '<span class="t long" title="' + esc(text) + '">' + esc(text) + '</span>' : '<span class="muted">' + (canSlot(r) ? 'No time set' : '–') + '</span>') +
+    return (text ? '<span title="' + esc(when || text) + '">' + esc(text) + '</span>' : '<span class="muted">' + (canSlot(r) ? 'No time set' : '–') + '</span>') +
       (canSlot(r) ? ' ' + btn('set', r.slot ? 'Change time' : 'Set time') : '');
   }
   function changeCell(r, esc) {
     var c = r.change;
     var btn = function (act, label) { return '<button type="button" class="btn" data-slot-act="' + act + '" data-id="' + esc(r.id) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
     var out = c ? '<span class="creator-status-text" data-change-status="' + esc(c.status) + '">' + esc(apCell(r, 'slotChange')) + '</span>' : '';
+    if (c && (c.status === 'accepted' || c.status === 'countered')) {
+      /* the brand's answer lives in the dashboard until an approver puts it on the creator's application */
+      out += c.syncedAt ? ' <span class="muted" data-synced>Creator updated</span>'
+        : ' <span class="pill" data-unsynced>Creator not updated</span>' + (wl.edit && wl.approver && r.id ? ' ' + btn('sync', 'Update creator') : '');
+    }
     if (c && c.status === 'requested') out += ' ' + btn('withdraw', 'Withdraw');
     else if (canSlot(r) && r.slot) out += ' ' + btn('raise', 'Request change');
     return out || '<span class="muted">–</span>';
@@ -544,7 +549,7 @@
       body = '<p class="muted">Korea time. Saved to the brand\'s schedule for this creator and shown as set by staff. Nobody is emailed. If this creator is approved later, the approval email carries this time.</p>' +
         '<div class="row" style="margin-top:8px">' + field('Visit date and time (KST)', dt('slot')) + field('Note (optional, kept in the log)', '<input class="input" type="text" data-sl="reason" maxlength="300" autocomplete="off" value="' + esc(d.reason || '') + '">') + '</div>';
     } else {
-      body = '<p class="muted">The brand sees this request on its page and answers it (accept, decline or propose another time). Its answer is final. Nobody is emailed from here: tell the creator yourself. The reason is shown to the brand, so leave out contact details.</p>' +
+      body = '<p class="muted">The brand sees that a change was requested, who asked and the proposed time, never the reason: the reason stays with the team. The brand answers (accept, decline or propose another time) and its answer is final. The proposed time must be at least one day ahead. Nobody is emailed from here: tell the creator yourself.</p>' +
         '<div class="row" style="margin-top:8px">' + field('Who asked', '<select class="input" data-sl="source"><option value="creator"' + (d.source !== 'staff' ? ' selected' : '') + '>The creator (email or My Page)</option><option value="staff"' + (d.source === 'staff' ? ' selected' : '') + '>The Vively team</option></select>') +
         field('Reason', '<input class="input" type="text" data-sl="reason" maxlength="300" autocomplete="off" value="' + esc(d.reason || '') + '">') + field('Proposed new time (optional, KST)', dt('proposed')) + '</div>';
     }
@@ -674,6 +679,15 @@
         post(BASE + '/slot-change', { handle: r.handle, type: 'withdraw', id: r.change.id }).then(function (res) {
           if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not withdrawn. Reload applicants and try again.'));
           return slotReload('Request withdrawn. Nobody was emailed.');
+        }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
+        return;
+      }
+      if (act === 'sync') {
+        if (!confirm('Put the agreed visit time on the creator\'s My Page and reminders? The creator is NOT emailed: tell them yourself. It is refused if the creator holds a different time.')) return;
+        ap.busy = true; ap.msg = 'Updating the creator.'; ctx.rerender();
+        post('/api/website/person', { action: 'set-visit', applicationId: r.id }).then(function (res) {
+          if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not updated. Reload applicants and try again.'));
+          return slotReload(res.json.changed ? 'The creator\'s visit time is updated. Nobody was emailed: tell them.' : 'The creator already holds this time.');
         }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
         return;
       }
