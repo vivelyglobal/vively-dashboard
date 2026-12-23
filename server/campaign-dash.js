@@ -419,6 +419,20 @@ function createCampaignDash(deps) {
       }
     }));
 
+    /* brand-set visit times across campaigns, for the Calendar (read-only, staff only) */
+    app.get("/api/campaign-dash/visits/brand-set", deps.requireStaff(async (req, res) => {
+      if (needDb(res)) return;
+      try {
+        const doc = await readWorkspace();
+        const ids = new Set(doc.db.campaigns.map(cp => cp.id));
+        const items = select && await select.visitsOverview(ids);
+        if (!items) return res.status(503).json({ error: "Brand visit times unavailable." });
+        return res.json({ ok: true, items });
+      } catch (err) {
+        return res.status(502).json({ error: "Unable to load brand visit times." });
+      }
+    }));
+
     app.get("/api/campaign-dash/:id/summary", deps.requireStaff(async (req, res) => {
       if (needDb(res)) return;
       const id = okId(req, res); if (!id) return;

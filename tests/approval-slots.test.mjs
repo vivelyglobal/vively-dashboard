@@ -275,6 +275,23 @@ test('a time saved before who-set-it was recorded: the newest event says who', a
 });
 
 /* ================= change requests ================= */
+test('CALENDAR: visitsOverview lists the accepted creators\' set times with the latest change, handle and time only, and nothing for a campaign that is not asked for', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    assert.deepEqual(await h.select.visitsOverview(new Set([CAMP])), [], 'no time set yet');
+    await setSlot(h, s.handle, SLOT1, '');
+    let items = await h.select.visitsOverview(new Set([CAMP]));
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, CAMP); assert.equal(items[0].handle, s.handle); assert.equal(items[0].slot, SLOT1); assert.equal(items[0].slotBy, 'staff'); assert.equal(items[0].change, null);
+    assert.equal((await raise(h, s.handle, { reason: 'Class clash, private reason' })).status, 200);
+    items = await h.select.visitsOverview(new Set([CAMP]));
+    assert.equal(items[0].change.status, 'requested'); assert.equal(items[0].change.source, 'creator');
+    assert.ok(!json(items).includes('private reason'), 'the reason stays with the team');
+    assert.deepEqual(await h.select.visitsOverview(new Set(['cmp_other'])), [], 'only the campaigns asked for');
+  } finally { h.close(); }
+});
+
 test('CHANGE: staff raise a request (creator asked); the Team row and the brand page show it; a second open one is refused; withdraw works', async () => {
   const h = await harness();
   try {

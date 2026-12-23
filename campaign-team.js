@@ -528,11 +528,20 @@
      Staff set the time (shown as set by staff) or raise / withdraw a change request. The BRAND answers a request on its own
      page; the team cannot decide it. Nothing here emails anyone. */
   function canSlot(r) { return !!(wl.edit && r.handle && r.sent && r.brandChoice === 'accept'); }
+  /* why the time buttons are not there: say so, instead of showing nothing */
+  function slotWhy(r) {
+    if (!wl.edit) return 'You need edit access to change visit times.';
+    if (!r.handle) return 'No Instagram handle on this application.';
+    if (!r.sent) return 'Send this creator to the brand first. The brand sets the visit time.';
+    if (r.brandChoice !== 'accept') return 'The brand has not accepted this creator yet.';
+    return '';
+  }
   function slotCell(r, esc) {
     var text = apCell(r, 'visitSlot'), when = r.slotAt ? 'Set ' + String(r.slotAt).slice(0, 16).replace('T', ' ') + ' UTC' + (r.slotBy ? ' by ' + r.slotBy : '') : '';
     var btn = function (act, label) { return '<button type="button" class="btn" data-slot-act="' + act + '" data-id="' + esc(r.id) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
     var held = !r.slot && r.heldSlot;
     return (text ? '<span' + (held ? ' class="muted" data-held-slot="' + esc(r.heldState) + '"' : '') + ' title="' + esc(when || text) + '">' + esc(text) + '</span>' : '<span class="muted">' + (canSlot(r) ? 'No time set' : '–') + '</span>') +
+      (!canSlot(r) ? ' <span class="muted" data-slot-why>' + esc(slotWhy(r)) + '</span>' : '') +
       (canSlot(r) ? ' ' + btn('set', r.slot ? 'Change time' : 'Set time') : '');
   }
   function changeCell(r, esc) {
@@ -545,7 +554,8 @@
         : ' <span class="pill" data-unsynced>Creator not updated</span>' + (wl.edit && wl.approver && r.id ? ' ' + btn('sync', 'Update creator') : '');
     }
     if (c && c.status === 'requested') out += ' ' + btn('withdraw', 'Withdraw');
-    else if (canSlot(r) && r.slot) out += ' ' + btn('raise', 'Request change');
+    else if (canSlot(r) && r.slot) out += ' ' + btn('raise', 'Creator unavailable / request change');
+    else if (!canSlot(r) && r.slot) out += ' <span class="muted" data-slot-why>' + esc(slotWhy(r)) + '</span>';
     return out || '<span class="muted">–</span>';
   }
   function slotRow() { return ap.slotId ? ap.rows.filter(function (r) { return r.id === ap.slotId; })[0] : null; }
@@ -564,7 +574,7 @@
         '<div class="row" style="margin-top:8px">' + field('Who asked', '<select class="input" data-sl="source"><option value="creator"' + (d.source !== 'staff' ? ' selected' : '') + '>The creator (email or My Page)</option><option value="staff"' + (d.source === 'staff' ? ' selected' : '') + '>The Vively team</option></select>') +
         field('Reason', '<input class="input" type="text" data-sl="reason" maxlength="300" autocomplete="off" value="' + esc(d.reason || '') + '">') + field('Proposed new time (optional, KST)', dt('proposed')) + '</div>';
     }
-    return '<div class="panel2" role="group" aria-labelledby="slH"><h3 id="slH">' + (ap.slotMode === 'set' ? 'Visit time' : 'Request a different time') + ': ' + who + '</h3>' + body +
+    return '<div class="panel2" role="group" aria-labelledby="slH"><h3 id="slH">' + (ap.slotMode === 'set' ? 'Visit time' : 'Creator unavailable: ask the brand for a different time') + ': ' + who + '</h3>' + body +
       '<div class="row" style="margin-top:8px"><button type="button" class="btn primary" id="slSave"' + (ap.busy ? ' disabled' : '') + '>' + (ap.slotMode === 'set' ? 'Save time' : 'Send request to brand page') + '</button>' +
       '<button type="button" class="btn" id="slCancel"' + (ap.busy ? ' disabled' : '') + '>Cancel</button></div></div>';
   }
@@ -703,7 +713,7 @@
         return;
       }
       ap.slotMode = act; ap.slotId = id; ap.msg = '';
-      ap.slotDraft = act === 'set' ? { slot: r.slot || '', reason: '' } : { source: 'creator', reason: '', proposed: '' };
+      ap.slotDraft = act === 'set' ? { slot: r.slot || '', reason: '' } : { source: 'creator', reason: 'Creator unavailable at the set time', proposed: '' };
       ctx.rerender();
     });
     all('[data-sl]', 'input', function (el) { ap.slotDraft[el.getAttribute('data-sl')] = el.value; });
