@@ -234,17 +234,18 @@ tbody th{font-weight:500}tbody tr:hover>*{background:var(--surface-2)}
 .schedule-controls{display:flex;align-items:center;gap:6px}
 .calendar-scroll{overflow-x:auto;margin-top:16px;border:1px solid var(--hair);border-radius:8px}
 .week-grid,.month-grid{display:grid;min-width:760px;background:var(--hair);gap:1px}
-.week-grid{grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:68px;min-width:880px}
+.week-grid{grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:minmax(68px,auto);min-width:880px}
 .month-grid{grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:36px;grid-auto-rows:76px;min-width:610px}
 .calendar-label{display:flex;align-items:center;justify-content:center;padding:8px 4px;background:var(--surface-2);font-size:12px;text-align:center}
 .calendar-today{font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .week-cell,.month-cell{background:var(--surface);padding:4px;min-width:0}
-.week-cell{min-height:0;overflow:auto}
+.week-cell{min-height:0;overflow:visible}
 .week-cell:focus-visible{outline-offset:-2px}
 .week-hour{padding:6px}
 .visit-event{background:#d8f3e2;color:#14532d;border-left:3px solid #659d7a;border-radius:4px;padding:4px 6px;font-size:12px;line-height:16px;overflow-wrap:anywhere}
 .visit-event + .visit-event{margin-top:4px}
 .visit-event :is(strong,span){display:block}
+.visit-event.held{background:var(--surface-2);color:var(--text-2);border-color:var(--edge);border-left-style:dashed;opacity:.8}
 .visit-event.pending{background:var(--surface-2);color:var(--text-2);border-color:var(--edge)}
 .month-cell{min-height:76px;padding:8px}
 .month-cell.outside{background:var(--surface-2)}
@@ -721,12 +722,28 @@ const visitRows = () => {
     if (row) Object.assign(row, { date, time });
     else list.push({ handle:a.handle, date, time, people:1, fullName:'' });
   }
+  /* team door: the brand's times from the dashboard summary (staff-only response). Only handle, time, who set it and a change
+     request's status are read here: never a name, contact, staff address or the change reason. */
+  if (TEAM && DATA && DATA.selection) {
+    const add = (handle, slot, extra) => {
+      if (typeof slot !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(slot) || !handle) return;
+      const [date, time] = slot.split('T'), row = list.find(r => key(r.handle) === key(handle));
+      if (row && !extra.held) Object.assign(row, { date, time }, extra);
+      else list.push(Object.assign({ handle: str(handle, 80), date, time, people: 1, fullName: '' }, extra));
+    };
+    ((DATA.selection.decisions) || []).forEach((d) => {
+      if (!d || d.choice !== 'accept') return;
+      const c = !!(d.change && d.change.status === 'requested');
+      add(d.handle, d.slot, { slotBy: d.slotBy === 'staff' ? 'staff' : d.slotBy === 'brand' ? 'brand' : '', changeOpen: c });
+    });
+    ((DATA.selection.held) || []).forEach((h) => add(h.handle, h.slot, { held: h.heldState === 'not_accepted' ? 'not_accepted' : 'reopened' }));
+  }
   return list;
 };
 /* team only: coming slots that more than 2 creators share */
 const crowdedSlots = (list) => {
   const n = {};
-  list.forEach((r) => { if (r.date >= TODAY && r.time) { const k = r.date + ' ' + r.time.padStart(5, '0'); n[k] = (n[k] || 0) + 1; } });
+  list.forEach((r) => { if (r.date >= TODAY && r.time && !r.held) { const k = r.date + ' ' + r.time.padStart(5, '0'); n[k] = (n[k] || 0) + 1; } });
   return Object.keys(n).filter((k) => n[k] > 2).sort().map((k) => ({ date: k.slice(0, 10), time: k.slice(11), count: n[k] }));
 };
 const isPosted = (r) => r.bucket === 'posted' || !!r.posted;
@@ -1071,7 +1088,9 @@ const shiftScheduleDay = (iso, by) => scheduleISO(new Date(Date.parse(iso) + by 
 
 function weeklyCalendar(t, by, dates) {
   const header = dates.map((date) => '<div class="calendar-label' + (date === TODAY ? ' calendar-today' : '') + '">' + day(date, { weekday: 'short' }) + '</div>').join('');
-  const event = (r) => '<div class="visit-event' + (r.time ? '' : ' pending') + '"><strong>' + esc(nameOf(r)) + '</strong>' + (TEAM && r.fullName ? '<span>' + esc(r.handle) + '</span>' : '') +
+  const tag = (r) => !TEAM ? '' : r.held ? '<span class="muted" lang="en">' + (r.held === 'reopened' ? 'held (list reopened)' : 'held (brand has not accepted yet)') + '</span>'
+    : (r.slotBy ? '<span lang="en">set by ' + r.slotBy + (r.changeOpen ? ' · change requested' : '') + '</span>' : '');
+  const event = (r) => '<div class="visit-event' + (r.time ? '' : ' pending') + (r.held ? ' held' : '') + '"' + (r.held ? ' data-held="' + esc(r.held) + '"' : '') + '><strong>' + esc(nameOf(r)) + '</strong>' + tag(r) + (TEAM && r.fullName ? '<span>' + esc(r.handle) + '</span>' : '') +
     '<span>' + esc(r.time || t.timePending) + ' · ' + esc(t.people(r.people)) + '</span></div>';
   const weekVisits = dates.flatMap((date) => by[date] || []);
   const scheduledHours = weekVisits.filter((r) => r.time).map((r) => Number(r.time.slice(0, 2)));
@@ -1191,6 +1210,9 @@ function schedule(t) {
   const agendaTable = dates.length || (!picked && undated.length) ? '<div class="scroll agenda-scroll" role="region" tabindex="0" aria-labelledby="visit-agenda-title"><table class="agenda-table" aria-labelledby="visit-agenda-title">' +
     '<thead><tr>' + t.agendaColumns.map((label) => '<th scope="col">' + label + '</th>').join('') + '</tr></thead>' +
     dates.map((d) => group(day(d, { weekday: 'long' }), by[d])).join('') + (!picked && undated.length ? group(t.noDate, undated) : '') + '</table></div>' : '';
+  /* team: slots outside the week on screen, so none is hidden */
+  const outside = TEAM && scheduleMode === 'weekly' ? list.filter((r) => r.date && r.time && (r.slotBy || r.held) && weekDates.indexOf(r.date) < 0).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)) : [];
+  const outsideList = outside.length ? '<div class="slot-outside" lang="en" data-outside><h3>Other times set</h3><ul>' + outside.map((r) => '<li><button type="button" class="btn" data-day="' + esc(r.date) + '">' + esc(r.date + ' ' + r.time) + '</button> ' + esc(r.handle) + ' <span class="muted">' + (r.held ? (r.held === 'reopened' ? 'held (list reopened)' : 'held (brand has not accepted yet)') : 'set by ' + esc(r.slotBy) + (r.changeOpen ? ' · change requested' : '')) + '</span></li>').join('') + '</ul></div>' : '';
   const scheduler = TEAM ? '<div class="row"><a class="link" lang="en" href="/#/campaigns/' + encodeURIComponent(KEY) + '/booking" target="_blank" rel="noopener noreferrer">' + t.schedulerLink + icon('ext') + '</a><span class="muted" lang="en">' + t.teamOnly + '</span></div>' : '';
   const period = scheduleMode === 'weekly'
     ? day(weekDates[0], { year: 'numeric' }) + ' – ' + day(weekDates[6], { year: 'numeric' })
@@ -1203,7 +1225,7 @@ function schedule(t) {
     '<div class="schedule-controls"><button type="button" class="btn" data-move="-1" aria-label="' + t.previous + '">' + icon('left') + '</button><button type="button" class="btn" id="schedule-today">' + t.today + '</button>' +
     '<button type="button" class="btn" data-move="1" aria-label="' + t.following + '">' + icon('right') + '</button></div>' +
     '<div class="seg schedule-switch" role="group" aria-label="' + t.scheduleView + '">' + Object.entries(t.scheduleViews).map(([key, label]) => '<button type="button" class="btn" data-schedule-mode="' + key + '" aria-pressed="' + (scheduleMode === key) + '">' + label + '</button>').join('') + '</div></div>' +
-    (scheduleMode === 'weekly' ? weeklyCalendar(t, by, weekDates) : scheduleMode === 'monthly' ? monthlyCalendar(t, by, y, m) : '') + scheduler + '</section>' + (scheduleMode === 'list' ? agenda : '') + '</div>';
+    (scheduleMode === 'weekly' ? weeklyCalendar(t, by, weekDates) : scheduleMode === 'monthly' ? monthlyCalendar(t, by, y, m) : '') + outsideList + scheduler + '</section>' + (scheduleMode === 'list' ? agenda : '') + '</div>';
 }
 
 /* ---------- content report ---------- */
@@ -2101,6 +2123,10 @@ async function load(tab) {
         .map((x) => ({ tab: String(x.tab), name: str(x.name, 100) || 'Campaign', open: x.open === true }));
       TAB = TAB_OK.test(String(body.tab || '')) ? String(body.tab) : (TABS[0] ? TABS[0].tab : '');
       LOCKED = body.locked === true;
+    }
+    if (TEAM) { /* open the calendar on the week of the first slot, upcoming first */
+      const sl = []; (((DATA.selection || {}).decisions) || []).forEach((d) => { if (d && d.choice === 'accept' && /^\d{4}-\d{2}-\d{2}T/.test(String(d.slot || ''))) sl.push(d.slot.slice(0, 10)); });
+      sl.sort(); const first = sl.find((d) => d >= TODAY) || sl[0]; if (first) scheduleDate = first;
     }
     if (TEAM && DATA.edit) TEAMX = await teamNow;
     if (TEAM && TEAMX && TEAMX.visitProbe) await TEAMX.visitProbe(editCtx());

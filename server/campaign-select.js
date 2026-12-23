@@ -567,6 +567,13 @@ function createCampaignSelect(deps) {
           changes, change: changes.length ? changes[changes.length - 1] : null
         };
       }),
+      /* stored times that are NOT active (list reopened, or the creator is not accepted): staff view only, handle + time + reason code */
+      held: !snap || !sel || !isObj(sel.schedule) ? [] : snap.items.map(a => {
+        const slot = validSlot(sel.schedule[a.key]) ? sel.schedule[a.key] : "";
+        if (!slot) return null;
+        if (state !== "open" && choiceFor(a, sel.choices) === "accept") return null;
+        return { handle: a.handle, slot, heldState: state === "open" ? "reopened" : "not_accepted" };
+      }).filter(Boolean),
       counts: snap ? countChoices(snap.items, sel && sel.choices) : emptyCounts()
     };
   }

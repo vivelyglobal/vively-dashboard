@@ -602,3 +602,18 @@ test('keyring slotOf: active while sent+accepted; HELD with a reason after reope
     assert.ok(!json(await s.brandGet()).includes('heldState'));
   } finally { h.close(); }
 });
+
+test('team summary: held times appear (reopened / not accepted) with handle, time and reason code only; active ones stay in decisions', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    assert.equal((await setSlot(h, s.handle, SLOT1, 'agreed')).status, 200);
+    let sum = await summaryOf(h);
+    assert.equal(sum.decisions.find((d) => d.handle === s.handle).slot, SLOT1); assert.deepEqual(sum.held, []);
+    assert.equal((await h.st('/api/campaign-dash/' + CAMP + '/selection/reopen', { method: 'POST', body: {} })).status, 200);
+    sum = await summaryOf(h);
+    assert.deepEqual(sum.held, [{ handle: s.handle, slot: SLOT1, heldState: 'reopened' }]);
+    assert.deepEqual(sum.decisions, [], 'nothing active while reopened');
+    assert.deepEqual(Object.keys(sum.held[0]).sort(), ['handle', 'heldState', 'slot']);
+  } finally { h.close(); }
+});
