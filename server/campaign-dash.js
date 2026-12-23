@@ -188,6 +188,9 @@ function teamApplicantRow(r, ring, sent) {
     slot: slotInfo.slot || "",
     slotBy: slotInfo.by || "",
     slotAt: slotInfo.at || null,
+    /* a stored time that is not active (list reopened / not accepted): shown greyed, never as the set time */
+    heldSlot: slotInfo.held || "",
+    heldState: slotInfo.heldState || "",
     changes: slotInfo.changes || [],
     change: slotInfo.changes && slotInfo.changes.length ? slotInfo.changes[slotInfo.changes.length - 1] : null
   };

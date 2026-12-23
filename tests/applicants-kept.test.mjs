@@ -7,11 +7,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const CID = 'ca0000000000000000000001', AID = 'ab0000000000000000000001';
-const KEY = 'vively.applicants.cmp_x';
+const KEY = 'vively.applicants.v2.cmp_x';
 const SRC = fs.readFileSync(new URL('../campaign-team.js', import.meta.url), 'utf8');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const row = { key: 'internal-key', id: AID, instagram: '@sample', igUrl: '', fullName: 'Sample Person', email: 'sample@example.test', status: 'pending', followers: 10,
-  tiktok: '', youtube: '', tiktokFollowers: null, youtubeSubscribers: null, teamFields: [], sent: false, canSend: true, brandChoice: 'none' };
+  tiktok: '', youtube: '', tiktokFollowers: null, youtubeSubscribers: null, teamFields: [], sent: false, canSend: true, brandChoice: 'none', slot: '', heldSlot: '' };
 
 /* one "visit" = one run of the script; `store` survives between visits like a tab's sessionStorage.
    opts: staff (id the server reports), saved (status for view-saved, or 'net' for a network error), fail (status for the applicants load), blocked, wid */
@@ -40,7 +40,7 @@ function visit(store, opts = {}) {
   const settle = () => new Promise((r) => setTimeout(r, 30));
   return { ctx, fetches, settle, html: () => html, click: (id) => handlers[id]() };
 }
-const put = (store, o) => { store[KEY] = JSON.stringify(Object.assign({ at: Date.now(), wid: CID, staff: 'staffaaaaaaaaaaaa', truncated: false, rows: [row] }, o)); };
+const put = (store, o) => { store[KEY] = JSON.stringify(Object.assign({ v: 2, at: Date.now(), wid: CID, staff: 'staffaaaaaaaaaaaa', truncated: false, rows: [row] }, o)); };
 const saw = (v) => v.fetches.filter((u) => /\/applicants\/view-saved$/.test(u)).length;
 
 test('loaded applicants come back on a revisit after view-saved answers ok, with no applicants request', async () => {
@@ -101,4 +101,39 @@ test('a failed reload and a sign-in ending remove the saved copy', async () => {
 test('blocked sessionStorage does not break loading', async () => {
   const v = visit({}, { blocked: true }); v.ctx.rerender(); v.click('#apLoad'); await v.settle();
   assert.match(v.html(), /Sample Person/);
+});
+
+test('a copy saved under the old key or without the shape version is never shown', async () => {
+  const store = {};
+  store['vively.applicants.cmp_x'] = JSON.stringify({ at: Date.now(), wid: CID, staff: 'staffaaaaaaaaaaaa', truncated: false, rows: [row] });
+  const a = visit(store); a.ctx.rerender(); await a.settle();
+  assert.equal(saw(a), 0, 'old key is not even looked at'); assert.doesNotMatch(a.html(), /Sample Person/);
+  put(store, { v: 1 });
+  const b = visit(store); b.ctx.rerender(); await b.settle();
+  assert.doesNotMatch(b.html(), /Sample Person/); assert.ok(!(KEY in store), 'the stale copy is removed');
+});
+
+test('saved rows without slot fields trigger one fresh read, once', async () => {
+  const store = {};
+  const old = Object.assign({}, row); delete old.slot; delete old.heldSlot;
+  put(store, { rows: [old] });
+  const v = visit(store); v.ctx.rerender(); await v.settle();
+  assert.equal(v.fetches.filter((u) => /\/applicants$/.test(u)).length, 1, 'one fresh read');
+  assert.match(v.html(), /Sample Person/);
+  assert.equal(JSON.parse(store[KEY]).rows[0].slot, '', 'the stored copy now has the fields');
+  const w = visit(store); w.ctx.rerender(); await w.settle();
+  assert.equal(w.fetches.filter((u) => /\/applicants$/.test(u)).length, 0, 'current rows: no extra read');
+});
+
+test('visit time column: active time normal; held time greyed with its reason; nothing otherwise', async () => {
+  const store = {};
+  const rows = [Object.assign({}, row, { id: AID, slot: '2027-01-05T13:30', slotBy: 'staff', sent: true, brandChoice: 'accept' }),
+    Object.assign({}, row, { id: 'ab0000000000000000000002', fullName: 'Held One', heldSlot: '2027-01-06T10:00', heldState: 'reopened' }),
+    Object.assign({}, row, { id: 'ab0000000000000000000003', fullName: 'Held Two', heldSlot: '2027-01-07T11:00', heldState: 'not_accepted' })];
+  put(store, { rows });
+  const v = visit(store); v.ctx.rerender(); await v.settle();
+  const h = v.html();
+  assert.match(h, /2027-01-05 13:30 KST \(by staff\)/);
+  assert.match(h, /data-held-slot="reopened"[^>]*>2027-01-06 10:00 KST \(held \(list reopened\)\)/);
+  assert.match(h, /data-held-slot="not_accepted"[^>]*>2027-01-07 11:00 KST \(held \(brand has not accepted yet\)\)/);
 });

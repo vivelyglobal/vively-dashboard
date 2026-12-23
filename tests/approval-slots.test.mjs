@@ -574,3 +574,46 @@ test('the shortlist gets an entries.id index (once, best effort); the staff slot
     assert.equal(last, 429);
   } finally { h.close(); }
 });
+
+/* ================= held time: a stored time is still shown to staff when it is not active ================= */
+test('keyring slotOf: active while sent+accepted; HELD with a reason after reopen or when the choice is not accept; none when no time is stored', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    assert.equal((await setSlot(h, s.handle, SLOT1, 'agreed')).status, 200);
+    let ring = await h.select.keyring(CAMP);
+    assert.equal(ring.slotOf(s.a).slot, SLOT1); assert.equal(ring.slotOf(s.a).held, undefined);
+    assert.equal(ring.slotOf(s.b), null, 'a creator with no stored time gets nothing');
+    /* the choice is not accept: held, not active */
+    s.sel().choices[s.a] = 'optional';
+    ring = await h.select.keyring(CAMP);
+    assert.deepEqual([ring.slotOf(s.a).slot, ring.slotOf(s.a).held, ring.slotOf(s.a).heldState], ['', SLOT1, 'not_accepted']);
+    s.sel().choices[s.a] = 'accept';
+    /* the list is reopened: held with that reason */
+    assert.equal((await h.st('/api/campaign-dash/' + CAMP + '/selection/reopen', { method: 'POST', body: {} })).status, 200);
+    ring = await h.select.keyring(CAMP);
+    const o = ring.slotOf(s.a);
+    assert.deepEqual([o.slot, o.held, o.heldState, o.by], ['', SLOT1, 'reopened', 'staff']);
+    /* the team row carries the held time but never presents it as the set time */
+    const { teamApplicantRow } = createRequire(import.meta.url)('../server/campaign-dash.js');
+    const r = teamApplicantRow({ id: s.aId, instagram: s.handle }, ring, new Set());
+    assert.deepEqual([r.slot, r.heldSlot, r.heldState], ['', SLOT1, 'reopened']);
+    /* the brand's own page is unchanged: it never learns about a held flag */
+    assert.ok(!json(await s.brandGet()).includes('heldState'));
+  } finally { h.close(); }
+});
+
+test('team summary: held times appear (reopened / not accepted) with handle, time and reason code only; active ones stay in decisions', async () => {
+  const h = await harness();
+  try {
+    const s = await sentList(h);
+    assert.equal((await setSlot(h, s.handle, SLOT1, 'agreed')).status, 200);
+    let sum = await summaryOf(h);
+    assert.equal(sum.decisions.find((d) => d.handle === s.handle).slot, SLOT1); assert.deepEqual(sum.held, []);
+    assert.equal((await h.st('/api/campaign-dash/' + CAMP + '/selection/reopen', { method: 'POST', body: {} })).status, 200);
+    sum = await summaryOf(h);
+    assert.deepEqual(sum.held, [{ handle: s.handle, slot: SLOT1, heldState: 'reopened' }]);
+    assert.deepEqual(sum.decisions, [], 'nothing active while reopened');
+    assert.deepEqual(Object.keys(sum.held[0]).sort(), ['handle', 'heldState', 'slot']);
+  } finally { h.close(); }
+});
