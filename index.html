@@ -4180,13 +4180,54 @@ function visitsByDay(campaignId, deliveries=false) {
     const k = dayKey(d);
     (map[k] = map[k] || []).push({ p, cr, cp, at: d });
   });
-  Object.values(map).forEach((list) => list.sort((a, b) => a.at - b.at));
+  /* visit times the brand (or the team, for the brand) set on the brand list: they live on the server, not in
+     Notion, so they are fetched separately (loadBrandVisits) and merged here, unless Notion already says the same */
+  brandVisits.forEach((b) => {
+    if (campaignId && (!target || b.id !== target.id)) return;
+    const cp = byCampaign[b.id], cr = findCreatorByHandle(b.handle), d = parseVisitSlot(b.slot);
+    if (!cp || !cr || !d) return;
+    const mine = DB.participants.find((p) => p.campaignId === b.id && p.creatorId === cr.id);
+    const notion = mine ? parseVisitSlot(visitSlotOf(mine)) : null;
+    if (notion && +notion === +d && !b.change) return;
+    const p = { id: 'brand:' + b.id + ':' + cr.id, campaignId: b.id, creatorId: cr.id, confirmedVisitAt: b.slot.replace('T', ' ') };
+    const k = dayKey(d);
+    (map[k] = map[k] || []).push({ p, cr, cp, at: d, brand: b, differs: !!(notion && +notion !== +d) });
+  });
+  Object.values(map).forEach((list) => {
+    list.sort((a, b) => a.at - b.at);
+    /* the same creator booked more than once on one day */
+    const per = {};
+    list.forEach((v) => { const key = v.cr.id || v.cr.handle; (per[key] = per[key] || []).push(v); });
+    Object.values(per).forEach((g) => { if (g.length > 1) g.forEach((v) => { v.clash = true; }); });
+  });
   return map;
+}
+let brandVisits = [], brandVisitsAt = 0, brandVisitsLoading = false;
+const CHANGE_LABEL = { requested: 'Change requested', accepted: 'Change confirmed', declined: 'Change declined by brand', countered: 'Brand chose another time', withdrawn: 'Change withdrawn' };
+/* at most once a minute; a failed or refused fetch leaves the Notion bookings showing, as before */
+function loadBrandVisits() {
+  if (brandVisitsLoading || Date.now() - brandVisitsAt < 60000) return;
+  brandVisitsLoading = true; brandVisitsAt = Date.now();
+  fetch('/api/campaign-dash/visits/brand-set', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => { if (j && j.ok && Array.isArray(j.items)) { brandVisits = j.items; render(); } })
+    .catch(() => {})
+    .finally(() => { brandVisitsLoading = false; });
+}
+/* the small marks beside a calendar entry */
+function brandMarks(v) {
+  const bits = [];
+  if (v.brand) bits.push(`<span class="pill grey" title="Time set on the brand list${v.brand.slotBy === 'staff' ? ' by the team' : ' by the brand'}" style="font-size:9px;padding:0 4px">brand</span>`);
+  if (v.brand && v.brand.change) bits.push(`<span class="vmis" title="${esc(CHANGE_LABEL[v.brand.change.status] || v.brand.change.status)}${v.brand.change.proposed ? ' \u2014 proposed ' + esc(v.brand.change.proposed.replace('T', ' ')) : ''}">${v.brand.change.status === 'requested' ? '\u27f3' : '\u2022'}</span>`);
+  if (v.differs) bits.push(`<span class="vmis" title="The brand list time differs from the Notion booking">!</span>`);
+  if (v.clash) bits.push(`<span class="vmis" title="This creator has more than one visit on this day">\u26a0</span>`);
+  return bits.join('');
 }
 
 /* `scope` = a campaign to lock the calendar to (the per-campaign tab).
    Left out, it's the cross-campaign view with its own campaign filter. */
 function renderCampaignCalendar(view, scope) {
+  loadBrandVisits();
   const map = visitsByDay(scope ? scope.id : state.calCampaign,true);
   const total = Object.values(map).reduce((n, l) => n + l.length, 0);
   /* Open on the month the visits are actually in — landing on an empty
@@ -4254,7 +4295,7 @@ function renderCampaignCalendar(view, scope) {
               const vSlot = visitSlotOf(v.p)||v.p.arrivingDate||'';
               const time = /\d{1,2}:\d{2}/.test(vSlot) ? vSlot.slice(-5) : '';
               return `<div class="cal-item" title="${esc(v.cr.handle)} · ${esc(v.cp.brand)} — ${esc(vSlot)}${visitSlotMoved(v.p) ? ` (moved from ${esc(v.p.visitAt)})` : ''}" data-pid="${esc(v.p.id)}">
-                <span class="cal-dot" style="background:${avColor(v.cr.handle)}"></span>${visitMismatchMark(v.p)}
+                <span class="cal-dot" style="background:${avColor(v.cr.handle)}"></span>${visitMismatchMark(v.p)}${brandMarks(v)}
                 <span class="cal-name">${time ? `<span class="cal-time">${time}</span> ` : ''}${esc(v.cr.handle)}</span>
               </div>`;
             }).join('')}
@@ -4277,7 +4318,7 @@ function renderCampaignCalendar(view, scope) {
     state.calSeededFor=null;
     refreshCampaigns(calSync);
   });
-  $$('.cal-item', view).forEach((el) => el.addEventListener('click', () => campaignUI.openReminder(el.dataset.pid)));
+  $$('.cal-item', view).forEach((el) => el.addEventListener('click', () => (String(el.dataset.pid).startsWith('brand:') ? window.open('/campaign/' + encodeURIComponent(String(el.dataset.pid).split(':')[1]), '_blank', 'noopener') : campaignUI.openReminder(el.dataset.pid))));
 }
 
 /* the same calendar, locked to one campaign */
@@ -4286,6 +4327,7 @@ function campaignCalendarTab(mount, cp) { renderCampaignCalendar(mount, cp); }
 /* the next few visits, shown above the board so the roster answers
    "who's coming in and when" without leaving the tab */
 function upcomingVisitsStrip(cp) {
+  loadBrandVisits();
   const map = visitsByDay(cp.id);
   const rows = Object.keys(map).sort().flatMap((k) => map[k]);
   if (!rows.length) return '';
@@ -4301,7 +4343,7 @@ function upcomingVisitsStrip(cp) {
         const time = /\d{1,2}:\d{2}/.test(vSlot) ? ' ' + vSlot.slice(-5) : '';
         const day = v.at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         return `<span class="cal-item" data-pid="${esc(v.p.id)}" style="width:auto;padding:3px 9px;border:1px solid var(--line);border-radius:20px">
-          <span class="cal-dot" style="background:${avColor(v.cr.handle)}"></span>${visitMismatchMark(v.p)}
+          <span class="cal-dot" style="background:${avColor(v.cr.handle)}"></span>${visitMismatchMark(v.p)}${brandMarks(v)}
           <span>${esc(v.cr.handle)}</span>
           <span style="color:var(--text-3)">${esc(day + time)}</span>
         </span>`;

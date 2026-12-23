@@ -525,6 +525,36 @@ function createCampaignSelect(deps) {
     return result;
   }
 
+  /* Every visit time a brand has set (or the team has set for it) on a SENT list, across campaigns, for the
+     dashboard Calendar. Read-only. Handles and times only: never the change reason, never personal details. */
+  async function visitsOverview(ids) {
+    const c = await cols();
+    if (!c) return null;
+    const links = await c.links.find({}).toArray();
+    const out = [], seen = new Set();
+    for (const link of links) {
+      for (const member of CV.membersOf(link)) {
+        if (!ids.has(member.campaignId) || seen.has(member.campaignId)) continue;
+        const rid = CV.viewIdOf(link, member);
+        const sel = await c.selections.findOne({ _id: rid });
+        if (!sel || !["sent", "change_requested"].includes(sel.state) || !isObj(sel.schedule)) continue;
+        const snap = await listFor(c, { link, member, rid }, sel);
+        if (!snap) continue;
+        seen.add(member.campaignId);
+        for (const a of snap.items) {
+          const slot = sel.schedule[a.key];
+          if (choiceFor(a, sel.choices) !== "accept" || !validSlot(slot)) continue;
+          const meta = metaOf(sel, a.key), list = changesOf(sel, a.key), last = list.length ? list[list.length - 1] : null;
+          out.push({
+            id: member.campaignId, handle: a.handle, slot, slotBy: meta ? meta.by : "",
+            change: last ? { status: last.status, source: last.source, proposed: validSlot(last.proposed) ? last.proposed : "" } : null
+          });
+        }
+      }
+    }
+    return out;
+  }
+
   async function summary(campaignId, nameOf, brandOf) {
     const c = await cols();
     if (!c) return null;
@@ -973,7 +1003,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, picks, bookedVisits, cardSelections, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, syncFor, markSynced, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, picks, bookedVisits, cardSelections, visitsOverview, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, syncFor, markSynced, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {
