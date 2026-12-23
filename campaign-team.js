@@ -24,8 +24,8 @@
      personal data read, but the page first asks the server to confirm the session and record the
      view (POST /applicants/view-saved, no rows); only an ok answer from the SAME staff account shows it. Reload applicants reads
      fresh data (and is recorded again). Any failed load, 401 or campaign change removes the copy. */
-  var AP_KEEP_MS = 2 * 3600 * 1000, AP_KEY = 'vively.applicants.' + ID, apTried = false;
-  function apForget() { try { sessionStorage.removeItem(AP_KEY); } catch (e) { /* storage blocked: nothing kept */ } }
+  var AP_KEEP_MS = 2 * 3600 * 1000, AP_KEY = 'vively.applicants.v2.' + ID, AP_OLD_KEY = 'vively.applicants.' + ID, AP_SHAPE = 2, apReloaded = false, apTried = false;
+  function apForget() { try { sessionStorage.removeItem(AP_KEY); sessionStorage.removeItem(AP_OLD_KEY); } catch (e) { /* storage blocked: nothing kept */ } }
   var apStaff = '';   /* who loaded these rows (a short hash from the server); a copy is shown only to the same account */
   function apSave(wid, body) {
     try {
@@ -34,7 +34,7 @@
       /* only what the table draws: the server's internal key is not needed here */
       var rows = ap.rows.map(function (r) { var o = Object.assign({}, r); delete o.key; return o; });
       var at = Date.now();
-      sessionStorage.setItem(AP_KEY, JSON.stringify({ at: at, wid: wid, staff: apStaff, truncated: !!ap.truncated, rows: rows }));
+      sessionStorage.setItem(AP_KEY, JSON.stringify({ v: AP_SHAPE, at: at, wid: wid, staff: apStaff, truncated: !!ap.truncated, rows: rows }));
       ap.loadedAt = at;
     } catch (e) { apForget(); }
   }
@@ -44,7 +44,7 @@
       var raw = sessionStorage.getItem(AP_KEY);
       if (!raw) return null;
       var s = JSON.parse(raw);
-      if (!s || s.wid !== wid || !s.staff || typeof s.staff !== 'string' || !Array.isArray(s.rows) || !(Date.now() - s.at < AP_KEEP_MS) || s.at > Date.now() + 60000) { apForget(); return null; }
+      if (!s || s.v !== AP_SHAPE || s.wid !== wid || !s.staff || typeof s.staff !== 'string' || !Array.isArray(s.rows) || !(Date.now() - s.at < AP_KEEP_MS) || s.at > Date.now() + 60000) { apForget(); return null; }
       return s;
     } catch (e) { apForget(); return null; }
   }
@@ -58,6 +58,15 @@
       ap.busy = false; ap.msg = '';
       if (r.status === 200 && r.json.ok && r.json.staff === s.staff && ap.state === 'idle') {
         ap.rows = s.rows; ap.truncated = !!s.truncated; ap.state = 'ready'; ap.loadedAt = s.at; apStaff = s.staff;
+        /* rows without the slot fields were saved before those columns existed: read fresh, once */
+        if (!apReloaded && s.rows.some(function (x) { return !x || typeof x.slot !== 'string' || typeof x.heldSlot !== 'string'; })) {
+          apReloaded = true; ap.busy = true; ap.msg = 'Updating saved applicants.'; ctx.rerender();
+          getJson(BASE + '/applicants').then(function (a) {
+            if (a.status === 200 && a.json.ok && Array.isArray(a.json.rows)) { ap.rows = a.json.rows; ap.truncated = !!a.json.truncated; apSave(wid, a.json); } else apForget();
+            ap.busy = false; ap.msg = ''; ctx.rerender();
+          }).catch(function () { apForget(); ap.busy = false; ap.msg = ''; ctx.rerender(); });
+          return;
+        }
       } else apForget();
       ctx.rerender();
     }).catch(function () { apForget(); ap.busy = false; ap.msg = ''; ctx.rerender(); });
@@ -329,6 +338,7 @@
     if (k === 'preferred') return r.preferredDate ? r.preferredDate + (r.preferredTime ? ' ' + r.preferredTime : '') : '';
     if (k === 'usage') return r.secondaryUsage === true ? 'Agreed' : r.secondaryUsage === false ? 'Not agreed' : 'Not asked';
     if (k === 'sent') return r.sent ? 'Yes' : 'No';
+    if (k === 'visitSlot' && !r.slot && r.heldSlot) return r.heldSlot.replace('T', ' ') + ' KST (' + (r.heldState === 'reopened' ? 'held (list reopened)' : 'held (brand has not accepted yet)') + ')';
     if (k === 'visitSlot') return r.slot ? r.slot.replace('T', ' ') + ' KST (' + (r.slotBy === 'staff' ? 'by staff' : r.slotBy === 'brand' ? 'by brand' : 'source unknown') + ')' : '';
     if (k === 'slotChange') return r.change ? (CHANGE_WORD[r.change.status] || r.change.status) + ' (' + (r.change.source === 'creator' ? 'creator' : 'team') + ')' + (r.changes.length > 1 ? ', ' + r.changes.length + ' in all' : '') : '';
     return String(r[k] == null ? '' : r[k]);
@@ -521,7 +531,8 @@
   function slotCell(r, esc) {
     var text = apCell(r, 'visitSlot'), when = r.slotAt ? 'Set ' + String(r.slotAt).slice(0, 16).replace('T', ' ') + ' UTC' + (r.slotBy ? ' by ' + r.slotBy : '') : '';
     var btn = function (act, label) { return '<button type="button" class="btn" data-slot-act="' + act + '" data-id="' + esc(r.id) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
-    return (text ? '<span title="' + esc(when || text) + '">' + esc(text) + '</span>' : '<span class="muted">' + (canSlot(r) ? 'No time set' : '–') + '</span>') +
+    var held = !r.slot && r.heldSlot;
+    return (text ? '<span' + (held ? ' class="muted" data-held-slot="' + esc(r.heldState) + '"' : '') + ' title="' + esc(when || text) + '">' + esc(text) + '</span>' : '<span class="muted">' + (canSlot(r) ? 'No time set' : '–') + '</span>') +
       (canSlot(r) ? ' ' + btn('set', r.slot ? 'Change time' : 'Set time') : '');
   }
   function changeCell(r, esc) {

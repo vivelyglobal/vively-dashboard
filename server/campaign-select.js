@@ -728,11 +728,18 @@ function createCampaignSelect(deps) {
     const sel = await c.selections.findOne({ _id: found.rid });
     const salt = (sel && sel.keySalt) || await ensureSalt(c, found.link);
     const choices = sel && isObj(sel.choices) ? sel.choices : {};
-    /* the slot a creator holds: only while the list is sent and the brand accepted them */
+    /* the slot a creator holds: active only while the list is sent and the brand accepted them.
+       Otherwise a stored time is still reported as HELD (staff view only) with the reason, so the
+       Team page can show it greyed instead of nothing. Nothing about this reaches creators or brands. */
     const live = !!sel && sel.state !== "open";
     const slotOf = (k) => {
-      if (!live || choices[k] !== "accept") return null;
-      const slot = isObj(sel.schedule) && validSlot(sel.schedule[k]) ? sel.schedule[k] : "";
+      const stored = sel && isObj(sel.schedule) && validSlot(sel.schedule[k]) ? sel.schedule[k] : "";
+      if (!live || choices[k] !== "accept") {
+        if (!stored) return null;
+        const hm = metaOf(sel, k);
+        return { slot: "", held: stored, heldState: !live ? "reopened" : "not_accepted", by: hm ? hm.by : "", at: hm ? hm.at : null, changes: [] };
+      }
+      const slot = stored;
       const changes = changesOf(sel, k).map(staffChange);
       if (!slot && !changes.length) return null;
       const meta = slot ? metaOf(sel, k) : null;
