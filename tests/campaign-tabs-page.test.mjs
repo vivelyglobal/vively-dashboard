@@ -95,16 +95,16 @@ test('CHOICES: picking sends one small POST to this link\'s selection address fo
   const posts = [];
   const r = await page({ selReply: (url, init) => { posts.push({ url, body: JSON.parse(init.body), init }); return { status: 200, json: { ok: true, version: 1, state: 'open', counts: { accept: 0, optional: 1, reject: 0, none: 2 } } }; } });
   run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'AAAAAAAAAAAAAAAA', choice: 'optional' }, getAttribute: () => null } : null) } })");
-  await wait();
+  await wait(250);
   assert.equal(posts.length, 1);
-  assert.equal(posts[0].url, '/api/client/' + TOKEN + '/selection?tab=' + T1);
+  assert.equal(posts[0].url, '/api/client/' + TOKEN + '/selection/bulk?tab=' + T1);
   assert.deepEqual(posts[0].body, { version: 0, changes: [{ key: K1, choice: 'optional' }] });
   assert.equal(posts[0].init.method, 'POST'); assert.equal(posts[0].init.credentials, 'omit'); assert.equal(posts[0].init.headers['Content-Type'], 'application/json');
   assert.ok(r.out().includes('Optional (backup) <span class="cnt">1</span>'));
   /* a bad key or choice from a hostile event sends nothing */
   run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'short', choice: 'optional' }, getAttribute: () => null } : null) } })");
   run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'BBBBBBBBBBBBBBBB', choice: 'confirmed' }, getAttribute: () => null } : null) } })");
-  await wait();
+  await wait(250);
   assert.equal(posts.length, 1);
 });
 
@@ -113,7 +113,7 @@ test('CHOICES: a stale version (409) reloads the list and says so; a locked list
     const r = await page({ selReply: () => ({ status, json: { error: 'x' } }) });
     const before = r.fetches.filter((f) => /selection/.test(f.url) && (!f.init.method || f.init.method === 'GET')).length;
     run(r, "onPanelClick({ target: { closest: (s) => (s === '[data-pick]' ? { dataset: { pick: 'AAAAAAAAAAAAAAAA', choice: 'accept' }, getAttribute: () => null } : null) } })");
-    await wait();
+    await wait(300);
     assert.match(r.out(), text, String(status));
     const after = r.fetches.filter((f) => /selection/.test(f.url) && (!f.init.method || f.init.method === 'GET')).length;
     if (status === 409 || status === 423) assert.equal(after, before + 1, 'the list was fetched again'); else assert.equal(after, before);

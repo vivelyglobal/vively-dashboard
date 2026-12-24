@@ -754,7 +754,7 @@ test('brand schedules only accepted creators after sending and staff see the vis
     const r=await h.st('/api/campaign-dash/'+CAMP+'/summary');
     assert.equal(r.json.selection.decisions.find(d=>d.choice==='accept').slot,slot);
     const cards=await h.st('/api/campaign-dash/cards/accepted');
-    assert.deepEqual(cards.json.items,[{id:CAMP,handles:[list.applicants[0].handle]}]);
+    assert.deepEqual(cards.json.items,[{id:CAMP,handles:[list.applicants[0].handle],overPick:null}]);
   }finally{h.close();}
 });
 

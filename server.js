@@ -714,6 +714,16 @@ app.use("/api/partner/:token/comment", (req, res, next) => {
 /* The brand's selection writes are unauthenticated (the link is the key), so their bodies are
    capped at 4 KB by their own parser, registered BEFORE the global 10 MB one (same pattern as
    the partner comment above). */
+/* The bulk route carries up to one list of creators (500 keys, about 25 KB), so it gets its own larger cap, still small
+   and still before the global parser. Registered first: a body it has read is not read again by the 4 KB parser below. */
+const selectionBulkParser = express.json({ limit: "32kb" });
+app.use("/api/client/:token/selection/bulk", (req, res, next) => {
+  selectionBulkParser(req, res, (err) => {
+    if (!err) return next();
+    const tooBig = err.type === "entity.too.large" || err.status === 413;
+    res.status(tooBig ? 413 : 400).json({ error: tooBig ? "That request is too large." : "That request could not be read." });
+  });
+});
 const selectionParser = express.json({ limit: "4kb" });
 app.use("/api/client/:token/selection", (req, res, next) => {
   selectionParser(req, res, (err) => {
