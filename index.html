@@ -4203,6 +4203,8 @@ function visitsByDay(campaignId, deliveries=false) {
   return map;
 }
 let brandVisits = [], brandVisitsAt = 0, brandVisitsLoading = false;
+/* per campaign: creators the brand accepted and how many have a visit time (counts only), and whether the read worked */
+let brandTotals = [], brandTotalsState = 'loading';
 const CHANGE_LABEL = { requested: 'Change requested', accepted: 'Change confirmed', declined: 'Change declined by brand', countered: 'Brand chose another time', withdrawn: 'Change withdrawn' };
 /* at most once a minute; a failed or refused fetch leaves the Notion bookings showing, as before */
 function loadBrandVisits() {
@@ -4210,8 +4212,11 @@ function loadBrandVisits() {
   brandVisitsLoading = true; brandVisitsAt = Date.now();
   fetch('/api/campaign-dash/visits/brand-set', { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((j) => { if (j && j.ok && Array.isArray(j.items)) { brandVisits = j.items; render(); } })
-    .catch(() => {})
+    .then((j) => {
+      if (j && j.ok && Array.isArray(j.items)) { brandVisits = j.items; brandTotals = j.totals || []; brandTotalsState = 'ok'; render(); }
+      else { brandTotalsState = 'error'; render(); }
+    })
+    .catch(() => { brandTotalsState = 'error'; })
     .finally(() => { brandVisitsLoading = false; });
 }
 /* the small marks beside a calendar entry */
@@ -4557,6 +4562,7 @@ function renderCampaign(view, id, tab) {
       <div class="sp"></div>
       ${s.viralCount ? `<span class="pill green">${s.viralCount} viral</span>` : ''}
       <select id="cpStatus" style="width:145px" aria-label="Campaign stage">${campaignUI.options(cp)}</select>
+      ${tab === 'booking' ? '' : `<a class="btn sm no-print" id="cpSchedule" href="#/campaigns/${esc(cp.id)}/booking">Visit schedule</a>`}
       <button class="btn sm no-print" id="cpEdit">Edit</button>
       <button class="icon-btn no-print" id="cpDelete" title="Delete this campaign" aria-label="Delete this campaign">&#128465;</button>
     </div>
@@ -18568,24 +18574,24 @@ function bookingBoard(mount, cp) {
       <button class="btn xs" id="bkPause">${sc.status === 'paused' ? 'Reopen' : 'Pause'}</button>
     </div>
 
-    ${BOOKING.slots.length ? bookingShareCard(cp) : ''}
-
-    ${bookingAvailabilityCard(cp)}
-
-    <div class="grid g4" style="margin-bottom:16px">
-      ${statCard('Booked', taken, { foot: `${seats - taken} seat${seats - taken === 1 ? '' : 's'} left` })}
-      ${statCard('Slots', BOOKING.slots.length, { foot: `${dates.length} date${dates.length === 1 ? '' : 's'}` })}
-      ${statCard('Links to send', invitableParticipants(cp).filter((p) => sendState(p).key === 'tosend').length,
-        { foot: toInvite.length ? `${toInvite.length} still need a link` : 'not sent to anyone yet' })}
-      ${statCard('Needs matching', unmatched.length, { foot: unmatched.length ? 'booked, not on the roster' : 'all matched' })}
-    </div>
-
     <div class="card" style="margin-bottom:14px">
       <div class="card-head"><h3>Visit schedule · synced from brand portal</h3><span class="pill blue">Auto-sync</span></div>
       <p class="card-sub">Brand-confirmed creators sync here automatically. Admin edits are written back to the brand portal and take precedence.</p>
       ${brandAccepted.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Creator</th><th>Visit · KST</th><th>Admin notes / reason</th><th></th></tr></thead><tbody>
         ${brandAccepted.map(a => { const h=String(a.handle||'').replace(/^@/,'').trim(), key=h.toLowerCase(); const v=brandVisits.find(x=>String(x.handle||'').replace(/^@/,'').trim().toLowerCase()===key); const slot=v?String(v.visitDate||'')+'T'+String(v.visitTime||''):''; const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===key); const name=p?.fullName||byCreator[p?.creatorId]?.name||''; return `<tr data-portal-row="${esc(h)}" data-current="${esc(slot)}"><td>${/^[A-Za-z0-9_.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`:esc(h||'—')}${name?`<small style="display:block;color:var(--text-3)">${esc(name)}</small>`:''}</td><td><input type="datetime-local" data-portal-slot value="${esc(slot)}" style="min-width:190px;padding:6px 8px"/></td><td><input type="text" data-portal-reason placeholder="Required to reschedule or cancel" style="min-width:210px;padding:6px 8px"/></td><td style="white-space:nowrap"><button class="btn xs primary" data-portal-save>Save</button>${slot?` <button class="btn xs" data-portal-cancel>Cancel visit</button>`:''}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<p class="card-sub" style="margin-top:10px">No brand-accepted creators yet.</p>'}
+    </div>
+
+    ${BOOKING.slots.length ? bookingShareCard(cp) : ''}
+
+    ${bookingAvailabilityCard(cp)}
+
+    <div class="grid g4" style="margin-bottom:16px">
+      ${statCard('Booked on the link', taken, { foot: `${seats - taken} seat${seats - taken === 1 ? '' : 's'} left` })}
+      ${statCard('Slots', BOOKING.slots.length, { foot: `${dates.length} date${dates.length === 1 ? '' : 's'}` })}
+      ${statCard('Links to send', invitableParticipants(cp).filter((p) => sendState(p).key === 'tosend').length,
+        { foot: toInvite.length ? `${toInvite.length} still need a link` : 'not sent to anyone yet' })}
+      ${statCard('Needs matching', unmatched.length, { foot: unmatched.length ? 'booked, not on the roster' : 'all matched' })}
     </div>
 
     ${unmatched.length ? `<div class="card" style="margin-bottom:14px">
@@ -20187,6 +20193,30 @@ async function deskPollOnce() {
   } catch (e) { /* offline: the freshness line already says when it was read */ }
 }
 
+/* Visits by campaign, from the REAL schedule: the creators the brand accepted and the visit time each has. The rest of the
+   Desk counts bookings made on a booking link, which is a different thing and is often empty. */
+function deskTotalsHtml() {
+  loadBrandVisits();
+  const head = '<div class="card-head"><h3>Visits by campaign</h3><span class="card-sub" style="margin-left:8px">from the brand list: accepted creators and the visit time each has</span></div>';
+  if (brandTotalsState === 'error' && !brandTotals.length)
+    return '<div class="card" style="margin:0 0 14px">' + head + '<p class="card-sub" style="margin-top:8px">Could not read the brand lists. <button class="btn xs" id="dkTotalsRetry">Try again</button></p></div>';
+  if (brandTotalsState === 'loading' && !brandTotals.length)
+    return '<div class="card" style="margin:0 0 14px">' + head + '<p class="card-sub" style="margin-top:8px">Reading the brand lists…</p></div>';
+  const rows = brandTotals.map((t) => ({ t, cp: byCampaign[t.id] })).filter((x) => x.cp);
+  if (!rows.length)
+    return '<div class="card" style="margin:0 0 14px">' + head + '<p class="card-sub" style="margin-top:8px">No brand has sent a creator list yet, so there are no visit times to count.</p></div>';
+  const linkCount = (cid) => { const sc = deskSchedules().find((x) => x.campaignId === cid); return sc ? deskBookings().filter((b) => b.scheduleId === sc._id).length : null; };
+  return '<div class="card" style="margin:0 0 14px">' + head + '<div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Campaign</th><th>Visit times set</th><th>Still need a time</th><th>Booked on a link</th><th></th></tr></thead><tbody>' +
+    rows.map(({ t, cp }) => {
+      const need = Math.max(0, t.accepted - t.scheduled), pctDone = t.accepted ? Math.round(t.scheduled * 100 / t.accepted) : 0, onLink = linkCount(cp.id);
+      return '<tr><td>' + esc(cp.brand || cp.name || '') + (cp.name && cp.name !== cp.brand ? ' <span class="card-sub">' + esc(cp.name) + '</span>' : '') + '</td>' +
+        '<td class="tnum"><strong>' + t.scheduled + '</strong> of ' + t.accepted + ' accepted<div class="bar" style="margin-top:4px;max-width:160px"><i style="width:' + pctDone + '%"></i></div></td>' +
+        '<td class="tnum">' + (t.accepted ? (need ? '<span class="pill amber">' + need + '</span>' : '<span class="pill green">none</span>') : '–') + '</td>' +
+        '<td class="tnum">' + (onLink === null ? '<span class="card-sub">no booking link</span>' : onLink) + '</td>' +
+        '<td style="text-align:right"><a class="btn xs" href="#/campaigns/' + esc(cp.id) + '/booking">Open schedule</a></td></tr>';
+    }).join('') + '</tbody></table></div></div>';
+}
+
 function deskStartPoll() {
   if (DESK.poll) return;
   DESK.poll = setInterval(() => {
@@ -20449,7 +20479,8 @@ function renderDesk(view, item) {
         : 'Visit campaigns appear here once booking is set up on them.', { actions: false, icon: '◷' })
       + (visits.length ? `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px">
         ${visits.map((c) => `<a class="btn sm" href="#/campaigns/${esc(c.id)}/booking">Set up ${esc(c.brand)}</a>`).join('')}
-      </div>` : '');
+      </div>` : '') + deskTotalsHtml();
+    wireDeskTotals();
     return;
   }
 
@@ -20486,6 +20517,9 @@ function renderDesk(view, item) {
         <div class="big ${doubles ? 'warn' : ''}">${doubles}</div>
         <div class="cap">booked twice in one day</div></div>
     </div>
+
+    <p class="card-sub" style="margin:-2px 0 10px">The numbers above and the grid below count bookings made on booking links. Visit times the brand or the team set on the brand list are counted here:</p>
+    ${deskTotalsHtml()}
 
     <div class="card-head" style="margin-bottom:8px">
       <button class="btn sm" id="dkPrev">←</button>
@@ -20571,7 +20605,7 @@ function deskGridHtml(day) {
     const cap = Math.max(0, Math.floor(Number(sc.maxPerDay) || 0));
     return `<div class="dk-head"><div class="v">${esc(v.name)}</div>
       <div class="m">${shut ? (sc.status !== 'open' ? sc.status : 'closed today')
-        : `${mine.length} team${mine.length === 1 ? '' : 's'}${cap ? ' of ' + cap : ''}`}</div>
+        : `${mine.length} booked on the link${cap ? ' · limit ' + cap + ' a day' : ''}`}</div>
       <button class="btn xs" style="margin-top:6px" data-dkaddtime="${esc(sc._id)}">+ time</button></div>`;
   }).join('');
 
@@ -20649,7 +20683,13 @@ function deskPeopleHtml() {
 
 /* ---- making the change ---- */
 
+function wireDeskTotals() {
+  const b = document.getElementById('dkTotalsRetry');
+  if (b) b.addEventListener('click', () => { brandVisitsAt = 0; brandTotalsState = 'loading'; render(); });
+}
+
 function wireDesk(day) {
+  wireDeskTotals();
   const hop = (n) => {
     const next = deskAdd(DESK.day, n);
     /* stepping past the edge of the window slides the window itself,

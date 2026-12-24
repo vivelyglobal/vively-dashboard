@@ -425,9 +425,9 @@ function createCampaignDash(deps) {
       try {
         const doc = await readWorkspace();
         const ids = new Set(doc.db.campaigns.map(cp => cp.id));
-        const items = select && await select.visitsOverview(ids);
-        if (!items) return res.status(503).json({ error: "Brand visit times unavailable." });
-        return res.json({ ok: true, items });
+        const scan = select && await select.visitsScan(ids);
+        if (!scan) return res.status(503).json({ error: "Brand visit times unavailable." });
+        return res.json({ ok: true, items: scan.items, totals: scan.totals });
       } catch (err) {
         return res.status(502).json({ error: "Unable to load brand visit times." });
       }
