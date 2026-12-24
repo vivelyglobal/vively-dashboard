@@ -460,7 +460,8 @@ function createCampaignDash(deps) {
         const reason = String(body.reason || "").slice(0, 300);
         if (!handle || (slot && !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(slot)))
           return res.status(400).json({ error: "A creator and valid visit time are required." });
-        const out = await select.adminSchedule(id, handle, slot, reason, actorOf(req));
+        /* expect: the time the page believed was stored ("" for none); absent from an older page */
+        const out = await select.adminSchedule(id, handle, slot, reason, actorOf(req), body.expect);
         return res.status(out.status).json(out.json);
       } catch (err) {
         log.error("POST /api/campaign-dash visit schedule failed:", err && err.message);

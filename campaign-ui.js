@@ -1,6 +1,25 @@
 /* Staff dashboard. Brand decisions are a read-only overlay on the staff roster. */
 const campaignUI = (() => {
   const snapshots = new Map(), listings = new Map(), cards = new Map();
+  /* A /summary answer that left before a save and arrives after it is older than what the person just saved:
+     taking it put the old time back on the screen. Every local save bumps a counter per campaign; a read remembers
+     the counter when it starts and is dropped if the counter has moved. */
+  const saveSeq = new Map();
+  const beginRead = id => saveSeq.get(id) || 0;
+  function noteSaved(id, handle, slot) {
+    saveSeq.set(id, beginRead(id) + 1);
+    const snap = snapshots.get(id);
+    if (!snap) return;
+    const key = normHandle(handle), same = x => normHandle(x.handle) === key;
+    ((snap.selection && snap.selection.decisions) || []).filter(same).forEach(d => { if (slot) { d.slot = slot; d.slotBy = 'staff'; } else { d.slot = ''; delete d.slotBy; } });
+    snap.booked = (snap.booked || []).filter(x => !same(x));
+    if (slot) snap.booked.push({ handle: String(handle).replace(/^@/, ''), visitDate: slot.slice(0, 10), visitTime: slot.slice(11, 16) });
+  }
+  function acceptSummary(id, data, startedSeq) {
+    if (beginRead(id) !== startedSeq) return false;
+    snapshots.set(id, data);
+    return true;
+  }
   const stages = {outreach:'Recruiting', production:'On-going', live:'Reporting', wrapped:'Closed'};
   const linked = cp => !!cp.websiteCampaignId || cp.source === 'website';
   const kst = () => new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -725,10 +744,10 @@ const campaignUI = (() => {
         if(cp.websiteCampaignId)api('/api/website/campaign?id='+encodeURIComponent(cp.websiteCampaignId)).then(data=>{extra.fields=data.data.fields;if(mount.isConnected)update();}).catch(()=>{});
       }
     }
-    if(tab==='booking')api(base(cp)+'/summary').then(data=>{
+    if(tab==='booking'){const started=beginRead(cp.id);api(base(cp)+'/summary').then(data=>{
       if(!mount.isConnected)return;
-      cards.delete(cp.id);snapshots.set(cp.id,data);update();
-    }).catch(()=>{});
+      if(acceptSummary(cp.id,data,started)){cards.delete(cp.id);update();}
+    }).catch(()=>{});}
     if(tab==='booking'&&cp.websiteCampaignId){
       const loadVisitInfo=()=>api('/api/website/campaign?id='+encodeURIComponent(cp.websiteCampaignId)).then(data=>{
         const next=data.data?.fields||{};
@@ -743,10 +762,11 @@ const campaignUI = (() => {
       if(!mount.isConnected)return;
       if(!document.hidden){
         try{
+          const started=beginRead(cp.id);
           const data=await api(base(cp)+'/summary');
           if(!mount.isConnected)return;
           const next=JSON.stringify({selection:data.selection,booked:data.booked});
-          if(next!==last){last=next;cards.delete(cp.id);snapshots.set(cp.id,data);update();}
+          if(next!==last&&acceptSummary(cp.id,data,started)){last=next;cards.delete(cp.id);update();}
         }catch{if(mount.isConnected && snapshots.delete(cp.id)){last='';update();}}
       }
       if(mount.isConnected)setTimeout(refresh,30000);
@@ -754,5 +774,5 @@ const campaignUI = (() => {
     if(linked(cp))loadListings().then(()=>{if(mount.isConnected)update();}).catch(()=>{});
     refresh();
   }
-  return {messageText,applicants,people,grid,linked,options,setStage,stage,content,report,attach,accepted,pending,isAccepted,totals,loadListings,home,openReminder};
+  return {messageText,applicants,people,grid,linked,options,setStage,stage,content,report,attach,accepted,pending,isAccepted,totals,loadListings,home,openReminder,beginRead,noteSaved,acceptSummary};
 })();
