@@ -352,6 +352,7 @@ function createCampaignSelect(deps) {
       return res.status(409).json({ error: "This list changed in another window. Reload the page.", version: sel.version, state: sel.state });
     }
     const built = await build(sel, snap, ctx);
+    if (built.noop) return res.json({ ok: true, version: sel.version, state: sel.state, skipped: built.skipped || [], counts: pick(countChoices(snap.items, sel.choices), BRAND_COUNT_FIELDS) });
     if (built.error) return res.status(400).json(Object.assign({ error: built.error }, built.extra || {}));
     const base = { linkId: link._id, campaignId: ctx.member.campaignId, by: "brand", action, fromVersion: sel.version, ipHash: ipHash(req) };
     if (!await event(c, Object.assign(base, built.eventExtra || {}, { outcome: "attempt" }))) {
@@ -366,7 +367,7 @@ function createCampaignSelect(deps) {
       return res.status(409).json({ error: "This list changed in another window. Reload the page.", version: now2 ? now2.version : sel.version, state: now2 ? now2.state : sel.state });
     }
     const after = Object.assign({}, sel, built.set, { version: sel.version + 1 });
-    return res.json({ ok: true, version: after.version, state: after.state || sel.state, counts: pick(countChoices(snap.items, after.choices), BRAND_COUNT_FIELDS) });
+    return res.json(Object.assign({ ok: true, version: after.version, state: after.state || sel.state, counts: pick(countChoices(snap.items, after.choices), BRAND_COUNT_FIELDS) }, built.reply || {}));
   }
 
   function mountBrand(app) {
@@ -482,10 +483,14 @@ function createCampaignSelect(deps) {
       if (!p.ok) return res.status(400).json({ error: p.error });
       return brandWrite(req, res, "bulk", p, (sel, snap) => {
         const keys = new Set((snap.items || []).map((a) => a.key));
-        if (p.changes.some((x) => !keys.has(x.key))) return { error: "That creator is not on this list." };
+        /* a key that is no longer on the list (staff rejected or removed the creator since the page loaded) is SKIPPED,
+           not fatal: the rest is applied and the page is told which keys were left out */
+        const apply = p.changes.filter((x) => keys.has(x.key)), skipped = p.changes.filter((x) => !keys.has(x.key)).map((x) => x.key);
         const choices = Object.assign({}, isObj(sel.choices) ? sel.choices : {});
-        p.changes.forEach((x) => { if (x.choice === "none") delete choices[x.key]; else choices[x.key] = x.choice; });
-        return { set: { choices }, eventExtra: { changes: p.changes, n: p.changes.length } };
+        const before = apply.map((x) => ({ key: x.key, choice: choiceFor({ key: x.key }, sel.choices) }));
+        apply.forEach((x) => { if (x.choice === "none") delete choices[x.key]; else choices[x.key] = x.choice; });
+        if (!apply.length) return { noop: true, skipped };
+        return { set: { choices }, reply: { skipped }, eventExtra: { changes: apply, before, n: apply.length, skipped: skipped.length } };
       });
     }));
 

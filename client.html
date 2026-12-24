@@ -308,12 +308,11 @@ td .link{min-height:28px}
 @media (max-width:479px){.who-cell .t{max-width:110px}}
 .long{max-width:220px}
 .pickset{display:inline-flex;border:1px solid var(--edge-soft);border-radius:4px;overflow:hidden;vertical-align:middle}
-.pickset button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:76px;min-height:28px;padding:0 8px;border:0;border-left:1px solid var(--edge-soft);background:var(--surface);color:var(--text-2);font-size:12px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out,transform .12s ease-out}
+.pickset button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:88px;min-height:28px;padding:0 8px;border:0;border-left:1px solid var(--edge-soft);background:var(--surface);color:var(--text-2);font-size:12px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out,transform .12s ease-out}
 .pickset button:active{transform:scale(.96)}
 .pickset button:first-child{border-left:0}.pickset button:hover{background:var(--surface-2)}
 .pickset button:focus-visible{outline-offset:-3px}
 .pickset button svg{width:12px;height:12px}
-.pickset button[aria-pressed=true]{font-weight:600}
 .pickset button[data-choice=accept][aria-pressed=true]{background:var(--green-bg);color:var(--green)}
 .pickset button[data-choice=optional][aria-pressed=true]{background:var(--yellow-bg);color:var(--yellow)}
 .pickset button[data-choice=reject][aria-pressed=true]{background:var(--red-bg);color:var(--red)}
@@ -322,8 +321,10 @@ td .link{min-height:28px}
 .savestate{margin-left:12px;font-size:13px;color:var(--text-3)}
 @media (max-width:639px){.savestate{display:block;margin:0;min-height:20px;line-height:20px}}
 .bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;font-size:13px;color:var(--text-2);font-variant-numeric:tabular-nums}
-.bulk .pickset button{min-width:84px;min-height:32px;font-size:13px}
-.bulk .pickset button[aria-disabled=true]{opacity:.6;cursor:default}
+.bulkset{display:inline-flex;gap:8px}
+.bulkset button{min-height:32px;padding:0 12px;border:1px solid var(--edge-soft);border-radius:4px;background:var(--surface);color:var(--text-2);font-size:13px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out,transform .12s ease-out}
+.bulkset button:hover{background:var(--surface-2)}.bulkset button:active{transform:scale(.96)}
+.bulkset button[aria-disabled=true]{opacity:.6;cursor:default}
 .undo{display:inline-flex;align-items:center;gap:8px;color:var(--text-3)}
 .undo .btn{min-height:32px;padding:0 8px}
 .cnt{font-variant-numeric:tabular-nums}
@@ -335,13 +336,13 @@ td .link{min-height:28px}
 @media (pointer:coarse),(max-width:639px){
  .btn,.input,.creator-db .btn,.creator-db .link,.creator-sort{min-height:40px}
  .pickset button,.seg .btn{min-height:44px;min-width:44px}.ib{width:40px;height:40px}
- .bulk .pickset button,.undo .btn{min-height:44px}
+ .bulkset button,.undo .btn{min-height:44px;min-width:44px}
  thead th{height:40px}
  td .link{min-height:40px}
  .check-hit{min-width:40px;min-height:40px}}
 /* phones: each creator row is a card, nothing scrolls sideways */
 @media (max-width:639px){
- .seg.filters{flex-wrap:wrap;overflow:visible}
+ .seg.filters{flex-wrap:nowrap;overflow-x:auto}
  .hint{display:none}
  .cards{max-height:none;overflow:visible}
  .cards table{display:block;min-width:0;width:100%;white-space:normal}
@@ -356,7 +357,7 @@ td .link{min-height:28px}
  .cards tbody td.nil,.cards tbody tr:not(.open)>td.more{display:none}
  .cards .t,.cards .long{max-width:100%}
  .cards .row{flex-wrap:wrap}
- .cards .pickset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cards .pickset{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
  .cards .who-cell .link,.cards .who-cell>.t{min-width:0}
  .cards .who-cell .t{max-width:100%}
  .cards .morebtn{display:inline-flex;margin-left:auto;flex:none}
@@ -594,7 +595,9 @@ const T = {
    optHint: 'Optional (backup) keeps a creator in reserve if a place opens.',
    dec: { none: 'Choose', accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected' },
    st: { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' },
-   over: (a, n) => a + ' confirmed, ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. Vively will review and may release some.',
+   over: (a, n) => a + ' confirmed, ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. You can still change your picks. Vively may release some after you send.',
+   overSent: (a, n) => a + ' confirmed, ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. Vively will review and may release some.',
+   skipped: (n) => n + ' skipped, no longer on your list.',
    sendOver: 'You can send this as is.',
    bulk: { label: (n) => 'Set all ' + n + ' shown to', done: (n, c) => n + ' set to ' + c, undo: 'Undo', none: 'Nothing to change' },
    saving: 'Saving…', reverted: (n) => n + (n === 1 ? ' change was' : ' changes were') + ' not saved and went back to the last saved choice.',
@@ -603,7 +606,7 @@ const T = {
    agreed: 'Agreed', notAgreed: 'Not agreed', notAsked: 'Not asked',
    send: 'Send to Vively', needOne: 'Confirm at least one creator or reject all creators.',
    sendTitle: 'Send your selection to Vively?',
-   sendBody: (c) => c.accept + ' confirmed, ' + c.optional + ' optional (backup), ' + c.reject + ' rejected. The ' + c.none + ' not decided count as not chosen. After sending, the list locks; you can request a change.',
+   sendBody: (c) => c.accept + ' confirmed, ' + c.optional + ' optional (backup), ' + c.reject + ' rejected. The ' + c.none + ' not decided ' + (c.none === 1 ? 'counts' : 'count') + ' as not chosen. After sending, the list locks; you can request a change.',
    sendNow: 'Send selection', back: 'Go back',
    sent: (w) => 'Sent to Vively on ' + w + ' (Korea time). Locked while Vively reviews.', ask: 'Request a change',
    asked: 'Change requested. Vively will reopen the list for you.',
@@ -666,16 +669,18 @@ const T = {
    optHint: '예비는 자리가 생길 때를 위한 후보입니다.',
    dec: { none: '선택', accept: '확정', optional: '예비', reject: '거절' },
    st: { accept: '확정', optional: '예비', reject: '거절', none: '미정' },
-   over: (a, n) => '확정 ' + a + '명으로 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. Vively가 검토한 뒤 일부를 조정할 수 있습니다.',
-   sendOver: '이대로 보낼 수 있습니다.',
-   bulk: { label: (n) => '표시된 ' + n + '명 일괄 변경', done: (n, c) => n + '명을 ' + c + ' 처리했습니다', undo: '실행 취소', none: '바꿀 항목이 없습니다' },
-   saving: '저장 중…', reverted: (n) => n + '건의 변경을 저장하지 못해 이전 선택으로 되돌렸습니다.',
+   over: (a, n) => '확정 ' + a + '명은 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. 보내기 전에는 선택을 바꿀 수 있으며, 보낸 뒤 Vively가 검토하여 일부는 확정이 해제될 수 있습니다.',
+   overSent: (a, n) => '확정 ' + a + '명은 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. Vively가 검토한 뒤 일부는 확정이 해제될 수 있습니다.',
+   skipped: (n) => '목록에서 빠진 ' + n + '명은 건너뛰었습니다.',
+   sendOver: '이대로 보내셔도 됩니다.',
+   bulk: { label: (n) => '표시된 ' + n + '명 일괄 변경', done: (n, c) => n + '명을 ' + c + ' 처리했습니다', undo: '되돌리기', none: '변경할 크리에이터가 없습니다' },
+   saving: '저장 중…', reverted: (n) => '변경 ' + n + '건을 저장하지 못해 마지막으로 저장된 선택으로 되돌렸습니다.',
    show: '보기', all: '전체',
    cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
    agreed: '동의', notAgreed: '미동의', notAsked: '확인 안 함',
    send: 'Vively에 보내기', needOne: '한 명 이상 확정하거나 전원 거절해 주세요.',
    sendTitle: '선택 내용을 Vively에 보낼까요?',
-   sendBody: (c) => '확정 ' + c.accept + '명, 예비 ' + c.optional + '명, 거절 ' + c.reject + '명. 미정 ' + c.none + '명은 선택하지 않은 것으로 처리됩니다. 보낸 뒤에는 목록이 잠기며, Vively에 다시 열어 달라고 요청할 수 있습니다.',
+   sendBody: (c) => '확정 ' + c.accept + '명, 예비 ' + c.optional + '명, 거절 ' + c.reject + '명. 미정 ' + c.none + '명은 선택하지 않은 것으로 처리합니다. 보낸 뒤에는 목록이 잠기며, Vively에 다시 열어 달라고 요청할 수 있습니다.',
    sendNow: '선택 보내기', back: '돌아가기',
    sent: (w) => w + '(한국 시간)에 Vively에 보냈습니다. Vively가 검토하는 동안 잠겨 있습니다.', ask: '변경 요청',
    asked: '변경을 요청했습니다. Vively가 목록을 다시 열어 드립니다.',
@@ -693,7 +698,7 @@ let DATA = null, TEAMX = null, problem = '', current = 'overview', view = 0;
 /* brand door only: the creators who applied, the brand's own choices, and the state of its list */
 let SEL = null, selFail = false, selBusy = false, selMsg = '', selFilter = 'all', sendStep = false;
 /* optimistic saving: choices change on screen at once; unsaved ones wait in PEND and go out together, one request at a time */
-let savedMap = {}, flushTimer = 0, inflight = null, selSave = '', selUndo = null, undoTimer = 0;
+let savedMap = {}, flushTimer = 0, inflight = null, selSave = '', selUndo = null;
 const PEND = new Map();
 /* brand door: one tab per campaign of the link. A locked campaign sends nothing but its name. */
 let TABS = [], TAB = '', LOCKED = false;
@@ -956,7 +961,7 @@ function sumInner(s, v) {
     : '<button type="button" class="btn' + (sendStep ? '' : ' primary') + '" id="send"' + (decided && !selBusy ? (over ? ' aria-describedby="overHint"' : '') : ' aria-disabled="true"' + (!decided ? ' aria-describedby="needHint"' : '')) + '>' + icon('send') + s.send + '</button>';
   const meter = need ? '<div class="meter' + (c.accept > need ? ' over' : '') + '" role="progressbar" aria-label="' + esc(s.picked(c.accept, need)) + '" aria-valuemin="0" aria-valuemax="' + need + '" aria-valuenow="' + Math.min(c.accept, need) + '"><i style="width:' + Math.min(100, c.accept / need * 100) + '%"></i></div>' : '';
   return '<p class="sumtx"><b>' + s.picked(c.accept, need) + '</b><span class="savestate" id="saveState" role="status">' + esc(saveText()) + '</span></p>' + action + meter +
-    (over ? '<p class="warnline soft" id="overHint">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
+    (over ? '<p class="warnline soft" id="overHint">' + icon('warn') + '<span>' + (locked ? s.overSent : s.over)(c.accept, need) + '</span></p>' : '') +
     (!locked && !decided ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
     '<p class="muted" id="selMsg" role="status" style="flex-basis:100%"' + (selMsg ? '' : ' hidden') + '>' + esc(selMsg) + '</p>';
 }
@@ -965,7 +970,7 @@ const undoInner = (s) => (selUndo ? '<span class="undo" role="status"><span>' + 
 function bulkHtml(s, v) {
   const off = selBusy || !v.shown.length;
   return '<div class="bulk" id="bulk"><span id="bulkLabel">' + s.bulk.label('<span id="bulkN">' + v.shown.length + '</span>') + '</span>' +
-    '<span class="pickset" role="group" aria-labelledby="bulkLabel">' + CHOICE_KEYS.map((d) => '<button type="button" data-bulk="' + d + '"' + (off ? ' aria-disabled="true"' : '') + '>' + s.btn[d] + '</button>').join('') + '</span>' +
+    '<span class="bulkset" role="group" aria-labelledby="bulkLabel">' + CHOICE_KEYS.map((d) => '<button type="button" data-bulk="' + d + '"' + (off ? ' aria-disabled="true"' : '') + '>' + s.btn[d] + '</button>').join('') + '</span>' +
     '<span id="undoBox">' + undoInner(s) + '</span></div>';
 }
 
@@ -1086,28 +1091,36 @@ function runFlush() {
   if (!inflight) inflight = flushLoop().finally(() => { inflight = null; });
   return inflight;
 }
+let skippedN = 0;
 async function flushLoop() {
   while (PEND.size && SEL && SEL.state === 'open') {
     const batch = [...PEND].map(([key, choice]) => ({ key, choice })); PEND.clear();
     const r = await selWrite('/bulk', { version: SEL.version, changes: batch });
-    if (r.status === 200 && r.json.ok) { SEL.version = Math.floor(whole(r.json.version)); batch.forEach((c) => { savedMap[c.key] = c.choice; }); continue; }
+    if (r.status === 200 && r.json.ok) {
+      SEL.version = Math.floor(whole(r.json.version));
+      const gone = new Set(Array.isArray(r.json.skipped) ? r.json.skipped.map(String) : []);
+      batch.forEach((c) => { if (!gone.has(c.key)) savedMap[c.key] = c.choice; });
+      if (gone.size) { skippedN += gone.size; SEL.applicants = (SEL.applicants || []).filter((a) => !gone.has(String(a.key))); gone.forEach((k) => { delete savedMap[k]; PEND.delete(k); }); selUndo = null; }
+      continue;
+    }
     await rollBack(batch, r);
     return false;
   }
   setSave('saved'); const el = $('live'); if (el) el.textContent = tt().sel.saved;
+  if (skippedN) { selMsg = tt().sel.skipped(skippedN); skippedN = 0; render(); if (el) el.textContent = selMsg; }
   return true;
 }
 /* a save failed: every choice not yet saved goes back to the last saved one, and the page says so */
 async function rollBack(batch, r) {
   const s = tt().sel, keys = new Set(batch.map((c) => c.key));
   PEND.forEach((_, k) => keys.add(k)); PEND.clear();
-  selUndo = null; clearTimeout(undoTimer);
+  selUndo = null;
   if (r.status === 423 || r.status === 409) await selFailed(r);
   else {
     (SEL.applicants || []).forEach((a) => { if (keys.has(a.key) && savedMap[a.key] !== undefined) a.choice = savedMap[a.key]; });
     selMsg = r.status === 429 ? s.busy : s.fail;
   }
-  selMsg += ' ' + s.reverted(keys.size);
+  selMsg = s.reverted(keys.size) + ' ' + selMsg;
   selSave = ''; render(); $('live').textContent = selMsg;
 }
 /* wait until everything chosen so far is saved (before Send, before switching campaign tab) */
@@ -1121,28 +1134,26 @@ async function flushAll() {
 function doPick(key, choice) {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
   if (!/^[A-Za-z0-9_-]{16}$/.test(String(key)) || ['none'].concat(CHOICE_KEYS).indexOf(choice) < 0) return;
-  selUndo = null; clearTimeout(undoTimer);
+  selUndo = null;
   if (setChoices([{ key, choice }])) queueSave(false);
 }
 function doBulk(choice) {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open' || CHOICE_KEYS.indexOf(choice) < 0) return;
   const s = tt().sel, move = selView().shown.filter((a) => a.choice !== choice);
   if (!move.length) { $('live').textContent = s.bulk.none; return; }
-  clearTimeout(undoTimer);
   selUndo = { n: move.length, choice, prev: move.map((a) => ({ key: a.key, choice: a.choice })) };
-  undoTimer = setTimeout(() => { selUndo = null; paintUndo(); }, 10000);
   if (setChoices(move.map((a) => ({ key: a.key, choice })))) { queueSave(true); $('live').textContent = s.bulk.done(selUndo.n, s.btn[choice]); }
 }
 function doUndo() {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open' || !selUndo) return;
-  const prev = selUndo.prev; selUndo = null; clearTimeout(undoTimer);
+  const prev = selUndo.prev; selUndo = null;
   paintUndo();
   if (setChoices(prev)) queueSave(true);
   const f = document.querySelector('[data-bulk="accept"]'); if (f) f.focus({ preventScroll: true });
 }
 async function doSend() {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
-  selBusy = true; selMsg = ''; redo('#sendNow');
+  selBusy = true; selMsg = ''; selUndo = null; redo('#sendNow');
   const saved = await flushAll();
   if (!saved) { selBusy = false; sendStep = false; redo('#send'); return; }
   const r = await selWrite('/send', { version: SEL.version });

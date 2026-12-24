@@ -46,14 +46,33 @@ test('BULK ROUTE: bad bodies are refused (shape, size cap, duplicates, unknown c
       { version: 0, changes: many(501) }
     ]) assert.equal((await bulk(h, token, body)).status, 400, JSON.stringify(body).slice(0, 80));
     const off = await bulk(h, token, { version: 0, changes: [{ key: keyN(1), choice: 'accept' }] });
-    assert.equal(off.status, 400); assert.match(off.json.error, /not on this list/);
+    assert.equal(off.status, 200, 'a key that is not on the list is skipped, not fatal'); assert.deepEqual(off.json.skipped, [keyN(1)]); assert.equal(off.json.version, 0, 'nothing applied: no write');
     /* 500 keys fit in the body cap of this route (the 4 KB cap of the other routes would refuse them) */
     const big = await bulk(h, token, { version: 0, changes: many(500) });
-    assert.equal(big.status, 400, 'size is fine, keys are foreign');
-    assert.notEqual(big.status, 413);
+    assert.equal(big.status, 200, 'size is fine (about 24 KB), keys are foreign so all are skipped');
+    assert.equal(big.json.skipped.length, 500);
     assert.equal((await h.call('/api/client/' + token + '/selection/bulk', { method: 'POST', raw: '{"version":0', headers: { 'content-type': 'application/json' } })).status, 400);
     assert.equal((await h.call('/api/client/' + token + '/selection/bulk', { method: 'POST', raw: 'x', ctype: 'text/plain' })).status, 415);
     assert.equal((await h.call('/api/client/' + token + '/selection')).json.version, 0, 'nothing was saved');
+  } finally { h.close(); }
+});
+
+test('BULK ROUTE: a stale key (staff removed the creator) is skipped, the rest is applied and audited with before-values; Undo with a stale key also works', async () => {
+  const h = await harness();
+  try {
+    const { token, list } = await h.ready();
+    const [a, b] = list.applicants.map((x) => x.key);
+    assert.equal((await bulk(h, token, { version: 0, changes: [{ key: a, choice: 'accept' }] })).status, 200);
+    const gone = 'Z' + '0'.repeat(15);
+    const r = await bulk(h, token, { version: 1, changes: [{ key: a, choice: 'reject' }, { key: gone, choice: 'accept' }, { key: b, choice: 'optional' }] });
+    assert.equal(r.status, 200, r.text); assert.deepEqual(r.json.skipped, [gone]); assert.equal(r.json.version, 2);
+    const g = (await h.call('/api/client/' + token + '/selection')).json;
+    assert.deepEqual(g.applicants.filter((x) => x.key === a || x.key === b).map((x) => x.choice).sort(), ['optional', 'reject']);
+    const ev = [...h.m.cols.selection_events.docs.values()].filter((e) => e.action === 'bulk').pop();
+    assert.deepEqual(ev.before, [{ key: a, choice: 'accept' }, { key: b, choice: 'none' }]); assert.equal(ev.skipped, 1); assert.equal(ev.n, 2);
+    /* the page can undo with the old value of a gone key: still 200 */
+    const u = await bulk(h, token, { version: 2, changes: [{ key: a, choice: 'accept' }, { key: gone, choice: 'none' }, { key: b, choice: 'none' }] });
+    assert.equal(u.status, 200); assert.deepEqual(u.json.skipped, [gone]);
   } finally { h.close(); }
 });
 
@@ -215,7 +234,7 @@ test('RAPID CLICKS: many clicks in a row become few requests, each carries the v
 });
 
 test('ROLLBACK: a failed save puts every unsaved choice back to the last saved one and says so (clear message, English and Korean)', async () => {
-  for (const [status, text] of [[500, /did not work[\s\S]*2 changes were not saved/], [429, /Too many changes[\s\S]*2 changes were not saved/]]) {
+  for (const [status, text] of [[500, /2 changes were not saved[\s\S]*did not work/], [429, /2 changes were not saved[\s\S]*Too many changes/]]) {
     const r = await page({ selReply: () => ({ status, json: { error: 'x' } }) });
     click(r, KEYS[0], 'accept'); click(r, KEYS[1], 'reject');
     assert.match(r.out(), /Picked 1 of 2 needed/);
@@ -227,7 +246,7 @@ test('ROLLBACK: a failed save puts every unsaved choice back to the last saved o
   }
   const ko = await page({ lang: 'ko-KR', selReply: () => ({ status: 500, json: {} }) });
   click(ko, KEYS[0], 'accept'); await wait(400);
-  assert.match(ko.out(), /1건의 변경을 저장하지 못해 이전 선택으로 되돌렸습니다/);
+  assert.match(ko.out(), /변경 1건을 저장하지 못해 마지막으로 저장된 선택으로 되돌렸습니다/);
   /* after a failed save the next click saves normally */
   let n = 0; const posts = [];
   const r3 = await page({ selReply: (u, init) => { posts.push(JSON.parse(init.body)); return ++n === 1 ? { status: 500, json: {} } : { status: 200, json: { ok: true, version: 1 } }; } });
@@ -271,7 +290,7 @@ test('BULK UI: "Set all N shown to" acts on the creators in the current filter, 
   assert.equal(posts.length, 3, 'nothing to change: no request');
 });
 
-test('BULK UI: respects the active filter; the Undo goes away after about 10 seconds; a single choice clears it; locked lists have no bulk control', async () => {
+test('BULK UI: respects the active filter; the Undo stays until the next action; a single choice clears it; locked lists have no bulk control', async () => {
   const start = sel({ applicants: [ap(KEYS[0], '@s0', { choice: 'accept' }), ap(KEYS[1], '@s1'), ap(KEYS[2], '@s2'), ap(KEYS[3], '@s3')] });
   const posts = [];
   const r = await page({ selection: start, selReply: (u, init) => { posts.push(JSON.parse(init.body)); return { status: 200, json: { ok: true, version: posts.length } }; } });
@@ -282,7 +301,7 @@ test('BULK UI: respects the active filter; the Undo goes away after about 10 sec
   assert.deepEqual(posts[0].changes.map((c) => c.key).sort(), [KEYS[1], KEYS[2], KEYS[3]].sort(), 'only the shown creators; the Confirmed one is untouched');
   click(r, KEYS[0], 'optional');
   assert.ok(!/data-undo=/.test(r.out()), 'a later single choice clears the Undo');
-  assert.ok(/undoTimer = setTimeout\(\(\) => \{ selUndo = null; paintUndo\(\); \}, 10000\)/.test(fs.readFileSync(ROOT + 'client.html', 'utf8')), 'Undo lasts 10 seconds');
+  assert.ok(!/undoTimer/.test(fs.readFileSync(ROOT + 'client.html', 'utf8')), 'Undo has no timer: it stays until the next action (a choice, a filter, a tab, Send)');
   const locked = await page({ selection: sel({ state: 'sent', sentAt: '2026-12-09T05:00:00Z' }) });
   assert.ok(!/data-bulk=/.test(locked.out()));
   const ko = await page({ lang: 'ko-KR' });
@@ -306,7 +325,7 @@ test('OVER-LIMIT PAGE: amber note with the numbers, Send stays enabled, the send
   const start = sel({ headcount: 1, applicants: six.map((k, i) => ap(k, '@o' + i, { choice: 'accept' })) });
   const r = await page({ selection: start });
   let t = r.out();
-  assert.ok(t.includes('3 confirmed, 2 more than the 1 place. Vively will review and may release some.'));
+  assert.ok(t.includes('3 confirmed, 2 more than the 1 place. You can still change your picks. Vively may release some after you send.'));
   assert.ok(t.includes('class="warnline soft"'));
   assert.ok(!/cannot send/i.test(t));
   const btn = t.match(/<button type="button" class="btn primary" id="send"[^>]*>/)[0];
@@ -316,7 +335,13 @@ test('OVER-LIMIT PAGE: amber note with the numbers, Send stays enabled, the send
   assert.ok(t.includes('You can send this as is.'));
   assert.ok(!/id="sendNow" aria-disabled/.test(t));
   const ko = await page({ selection: start, lang: 'ko-KR' });
-  assert.ok(ko.out().includes('확정 3명으로 필요 인원 1명보다 2명 많습니다. Vively가 검토한 뒤 일부를 조정할 수 있습니다.'));
+  assert.ok(ko.out().includes('확정 3명은 필요 인원 1명보다 2명 많습니다. 보내기 전에는 선택을 바꿀 수 있으며, 보낸 뒤 Vively가 검토하여 일부는 확정이 해제될 수 있습니다.'));
+  /* once sent, the sentence no longer promises edits */
+  const sentOver = await page({ selection: sel({ state: 'sent', sentAt: '2026-12-09T05:00:00Z', headcount: 1, applicants: six.map((k, i) => ap(k, '@o' + i, { choice: 'accept' })) }) });
+  assert.ok(sentOver.out().includes('Vively will review and may release some.') && !sentOver.out().includes('You can still change'));
+  /* send-step grammar */
+  assert.ok(vm.runInContext("T.en.sel.sendBody({accept:1,optional:0,reject:0,none:1})", r.ctx).includes('The 1 not decided counts as'));
+  assert.ok(vm.runInContext("T.en.sel.sendBody({accept:1,optional:0,reject:0,none:3})", r.ctx).includes('The 3 not decided count as'));
   /* the old server refusal no longer has a special path in the page */
   assert.ok(!/over_headcount/.test(fs.readFileSync(ROOT + 'client.html', 'utf8')));
   /* within the places: no note */
@@ -325,6 +350,18 @@ test('OVER-LIMIT PAGE: amber note with the numbers, Send stays enabled, the send
 });
 
 /* ---------------- team: the badge ---------------- */
+test('SKIPPED PAGE: ids the server skipped leave the list, say so quietly, and are not retried', async () => {
+  const posts = [];
+  const r = await page({ selReply: (u, init) => { const b = JSON.parse(init.body); posts.push(b); return { status: 200, json: { ok: true, version: 1, skipped: [KEYS[1]] } }; } });
+  click(r, KEYS[0], 'accept'); click(r, KEYS[1], 'accept'); await wait(300);
+  assert.equal(posts.length, 1);
+  assert.match(r.out(), /1 skipped, no longer on your list\./);
+  assert.ok(!r.out().includes('data-pick="' + KEYS[1] + '"'), 'the skipped creator is gone from the list');
+  const ko = await page({ lang: 'ko-KR', selReply: () => ({ status: 200, json: { ok: true, version: 1, skipped: [KEYS[1]] } }) });
+  click(ko, KEYS[1], 'accept'); await wait(300);
+  assert.match(ko.out(), /목록에서 빠진 1명은 건너뛰었습니다/);
+});
+
 test('TEAM BADGE: the team sees "Brand over-picked: 37 of 35 (+2)" in the brand panel and on the campaign card; none when not over; link to the applicants table', () => {
   const team = fs.readFileSync(ROOT + 'campaign-team.js', 'utf8');
   assert.ok(team.includes("Brand over-picked: ' + (o.accept | 0) + ' of ' + (o.headcount | 0) + ' (+' + (o.over | 0) + ')"));

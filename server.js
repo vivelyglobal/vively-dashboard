@@ -715,9 +715,9 @@ app.use("/api/partner/:token/comment", (req, res, next) => {
 /* The brand's selection writes are unauthenticated (the link is the key), so their bodies are
    capped at 4 KB by their own parser, registered BEFORE the global 10 MB one (same pattern as
    the partner comment above). */
-/* The bulk route carries up to one list of creators (500 keys, about 25 KB), so it gets its own larger cap, still small
+/* The bulk route carries up to one list of creators (500 keys, about 25 KB), so it gets its own larger cap (28 KB; 500 keys are about 24 KB), still small
    and still before the global parser. Registered first: a body it has read is not read again by the 4 KB parser below. */
-const selectionBulkParser = express.json({ limit: "32kb" });
+const selectionBulkParser = express.json({ limit: "28kb" });
 app.use("/api/client/:token/selection/bulk", (req, res, next) => {
   selectionBulkParser(req, res, (err) => {
     if (!err) return next();

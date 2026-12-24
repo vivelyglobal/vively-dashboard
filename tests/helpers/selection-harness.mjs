@@ -139,7 +139,7 @@ export async function harness(opts) {
   });
   const server = express();
   /* the same body cap server.js puts in front of the brand's write routes */
-  const spBulk = express.json({ limit: '32kb' });
+  const spBulk = express.json({ limit: '28kb' });
   server.use('/api/client/:token/selection/bulk', (req, res, next) => spBulk(req, res, (err) => { if (!err) return next(); res.status(err.type === 'entity.too.large' ? 413 : 400).json({ error: 'x' }); }));
   const sp = express.json({ limit: '4kb' });
   server.use('/api/client/:token/selection', (req, res, next) => sp(req, res, (err) => { if (!err) return next(); res.status(err.type === 'entity.too.large' ? 413 : 400).json({ error: 'x' }); }));
