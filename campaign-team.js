@@ -389,6 +389,16 @@
       (s.primary ? '' : '<button type="button" class="btn" id="blLeave"' + (ap.busy ? ' disabled' : '') + '>Take off this link</button>') + '</div>' + linkLine(esc);
   }
 
+  /* the brand sent more Confirmed than the places: a visible badge for the team (numbers come from the server).
+     Nobody is emailed because of it. The team can reject from its own end in the applicants table below; Reject there
+     emails the creator, the same as everywhere on that table. */
+  function overPickHtml(s, esc) {
+    var o = s && s.overPick;
+    if (!o || !(o.over > 0)) return '';
+    return '<p class="note" id="overPick" style="margin-top:8px"><span class="pill" style="font-variant-numeric:tabular-nums">Brand over-picked: ' + (o.accept | 0) + ' of ' + (o.headcount | 0) + ' (+' + (o.over | 0) + ')</span> ' +
+      'Nobody has been emailed. To release some, <a class="link" href="#applicants-top" data-go-applicants="1">reject them in the applicants table</a> (Reject emails the creator).</p>';
+  }
+
   function brandPanel(ctx) {
     var esc = ctx.esc, s = ctx.data.selection;
     if (!s) return '<div class="panel2"><p class="muted">The brand link state could not be read.</p></div>';
@@ -400,6 +410,7 @@
       out += '<p><strong>' + (s.sentCount | 0) + ' sent to the brand</strong> for ' + (ctx.data.campaign.headcount | 0) + ((ctx.data.campaign.headcount | 0) === 1 ? ' place' : ' places') + '. List updated ' + when(s.snapshotAt, esc) + ' (Korea time). The brand\'s choice is a recommendation. Creators Vively has approved count as Confirmed. Sending and removing email nobody.</p>' +
         '<p style="margin-top:8px"><strong>' + (s.state === 'open' ? 'The brand has not sent its selection yet.' : s.state === 'sent' ? 'The brand sent its selection on ' + when(s.sentAt, esc) + ' (Korea time). It is locked.'
           : 'The brand asked to change its selection' + (s.changeRequestedAt ? ' on ' + when(s.changeRequestedAt, esc) : '') + '. It is locked until you reopen it.') + '</strong></p>' +
+        overPickHtml(s, esc) +
         (s.state !== 'open' ? '<div class="row"><button type="button" class="btn" id="apReopen"' + (ap.busy ? ' disabled' : '') + '>Reopen for brand</button></div>' : '');
     }
     if (ap.state === 'ready' && s.hasSnapshot) {
@@ -584,7 +595,7 @@
     if (!apTried) { apTried = true; if (ap.state === 'idle' && linked) apRestore(ctx, data.campaign.websiteCampaignId); }
     var ready = ap.state === 'ready';
     var shownMsg = ap.msg || (ready && ap.loadedAt ? 'Loaded ' + apTime(ap.loadedAt) + ' in this tab. Reload applicants for fresh data.' : '');
-    var head = '<div class="ch wrap"><div><h2>Applicants</h2><p class="muted" id="apMsg" role="status">' + esc(shownMsg || (ready ? 'Team only.' : 'Team only. Full details, read from the website on request. No names or contact details are shown to the brand.')) + '</p></div>' +
+    var head = '<div class="ch wrap" id="applicants-top"><div><h2>Applicants</h2><p class="muted" id="apMsg" role="status">' + esc(shownMsg || (ready ? 'Team only.' : 'Team only. Full details, read from the website on request. No names or contact details are shown to the brand.')) + '</p></div>' +
       '<div class="row"><button type="button" class="btn" id="apLoad"' + (!linked || ap.busy ? ' disabled' : '') + '>' + (ready ? 'Reload applicants' : 'Load applicants') + '</button>' +
       '<button type="button" class="btn" id="apRefresh"' + (!linked || ap.busy ? ' disabled' : '') + '>Check brand list statuses</button>' +
       (ready ? '<button type="button" class="btn" id="apCopy">' + ctx.icon('copy') + 'Copy table</button><button type="button" class="btn" id="apCsv">' + ctx.icon('down') + 'Download CSV</button>' : '') + '</div></div>';
@@ -648,7 +659,7 @@
     bindInvite(root, ctx);
     var on = function (id, fn) { var el = root.querySelector(id); if (el) el.addEventListener('click', fn); };
     var done = function (msg) { ap.busy = false; ap.msg = msg; ctx.rerender(); ctx.announce(msg); };
-    var all = function (sel, type, fn) { root.querySelectorAll(sel).forEach(function (el) { el.addEventListener(type, function () { fn(el); }); }); };
+    var all = function (sel, type, fn) { root.querySelectorAll(sel).forEach(function (el) { el.addEventListener(type, function (ev) { fn(el, ev); }); }); };
     /* Send to brand / Remove, for one row or for the selected rows */
     var sendList = function (ids, sent) {
       if (ap.busy || !ids.length) return;
@@ -668,6 +679,11 @@
     var wid = (ctx.data.campaign || {}).websiteCampaignId || '';
     if (wid && (wl.state === 'idle' || wl.wid !== wid)) loadListing(ctx, wid);
     var post = function (url, body) { return getJson(url, { method: 'POST', headers: JSON_HEAD, body: JSON.stringify(body) }); };
+    all('[data-go-applicants]', 'click', function (el, e) {
+      if (e && e.preventDefault) e.preventDefault();
+      var top = document.getElementById('applicants-top');
+      if (top && top.scrollIntoView) top.scrollIntoView({ block: 'start' });
+    });
     all('[data-decide]', 'click', function (el) {
       var decision = el.getAttribute('data-decide'), id = el.getAttribute('data-id'), was = el.getAttribute('data-status');
       if (ap.busy) return;

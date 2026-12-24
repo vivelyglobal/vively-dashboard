@@ -14,14 +14,14 @@
  --accent:#37352f;--accent-ink:#37352f;--on-accent:#fff;--fill:rgba(55,53,47,.06);--focus:#2383e2;
  --s2:#73726e;--s3:#b3b2ae;--s4:#dad9d5;--line2:#8f8e8a;
  --warn:#37352f;--danger:#b3261e;--tip:#37352f;--tip-ink:#fff;
- --gray-bg:#ebeae7;--gray:#4b4a46;--green-bg:#dbeddb;--green:#1c4a2c;--yellow-bg:#fbecc2;--yellow:#5c4400;--red-bg:#ffe2dd;--red:#7a1f16;--blue-bg:#d9ebf6;--blue:#14415e}
+ --amber:#b7791f;--gray-bg:#ebeae7;--gray:#4b4a46;--green-bg:#dbeddb;--green:#1c4a2c;--yellow-bg:#fbecc2;--yellow:#5c4400;--red-bg:#ffe2dd;--red:#7a1f16;--blue-bg:#d9ebf6;--blue:#14415e}
 @media (prefers-color-scheme:dark){:root{
  --bg:#191919;--surface:#191919;--surface-2:#222;--track:#2c2c2c;--hair:#2f2f2f;--edge:#767676;--edge-soft:#3a3a3a;
  --text:#e3e2df;--text-2:#bfbeba;--text-3:#9b9a97;
  --accent:#e3e2df;--accent-ink:#e3e2df;--on-accent:#191919;--fill:rgba(255,255,255,.08);--focus:#5aa7f0;
  --s2:#9b9a97;--s3:#6b6a67;--s4:#44433f;--line2:#9b9a97;
  --warn:#e3e2df;--danger:#ff9a91;--tip:#e3e2df;--tip-ink:#191919;
- --gray-bg:#33322f;--gray:#d6d5d1;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}}
+ --amber:#c9972f;--gray-bg:#33322f;--gray:#d6d5d1;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
@@ -286,6 +286,7 @@ button.month-cell:focus-visible{outline-offset:-3px}
 .sumbar{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin:12px 0;padding:8px 0;background:var(--surface);border-bottom:1px solid var(--hair);font-size:13px}
 .sumtx b{font-weight:600}
 .warnline{flex-basis:100%;display:flex;gap:8px;align-items:flex-start;color:var(--danger);font-size:13px;line-height:20px}
+.warnline.soft{color:var(--text-2)}.warnline.soft svg.i{color:var(--amber)}
 .warnline svg.i{margin-top:2px}
 .panel2{padding:4px 0 16px;font-size:13px}
 .panel2[role=group]{border-left:2px solid var(--accent);padding:4px 0 4px 12px;margin-bottom:16px}
@@ -307,30 +308,41 @@ td .link{min-height:28px}
 @media (max-width:479px){.who-cell .t{max-width:110px}}
 .long{max-width:220px}
 .pickset{display:inline-flex;border:1px solid var(--edge-soft);border-radius:4px;overflow:hidden;vertical-align:middle}
-.pickset button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:76px;min-height:28px;padding:0 8px;border:0;border-left:1px solid var(--edge-soft);background:var(--surface);color:var(--text-2);font-size:12px;cursor:pointer}
+.pickset button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:88px;min-height:28px;padding:0 8px;border:0;border-left:1px solid var(--edge-soft);background:var(--surface);color:var(--text-2);font-size:12px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out,transform .12s ease-out}
+.pickset button:active{transform:scale(.96)}
 .pickset button:first-child{border-left:0}.pickset button:hover{background:var(--surface-2)}
 .pickset button:focus-visible{outline-offset:-3px}
 .pickset button svg{width:12px;height:12px}
-.pickset button[aria-pressed=true]{font-weight:600}
 .pickset button[data-choice=accept][aria-pressed=true]{background:var(--green-bg);color:var(--green)}
 .pickset button[data-choice=optional][aria-pressed=true]{background:var(--yellow-bg);color:var(--yellow)}
 .pickset button[data-choice=reject][aria-pressed=true]{background:var(--red-bg);color:var(--red)}
 .pickset button[aria-disabled=true]{opacity:.6;cursor:wait}
-.sumtx{font-size:15px}
+.sumtx{font-size:15px;font-variant-numeric:tabular-nums}
+.savestate{margin-left:12px;font-size:13px;color:var(--text-3)}
+@media (max-width:639px){.savestate{display:block;margin:0;min-height:20px;line-height:20px}}
+.bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;font-size:13px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.bulkset{display:inline-flex;gap:8px}
+.bulkset button{min-height:32px;padding:0 12px;border:1px solid var(--edge-soft);border-radius:4px;background:var(--surface);color:var(--text-2);font-size:13px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out,transform .12s ease-out}
+.bulkset button:hover{background:var(--surface-2)}.bulkset button:active{transform:scale(.96)}
+.bulkset button[aria-disabled=true]{opacity:.6;cursor:default}
+.undo{display:inline-flex;align-items:center;gap:8px;color:var(--text-3)}
+.undo .btn{min-height:32px;padding:0 8px}
+.cnt{font-variant-numeric:tabular-nums}
 .meter{flex-basis:100%;order:3;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
-.meter i{display:block;height:100%;background:var(--green)}.meter.over i{background:var(--danger)}
+.meter i{display:block;height:100%;background:var(--green)}.meter.over i{background:var(--amber)}
 .sumbar>p:not(.sumtx){order:4}
 .morebtn{display:none}
 /* touch screens: 40px hit areas */
 @media (pointer:coarse),(max-width:639px){
  .btn,.input,.creator-db .btn,.creator-db .link,.creator-sort{min-height:40px}
  .pickset button,.seg .btn{min-height:44px;min-width:44px}.ib{width:40px;height:40px}
+ .bulkset button,.undo .btn{min-height:44px;min-width:44px}
  thead th{height:40px}
  td .link{min-height:40px}
  .check-hit{min-width:40px;min-height:40px}}
 /* phones: each creator row is a card, nothing scrolls sideways */
 @media (max-width:639px){
- .seg.filters{flex-wrap:wrap;overflow:visible}
+ .seg.filters{flex-wrap:nowrap;overflow-x:auto}
  .hint{display:none}
  .cards{max-height:none;overflow:visible}
  .cards table{display:block;min-width:0;width:100%;white-space:normal}
@@ -345,7 +357,7 @@ td .link{min-height:28px}
  .cards tbody td.nil,.cards tbody tr:not(.open)>td.more{display:none}
  .cards .t,.cards .long{max-width:100%}
  .cards .row{flex-wrap:wrap}
- .cards .pickset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cards .pickset{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
  .cards .who-cell .link,.cards .who-cell>.t{min-width:0}
  .cards .who-cell .t{max-width:100%}
  .cards .morebtn{display:inline-flex;margin-left:auto;flex:none}
@@ -583,19 +595,24 @@ const T = {
    optHint: 'Optional (backup) keeps a creator in reserve if a place opens.',
    dec: { none: 'Choose', accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected' },
    st: { accept: 'Confirmed', optional: 'Optional (backup)', reject: 'Rejected', none: 'Not decided' },
-   over: (a, n) => 'You chose ' + a + ' as Confirmed, which is ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. You cannot send until you move some to Optional (backup) or Rejected, or ask Vively about more places.',
+   over: (a, n) => a + ' confirmed, ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. You can still change your picks. Vively may release some after you send.',
+   overSent: (a, n) => a + ' confirmed, ' + (a - n) + ' more than the ' + n + (n === 1 ? ' place' : ' places') + '. Vively will review and may release some.',
+   skipped: (n) => n + ' skipped, no longer on your list.',
+   sendOver: 'You can send this as is.',
+   bulk: { label: (n) => 'Set all ' + n + ' shown to', done: (n, c) => n + ' set to ' + c, undo: 'Undo', none: 'Nothing to change' },
+   saving: 'Saving…', reverted: (n) => n + (n === 1 ? ' change was' : ' changes were') + ' not saved and went back to the last saved choice.',
    show: 'Show', all: 'All',
    cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
    agreed: 'Agreed', notAgreed: 'Not agreed', notAsked: 'Not asked',
    send: 'Send to Vively', needOne: 'Confirm at least one creator or reject all creators.',
    sendTitle: 'Send your selection to Vively?',
-   sendBody: (c) => c.accept + ' confirmed, ' + c.optional + ' optional (backup), ' + c.reject + ' rejected. The ' + c.none + ' not decided count as not chosen. After sending, the list locks; you can request a change.',
+   sendBody: (c) => c.accept + ' confirmed, ' + c.optional + ' optional (backup), ' + c.reject + ' rejected. The ' + c.none + ' not decided ' + (c.none === 1 ? 'counts' : 'count') + ' as not chosen. After sending, the list locks; you can request a change.',
    sendNow: 'Send selection', back: 'Go back',
    sent: (w) => 'Sent to Vively on ' + w + ' (Korea time). Locked while Vively reviews.', ask: 'Request a change',
    asked: 'Change requested. Vively will reopen the list for you.',
    decFor: (h) => 'Choice for ' + h,
    noApps: ['No creators to choose yet', 'Creators appear here once Vively sends them to you.'], noMatch: ['No creators in this group', 'Choose another filter above.'],
-   saved: 'Saved.', locked: 'This list is locked. Ask Vively to reopen it if you need to change it.', stale: 'This list changed in another window. It has been reloaded.',
+   saved: 'Saved', locked: 'This list is locked. Ask Vively to reopen it if you need to change it.', stale: 'This list changed in another window. It has been reloaded.',
    busy: 'Too many changes in a minute. Please wait and try again.', fail: 'That did not work. Please try again.',
    loadFail: ['Creator choices could not be loaded', 'Reload the page to try again.']
   }
@@ -652,19 +669,24 @@ const T = {
    optHint: '예비는 자리가 생길 때를 위한 후보입니다.',
    dec: { none: '선택', accept: '확정', optional: '예비', reject: '거절' },
    st: { accept: '확정', optional: '예비', reject: '거절', none: '미정' },
-   over: (a, n) => '확정으로 ' + a + '명을 선택해 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. 일부를 예비나 거절로 옮기기 전에는 보낼 수 없습니다. 자리를 늘리려면 Vively에 문의해 주세요.',
+   over: (a, n) => '확정 ' + a + '명은 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. 보내기 전에는 선택을 바꿀 수 있으며, 보낸 뒤 Vively가 검토하여 일부는 확정이 해제될 수 있습니다.',
+   overSent: (a, n) => '확정 ' + a + '명은 필요 인원 ' + n + '명보다 ' + (a - n) + '명 많습니다. Vively가 검토한 뒤 일부는 확정이 해제될 수 있습니다.',
+   skipped: (n) => '목록에서 빠진 ' + n + '명은 건너뛰었습니다.',
+   sendOver: '이대로 보내셔도 됩니다.',
+   bulk: { label: (n) => '표시된 ' + n + '명 일괄 변경', done: (n, c) => n + '명을 ' + c + ' 처리했습니다', undo: '되돌리기', none: '변경할 크리에이터가 없습니다' },
+   saving: '저장 중…', reverted: (n) => '변경 ' + n + '건을 저장하지 못해 마지막으로 저장된 선택으로 되돌렸습니다.',
    show: '보기', all: '전체',
    cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
    agreed: '동의', notAgreed: '미동의', notAsked: '확인 안 함',
    send: 'Vively에 보내기', needOne: '한 명 이상 확정하거나 전원 거절해 주세요.',
    sendTitle: '선택 내용을 Vively에 보낼까요?',
-   sendBody: (c) => '수락 ' + c.accept + '명, 예비 ' + c.optional + '명, 거절 ' + c.reject + '명. 미정 ' + c.none + '명은 선택하지 않은 것으로 처리됩니다. 보낸 뒤에는 목록이 잠기며, Vively에 다시 열어 달라고 요청할 수 있습니다.',
+   sendBody: (c) => '확정 ' + c.accept + '명, 예비 ' + c.optional + '명, 거절 ' + c.reject + '명. 미정 ' + c.none + '명은 선택하지 않은 것으로 처리합니다. 보낸 뒤에는 목록이 잠기며, Vively에 다시 열어 달라고 요청할 수 있습니다.',
    sendNow: '선택 보내기', back: '돌아가기',
    sent: (w) => w + '(한국 시간)에 Vively에 보냈습니다. Vively가 검토하는 동안 잠겨 있습니다.', ask: '변경 요청',
    asked: '변경을 요청했습니다. Vively가 목록을 다시 열어 드립니다.',
    decFor: (h) => h + ' 선택 상태',
    noApps: ['아직 선택할 크리에이터가 없습니다', 'Vively가 보내 드리면 여기에 표시됩니다.'], noMatch: ['이 그룹에 해당하는 크리에이터가 없습니다', '위에서 다른 보기를 선택해 주세요.'],
-   saved: '저장했습니다.', locked: '목록이 잠겨 있습니다. 변경이 필요하면 Vively에 다시 열어 달라고 요청해 주세요.', stale: '다른 창에서 목록이 바뀌어 새로 불러왔습니다.',
+   saved: '저장했습니다', locked: '목록이 잠겨 있습니다. 변경이 필요하면 Vively에 다시 열어 달라고 요청해 주세요.', stale: '다른 창에서 목록이 바뀌어 새로 불러왔습니다.',
    busy: '1분 안에 변경이 너무 많습니다. 잠시 후 다시 시도해 주세요.', fail: '처리하지 못했습니다. 다시 시도해 주세요.',
    loadFail: ['크리에이터 선택을 불러오지 못했습니다', '페이지를 새로고침해 주세요.']
   }
@@ -675,6 +697,9 @@ let lang = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
 let DATA = null, TEAMX = null, problem = '', current = 'overview', view = 0;
 /* brand door only: the creators who applied, the brand's own choices, and the state of its list */
 let SEL = null, selFail = false, selBusy = false, selMsg = '', selFilter = 'all', sendStep = false;
+/* optimistic saving: choices change on screen at once; unsaved ones wait in PEND and go out together, one request at a time */
+let savedMap = {}, flushTimer = 0, inflight = null, selSave = '', selUndo = null;
+const PEND = new Map();
 /* brand door: one tab per campaign of the link. A locked campaign sends nothing but its name. */
 let TABS = [], TAB = '', LOCKED = false;
 const TAB_OK = /^[A-Za-z0-9_-]{4,16}$/;
@@ -916,36 +941,55 @@ const selRows = () => (SEL && Array.isArray(SEL.applicants) ? SEL.applicants : [
   usage: a.secondaryUsage === true ? true : a.secondaryUsage === false ? false : null,
   choice: CHOICE_KEYS.indexOf(a.choice) >= 0 ? a.choice : 'none', confirmed: a.vivelyConfirmed === true
 })).filter((a) => a.key);
-/* more Confirmed than places (and some of them are the brand's own): the server refuses to send */
+/* more Confirmed than places: allowed. The brand sees a calm note, the server records the numbers, Vively decides on its side */
 const overPlaces = (list) => { const need = Math.max(0, Math.floor(whole(SEL && SEL.headcount))), n = selCounts(list).accept; return need > 0 && n > need; };
 const selCounts = (list) => { const c = { accept: 0, optional: 0, reject: 0, none: 0 }; list.forEach((a) => { c[a.choice]++; }); return c; };
 const selLocked = () => !SEL || SEL.state !== 'open';
 const kstTime = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(locale(), { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
 
+/* everything the Creators panel needs, computed once per draw or repaint */
+function selView() {
+  const all = selRows(), need = Math.max(0, Math.floor(whole(SEL.headcount))), c = selCounts(all);
+  return { all, need, c, locked: selLocked(), decided: !!(c.accept || c.reject === all.length), over: need > 0 && c.accept > need,
+    shown: selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter) };
+}
+const saveText = () => (selSave === 'saving' ? tt().sel.saving : selSave === 'saved' ? tt().sel.saved : '');
+/* the sticky summary: count, saving state, send button, bar, over-limit note, hints */
+function sumInner(s, v) {
+  const { c, need, locked, decided, over } = v;
+  const action = locked ? '<span class="pill">' + icon('lock') + esc(SEL.state === 'change_requested' ? s.asked : kstTime(SEL.sentAt)) + '</span>'
+    : '<button type="button" class="btn' + (sendStep ? '' : ' primary') + '" id="send"' + (decided && !selBusy ? (over ? ' aria-describedby="overHint"' : '') : ' aria-disabled="true"' + (!decided ? ' aria-describedby="needHint"' : '')) + '>' + icon('send') + s.send + '</button>';
+  const meter = need ? '<div class="meter' + (c.accept > need ? ' over' : '') + '" role="progressbar" aria-label="' + esc(s.picked(c.accept, need)) + '" aria-valuemin="0" aria-valuemax="' + need + '" aria-valuenow="' + Math.min(c.accept, need) + '"><i style="width:' + Math.min(100, c.accept / need * 100) + '%"></i></div>' : '';
+  return '<p class="sumtx"><b>' + s.picked(c.accept, need) + '</b><span class="savestate" id="saveState" role="status">' + esc(saveText()) + '</span></p>' + action + meter +
+    (over ? '<p class="warnline soft" id="overHint">' + icon('warn') + '<span>' + (locked ? s.overSent : s.over)(c.accept, need) + '</span></p>' : '') +
+    (!locked && !decided ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
+    '<p class="muted" id="selMsg" role="status" style="flex-basis:100%"' + (selMsg ? '' : ' hidden') + '>' + esc(selMsg) + '</p>';
+}
+const undoInner = (s) => (selUndo ? '<span class="undo" role="status"><span>' + esc(s.bulk.done(selUndo.n, s.btn[selUndo.choice])) + '</span><button type="button" class="btn" data-undo="1">' + s.bulk.undo + '</button></span>' : '');
+/* "Set all shown to": acts on the creators in the current filter, one request, with a short Undo */
+function bulkHtml(s, v) {
+  const off = selBusy || !v.shown.length;
+  return '<div class="bulk" id="bulk"><span id="bulkLabel">' + s.bulk.label('<span id="bulkN">' + v.shown.length + '</span>') + '</span>' +
+    '<span class="bulkset" role="group" aria-labelledby="bulkLabel">' + CHOICE_KEYS.map((d) => '<button type="button" data-bulk="' + d + '"' + (off ? ' aria-disabled="true"' : '') + '>' + s.btn[d] + '</button>').join('') + '</span>' +
+    '<span id="undoBox">' + undoInner(s) + '</span></div>';
+}
+
 function selection(t) {
   const s = t.sel;
   if (selFail) return empty(s.loadFail);
   if (!SEL) return '';
-  const all = selRows(), need = Math.max(0, Math.floor(whole(SEL.headcount))), c = selCounts(all), locked = selLocked();
+  const v = selView(), { all, need, c, locked, over, shown } = v;
   if (!all.length) return empty(s.noApps);
-  const decided = c.accept || c.reject === all.length;
-  const over = overPlaces(all), shown = selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter);
-  const offline = campaign().type === 'offline';
-  const action = locked ? '<span class="pill">' + icon('lock') + esc(SEL.state === 'change_requested' ? s.asked : kstTime(SEL.sentAt)) + '</span>'
-    : '<button type="button" class="btn' + (sendStep ? '' : ' primary') + '" id="send"' + (decided && !selBusy && !over ? '' : ' aria-disabled="true"' + (!decided ? ' aria-describedby="needHint"' : over ? ' aria-describedby="overHint"' : '')) + '>' + icon('send') + s.send + '</button>';
-  const meter = need ? '<div class="meter' + (c.accept > need ? ' over' : '') + '" role="progressbar" aria-label="' + esc(s.picked(c.accept, need)) + '" aria-valuemin="0" aria-valuemax="' + need + '" aria-valuenow="' + Math.min(c.accept, need) + '"><i style="width:' + Math.min(100, c.accept / need * 100) + '%"></i></div>' : '';
-  const sum = '<div class="sumbar"><p class="sumtx"><b>' + s.picked(c.accept, need) + '</b></p>' + action + meter +
-    (over ? '<p class="warnline" id="overHint">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
-    (!locked && !decided ? '<p class="muted" id="needHint" style="flex-basis:100%">' + s.needOne + '</p>' : '') +
-    '<p class="muted" id="selMsg" role="status" style="flex-basis:100%"' + (selMsg ? '' : ' hidden') + '>' + esc(selMsg) + '</p></div>';
+  const sum = '<div class="sumbar" id="sumbar">' + sumInner(s, v) + '</div>';
   const sendPanel = sendStep && !locked ? '<div class="panel2" role="group" aria-labelledby="cf-h"><h3 id="cf-h" tabindex="-1">' + s.sendTitle + '</h3><p>' + s.sendBody(c) + '</p>' +
-    (over ? '<p class="warnline" style="margin-top:8px">' + icon('warn') + '<span>' + s.over(c.accept, need) + '</span></p>' : '') +
-    '<div class="row"><button type="button" class="btn primary" id="sendNow"' + (selBusy || over ? ' aria-disabled="true"' : '') + '>' + icon('send') + s.sendNow + '</button><button type="button" class="btn" id="cancelSend">' + s.back + '</button></div></div>' : '';
+    (over ? '<p class="muted" style="margin-top:8px">' + s.sendOver + '</p>' : '') +
+    '<div class="row"><button type="button" class="btn primary" id="sendNow"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + icon('send') + s.sendNow + '</button><button type="button" class="btn" id="cancelSend">' + s.back + '</button></div></div>' : '';
   const sentPanel = locked ? '<div class="panel2"><p id="sent-p" tabindex="-1" style="display:flex;gap:8px">' + icon('lock') + '<span>' + esc(s.sent(kstTime(SEL.sentAt))) + '</span></p>' +
     (SEL.state === 'change_requested' ? '<p class="muted" id="asked-p" tabindex="-1" style="margin-top:8px">' + s.asked + '</p>'
       : '<div class="row"><button type="button" class="btn" id="askChange"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + s.ask + '</button></div>') + '</div>' : '';
   const fbtn = (k, label, n) => '<button type="button" class="btn" data-filter="' + k + '" aria-pressed="' + (selFilter === k) + '">' + label + ' <span class="cnt">' + n + '</span></button>';
   const filters = '<div class="seg filters" role="group" aria-label="' + s.show + '">' + fbtn('all', s.all, all.length) + ['accept', 'optional', 'reject', 'none'].map((k) => fbtn(k, s.st[k], c[k])).join('') + '</div>';
+  const offline = campaign().type === 'offline';
   const columns = ['ig', 'status', 'followers', 'sns', 'type'].concat(offline ? ['pref'] : [], ['usage']);
   const cell = (a, k) => k === 'status'
     ? (locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
@@ -958,13 +1002,46 @@ function selection(t) {
   const tdCls = { ig: 'pin first', status: 'act' };
   const table = '<div class="scroll creator-scroll cards" role="region" tabindex="0" aria-labelledby="h-choose"><table class="creator-db" aria-labelledby="h-choose"><thead><tr>' +
     columns.map((k) => '<th scope="col"' + (k === 'ig' ? ' class="pin"' : '') + '>' + s.cols[k] + '</th>').join('') + '</tr></thead><tbody>' +
-    shown.map((a) => '<tr role="row">' + columns.map((k) => '<td role="cell"' + (tdCls[k] ? ' class="' + tdCls[k] + '"' : '') + (tdCls[k] ? '' : ' data-label="' + s.cols[k] + '"') + '>' + cell(a, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+    shown.map((a) => '<tr role="row" data-row="' + esc(a.key) + '">' + columns.map((k) => '<td role="cell"' + (tdCls[k] ? ' class="' + tdCls[k] + '"' : '') + (tdCls[k] ? '' : ' data-label="' + s.cols[k] + '"') + '>' + cell(a, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   return '<section class="card" aria-labelledby="h-choose"><div class="ch"><div><h2 id="h-choose">' + s.choose + '</h2></div></div>' +
     '<p class="recnote">' + icon('info') + '<span>' + s.rec + ' ' + s.optHint + '</span></p>' + sum + sendPanel + sentPanel + '<div class="tools">' + filters + '</div>' +
-    (shown.length ? table : inset(s.noMatch)) + '</section>';
+    (locked ? '' : bulkHtml(s, v)) + (shown.length ? table : inset(s.noMatch)) + '</section>';
 }
 
-/* The brand's ONLY writes: one choice at a time, send, and ask for a change. They go to this
+/* Repaint only what a choice change touches: the changed rows, the summary, the filter counts and the bulk count.
+   When the structure itself changes (a row appears, the list empties, the send step is open) or the page is not a real
+   browser DOM, draw the whole panel instead. */
+function paintSel() {
+  const rows = typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll('tr[data-row]')] : [];
+  const bar = rows.length && !sendStep ? $('sumbar') : null;
+  if (!bar || !bar.querySelector || !bar.querySelector('#saveState')) return render();
+  const s = tt().sel, v = selView();
+  if (!v.shown.length || v.locked) return render();
+  const byKey = new Map(v.all.map((a) => [a.key, a]));
+  const present = new Set(rows.map((r) => r.getAttribute('data-row')));
+  if (v.shown.some((a) => !present.has(a.key))) return render();
+  const lost = document.activeElement && document.activeElement.closest && document.activeElement.closest('tr[data-row]');
+  rows.forEach((r) => {
+    const a = byKey.get(r.getAttribute('data-row'));
+    if (!a || (selFilter !== 'all' && a.choice !== selFilter)) { r.remove(); return; }
+    r.querySelectorAll('[data-pick]').forEach((b) => {
+      const on = b.getAttribute('data-choice') === a.choice;
+      if (b.getAttribute('aria-pressed') !== String(on)) { b.setAttribute('aria-pressed', String(on)); b.innerHTML = (on ? icon('check') : '') + esc(s.btn[b.getAttribute('data-choice')]); }
+    });
+  });
+  bar.innerHTML = sumInner(s, v);
+  document.querySelectorAll('[data-filter]').forEach((b) => {
+    const k = b.getAttribute('data-filter'), n = b.querySelector('.cnt');
+    if (n) n.textContent = String(k === 'all' ? v.all.length : v.c[k]);
+  });
+  const nEl = $('bulkN'); if (nEl) nEl.textContent = String(v.shown.length);
+  paintUndo();
+  if (lost && document.activeElement === document.body) { const f = document.querySelector('[data-filter="' + selFilter + '"]'); if (f) f.focus({ preventScroll: true }); }
+}
+function paintUndo() { const box = $('undoBox'); if (box) box.innerHTML = undoInner(tt().sel); }
+function setSave(st) { selSave = st; const el = $('saveState'); if (el) el.textContent = saveText(); }
+
+/* The brand's ONLY writes: choices (in batches), send, and ask for a change. They go to this
    link's own address; the link decides the campaign, the body never names one. */
 const tabQ = () => (TAB ? '?tab=' + encodeURIComponent(TAB) : '');
 const selUrl = (tail) => '/api/client/' + encodeURIComponent(KEY) + '/selection' + tail + tabQ();
@@ -976,37 +1053,109 @@ async function selWrite(tail, body) {
 }
 async function loadSel() {
   if (TEAM) return;
+  PEND.clear(); savedMap = {};
   try {
     const res = await fetch(selUrl(''), { cache: 'no-store', credentials: 'omit' });
     if (res.status === 404) { SEL = null; selFail = false; return; }
     const b = await res.json().catch(() => ({}));
     if (!res.ok || !b || b.ok !== true) { SEL = null; selFail = true; return; }
     SEL = b; selFail = false;
+    selRows().forEach((a) => { savedMap[a.key] = a.choice; });
   } catch (e) { SEL = null; selFail = true; }
 }
 async function selFailed(r) {
   const s = tt().sel;
   if (r.status === 423 || r.status === 409) { await loadSel(); selMsg = r.status === 423 ? s.locked : s.stale; }
-  else if (r.json && r.json.code === 'over_headcount') { await loadSel(); selMsg = s.over(Math.floor(whole(r.json.accept)), Math.floor(whole(r.json.headcount))); }
   else selMsg = r.status === 429 ? s.busy : s.fail;
 }
-async function doPick(key, choice, from) {
+
+/* Optimistic choice change: the row and the counters change now; the save happens behind it. One request is in flight at a
+   time and it always carries the version the last reply gave, so rapid clicks and bulk changes queue up in PEND (the latest
+   value per creator wins) and go out together instead of racing each other into a 409. */
+function setChoices(changes) {
+  const byKey = new Map((SEL.applicants || []).map((a) => [String(a.key), a]));
+  let n = 0;
+  changes.forEach((ch) => {
+    const a = byKey.get(ch.key); if (!a) return;
+    const cur = CHOICE_KEYS.indexOf(a.choice) >= 0 ? a.choice : 'none';
+    if (cur === ch.choice) return;
+    a.choice = ch.choice; PEND.set(ch.key, ch.choice); n++;
+  });
+  if (!n) return 0;
+  selMsg = ''; setSave('saving'); paintSel();
+  return n;
+}
+function queueSave(now) { clearTimeout(flushTimer); flushTimer = setTimeout(runFlush, now ? 0 : 120); }
+function runFlush() {
+  clearTimeout(flushTimer); flushTimer = 0;
+  if (!inflight) inflight = flushLoop().finally(() => { inflight = null; });
+  return inflight;
+}
+let skippedN = 0;
+async function flushLoop() {
+  while (PEND.size && SEL && SEL.state === 'open') {
+    const batch = [...PEND].map(([key, choice]) => ({ key, choice })); PEND.clear();
+    const r = await selWrite('/bulk', { version: SEL.version, changes: batch });
+    if (r.status === 200 && r.json.ok) {
+      SEL.version = Math.floor(whole(r.json.version));
+      const gone = new Set(Array.isArray(r.json.skipped) ? r.json.skipped.map(String) : []);
+      batch.forEach((c) => { if (!gone.has(c.key)) savedMap[c.key] = c.choice; });
+      if (gone.size) { skippedN += gone.size; SEL.applicants = (SEL.applicants || []).filter((a) => !gone.has(String(a.key))); gone.forEach((k) => { delete savedMap[k]; PEND.delete(k); }); selUndo = null; }
+      continue;
+    }
+    await rollBack(batch, r);
+    return false;
+  }
+  setSave('saved'); const el = $('live'); if (el) el.textContent = tt().sel.saved;
+  if (skippedN) { selMsg = tt().sel.skipped(skippedN); skippedN = 0; render(); if (el) el.textContent = selMsg; }
+  return true;
+}
+/* a save failed: every choice not yet saved goes back to the last saved one, and the page says so */
+async function rollBack(batch, r) {
+  const s = tt().sel, keys = new Set(batch.map((c) => c.key));
+  PEND.forEach((_, k) => keys.add(k)); PEND.clear();
+  selUndo = null;
+  if (r.status === 423 || r.status === 409) await selFailed(r);
+  else {
+    (SEL.applicants || []).forEach((a) => { if (keys.has(a.key) && savedMap[a.key] !== undefined) a.choice = savedMap[a.key]; });
+    selMsg = r.status === 429 ? s.busy : s.fail;
+  }
+  selMsg = s.reverted(keys.size) + ' ' + selMsg;
+  selSave = ''; render(); $('live').textContent = selMsg;
+}
+/* wait until everything chosen so far is saved (before Send, before switching campaign tab) */
+async function flushAll() {
+  clearTimeout(flushTimer); flushTimer = 0;
+  let ok = true;
+  if (inflight) ok = await inflight;
+  if (ok && PEND.size) ok = await runFlush();
+  return ok;
+}
+function doPick(key, choice) {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
   if (!/^[A-Za-z0-9_-]{16}$/.test(String(key)) || ['none'].concat(CHOICE_KEYS).indexOf(choice) < 0) return;
-  const at = '[data-pick="' + key + '"][data-choice="' + (CHOICE_KEYS.indexOf(from) >= 0 ? from : 'accept') + '"]';
-  selBusy = true; selMsg = ''; redo(at);
-  const r = await selWrite('', { version: SEL.version, changes: [{ key, choice }] });
-  selBusy = false;
-  if (r.status === 200 && r.json.ok) {
-    const a = (SEL.applicants || []).find((x) => x.key === key); if (a) a.choice = choice;
-    SEL.version = Math.floor(whole(r.json.version)); selMsg = tt().sel.saved;
-  } else await selFailed(r);
-  /* in a filtered view the row may be gone: focus the filter instead */
-  redo(document.querySelector(at) ? at : '[data-filter="' + selFilter + '"]'); $('live').textContent = selMsg;
+  selUndo = null;
+  if (setChoices([{ key, choice }])) queueSave(false);
+}
+function doBulk(choice) {
+  if (TEAM || selBusy || !SEL || SEL.state !== 'open' || CHOICE_KEYS.indexOf(choice) < 0) return;
+  const s = tt().sel, move = selView().shown.filter((a) => a.choice !== choice);
+  if (!move.length) { $('live').textContent = s.bulk.none; return; }
+  selUndo = { n: move.length, choice, prev: move.map((a) => ({ key: a.key, choice: a.choice })) };
+  if (setChoices(move.map((a) => ({ key: a.key, choice })))) { queueSave(true); $('live').textContent = s.bulk.done(selUndo.n, s.btn[choice]); }
+}
+function doUndo() {
+  if (TEAM || selBusy || !SEL || SEL.state !== 'open' || !selUndo) return;
+  const prev = selUndo.prev; selUndo = null;
+  paintUndo();
+  if (setChoices(prev)) queueSave(true);
+  const f = document.querySelector('[data-bulk="accept"]'); if (f) f.focus({ preventScroll: true });
 }
 async function doSend() {
   if (TEAM || selBusy || !SEL || SEL.state !== 'open') return;
-  selBusy = true; selMsg = ''; redo('#sendNow');
+  selBusy = true; selMsg = ''; selUndo = null; redo('#sendNow');
+  const saved = await flushAll();
+  if (!saved) { selBusy = false; sendStep = false; redo('#send'); return; }
   const r = await selWrite('/send', { version: SEL.version });
   selBusy = false;
   if (r.status === 200 && r.json.ok) { sendStep = false; await loadSel(); } else await selFailed(r);
@@ -1338,12 +1487,14 @@ function onPanelClick(e) {
     const key = b.dataset.sortKey;
     creatorSort.order = creatorSort.key === key && creatorSort.order === 'ascending' ? 'descending' : 'ascending'; creatorSort.key = key;
     redo('[data-sort-key="' + key + '"]');
-  } else if ((b = closest(e, '[data-filter]'))) { selFilter = b.dataset.filter; redo('[data-filter="' + selFilter + '"]'); }
+  } else if ((b = closest(e, '[data-filter]'))) { selFilter = b.dataset.filter; selUndo = null; redo('[data-filter="' + selFilter + '"]'); }
   else if ((b = closest(e, '#send'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) { sendStep = true; redo('#cf-h'); } }
   else if (closest(e, '#cancelSend')) { sendStep = false; redo('#send'); }
   else if ((b = closest(e, '#sendNow'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) doSend(); }
   else if ((b = closest(e, '#askChange'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) doAsk(); }
-  else if ((b = closest(e, '[data-pick]'))) { if (!TEAM && b.getAttribute('aria-disabled') !== 'true') doPick(String(b.dataset.pick || ''), b.getAttribute('aria-pressed') === 'true' ? 'none' : String(b.dataset.choice || ''), String(b.dataset.choice || '')); }
+  else if ((b = closest(e, '[data-bulk]'))) { if (!TEAM && b.getAttribute('aria-disabled') !== 'true') doBulk(String(b.dataset.bulk || '')); }
+  else if (closest(e, '[data-undo]')) doUndo();
+  else if ((b = closest(e, '[data-pick]'))) { if (!TEAM && b.getAttribute('aria-disabled') !== 'true') doPick(String(b.dataset.pick || ''), b.getAttribute('aria-pressed') === 'true' ? 'none' : String(b.dataset.choice || '')); }
   else if (closest(e, '#copy')) copyTable();
   else if (closest(e, '#csv')) downloadCsv();
 }
@@ -1362,8 +1513,8 @@ $('fail').addEventListener('click', (e) => { if (closest(e, '#retry')) load(); }
 $('ctabs').addEventListener('click', (e) => {
   const b = closest(e, '[data-ctab]');
   if (!b || TEAM || !TAB_OK.test(String(b.dataset.ctab || '')) || b.dataset.ctab === TAB) return;
-  sendStep = false; selFilter = 'all'; selMsg = '';
-  load(b.dataset.ctab);
+  const go = b.dataset.ctab;
+  flushAll().then(() => { sendStep = false; selFilter = 'all'; selMsg = ''; selUndo = null; load(go); });
 });
 if (wide.addEventListener) wide.addEventListener('change', orient);
 $('lang').addEventListener('click', () => { lang = lang === 'en' ? 'ko' : 'en'; render(); });

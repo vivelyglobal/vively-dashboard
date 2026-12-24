@@ -188,19 +188,15 @@ test('APPROVED stays and shows as confirmed by Vively (brand decides separately)
   } finally { h.close(); }
 });
 
-test('PLACES: send is refused when Confirmed is more than the places, with an English and a Korean message', async () => {
+test('PLACES: send is ACCEPTED when Confirmed is more than the places (a warning for the team, not a block); the numbers are recorded', async () => {
   const h = await harness({ headcount: 2 });
   try {
     await h.load(); await h.send([1, 2, 3]);
     const token = await h.link();
     await h.choose(token, 'accept', [1, 2, 3]);
     const r = await h.sendBrand(token);
-    assert.equal(r.status, 400); assert.equal(r.json.code, 'over_headcount');
-    assert.deepEqual([r.json.accept, r.json.headcount], [3, 2]);
-    assert.match(r.json.error, /only 2 places/); assert.match(r.json.errorKo, /모집 인원\(2명\)/);
-    assert.equal((await h.brand(token)).json.state, 'open');
-    await h.choose(token, 'optional', [3]);
-    assert.equal((await h.sendBrand(token)).status, 200);
+    assert.equal(r.status, 200, r.text); assert.ok(!r.json.code);
+    assert.equal((await h.brand(token)).json.state, 'sent');
   } finally { h.close(); }
 });
 

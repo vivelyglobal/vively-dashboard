@@ -33,7 +33,8 @@
      - the team can send or remove applicants only while the list is "open"; after
        the brand has sent, the team must press Reopen first (409). A rejection or
        withdrawal still drops that creator, in any state.
-     - send is refused when Confirmed is more than the places (0 = no limit)
+     - send is allowed when Confirmed is more than the places (the brand may over-pick; the team sees an
+       "over-picked" badge and decides on its side, nobody is emailed)
      - brand request-change needs state "sent" (a repeat is a harmless 200)
      - every write names the version the page last saw; a stale page is 409
      - the version check and the state check are ONE atomic update, so a send
@@ -171,6 +172,13 @@ function countChoices(applicants, choices) {
   return c;
 }
 
+/* Brand over-picked: the brand SENT more Confirmed than the places. Computed from the stored choices and the
+   stored places, never from anything the page says. null when it does not apply (not sent, no places, within limit). */
+function overPickOf(state, counts, places) {
+  if (state === "open" || !Number.isInteger(places) || places <= 0 || !counts || counts.accept <= places) return null;
+  return { accept: counts.accept, headcount: places, over: counts.accept - places };
+}
+
 /* what the brand page receives (the leak boundary: fixed lists, nothing else) */
 function brandSelection(snap, sel, headcount) {
   const choices = (sel && isObj(sel.choices)) ? sel.choices : {};
@@ -190,12 +198,12 @@ function brandSelection(snap, sel, headcount) {
 }
 
 /* Parses one brand write body. Returns { ok:true, ... } or { ok:false, error }. */
-function parseChange(body) {
+function parseChange(body, cap) {
   if (!isObj(body)) return { ok: false, error: "That request was not understood." };
   const extra = Object.keys(body).filter((k) => k !== "version" && k !== "changes");
   if (extra.length) return { ok: false, error: "That request was not understood." };
   if (!Number.isInteger(body.version) || body.version < 0 || body.version > 1e9) return { ok: false, error: "That request was not understood." };
-  if (!Array.isArray(body.changes) || body.changes.length < 1 || body.changes.length > MAX_CHANGES) return { ok: false, error: "That request was not understood." };
+  if (!Array.isArray(body.changes) || body.changes.length < 1 || body.changes.length > (cap || MAX_CHANGES)) return { ok: false, error: "That request was not understood." };
   const seen = new Set(), changes = [];
   for (const c of body.changes) {
     if (!isObj(c) || Object.keys(c).some((k) => k !== "key" && k !== "choice")) return { ok: false, error: "That request was not understood." };
@@ -344,6 +352,7 @@ function createCampaignSelect(deps) {
       return res.status(409).json({ error: "This list changed in another window. Reload the page.", version: sel.version, state: sel.state });
     }
     const built = await build(sel, snap, ctx);
+    if (built.noop) return res.json({ ok: true, version: sel.version, state: sel.state, skipped: built.skipped || [], counts: pick(countChoices(snap.items, sel.choices), BRAND_COUNT_FIELDS) });
     if (built.error) return res.status(400).json(Object.assign({ error: built.error }, built.extra || {}));
     const base = { linkId: link._id, campaignId: ctx.member.campaignId, by: "brand", action, fromVersion: sel.version, ipHash: ipHash(req) };
     if (!await event(c, Object.assign(base, built.eventExtra || {}, { outcome: "attempt" }))) {
@@ -358,7 +367,7 @@ function createCampaignSelect(deps) {
       return res.status(409).json({ error: "This list changed in another window. Reload the page.", version: now2 ? now2.version : sel.version, state: now2 ? now2.state : sel.state });
     }
     const after = Object.assign({}, sel, built.set, { version: sel.version + 1 });
-    return res.json({ ok: true, version: after.version, state: after.state || sel.state, counts: pick(countChoices(snap.items, after.choices), BRAND_COUNT_FIELDS) });
+    return res.json(Object.assign({ ok: true, version: after.version, state: after.state || sel.state, counts: pick(countChoices(snap.items, after.choices), BRAND_COUNT_FIELDS) }, built.reply || {}));
   }
 
   function mountBrand(app) {
@@ -464,6 +473,27 @@ function createCampaignSelect(deps) {
       });
     }));
 
+    /* BULK: many creators in one write ("set all shown to ...", Undo, and the page's batched saves). Same rules as the
+       single write: this link's campaign only, state "open", the page's version, rate limited, an event row first, one
+       atomic version-checked update. Size capped at the number of applicants a list can hold. The page names the new value
+       of every key; the server only checks that each key is on THIS list and each choice is a known one. */
+    app.post("/api/client/:token/selection/bulk", json(async (req, res) => {
+      if (!needJson(req, res)) return;
+      const p = parseChange(req.body, MAX_APPLICANTS);
+      if (!p.ok) return res.status(400).json({ error: p.error });
+      return brandWrite(req, res, "bulk", p, (sel, snap) => {
+        const keys = new Set((snap.items || []).map((a) => a.key));
+        /* a key that is no longer on the list (staff rejected or removed the creator since the page loaded) is SKIPPED,
+           not fatal: the rest is applied and the page is told which keys were left out */
+        const apply = p.changes.filter((x) => keys.has(x.key)), skipped = p.changes.filter((x) => !keys.has(x.key)).map((x) => x.key);
+        const choices = Object.assign({}, isObj(sel.choices) ? sel.choices : {});
+        const before = apply.map((x) => ({ key: x.key, choice: choiceFor({ key: x.key }, sel.choices) }));
+        apply.forEach((x) => { if (x.choice === "none") delete choices[x.key]; else choices[x.key] = x.choice; });
+        if (!apply.length) return { noop: true, skipped };
+        return { set: { choices }, reply: { skipped }, eventExtra: { changes: apply, before, n: apply.length, skipped: skipped.length } };
+      });
+    }));
+
     app.post("/api/client/:token/selection/send", json(async (req, res) => {
       if (!needJson(req, res)) return;
       const p = parseVersionOnly(req.body);
@@ -471,15 +501,10 @@ function createCampaignSelect(deps) {
       return brandWrite(req, res, "send", p, async (sel, snap, ctx) => {
         const counts = countChoices(snap.items, sel.choices);
         if (!counts.accept && (!counts.reject || counts.reject !== snap.items.length)) return { error: "Accept at least one creator before sending." };
+        /* more Confirmed than places is allowed: the numbers are recorded for the team, from the stored choices */
         const places = await headcountOf(ctx.c, ctx.rid);
-        if (places > 0 && counts.accept > places) {
-          return {
-            error: "You marked " + counts.accept + " as Confirmed but there " + (places === 1 ? "is only 1 place" : "are only " + places + " places") + ". Move some to Optional (backup) or Rejected, then send.",
-            extra: { code: "over_headcount", accept: counts.accept, headcount: places,
-              errorKo: "확정으로 선택한 인원(" + counts.accept + "명)이 모집 인원(" + places + "명)보다 많습니다. 일부를 예비나 거절로 옮긴 뒤 보내 주세요." }
-          };
-        }
-        return { set: { state: "sent", sentAt: iso(), sentCounts: counts, changeRequestedAt: null }, eventExtra: { counts } };
+        const overBy = places > 0 && counts.accept > places ? counts.accept - places : 0;
+        return { set: { state: "sent", sentAt: iso(), sentCounts: counts, changeRequestedAt: null }, eventExtra: { counts, headcount: places, overBy } };
       });
     }));
 
@@ -519,7 +544,8 @@ function createCampaignSelect(deps) {
         const snap = await listFor(c, { link, member, rid }, sel);
         if (!snap) continue;
         const handles = snap.items.filter(a => choiceFor(a, sel.choices) === "accept").map(a => a.handle);
-        result.push({ id: member.campaignId, handles });
+        const places = await headcountOf(c, rid);
+        result.push({ id: member.campaignId, handles, overPick: overPickOf(sel.state, countChoices(snap.items, sel.choices), places) });
       }
     }
     return result;
@@ -590,6 +616,8 @@ function createCampaignSelect(deps) {
     const sel = await c.selections.findOne({ _id: rid });
     const snap = await listFor(c, found, sel);
     const state = sel && STATES.indexOf(sel.state) !== -1 ? sel.state : "open";
+    const counts = snap ? countChoices(snap.items, sel && sel.choices) : emptyCounts();
+    const places = await headcountOf(c, rid);
     return {
       hasLink: true, linkId: link._id, linkActive: CV.linkStatus(link, now()) === "active", copyable: !!link.tokenSeed,
       open: !!member.open, primary: member.campaignId === link.campaignId,
@@ -616,7 +644,7 @@ function createCampaignSelect(deps) {
         if (state !== "open" && choiceFor(a, sel.choices) === "accept") return null;
         return { handle: a.handle, slot, heldState: state === "open" ? "reopened" : "not_accepted" };
       }).filter(Boolean),
-      counts: snap ? countChoices(snap.items, sel && sel.choices) : emptyCounts()
+      counts, headcount: places, overPick: overPickOf(state, counts, places)
     };
   }
 
@@ -1034,6 +1062,6 @@ function createCampaignSelect(deps) {
 
 module.exports = {
   createCampaignSelect, applicantKey, buildBrandApplicants, brandSelection, countChoices, parseChange, parseVersionOnly, brandEligible,
-  CHANGE_STATUSES, validSlot, CHOICES, STATES, OPEN_STATUSES, CONFIRMED_STATUSES, KEY_RE, MAX_CHANGES, MAX_APPLICANTS,
+  CHANGE_STATUSES, validSlot, CHOICES, STATES, OPEN_STATUSES, CONFIRMED_STATUSES, KEY_RE, MAX_CHANGES, MAX_APPLICANTS, overPickOf,
   BRAND_APPLICANT_FIELDS, BRAND_SELECTION_FIELDS, BRAND_COUNT_FIELDS
 };

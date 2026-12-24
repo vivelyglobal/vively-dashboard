@@ -1,6 +1,6 @@
 /* Staff dashboard. Brand decisions are a read-only overlay on the staff roster. */
 const campaignUI = (() => {
-  const snapshots = new Map(), listings = new Map(), cards = new Map();
+  const snapshots = new Map(), listings = new Map(), cards = new Map(), overPicks = new Map();
   /* A /summary answer that left before a save and arrives after it is older than what the person just saved:
      taking it put the old time back on the screen. Every local save bumps a counter per campaign; a read remembers
      the counter when it starts and is dropped if the counter has moved. */
@@ -158,7 +158,7 @@ const campaignUI = (() => {
     }
     try{
       const {items}=await api('/api/campaign-dash/cards/accepted');
-      cards.clear();items.forEach(row=>cards.set(row.id,(row.handles||[]).map(handle=>({handle}))));
+      cards.clear();overPicks.clear();items.forEach(row=>{cards.set(row.id,(row.handles||[]).map(handle=>({handle})));if(row.overPick)overPicks.set(row.id,row.overPick);});
     }catch(error){results.push({ok:false,error:error.message||'Could not refresh brand selections'});}
     return results;
   }
@@ -174,6 +174,7 @@ const campaignUI = (() => {
       <div class="cv-sub">${esc(web?.brand || cp.brand)} · ${esc(cp.kind)}</div>
       <div class="cv-flex"><span>${esc(cp.start || '—')} – ${esc(cp.end || '—')}</span><span><a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Visit schedule</a> <button class="btn xs" data-edit-cp="${esc(cp.id)}">Edit</button></span></div>
       <div class="cv-flex"><span>Brand confirmed</span><strong>${loaded?count:'—'} / ${web?.spots || Number(cp.targetCreators)||0}</strong></div>
+      ${overPicks.has(cp.id)?`<div class="cv-flex"><a class="pill yellow" style="font-variant-numeric:tabular-nums" href="/campaign/${encodeURIComponent(cp.id)}#creators">Brand over-picked: ${Number(overPicks.get(cp.id).accept)} of ${Number(overPicks.get(cp.id).headcount)} (+${Number(overPicks.get(cp.id).over)})</a></div>`:''}
       <div class="bar"><i style="width:${Math.min(100,count*100/(web?.spots || Number(cp.targetCreators)||1))}%"></i></div>
       <div class="cv-metrics">${[['Views',kmb(s.views)],['ER',s.er!=null?pct(s.er,2):s.views?pct((s.sum('likes')+s.sum('comments')+s.sum('shares')+s.sum('saves'))/s.views,2):'—'],['Waiting upload',loaded?pending(cp).length:'—']].map(([l,v])=>`<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>
     </article>`;
@@ -186,7 +187,8 @@ const campaignUI = (() => {
     api('/api/campaign-dash/cards/accepted').then(({items})=>{
       if(!el.isConnected)return;
       list.forEach(cp=>cards.set(cp.id,[]));
-      items.forEach(row=>cards.set(row.id,row.handles.map(handle=>({handle}))));
+      overPicks.clear();
+      items.forEach(row=>{cards.set(row.id,row.handles.map(handle=>({handle})));if(row.overPick)overPicks.set(row.id,row.overPick);});
       draw();
     }).catch(()=>{cards.clear();draw();});
   }
@@ -593,7 +595,8 @@ const campaignUI = (() => {
     })).then(()=>{if(root.isConnected){brandProgressLoaded=true;draw();}});
     api('/api/campaign-dash/cards/accepted').then(({items})=>{
       if(!root.isConnected)return;
-      for(const row of items)cards.set(row.id,row.handles.map(handle=>({handle})));
+      overPicks.clear();
+      for(const row of items){cards.set(row.id,row.handles.map(handle=>({handle})));if(row.overPick)overPicks.set(row.id,row.overPick);}
       draw();
     }).catch(()=>{});
     (async()=>{
