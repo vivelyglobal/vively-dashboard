@@ -306,6 +306,39 @@ test('UPDATE CREATOR (syncFor): a time the team changed after the brand answered
   } finally { h.close(); }
 });
 
+test('LEGACY staff time (set by staff before the state existed): future = awaiting on the brand page and both staff summaries; brand-set stays set; past gets none; accept writes brand_accepted with audit', async () => {
+  const h = await harness();
+  try {
+    const s = await ready(h);
+    await setSlot(h, s.handle, SLOT1, 'x');
+    delete s.sel().scheduleMeta[s.a].state;   /* the record as an older version wrote it */
+    assert.equal(s.sel().scheduleMeta[s.a].by, 'staff');
+    const g = await s.mine();
+    assert.equal(g.slotState, 'awaiting_brand'); assert.equal(g.slotBy, 'staff');
+    assert.equal((await row(h, s.handle)).slotState, 'awaiting_brand', 'staff summary');
+    const team = (await h.st('/api/campaign-dash/' + CAMP + '/applicants')).json.rows.find((r) => r.handle === s.handle);
+    assert.equal(team.slotState, 'awaiting_brand', 'Team row');
+    assert.equal((await h.st('/api/campaign-dash/visits/brand-set')).json.items.find((x) => x.handle === s.handle).slotState, 'awaiting_brand', 'calendar');
+    assert.equal(await h.select.syncFor(s.aId), null);
+    /* accept: written as brand_accepted, audited, staff stays the source */
+    const r = await ans(s, { version: await s.ver(), decision: 'accept', seen: SLOT1 });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(s.sel().scheduleMeta[s.a].state, 'brand_accepted'); assert.equal(s.sel().scheduleMeta[s.a].by, 'staff');
+    assert.deepEqual(events(h, 'slot_answer').map((e) => [e.fromState, e.toState]), [['awaiting_brand', 'brand_accepted']]);
+    /* a brand-set time is not asked */
+    await h.put(s.token, '/schedule', { version: await s.ver(), key: s.a, slot: SLOT2 });
+    assert.equal((await s.mine()).slotState, 'set');
+    assert.equal((await ans(s, { version: await s.ver(), decision: 'accept', seen: SLOT2 })).status, 409);
+    /* a past legacy time gets no question */
+    await setSlot(h, s.handle, SLOT3, 'x', { expect: SLOT2 });
+    delete s.sel().scheduleMeta[s.a].state;
+    h.clock(60 * 24 * 3600 * 1000);
+    assert.equal((await s.mine()).slotState, 'set');
+    assert.equal((await row(h, s.handle)).slotState, 'set');
+    assert.equal((await ans(s, { version: await s.ver(), decision: 'accept', seen: SLOT3 })).status, 400);
+  } finally { h.close(); }
+});
+
 /* ---------------- pages: what the code writes (source level; how it looks is in the screenshots) ---------------- */
 import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
