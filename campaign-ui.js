@@ -132,7 +132,7 @@ const campaignUI = (() => {
       <div class="cv-flex"><small>${esc(web?.category || cp.category || 'Other')}</small>${statusPill(stage(cp))}</div>
       <h3><a class="card-link" href="#/campaigns/${esc(cp.id)}/overview">${esc(name)}</a></h3>
       <div class="cv-sub">${esc(web?.brand || cp.brand)} · ${esc(cp.kind)}</div>
-      <div class="cv-flex"><span>${esc(cp.start || '—')} – ${esc(cp.end || '—')}</span><button class="btn xs" data-edit-cp="${esc(cp.id)}">Edit</button></div>
+      <div class="cv-flex"><span>${esc(cp.start || '—')} – ${esc(cp.end || '—')}</span><span><a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Visit schedule</a> <button class="btn xs" data-edit-cp="${esc(cp.id)}">Edit</button></span></div>
       <div class="cv-flex"><span>Brand confirmed</span><strong>${loaded?count:'—'} / ${web?.spots || Number(cp.targetCreators)||0}</strong></div>
       <div class="bar"><i style="width:${Math.min(100,count*100/(web?.spots || Number(cp.targetCreators)||1))}%"></i></div>
       <div class="cv-metrics">${[['Views',kmb(s.views)],['ER',s.er!=null?pct(s.er,2):s.views?pct((s.sum('likes')+s.sum('comments')+s.sum('shares')+s.sum('saves'))/s.views,2):'—'],['Waiting upload',loaded?pending(cp).length:'—']].map(([l,v])=>`<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>
