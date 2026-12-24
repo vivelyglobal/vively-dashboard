@@ -310,6 +310,9 @@ td .link{min-height:28px}
 .pickset{display:inline-flex;border:1px solid var(--edge-soft);border-radius:4px;overflow:hidden;vertical-align:middle}
 .pickset button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:88px;min-height:28px;padding:0 8px;border:0;border-left:1px solid var(--edge-soft);background:var(--surface);color:var(--text-2);font-size:12px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out,transform .12s ease-out}
 .pickset button:active{transform:scale(.96)}
+.slot-ans{gap:4px 12px;padding:8px 0}.slot-ans time{font-weight:500;font-variant-numeric:tabular-nums}.slot-ans output{flex-basis:100%}.slot-ans output:empty{display:none}
+.slot-ans [data-answer],.slot-ask [data-answer]{transition:background-color .12s ease-out,transform .12s ease-out}.slot-ans [data-answer]:active,.slot-ask [data-answer]:active{transform:scale(.97)}
+.slot-ask{padding:0 0 8px}
 .pickset button:first-child{border-left:0}.pickset button:hover{background:var(--surface-2)}
 .pickset button:focus-visible{outline-offset:-3px}
 .pickset button svg{width:12px;height:12px}
@@ -337,6 +340,7 @@ td .link{min-height:28px}
  .btn,.input,.creator-db .btn,.creator-db .link,.creator-sort{min-height:40px}
  .pickset button,.seg .btn{min-height:44px;min-width:44px}.ib{width:40px;height:40px}
  .bulkset button,.undo .btn{min-height:44px;min-width:44px}
+ [data-answer]{min-height:44px;min-width:44px}.slot-ask .btn{min-height:44px}
  thead th{height:40px}
  td .link{min-height:40px}
  .check-hit{min-width:40px;min-height:40px}}
@@ -759,7 +763,8 @@ const visitRows = () => {
     ((DATA.selection.decisions) || []).forEach((d) => {
       if (!d || d.choice !== 'accept') return;
       const c = !!(d.change && d.change.status === 'requested');
-      add(d.handle, d.slot, { slotBy: d.slotBy === 'staff' ? 'staff' : d.slotBy === 'brand' ? 'brand' : '', changeOpen: c });
+      add(d.handle, d.slot, { slotBy: d.slotBy === 'staff' ? 'staff' : d.slotBy === 'brand' ? 'brand' : '', changeOpen: c,
+        slotState: ['awaiting_brand', 'brand_accepted', 'brand_requested', 'agreed'].indexOf(d.slotState) >= 0 ? d.slotState : '', slotProposed: typeof d.slotProposed === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(d.slotProposed) ? d.slotProposed : '' });
     });
     ((DATA.selection.held) || []).forEach((h) => add(h.handle, h.slot, { held: h.heldState === 'not_accepted' ? 'not_accepted' : 'reopened' }));
   }
@@ -1235,10 +1240,13 @@ async function downloadCsv() {
 const scheduleISO = (date) => date.toISOString().slice(0, 10);
 const shiftScheduleDay = (iso, by) => scheduleISO(new Date(Date.parse(iso) + by * 86400000));
 
+/* team door only: where the brand stands on a time the team set (state words are fixed, the time is checked text) */
+const teamAnswer = (r) => r.slotState === 'brand_accepted' ? ' · accepted by brand' : r.slotState === 'agreed' ? ' · agreed' : r.slotState === 'awaiting_brand' ? ' · waiting for brand'
+  : r.slotState === 'brand_requested' ? ' · brand requested change' + (r.slotProposed ? ': ' + esc(r.slotProposed.replace('T', ' ')) : '') : '';
 function weeklyCalendar(t, by, dates) {
   const header = dates.map((date) => '<div class="calendar-label' + (date === TODAY ? ' calendar-today' : '') + '">' + day(date, { weekday: 'short' }) + '</div>').join('');
   const tag = (r) => !TEAM ? '' : r.held ? '<span class="muted" lang="en">' + (r.held === 'reopened' ? 'held (list reopened)' : 'held (brand has not accepted yet)') + '</span>'
-    : (r.slotBy ? '<span lang="en">set by ' + r.slotBy + (r.changeOpen ? ' · change requested' : '') + '</span>' : '');
+    : (r.slotBy ? '<span lang="en">set by ' + r.slotBy + (r.changeOpen ? ' · change requested' : '') + teamAnswer(r) + '</span>' : '');
   const event = (r) => '<div class="visit-event' + (r.time ? '' : ' pending') + (r.held ? ' held' : '') + '"' + (r.held ? ' data-held="' + esc(r.held) + '"' : '') + '><strong>' + esc(nameOf(r)) + '</strong>' + tag(r) + (TEAM && r.fullName ? '<span>' + esc(r.handle) + '</span>' : '') +
     '<span>' + esc(r.time || t.timePending) + ' · ' + esc(t.people(r.people)) + '</span></div>';
   const weekVisits = dates.flatMap((date) => by[date] || []);
@@ -1270,12 +1278,85 @@ function monthlyCalendar(t, by, year, month) {
   return '<div class="calendar-scroll" role="region" aria-label="' + t.scheduleViews.monthly + '" tabindex="0"><div class="month-grid">' + header + cells + '</div></div>';
 }
 
+/* A time the Vively team set or changed: the brand answers it (accept, or ask for another time). The row changes at once; the save
+   goes out behind it, one request at a time, each carrying the version of the last reply. A refusal puts the row back. */
+const SLOT_WORD = {
+  en: { waiting: 'Changed by Vively: waiting for your answer', accept: 'Accept', ask: 'Request change', edit: 'Edit request', send: 'Send', cancel: 'Cancel', newTime: 'New time',
+    accepted: 'Accepted', requested: 'Change requested, waiting for Vively', requestedTime: 'Requested time', agreed: 'Agreed with Vively: the requested time', setBy: 'Set by the Vively team',
+    fail: 'Not saved. Try again.', stale: 'The time changed. Showing the latest.', window: 'Choose a time at least one day ahead and within a year.', done: 'Your answer was saved', zone: ' KST' },
+  ko: { waiting: 'Vively 팀이 변경했습니다 · 답변 대기 중', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
+    accepted: '수락했습니다', requested: '변경을 요청했습니다 · Vively 팀 답변 대기 중', requestedTime: '요청 시간', agreed: '요청한 시간으로 확정되었습니다', setBy: 'Vively 팀이 정한 일정',
+    fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
+};
+let slotAsk = null, slotOut = {}, answerChain = Promise.resolve();
+const kstStamp = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(5, 16).replace('T', ' ') : ''; };
+const slotWhen = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? esc(String(v).replace('T', ' ')) + esc((SLOT_WORD[lang] || SLOT_WORD.en).zone) : '';
+function answerRow(key, handle, full) {
+  const w = SLOT_WORD[lang] || SLOT_WORD.en, st = full.slotState, asking = !!(slotAsk && slotAsk.key === key);
+  const noteHtml = st === 'awaiting_brand' ? esc(w.waiting) : esc(w.requested) + (full.slotProposed ? ' · ' + esc(w.requestedTime) + ' <time>' + slotWhen(full.slotProposed) + '</time>' : '');
+  const min = new Date(Date.now() + 9 * 3600000 + 86400000).toISOString().slice(0, 16);
+  return '<div class="row slot-ans" data-visit="' + esc(key) + '" data-slot-state="' + esc(st) + '"><span class="visit-handle">' + esc(handle) + '</span><time>' + slotWhen(full.slot) + '</time>' +
+    '<span class="muted" data-slot-by>' + noteHtml + '</span>' +
+    (asking ? '' : st === 'awaiting_brand'
+      ? '<button type="button" class="btn primary" data-answer="accept">' + esc(w.accept) + '</button><button type="button" class="btn" data-answer="ask">' + esc(w.ask) + '</button>'
+      : '<button type="button" class="btn" data-answer="ask">' + esc(w.edit) + '</button>') +
+    '<output data-answer-out role="status">' + esc(slotOut[key] || '') + '</output></div>' +
+    (asking ? '<div class="row slot-ask" data-ask="' + esc(key) + '"><label>' + esc(w.newTime) + ' · ' + esc(w.zone.trim()) + ' <input type="datetime-local" required class="btn" data-ask-input min="' + esc(min) + '" value="' + esc(slotAsk.value || '') + '"></label>' +
+      '<button type="button" class="btn primary" data-answer="send">' + esc(w.send) + '</button><button type="button" class="btn" data-answer="cancel">' + esc(w.cancel) + '</button></div>' : '');
+}
+function answerSlot(key, decision, value) {
+  if (TEAM || !SEL || SEL.state !== 'sent') return;
+  const a = (SEL.applicants || []).find((x) => x.key === key), w = SLOT_WORD[lang] || SLOT_WORD.en;
+  if (!a || a.choice !== 'accept' || !a.slot) return;
+  if (decision === 'accept' ? a.slotState !== 'awaiting_brand' : (a.slotState !== 'awaiting_brand' && a.slotState !== 'brand_requested')) return;
+  const before = { slotState: a.slotState, slotAnsweredAt: a.slotAnsweredAt, slotProposed: a.slotProposed }, seen = a.slot;
+  slotOut[key] = ''; slotAsk = null;
+  a.slotAnsweredAt = new Date().toISOString();
+  if (decision === 'accept') { a.slotState = 'brand_accepted'; delete a.slotProposed; } else { a.slotState = 'brand_requested'; a.slotProposed = value; }
+  render();
+  answerChain = answerChain.then(async () => {
+    if (!SEL || SEL.state !== 'sent') return;
+    selBusy = true;
+    let r;
+    try { r = await selWrite('/slot-answer', decision === 'accept' ? { version: SEL.version, key, decision, seen } : { version: SEL.version, key, decision, slot: value }); }
+    finally { selBusy = false; }
+    if (r.status === 200 && r.json.ok) {
+      SEL.version = Math.floor(whole(r.json.version));
+      if (r.json.slotAnsweredAt) a.slotAnsweredAt = r.json.slotAnsweredAt;
+      $('live').textContent = w.done; render(); return;
+    }
+    if (r.status === 409 || r.status === 423) { await loadSel(); slotOut[key] = w.stale; }
+    else {
+      ['slotState', 'slotAnsweredAt', 'slotProposed'].forEach((k) => { if (before[k] === undefined) delete a[k]; else a[k] = before[k]; });
+      slotOut[key] = r.status === 400 && decision === 'request' ? w.window : r.status === 429 ? (lang === 'ko' ? '잠시 후 다시 시도해 주세요.' : 'Please wait a minute and try again.') : w.fail;
+      if (decision === 'request') slotAsk = { key, value };
+    }
+    $('live').textContent = slotOut[key]; render();
+  });
+  return answerChain;
+}
+function slotAnswerClick(btn) {
+  const holder = btn.closest('[data-visit],[data-ask]'), key = holder ? holder.dataset.visit || holder.dataset.ask : '';
+  if (!key) return;
+  const act = btn.dataset.answer;
+  if (act === 'accept') return answerSlot(key, 'accept');
+  if (act === 'cancel') { slotAsk = null; return render(); }
+  if (act === 'ask') { slotAsk = { key, value: '' }; render(); const i = document.querySelector('[data-ask-input]'); if (i && i.focus) i.focus(); return; }
+  if (act === 'send') {
+    const i = document.querySelector('[data-ask="' + key + '"] [data-ask-input]');
+    if (!i || !i.reportValidity() || !i.value) { if (i) i.focus(); return; }
+    answerSlot(key, 'request', i.value);
+  }
+}
 function brandScheduleForm() {
   if (TEAM || !SEL || SEL.state !== 'sent') return '';
   return selRows().filter(a => a.choice === 'accept').map(a => {
     const full = SEL.applicants.find(r => r.key === a.key);
     const slot = full.slot || '';
-    const by = full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively 팀이 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '';
+    if (slot && full.slotBy === 'staff' && (full.slotState === 'awaiting_brand' || full.slotState === 'brand_requested')) return answerRow(a.key, a.handle, full) + changeBlock(a.key, full);
+    const w = SLOT_WORD[lang] || SLOT_WORD.en;
+    const done = full.slotState === 'brand_accepted' ? w.setBy + ' · ' + w.accepted + (kstStamp(full.slotAnsweredAt) ? ' ' + kstStamp(full.slotAnsweredAt) + w.zone : '') : full.slotState === 'agreed' ? w.agreed : '';
+    const by = done || (full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively 팀이 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '');
     return `<div class="row" data-visit="${esc(a.key)}"><label>${esc(a.handle)} · ${lang === 'ko' ? '한국 시간' : 'KST'}
       <input type="datetime-local" required class="btn" value="${esc(slot)}"></label>
       <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
@@ -1336,7 +1417,11 @@ async function saveBrandVisit(form) {
   if (!r.json.ok) { form.querySelector('output').textContent = lang === 'ko' ? '페이지를 새로고침한 뒤 다시 시도해 주세요.' : 'Reload and try again.'; return; }
   const a = SEL.applicants.find(item => item.key === form.dataset.visit);
   if (a) {
-    a.slot = form.querySelector('input').value;
+    const next = form.querySelector('input').value;
+    /* the server settles the answer state: the same time as the team set is an acceptance, any other time is the brand's own */
+    if (a.slotState === 'awaiting_brand' && a.slot === next) { a.slotState = 'brand_accepted'; a.slotAnsweredAt = new Date().toISOString(); }
+    else { a.slotBy = 'brand'; a.slotState = 'set'; delete a.slotProposed; delete a.slotAnsweredAt; }
+    a.slot = next;
     SEL.version = r.json.version;
     scheduleDate = a.slot.slice(0,10);
   }
@@ -1361,7 +1446,7 @@ function schedule(t) {
     dates.map((d) => group(day(d, { weekday: 'long' }), by[d])).join('') + (!picked && undated.length ? group(t.noDate, undated) : '') + '</table></div>' : '';
   /* team: slots outside the week on screen, so none is hidden */
   const outside = TEAM && scheduleMode === 'weekly' ? list.filter((r) => r.date && r.time && (r.slotBy || r.held) && weekDates.indexOf(r.date) < 0).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)) : [];
-  const outsideList = outside.length ? '<div class="slot-outside" lang="en" data-outside><h3>Other times set</h3><ul>' + outside.map((r) => '<li><button type="button" class="btn" data-day="' + esc(r.date) + '">' + esc(r.date + ' ' + r.time) + '</button> ' + esc(r.handle) + ' <span class="muted">' + (r.held ? (r.held === 'reopened' ? 'held (list reopened)' : 'held (brand has not accepted yet)') : 'set by ' + esc(r.slotBy) + (r.changeOpen ? ' · change requested' : '')) + '</span></li>').join('') + '</ul></div>' : '';
+  const outsideList = outside.length ? '<div class="slot-outside" lang="en" data-outside><h3>Other times set</h3><ul>' + outside.map((r) => '<li><button type="button" class="btn" data-day="' + esc(r.date) + '">' + esc(r.date + ' ' + r.time) + '</button> ' + esc(r.handle) + ' <span class="muted">' + (r.held ? (r.held === 'reopened' ? 'held (list reopened)' : 'held (brand has not accepted yet)') : 'set by ' + esc(r.slotBy) + (r.changeOpen ? ' · change requested' : '') + teamAnswer(r)) + '</span></li>').join('') + '</ul></div>' : '';
   const scheduler = TEAM ? '<div class="row"><a class="link" lang="en" href="/#/campaigns/' + encodeURIComponent(KEY) + '/booking" target="_blank" rel="noopener noreferrer">' + t.schedulerLink + icon('ext') + '</a><span class="muted" lang="en">' + t.teamOnly + '</span></div>' : '';
   const period = scheduleMode === 'weekly'
     ? day(weekDates[0], { year: 'numeric' }) + ' – ' + day(weekDates[6], { year: 'numeric' })
@@ -1466,6 +1551,7 @@ function holdPlace() {
 }
 const closest = (e, sel) => (e.target && e.target.closest) ? e.target.closest(sel) : null;
 function onPanelClick(e) {
+  if (closest(e, '[data-answer]')) return slotAnswerClick(closest(e, '[data-answer]'));
   if (closest(e, '[data-save-visit]')) return saveBrandVisit(closest(e, '[data-visit]'));
   if (closest(e, '[data-change-act]')) return answerChange(closest(e, '[data-change]'), closest(e, '[data-change-act]').dataset.changeAct);
   let b;

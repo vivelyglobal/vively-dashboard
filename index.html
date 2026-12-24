@@ -475,6 +475,10 @@ body.auth-locked .auth-close { display: none; }
   color: var(--warning);
   background: color-mix(in srgb, var(--warning) 18%, transparent);
 }
+.vmis.ok { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.cal-item.has-answer { flex-wrap: wrap; }
+.cal-answer { flex-basis: 100%; padding-left: 13px; font-size: 10.5px; line-height: 14px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-answer.ask { color: var(--warning); }
 .vmis-note {
   display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
   font-size: 12.5px; color: var(--text-2);
@@ -4232,7 +4236,11 @@ function visitsByDay(campaignId, deliveries=false) {
     if (!cp || !cr || !d) return;
     const mine = DB.participants.find((p) => p.campaignId === b.id && p.creatorId === cr.id);
     const notion = mine ? parseVisitSlot(visitSlotOf(mine)) : null;
-    if (notion && +notion === +d && !b.change) return;
+    if (notion && +notion === +d && !b.change) {
+      /* the same visit as the Notion booking: no second entry, but the brand's answer is shown on the one that is there */
+      if (b.slotState === 'brand_accepted' || b.slotState === 'brand_requested') { const same = (map[dayKey(d)] || []).find((x) => x.p === mine); if (same) same.brand = b; }
+      return;
+    }
     const p = { id: 'brand:' + b.id + ':' + cr.id, campaignId: b.id, creatorId: cr.id, confirmedVisitAt: b.slot.replace('T', ' ') };
     const k = dayKey(d);
     (map[k] = map[k] || []).push({ p, cr, cp, at: d, brand: b, differs: !!(notion && +notion !== +d) });
@@ -4263,10 +4271,19 @@ function loadBrandVisits() {
     .catch(() => { brandTotalsState = 'error'; })
     .finally(() => { brandVisitsLoading = false; });
 }
+/* the one line under a calendar entry: where the brand stands on a time the team set */
+function calAnswer(v) {
+  const b = v && v.brand; if (!b) return '';
+  if (b.slotState === 'brand_accepted') return '<span class="cal-answer">Accepted by brand</span>';
+  if (b.slotState === 'brand_requested' && b.slotProposed) return '<span class="cal-answer ask">Brand requested change: ' + esc(b.slotProposed.slice(5).replace('T', ' ')) + '</span>';
+  return '';
+}
 /* the small marks beside a calendar entry */
 function brandMarks(v) {
   const bits = [];
   if (v.brand) bits.push(`<span class="pill grey" title="Time set on the brand list${v.brand.slotBy === 'staff' ? ' by the team' : ' by the brand'}" style="font-size:9px;padding:0 4px">brand</span>`);
+  if (v.brand && v.brand.slotState === 'brand_accepted') bits.push(`<span class="vmis ok" title="Accepted by brand${v.brand.slotAnsweredAt ? ' ' + esc(kstStampOf(v.brand.slotAnsweredAt)) : ''}">\u2713</span>`);
+  if (v.brand && v.brand.slotState === 'brand_requested') bits.push(`<span class="vmis" title="Brand requested change${v.brand.slotProposed ? ': ' + esc(v.brand.slotProposed.replace('T', ' ')) + ' KST (pending)' : ''}">\u21ba</span>`);
   if (v.brand && v.brand.change) bits.push(`<span class="vmis" title="${esc(CHANGE_LABEL[v.brand.change.status] || v.brand.change.status)}${v.brand.change.proposed ? ' \u2014 proposed ' + esc(v.brand.change.proposed.replace('T', ' ')) : ''}">${v.brand.change.status === 'requested' ? '\u27f3' : '\u2022'}</span>`);
   if (v.differs) bits.push(`<span class="vmis" title="The brand list time differs from the Notion booking">!</span>`);
   if (v.clash) bits.push(`<span class="vmis" title="This creator has more than one visit on this day">\u26a0</span>`);
@@ -4344,9 +4361,9 @@ function renderCampaignCalendar(view, scope, allowedCampaignIds) {
             ${list.map((v) => {
               const vSlot = visitSlotOf(v.p)||v.p.arrivingDate||'';
               const time = /\d{1,2}:\d{2}/.test(vSlot) ? vSlot.slice(-5) : '';
-              return `<div class="cal-item" title="${esc(v.cr.handle)} · ${esc(v.cp.brand)} — ${esc(vSlot)}${visitSlotMoved(v.p) ? ` (moved from ${esc(v.p.visitAt)})` : ''}" data-pid="${esc(v.p.id)}">
+              return `<div class="cal-item${calAnswer(v) ? ' has-answer' : ''}" title="${esc(v.cr.handle)} · ${esc(v.cp.brand)} — ${esc(vSlot)}${visitSlotMoved(v.p) ? ` (moved from ${esc(v.p.visitAt)})` : ''}" data-pid="${esc(v.p.id)}">
                 <span class="cal-dot" style="background:${avColor(v.cr.handle)}"></span>${visitMismatchMark(v.p)}${brandMarks(v)}
-                <span class="cal-name">${time ? `<span class="cal-time">${time}</span> ` : ''}${esc(v.cr.handle)}</span>
+                <span class="cal-name">${time ? `<span class="cal-time">${time}</span> ` : ''}${esc(v.cr.handle)}</span>${calAnswer(v)}
               </div>`;
             }).join('')}
 
@@ -18663,6 +18680,18 @@ async function bookingCall(path, body, method) {
 }
 
 const PORTAL_STATUS = {};
+/* where the brand stands on a time the team set: waiting, accepted (with when), or asking for another time (with an Accept button) */
+const kstStampOf = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(5, 16).replace('T', ' ') + ' KST' : ''; };
+function brandAnswerLine(a) {
+  if (!a || !a.slot) return '';
+  const st = a.state, at = (x) => esc(String(x).replace('T', ' ') + ' KST');
+  if (st === 'awaiting_brand') return '<div class="card-sub" data-brand-answer="awaiting_brand" style="margin:4px 0 0">Waiting for the brand to answer</div>';
+  if (st === 'brand_accepted') return '<div class="card-sub" data-brand-answer="brand_accepted" style="margin:4px 0 0">Accepted by brand' + (kstStampOf(a.answeredAt) ? ' · ' + esc(kstStampOf(a.answeredAt)) : '') + '</div>';
+  if (st === 'agreed') return '<div class="card-sub" data-brand-answer="agreed" style="margin:4px 0 0">Agreed: the time the brand asked for</div>';
+  if (st === 'brand_requested' && a.proposed) return '<div class="card-sub" data-brand-answer="brand_requested" style="margin:4px 0 0;color:var(--warning)">Brand requested change: ' + at(a.proposed) + ' (pending)</div>' +
+    '<div style="margin-top:4px"><button class="btn xs primary" data-portal-accept data-slot="' + esc(a.proposed) + '">Accept ' + at(a.proposed).replace(' KST', '') + '</button> <span class="card-sub" style="margin:0">or set another time and Save</span></div>';
+  return '';
+}
 const bookingUrl = (tok) => location.origin + '/book/' + tok;
 const inviteUrl = (tok) => location.origin + '/book/i/' + tok;
 
@@ -18882,7 +18911,7 @@ function bookingBoard(mount, cp) {
       <div class="card-head"><h3>Visit schedule · synced from brand portal</h3><span class="pill blue">Auto-sync</span></div>
       <p class="card-sub">Brand-confirmed creators sync here automatically. Admin edits are written back to the brand portal and take precedence.</p>
       ${brandAccepted.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Creator</th><th>Visit · KST</th><th>Admin notes / reason</th><th></th></tr></thead><tbody>
-        ${brandAccepted.map(a => { const h=String(a.handle||'').replace(/^@/,'').trim(), key=h.toLowerCase(); const v=brandVisits.find(x=>String(x.handle||'').replace(/^@/,'').trim().toLowerCase()===key); const slot=v?String(v.visitDate||'')+'T'+String(v.visitTime||''):''; const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===key); const name=p?.fullName||byCreator[p?.creatorId]?.name||''; return `<tr data-portal-row="${esc(h)}" data-current="${esc(slot)}" data-stored="${esc(String(a.slot||'').slice(0,16))}"><td>${/^[A-Za-z0-9_.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`:esc(h||'—')}${name?`<small style="display:block;color:var(--text-3)">${esc(name)}</small>`:''}</td><td><input type="datetime-local" data-portal-slot value="${esc(slot)}" style="min-width:190px;padding:6px 8px"/></td><td><input type="text" data-portal-reason placeholder="Required to reschedule or cancel" style="min-width:210px;padding:6px 8px"/></td><td style="white-space:nowrap"><button class="btn xs primary" data-portal-save>Save</button>${slot?` <button class="btn xs" data-portal-cancel>Cancel visit</button>`:''}<div data-portal-status role="status" aria-live="polite" style="margin-top:4px;white-space:normal">${PORTAL_STATUS[cp.id+'|'+key]||''}</div></td></tr>`; }).join('')}
+        ${brandAccepted.map(a => { const h=String(a.handle||'').replace(/^@/,'').trim(), key=h.toLowerCase(); const v=brandVisits.find(x=>String(x.handle||'').replace(/^@/,'').trim().toLowerCase()===key); const slot=v?String(v.visitDate||'')+'T'+String(v.visitTime||''):''; const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===key); const name=p?.fullName||byCreator[p?.creatorId]?.name||''; return `<tr data-portal-row="${esc(h)}" data-current="${esc(slot)}" data-stored="${esc(String(a.slot||'').slice(0,16))}"><td>${/^[A-Za-z0-9_.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`:esc(h||'—')}${name?`<small style="display:block;color:var(--text-3)">${esc(name)}</small>`:''}</td><td><input type="datetime-local" data-portal-slot value="${esc(slot)}" style="min-width:190px;padding:6px 8px"/>${brandAnswerLine(a)}</td><td><input type="text" data-portal-reason placeholder="Required to reschedule or cancel" style="min-width:210px;padding:6px 8px"/></td><td style="white-space:nowrap"><button class="btn xs primary" data-portal-save>Save</button>${slot?` <button class="btn xs" data-portal-cancel>Cancel visit</button>`:''}<div data-portal-status role="status" aria-live="polite" style="margin-top:4px;white-space:normal">${PORTAL_STATUS[cp.id+'|'+key]||''}</div></td></tr>`; }).join('')}
       </tbody></table></div>` : '<p class="card-sub" style="margin-top:10px">No brand-accepted creators yet.</p>'}
     </div>
 
@@ -18993,13 +19022,13 @@ function wireBookingBoard(cp) {
   /* Saving a visit time. The server compares the time this row was showing (data-stored) with what is stored, so a
      page that is out of date gets a conflict, never a silent overwrite. The answer stays on the row: Saved, or
      Conflict with Reload and Apply mine again. */
-  const portalSave = async (row, handle, slot, note, cancel, expectVal) => {
+  const portalSave = async (row, handle, slot, note, cancel, expectVal, expectProp) => {
     const say = (html) => { PORTAL_STATUS[cp.id + '|' + handle.toLowerCase()] = html; const cell = row.querySelector('[data-portal-status]'); if (cell) { cell.innerHTML = html; wirePortalActions(cell); } };
     row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     say('<span class="pill grey">Saving</span>');
     try {
-      await bookingCall('/api/campaign-dash/'+encodeURIComponent(cp.id)+'/visit-schedule',{handle,slot,reason:note,expect:expectVal});
-      campaignUI.noteSaved(cp.id, handle, slot);
+      const saved0 = await bookingCall('/api/campaign-dash/'+encodeURIComponent(cp.id)+'/visit-schedule',Object.assign({handle,slot,reason:note,expect:expectVal}, expectProp === undefined ? {} : {expectProposed:expectProp}));
+      campaignUI.noteSaved(cp.id, handle, slot, saved0 && saved0.slotState);
       const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===handle.toLowerCase());
       let warn='';
       if(p){if(cancel){delete p.confirmedVisitAt;p.attendance='cancelled';p.cancelReason=note;}else{p.confirmedVisitAt=slot;delete p.attendance;delete p.cancelReason;}persist(true);const saved=await serverSave();if(!saved?.ok)warn=' The admin workspace was not saved: reload the page.';}
@@ -19016,6 +19045,11 @@ function wireBookingBoard(cp) {
       toast(err.message||'Could not update the visit schedule.');
     }
   };
+  /* accept the time the brand asked for: it becomes the slot (state agreed). Names the proposal it saw, so a changed request is a conflict */
+  $$('[data-portal-accept]').forEach((button) => button.addEventListener('click', () => {
+    const row = button.closest('[data-portal-row]'); if (!row) return;
+    portalSave(row, row.dataset.portalRow || '', button.dataset.slot || '', 'Accepted the time the brand asked for', false, row.dataset.stored || '', button.dataset.slot || '');
+  }));
   $$('[data-portal-save],[data-portal-cancel]').forEach((button) => button.addEventListener('click', (e) => {
     const btn=e.currentTarget,row=btn.closest('[data-portal-row]'),handle=row?.dataset.portalRow||'';
     const slotInput=row?.querySelector('[data-portal-slot]'),reason=row?.querySelector('[data-portal-reason]');

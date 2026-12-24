@@ -339,9 +339,14 @@
     if (k === 'usage') return r.secondaryUsage === true ? 'Agreed' : r.secondaryUsage === false ? 'Not agreed' : 'Not asked';
     if (k === 'sent') return r.sent ? 'Yes' : 'No';
     if (k === 'visitSlot' && !r.slot && r.heldSlot) return r.heldSlot.replace('T', ' ') + ' KST (' + (r.heldState === 'reopened' ? 'held (list reopened)' : 'held (brand has not accepted yet)') + ')';
-    if (k === 'visitSlot') return r.slot ? r.slot.replace('T', ' ') + ' KST (' + (r.slotBy === 'staff' ? 'by staff' : r.slotBy === 'brand' ? 'by brand' : 'source unknown') + ')' : '';
+    if (k === 'visitSlot') return r.slot ? r.slot.replace('T', ' ') + ' KST (' + (r.slotBy === 'staff' ? 'by staff' : r.slotBy === 'brand' ? 'by brand' : 'source unknown') + answerWord(r) + ')' : '';
     if (k === 'slotChange') return r.change ? (CHANGE_WORD[r.change.status] || r.change.status) + ' (' + (r.change.source === 'creator' ? 'creator' : 'team') + ')' + (r.changes.length > 1 ? ', ' + r.changes.length + ' in all' : '') : '';
     return String(r[k] == null ? '' : r[k]);
+  }
+  /* where the brand stands on a time the team set (research/pm-next/247) */
+  function answerWord(r) {
+    return r.slotState === 'brand_accepted' ? ', accepted by brand' : r.slotState === 'awaiting_brand' ? ', waiting for brand' : r.slotState === 'agreed' ? ', agreed'
+      : r.slotState === 'brand_requested' ? ', brand requested change' : '';
   }
   function when(iso, esc) {
     var d = new Date(iso);
@@ -551,9 +556,12 @@
     var text = apCell(r, 'visitSlot'), when = r.slotAt ? 'Set ' + String(r.slotAt).slice(0, 16).replace('T', ' ') + ' UTC' + (r.slotBy ? ' by ' + r.slotBy : '') : '';
     var btn = function (act, label) { return '<button type="button" class="btn" data-slot-act="' + act + '" data-id="' + esc(r.id) + '"' + (ap.busy ? ' disabled' : '') + '>' + label + '</button>'; };
     var held = !r.slot && r.heldSlot;
+    var asked = r.slot && r.slotState === 'brand_requested' && r.slotProposed
+      ? '<div class="creator-status-text" data-brand-requested role="status">Brand requested change: ' + esc(r.slotProposed.replace('T', ' ')) + ' KST (pending)</div>' +
+        (canSlot(r) ? btn('accept', 'Accept ' + esc(r.slotProposed.slice(5).replace('T', ' '))) + ' <span class="muted">or Change time to propose another</span>' : '') : '';
     return (text ? '<span' + (held ? ' class="muted" data-held-slot="' + esc(r.heldState) + '"' : '') + ' title="' + esc(when || text) + '">' + esc(text) + '</span>' : '<span class="muted">' + (canSlot(r) ? 'No time set' : '–') + '</span>') +
       (!canSlot(r) ? ' <span class="muted" data-slot-why>' + esc(slotWhy(r)) + '</span>' : '') +
-      (canSlot(r) ? ' ' + btn('set', r.slot ? 'Change time' : 'Set time') : '');
+      (canSlot(r) ? ' ' + btn('set', r.slot ? 'Change time' : 'Set time') : '') + asked;
   }
   function changeCell(r, esc) {
     var c = r.change;
@@ -716,6 +724,16 @@
         post(BASE + '/slot-change', { handle: r.handle, type: 'withdraw', id: r.change.id }).then(function (res) {
           if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not withdrawn. Reload applicants and try again.'));
           return slotReload('Request withdrawn. Nobody was emailed.');
+        }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
+        return;
+      }
+      if (act === 'accept') {
+        /* accept the time the brand asked for: it becomes the visit time (state agreed). Names the proposal it saw. */
+        if (!r.slot || r.slotState !== 'brand_requested' || !r.slotProposed) return;
+        ap.busy = true; ap.msg = 'Accepting.'; ctx.rerender();
+        post(BASE + '/visit-schedule', { handle: r.handle, slot: r.slotProposed, reason: 'Accepted the time the brand asked for', expect: r.slot, expectProposed: r.slotProposed }).then(function (res) {
+          if (!(res.status === 200 && res.json.ok)) return done(failText(res, 'Not accepted. Reload applicants and try again.'));
+          return slotReload('Brand time accepted. Nobody was emailed.');
         }).catch(function () { done('No answer. Reload applicants to see whether it was done.'); });
         return;
       }

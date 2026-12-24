@@ -188,6 +188,11 @@ function teamApplicantRow(r, ring, sent) {
     slot: slotInfo.slot || "",
     slotBy: slotInfo.by || "",
     slotAt: slotInfo.at || null,
+    /* the brand's answer to a team-set time: awaiting_brand | brand_accepted | brand_requested (with its proposed time) | agreed */
+    slotState: slotInfo.slot ? slotInfo.state || "" : "",
+    slotAnsweredAt: slotInfo.answeredAt || null,
+    slotProposed: slotInfo.proposed || "",
+    slotProposedAt: slotInfo.proposedAt || null,
     /* a stored time that is not active (list reopened / not accepted): shown greyed, never as the set time */
     heldSlot: slotInfo.held || "",
     heldState: slotInfo.heldState || "",
@@ -461,7 +466,7 @@ function createCampaignDash(deps) {
         if (!handle || (slot && !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(slot)))
           return res.status(400).json({ error: "A creator and valid visit time are required." });
         /* expect: the time the page believed was stored ("" for none); absent from an older page */
-        const out = await select.adminSchedule(id, handle, slot, reason, actorOf(req), body.expect);
+        const out = await select.adminSchedule(id, handle, slot, reason, actorOf(req), body.expect, body.expectProposed);
         return res.status(out.status).json(out.json);
       } catch (err) {
         log.error("POST /api/campaign-dash visit schedule failed:", err && err.message);

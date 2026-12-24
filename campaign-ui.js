@@ -6,12 +6,15 @@ const campaignUI = (() => {
      the counter when it starts and is dropped if the counter has moved. */
   const saveSeq = new Map();
   const beginRead = id => saveSeq.get(id) || 0;
-  function noteSaved(id, handle, slot) {
+  function noteSaved(id, handle, slot, state) {
     saveSeq.set(id, beginRead(id) + 1);
     const snap = snapshots.get(id);
     if (!snap) return;
     const key = normHandle(handle), same = x => normHandle(x.handle) === key;
-    ((snap.selection && snap.selection.decisions) || []).filter(same).forEach(d => { if (slot) { d.slot = slot; d.slotBy = 'staff'; } else { d.slot = ''; delete d.slotBy; } });
+    ((snap.selection && snap.selection.decisions) || []).filter(same).forEach(d => {
+      if (slot) { d.slot = slot; d.slotBy = 'staff'; if (state !== d.slotState) d.slotAnsweredAt = null; d.slotState = state || ''; d.slotProposed = ''; d.slotProposedAt = null; }
+      else { d.slot = ''; delete d.slotBy; d.slotState = ''; d.slotProposed = ''; d.slotAnsweredAt = null; }
+    });
     snap.booked = (snap.booked || []).filter(x => !same(x));
     if (slot) snap.booked.push({ handle: String(handle).replace(/^@/, ''), visitDate: slot.slice(0, 10), visitTime: slot.slice(11, 16) });
   }
@@ -345,7 +348,10 @@ const campaignUI = (() => {
     const at=d.slotAt?' · '+String(d.slotAt).slice(0,16).replace('T',' ')+' UTC':'';
     const c=d.change;
     const words={requested:'Change requested',accepted:'Change confirmed by brand',declined:'Change declined by brand',countered:'Brand chose another time',withdrawn:'Request withdrawn'};
+    const answer=({awaiting_brand:'Waiting for the brand to answer',brand_accepted:'Accepted by brand'+(d.slotAnsweredAt?' · '+String(d.slotAnsweredAt).slice(0,16).replace('T',' ')+' UTC':''),
+      brand_requested:'Brand requested change: '+String(d.slotProposed||'').replace('T',' ')+' KST (pending, the time above stays until you decide)',agreed:'Agreed: the time the brand asked for'})[d.slotState]||'';
     return '<p class="card-sub" data-slot-source>Portal time '+esc(String(d.slot).replace('T',' '))+' KST · '+esc(by+at)+'</p>'+
+      (answer?'<p class="card-sub" data-slot-answer="'+esc(d.slotState)+'">'+esc(answer)+'</p>':'')+
       (c?'<p class="card-sub" data-slot-change>'+esc((words[c.status]||c.status)+' ('+(c.source==='creator'?'asked by the creator':'asked by the team')+')'+(c.proposed?' · proposed '+c.proposed.replace('T',' ')+' KST':''))+'</p>':'');
   }
   function reminder(cp,p,row={}){
@@ -841,7 +847,7 @@ const campaignUI = (() => {
       if(tab==='booking'){
         const snap=snapshots.get(cp.id)||{};
         const accepted=(snap.selection?.decisions||[]).filter(x=>x.choice==='accept'&&x.slot).map(x=>({handle:x.handle,visitDate:x.slot.slice(0,10),visitTime:x.slot.slice(11,16)}));
-        const acceptedCreators=(snap.selection?.decisions||[]).filter(x=>x.choice==='accept').map(x=>({handle:x.handle,slot:x.slot||''}));
+        const acceptedCreators=(snap.selection?.decisions||[]).filter(x=>x.choice==='accept').map(x=>({handle:x.handle,slot:x.slot||'',state:x.slotState||'',proposed:x.slotProposed||'',answeredAt:x.slotAnsweredAt||null,by:x.slotBy||''}));
         const acceptedHandles=new Set(acceptedCreators.map(x=>normHandle(x.handle)));
         const synced=new Map((snap.booked||[]).map(x=>[normHandle(x.handle),x]));
         accepted.forEach(x=>synced.set(normHandle(x.handle),x));
