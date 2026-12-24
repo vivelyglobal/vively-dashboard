@@ -99,7 +99,29 @@ const staffChange = (e) => ({
 /* what the BRAND may read of a request: status, who asked (creator or team), the proposed time. NEVER the reason (it can hold a
    creator's private circumstances; staff see it). No staff names. */
 const brandChange = (e) => { const x = staffChange(e); return { id: x.id, status: x.status, source: x.source, proposed: x.proposed, counter: x.counter, raisedAt: x.raisedAt, decidedAt: x.decidedAt }; };
-const metaOf = (sel, key) => (sel && isObj(sel.scheduleMeta) && isObj(sel.scheduleMeta[key]) ? { by: sel.scheduleMeta[key].by === "staff" ? "staff" : "brand", at: sel.scheduleMeta[key].at || null, actor: sel.scheduleMeta[key].by === "staff" ? String(sel.scheduleMeta[key].actor || "").slice(0, 120) : "" } : null);
+/* The brand's answer to a time the TEAM set or changed (research/pm-next/247). One state on the slot, kept in scheduleMeta[key].state:
+     (absent)  "set"             nothing to answer: the brand set it, or it is an older staff time from before this state existed
+     awaiting_brand              the team set or changed the time; the brand has not answered
+     brand_accepted              the brand accepted that time (answeredAt)
+     brand_requested             the brand asked for another time (proposed, proposedAt); the current time stays until the team decides
+     agreed                      the team accepted the brand's proposed time (it became the slot; agreedAt)
+   Moves: team set/change -> awaiting_brand; brand accept -> brand_accepted; brand request -> brand_requested (may be revised);
+   team save of the proposed time -> agreed; any other team save -> awaiting_brand (back to the brand); a brand Save visit -> set.
+   Every move is one version-checked write with a before/after event. */
+const SLOT_STATES = ["awaiting_brand", "brand_accepted", "brand_requested", "agreed"];
+const metaOf = (sel, key) => {
+  if (!(sel && isObj(sel.scheduleMeta) && isObj(sel.scheduleMeta[key]))) return null;
+  const m = sel.scheduleMeta[key], staff = m.by === "staff", state = SLOT_STATES.indexOf(m.state) !== -1 ? m.state : "set";
+  return {
+    by: staff ? "staff" : "brand", at: m.at || null, actor: staff ? String(m.actor || "").slice(0, 120) : "", state,
+    answeredAt: state === "set" || state === "awaiting_brand" ? null : m.answeredAt || null,
+    proposed: state === "brand_requested" && validSlot(m.proposed) ? m.proposed : "", proposedAt: state === "brand_requested" ? m.proposedAt || null : null,
+    agreedAt: state === "agreed" ? m.agreedAt || null : null
+  };
+};
+/* the answer fields the team pages read, from one meta */
+const answerOf = (meta) => (meta ? { state: meta.state, answeredAt: meta.answeredAt, proposed: meta.proposed, proposedAt: meta.proposedAt, agreedAt: meta.agreedAt } : { state: "set", answeredAt: null, proposed: "", proposedAt: null, agreedAt: null });
+const rawMeta = (sel, key) => (sel && isObj(sel.scheduleMeta) && isObj(sel.scheduleMeta[key]) ? sel.scheduleMeta[key] : {});
 
 const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 const day = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
@@ -344,7 +366,7 @@ function createCampaignSelect(deps) {
     if (action === "request_change") {
       if (sel.state === "change_requested") return res.json({ ok: true, already: true, version: sel.version, state: sel.state });
       if (sel.state === "open") return res.status(409).json({ error: "Nothing has been sent yet.", version: sel.version, state: sel.state });
-    } else if (sel.state !== (action === "schedule" || action === "slot_change" ? "sent" : "open")) {
+    } else if (sel.state !== (action === "schedule" || action === "slot_change" || action === "slot_answer" ? "sent" : "open")) {
       return res.status(423).json({ error: "This list is locked. Ask Vively to reopen it if you need to change it.", state: sel.state, version: sel.version });
     }
     const busy = sel.listBusyAt && now() - Date.parse(sel.listBusyAt) < BUSY_MS;
@@ -353,7 +375,7 @@ function createCampaignSelect(deps) {
     }
     const built = await build(sel, snap, ctx);
     if (built.noop) return res.json({ ok: true, version: sel.version, state: sel.state, skipped: built.skipped || [], counts: pick(countChoices(snap.items, sel.choices), BRAND_COUNT_FIELDS) });
-    if (built.error) return res.status(400).json(Object.assign({ error: built.error }, built.extra || {}));
+    if (built.error) return res.status(built.status || 400).json(Object.assign({ error: built.error }, built.extra || {}));
     const base = { linkId: link._id, campaignId: ctx.member.campaignId, by: "brand", action, fromVersion: sel.version, ipHash: ipHash(req) };
     if (!await event(c, Object.assign(base, built.eventExtra || {}, { outcome: "attempt" }))) {
       return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
@@ -392,7 +414,11 @@ function createCampaignSelect(deps) {
         if (result.state !== "open" && a.choice === "accept" && slot) {
           a.slot = slot;
           const meta = metaOf(ctx.sel, a.key);
-          if (meta) a.slotBy = meta.by;
+          if (meta) {
+            a.slotBy = meta.by; a.slotState = meta.state;
+            if (meta.answeredAt) a.slotAnsweredAt = meta.answeredAt;
+            if (meta.proposed) a.slotProposed = meta.proposed;
+          }
         }
         const list = result.state !== "open" && a.choice === "accept" ? changesOf(ctx.sel, a.key) : [];
         if (list.length) a.change = brandChange(list[list.length - 1]);
@@ -413,11 +439,58 @@ function createCampaignSelect(deps) {
         const before = isObj(sel.schedule) ? sel.schedule[key] : "";
         if (before && slotPassed(before)) return { error: "This visit time has already passed, so it can no longer be changed." };
         if (!slotInWindow(slot)) return { error: "Choose a time at least one day ahead and within a year." };
-        const set = { schedule: { ...sel.schedule, [key]: slot }, scheduleMeta: { ...(isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}), [key]: { by: "brand", at: iso() } } };
+        /* saving the very time the team set while it waits for an answer is the same as accepting it */
+        const old = metaOf(sel, key), at0 = iso();
+        /* the same time again leaves an answered or pending state alone (a pending request is not wiped, the slot is not relabelled) */
+        const keepState = old && before === slot && (old.state === "brand_accepted" || old.state === "agreed" || old.state === "brand_requested");
+        const meta = old && old.state === "awaiting_brand" && before === slot ? Object.assign({}, rawMeta(sel, key), { state: "brand_accepted", answeredAt: at0 })
+          : keepState ? rawMeta(sel, key) : { by: "brand", at: at0 };
+        const set = { schedule: { ...sel.schedule, [key]: slot }, scheduleMeta: { ...(isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}), [key]: meta } };
         /* saving a time directly while a change request is open answers that request: the brand chose its own time */
         const open = openChangeOf(sel, key);
         if (open) set.slotChanges = Object.assign({}, sel.slotChanges, { [key]: changesOf(sel, key).map((x) => (x.id === open.id ? Object.assign({}, x, { status: "countered", decidedAt: iso(), decidedBy: "brand", counter: slot }) : x)) });
-        return { set, eventExtra: { key, slot, from: (isObj(sel.schedule) && sel.schedule[key]) || "" } };
+        return { set, eventExtra: { key, slot, from: (isObj(sel.schedule) && sel.schedule[key]) || "", fromState: old ? old.state : "", toState: meta.state || "set" } };
+      });
+    }));
+
+    /* The BRAND answers a time the TEAM set or changed: accept it, or ask for another time. Same permissions as the other
+       schedule writes: this link's campaign only, list state "sent", an accepted creator, the page's version, rate limited,
+       an event row first (with the state before and after). Nothing is sent to anyone. Bodies:
+         { version, key, decision: "accept", seen }   seen = the time the page showed; it must still be the stored time
+         { version, key, decision: "request", slot }  slot = the time the brand asks for (24 h to a year ahead) */
+    app.post("/api/client/:token/selection/slot-answer", json(async (req, res) => {
+      if (!needJson(req, res)) return;
+      const b = isObj(req.body) ? req.body : {};
+      const accept = b.decision === "accept";
+      const okShape = Object.keys(b).every((k) => ["version", "key", "decision", accept ? "seen" : "slot"].indexOf(k) !== -1) &&
+        Number.isInteger(b.version) && b.version >= 0 && b.version <= 1e9 && typeof b.key === "string" && KEY_RE.test(b.key) &&
+        (accept || b.decision === "request") && validSlot(accept ? b.seen : b.slot);
+      if (!okShape) return res.status(400).json({ error: "That request was not understood." });
+      return brandWrite(req, res, "slot_answer", { version: b.version }, async (sel, snap) => {
+        if (!snap.items.some((a) => a.key === b.key && choiceFor(a, sel.choices) === "accept")) return { error: "Choose an accepted creator." };
+        const current = isObj(sel.schedule) ? sel.schedule[b.key] : "";
+        const old = metaOf(sel, b.key);
+        const stale = (error) => ({ error, status: 409, extra: { version: sel.version, state: sel.state } });
+        if (!validSlot(current) || !old) return stale("This creator has no visit time to answer. Reload the page.");
+        if (slotPassed(current)) return { error: "This visit time has already passed, so it can no longer be changed." };
+        const at = iso(), raw = rawMeta(sel, b.key);
+        let meta;
+        if (accept) {
+          if (old.state !== "awaiting_brand") return stale("There is nothing to accept for this time. Reload the page.");
+          if (b.seen !== current) return stale("The visit time has changed. Reload the page.");
+          meta = Object.assign({}, raw, { state: "brand_accepted", answeredAt: at });
+          delete meta.proposed; delete meta.proposedAt;
+        } else {
+          if (old.state !== "awaiting_brand" && old.state !== "brand_requested") return stale("There is nothing to change for this time. Reload the page.");
+          if (!slotInWindow(b.slot)) return { error: "Choose a time at least one day ahead and within a year." };
+          if (b.slot === current) return { error: "Choose a time other than the current one." };
+          meta = Object.assign({}, raw, { state: "brand_requested", answeredAt: at, proposed: b.slot, proposedAt: at });
+        }
+        const set = { scheduleMeta: Object.assign({}, isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}, { [b.key]: meta }) };
+        return {
+          set, eventExtra: { key: b.key, decision: b.decision, slot: current, from: current, fromState: old.state, toState: meta.state, proposed: meta.proposed || "", fromProposed: old.proposed || "" },
+          reply: { slotState: meta.state, slotAnsweredAt: at, slotProposed: meta.proposed || "" }
+        };
       });
     }));
 
@@ -579,7 +652,7 @@ function createCampaignSelect(deps) {
           scheduled++;
           const meta = metaOf(sel, a.key), list = changesOf(sel, a.key), last = list.length ? list[list.length - 1] : null;
           out.push({
-            id: member.campaignId, handle: a.handle, slot, slotBy: meta ? meta.by : "",
+            id: member.campaignId, handle: a.handle, slot, slotBy: meta ? meta.by : "", slotState: meta ? meta.state : "", slotAnsweredAt: meta ? meta.answeredAt : null, slotProposed: meta ? meta.proposed : "",
             change: last ? { status: last.status, source: last.source, proposed: validSlot(last.proposed) ? last.proposed : "" } : null
           });
         }
@@ -634,6 +707,7 @@ function createCampaignSelect(deps) {
         return {
           handle: a.handle, choice: choiceFor(a, sel.choices), slot,
           slotBy: meta ? meta.by : "", slotAt: meta ? meta.at : null, slotActor: meta ? meta.actor : "",
+          slotState: meta ? meta.state : "", slotAnsweredAt: meta ? meta.answeredAt : null, slotProposed: meta ? meta.proposed : "", slotProposedAt: meta ? meta.proposedAt : null, slotAgreedAt: meta ? meta.agreedAt : null,
           changes, change: changes.length ? changes[changes.length - 1] : null
         };
       }),
@@ -659,7 +733,9 @@ function createCampaignSelect(deps) {
   /* Vively is the schedule authority. Admin edits update the same selection
      record the brand portal reads, so reschedules and cancellations propagate
      back to that page instead of leaving a stale portal appointment behind. */
-  async function adminSchedule(campaignId, handle, slot, reason, actor, expect) {
+  /* expectProposed (optional): the brand's proposed time the page believed it was accepting ("" for none). A save that
+     names it only lands while that proposal still stands. */
+  async function adminSchedule(campaignId, handle, slot, reason, actor, expect, expectProposed) {
     const c = await cols();
     if (!c) return { status: 503, json: { error: "Database not configured on the server yet." } };
     const h = String(handle || "").replace(/^@/, "").trim().toLowerCase();
@@ -669,6 +745,8 @@ function createCampaignSelect(deps) {
     /* expect: the time this page believed was stored for the creator ("" for none). Absent = an older page: no per-creator check. */
     const hasExpect = expect !== undefined && expect !== null;
     if (hasExpect && (typeof expect !== "string" || (expect && !validSlot(expect)))) return { status: 400, json: { error: "That request was not understood." } };
+    const hasProp = expectProposed !== undefined && expectProposed !== null;
+    if (hasProp && (typeof expectProposed !== "string" || (expectProposed && !validSlot(expectProposed)))) return { status: 400, json: { error: "That request was not understood." } };
     const found = await findFor(c, campaignId);
     if (!found) return { status: 404, json: { error: "This campaign has no brand selection to sync." } };
     /* Compare-and-set on the creator's own time, retried when only an unrelated write moved the version
@@ -682,16 +760,33 @@ function createCampaignSelect(deps) {
       const stored = (isObj(sel.schedule) && typeof sel.schedule[item.key] === "string") ? sel.schedule[item.key] : "";
       if (hasExpect && stored !== expect)
         return { status: 409, json: { error: "This visit time was changed by someone else. Reload to see it, or apply yours again.", conflict: true, current: stored, version: sel.version } };
+      const old = metaOf(sel, item.key), pending = old && old.state === "brand_requested" ? old.proposed : "";
+      if (hasProp && expectProposed !== pending)
+        return { status: 409, json: { error: "The brand changed its request. Reload to see it.", conflict: true, current: stored, proposed: pending, version: sel.version } };
       const schedule = Object.assign({}, isObj(sel.schedule) ? sel.schedule : {});
       const scheduleMeta = Object.assign({}, isObj(sel.scheduleMeta) ? sel.scheduleMeta : {});
-      if (slot) { schedule[item.key] = slot; scheduleMeta[item.key] = { by: "staff", at: iso(), actor: String(actor || "vively").slice(0, 120) }; }
-      else { delete schedule[item.key]; delete scheduleMeta[item.key]; }
-      const eventBase = { linkId: found.link._id, campaignId, by: String(actor || "vively").slice(0, 120), action: "admin_schedule", key: item.key, slot: slot || "", from: stored, reason: String(reason || "").slice(0, 300) };
+      const at = iso(), who = String(actor || "vively").slice(0, 120);
+      let toState = "";
+      if (!slot) { delete schedule[item.key]; delete scheduleMeta[item.key]; }
+      else {
+        schedule[item.key] = slot;
+        if (old && old.state === "brand_requested" && pending === slot) {
+          /* the team accepts the time the brand asked for: it becomes the slot, both sides agree */
+          toState = "agreed";
+          scheduleMeta[item.key] = { by: "staff", at, actor: who, state: "agreed", answeredAt: old.answeredAt, agreedAt: at };
+        } else if (slot !== stored || (old && old.state === "brand_requested")) {
+          /* a new time (or the old one kept against the brand's request) goes to the brand for an answer */
+          toState = "awaiting_brand";
+          scheduleMeta[item.key] = { by: "staff", at, actor: who, state: "awaiting_brand" };
+        } else if (old) toState = old.state;   /* the same time again: who set it and its answer stand */
+        else scheduleMeta[item.key] = { by: "staff", at, actor: who };   /* an older time with no record: only the source is written */
+      }
+      const eventBase = { linkId: found.link._id, campaignId, by: who, action: "admin_schedule", key: item.key, slot: slot || "", from: stored, fromState: old ? old.state : "", toState: toState || (slot ? "set" : ""), fromProposed: pending, reason: String(reason || "").slice(0, 300) };
       if (!await event(c, Object.assign({}, eventBase, { outcome: "attempt" }))) return { status: 502, json: { error: "The schedule change could not be recorded." } };
       const changed = await c.selections.updateOne({ _id: found.rid, version: sel.version }, { $set: { schedule, scheduleMeta, updatedAt: iso() }, $inc: { version: 1 } });
       if (changed && changed.matchedCount === 1) {
         await event(c, Object.assign({}, eventBase, { outcome: "saved" }));
-        return { status: 200, json: { ok: true, slot: slot || "", version: sel.version + 1 } };
+        return { status: 200, json: { ok: true, slot: slot || "", version: sel.version + 1, slotState: slot ? (toState || "set") : "" } };
       }
       await event(c, Object.assign({}, eventBase, { outcome: "lost_race" }));
       if (!hasExpect) break;
@@ -792,6 +887,9 @@ function createCampaignSelect(deps) {
     const last = list[list.length - 1];
     const slot = isObj(at.sel.schedule) ? at.sel.schedule[at.key] : "";
     if (!last || (last.status !== "accepted" && last.status !== "countered") || last.syncedAt || !validSlot(slot) || !validSlot(last.from)) return null;
+    /* a time the team set or changed after that answer, or one the brand has asked to change, is not agreed yet: never push it to the creator */
+    const st = (metaOf(at.sel, at.key) || {}).state;
+    if (st === "awaiting_brand" || st === "brand_requested") return null;
     return { slot, from: last.from, changeId: last.id };
   }
 
@@ -834,7 +932,7 @@ function createCampaignSelect(deps) {
       const changes = changesOf(sel, k).map(staffChange);
       if (!slot && !changes.length) return null;
       const meta = slot ? metaOf(sel, k) : null;
-      return { slot, by: meta ? meta.by : "", at: meta ? meta.at : null, changes };
+      return Object.assign({ slot, by: meta ? meta.by : "", at: meta ? meta.at : null, changes }, answerOf(meta));
     };
     return { hasLink: !!salt, keyOf: (id) => (salt ? applicantKey(salt, id) : ""), choiceOf: (k) => (CHOICES.indexOf(choices[k]) !== -1 ? choices[k] : "none"), slotOf };
   }
