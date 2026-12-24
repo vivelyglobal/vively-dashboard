@@ -619,30 +619,44 @@ function createCampaignSelect(deps) {
   /* Vively is the schedule authority. Admin edits update the same selection
      record the brand portal reads, so reschedules and cancellations propagate
      back to that page instead of leaving a stale portal appointment behind. */
-  async function adminSchedule(campaignId, handle, slot, reason, actor) {
+  async function adminSchedule(campaignId, handle, slot, reason, actor, expect) {
     const c = await cols();
     if (!c) return { status: 503, json: { error: "Database not configured on the server yet." } };
     const h = String(handle || "").replace(/^@/, "").trim().toLowerCase();
     if (!h || (slot && (typeof slot !== "string" || !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(slot) ||
         !Number.isFinite(Date.parse(slot + "Z")) || new Date(slot + "Z").toISOString().slice(0, 16) !== slot)))
       return { status: 400, json: { error: "Enter a valid visit date and time." } };
+    /* expect: the time this page believed was stored for the creator ("" for none). Absent = an older page: no per-creator check. */
+    const hasExpect = expect !== undefined && expect !== null;
+    if (hasExpect && (typeof expect !== "string" || (expect && !validSlot(expect)))) return { status: 400, json: { error: "That request was not understood." } };
     const found = await findFor(c, campaignId);
     if (!found) return { status: 404, json: { error: "This campaign has no brand selection to sync." } };
-    const sel = await c.selections.findOne({ _id: found.rid });
-    if (!sel || sel.state === "open") return { status: 409, json: { error: "Send the confirmed creator list before syncing visit dates." } };
-    const snap = await listFor(c, found, sel);
-    const item = snap && snap.items.find(a => String(a.handle || "").replace(/^@/, "").trim().toLowerCase() === h);
-    if (!item || choiceFor(item, sel.choices) !== "accept") return { status: 403, json: { error: "Only brand-accepted creators can have a synced visit date." } };
-    const schedule = Object.assign({}, isObj(sel.schedule) ? sel.schedule : {});
-    const scheduleMeta = Object.assign({}, isObj(sel.scheduleMeta) ? sel.scheduleMeta : {});
-    if (slot) { schedule[item.key] = slot; scheduleMeta[item.key] = { by: "staff", at: iso(), actor: String(actor || "vively").slice(0, 120) }; }
-    else { delete schedule[item.key]; delete scheduleMeta[item.key]; }
-    const eventBase = { linkId: found.link._id, campaignId, by: String(actor || "vively").slice(0, 120), action: "admin_schedule", key: item.key, slot: slot || "", from: (isObj(sel.schedule) && sel.schedule[item.key]) || "", reason: String(reason || "").slice(0, 300) };
-    if (!await event(c, Object.assign({}, eventBase, { outcome: "attempt" }))) return { status: 502, json: { error: "The schedule change could not be recorded." } };
-    const changed = await c.selections.updateOne({ _id: found.rid, version: sel.version }, { $set: { schedule, scheduleMeta, updatedAt: iso() }, $inc: { version: 1 } });
-    if (!changed || changed.matchedCount !== 1) return { status: 409, json: { error: "The brand list changed at the same time. Refresh and try again." } };
-    await event(c, Object.assign({}, eventBase, { outcome: "saved" }));
-    return { status: 200, json: { ok: true, slot: slot || "", version: sel.version + 1 } };
+    /* Compare-and-set on the creator's own time, retried when only an unrelated write moved the version
+       (the list lock, another creator, a brand decision). A write that changed THIS creator's time is a conflict, never retried. */
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const sel = await c.selections.findOne({ _id: found.rid });
+      if (!sel || sel.state === "open") return { status: 409, json: { error: "Send the confirmed creator list before syncing visit dates." } };
+      const snap = await listFor(c, found, sel);
+      const item = snap && snap.items.find(a => String(a.handle || "").replace(/^@/, "").trim().toLowerCase() === h);
+      if (!item || choiceFor(item, sel.choices) !== "accept") return { status: 403, json: { error: "Only brand-accepted creators can have a synced visit date." } };
+      const stored = (isObj(sel.schedule) && typeof sel.schedule[item.key] === "string") ? sel.schedule[item.key] : "";
+      if (hasExpect && stored !== expect)
+        return { status: 409, json: { error: "This visit time was changed by someone else. Reload to see it, or apply yours again.", conflict: true, current: stored, version: sel.version } };
+      const schedule = Object.assign({}, isObj(sel.schedule) ? sel.schedule : {});
+      const scheduleMeta = Object.assign({}, isObj(sel.scheduleMeta) ? sel.scheduleMeta : {});
+      if (slot) { schedule[item.key] = slot; scheduleMeta[item.key] = { by: "staff", at: iso(), actor: String(actor || "vively").slice(0, 120) }; }
+      else { delete schedule[item.key]; delete scheduleMeta[item.key]; }
+      const eventBase = { linkId: found.link._id, campaignId, by: String(actor || "vively").slice(0, 120), action: "admin_schedule", key: item.key, slot: slot || "", from: stored, reason: String(reason || "").slice(0, 300) };
+      if (!await event(c, Object.assign({}, eventBase, { outcome: "attempt" }))) return { status: 502, json: { error: "The schedule change could not be recorded." } };
+      const changed = await c.selections.updateOne({ _id: found.rid, version: sel.version }, { $set: { schedule, scheduleMeta, updatedAt: iso() }, $inc: { version: 1 } });
+      if (changed && changed.matchedCount === 1) {
+        await event(c, Object.assign({}, eventBase, { outcome: "saved" }));
+        return { status: 200, json: { ok: true, slot: slot || "", version: sel.version + 1 } };
+      }
+      await event(c, Object.assign({}, eventBase, { outcome: "lost_race" }));
+      if (!hasExpect) break;
+    }
+    return { status: 409, json: { error: "The brand list changed at the same time. Refresh and try again.", conflict: true } };
   }
 
   /* Staff raise a change request on a creator's slot (source "creator" when the creator asked by email or My Page,
