@@ -54,19 +54,37 @@ const campaignUI = (() => {
     if(/vively\s*confirm|brand\s*accept|accepted|confirmed|confirmation sent|shipped|booked|visited|waiting upload|uploaded|posted|in review|live/.test(raw))return 'accepted';
     return (STAGE_IDX[p?.stage]??-1)>=STAGE_IDX.confirmed?'accepted':'';
   }
-  const uploaded = p => !!(p.stage!=='dropped' && p.content && (p.stage==='live' || p.content.postedAt || p.content.publishedAt || p.content.url || p.content.postUrl));
+  function sourceOf(cp){
+    const raw=String(cp?.source||'').trim().toLowerCase();
+    if(raw.includes('notion')||cp?.notionDatabaseId||cp?.notionMapping||cp?.notionPageId||cp?.notionAutoLinked)return 'notion';
+    if(raw==='excel'||raw.includes('excel')||raw.includes('workbook')||cp?.workbook||/\.(?:csv|xlsx|xls)$/i.test(cp?.importedFrom||''))return 'excel';
+    if(raw==='website'||raw.includes('website')||cp?.websiteCampaignId)return 'website';
+    return 'website';
+  }
+  function filterCampaigns(items,tab='all',source='all',category=''){
+    return items.filter(cp=>{
+      const state=stage(cp);
+      const statusMatch=tab==='all'||tab==='calendar'?true:tab==='wrapped'?state==='wrapped':tab==='recruiting'?state==='outreach':state==='production';
+      return statusMatch&&(source==='all'||sourceOf(cp)===source)&&(!category||String(cp.category||'').trim()===category);
+    });
+  }
+  const uploaded = p => !!(p.stage!=='dropped' && !/brand\s*reject|reject|declin|withdraw|cancel|no\s*show|ghost/i.test(String(p.importedStatus||p.status||'')) &&
+    (/uploaded|updated|posted|live|in review/i.test(String(p.importedStatus||p.status||'')) || p.content && (p.stage==='live' || p.content.postedAt || p.content.publishedAt || p.content.url || p.content.postUrl)));
   const handle = p => normHandle(participantHandle(p));
   const picks = cp => snapshots.get(cp.id)?.selection?.decisions || [];
   const accepted = cp => {
     const rows=new Map((cards.get(cp.id)||picks(cp).filter(a=>a.choice==='accept')).map(a=>[normHandle(a.handle),a]));
     campaignParts(cp).forEach(p=>{const h=participantHandle(p),key=normHandle(h);if(!key)return;
-      if(importedDecision(p)==='rejected'||p.attendance==='cancelled')rows.delete(key);
+      if(p.adminDecision==='applied'||p.adminDecision==='rejected'||importedDecision(p)==='rejected'||p.attendance==='cancelled')rows.delete(key);
       else if(importedDecision(p)==='accepted'&&!rows.has(key))rows.set(key,{handle:h});
     });
     return [...rows.values()];
   };
   function pending(cp) {
     const done = new Set(campaignParts(cp).filter(uploaded).map(handle).filter(Boolean));
+    (DB.socialContent||[]).filter(c=>String(c.campaignId||'')===String(cp.id||'')&&!!(c.postUrl||c.url)).forEach(c=>{
+      const cr=byCreator[c.creatorId],h=normHandle(c.username||cr?.handle||'');if(h)done.add(h);
+    });
     return accepted(cp).filter(a => !done.has(normHandle(a.handle)));
   }
   function isAccepted(cp,p){
@@ -80,12 +98,15 @@ const campaignUI = (() => {
     return confirmed.length>0 && confirmed.every(uploaded);
   }
   function totals(cp) {
-    const posts=campaignParts(cp).filter(uploaded);
-    const sum=k=>posts.reduce((n,p)=>n+(Number(p.content[k])||0),0);
-    const rates=posts.map(p=>p.content.postEr).filter(Number.isFinite);
+    const posts=campaignParts(cp).filter(uploaded).map(p=>p.content).filter(Boolean);
+    (DB.socialContent||[]).filter(c=>String(c.campaignId||'')===String(cp.id||'')&&!!(c.postUrl||c.url)).forEach(c=>posts.push(c));
+    const seen=new Set();
+    const unique=posts.filter(p=>{const key=p.id||p.platformPostId||p.postUrl||p.url;if(!key||seen.has(key))return false;seen.add(key);return true;});
+    const sum=k=>unique.reduce((n,p)=>n+(Number(p[k])||0),0);
+    const rates=unique.map(p=>Number(p.postEr)).filter(Number.isFinite);
     const views=sum('views');
     const er=rates.length ? rates.reduce((a,b)=>a+b,0)/rates.length/100 : null;
-    return {posts,sum,views,er};
+    return {posts:unique,sum,views,er};
   }
   function stage(cp) {
     if (cp.manualStage && Object.hasOwn(stages,cp.manualStage)) return cp.manualStage;
@@ -124,12 +145,28 @@ const campaignUI = (() => {
     listings.clear();
     next.forEach((value,key)=>listings.set(key,value));
   }
+  async function refreshWebsiteCampaigns(){
+    await loadListings(true);
+    const linkedCampaigns=DB.campaigns.filter(cp=>cp.websiteCampaignId);
+    const results=[];
+    for(const cp of linkedCampaigns){
+      try{results.push({campaign:cp,ok:true,data:await api(base(cp)+'/applicants/refresh',{withRows:false})});}
+      catch(error){results.push({campaign:cp,ok:false,error:error.message||'Could not refresh website campaign'});}
+    }
+    try{
+      const {items}=await api('/api/campaign-dash/cards/accepted');
+      cards.clear();items.forEach(row=>cards.set(row.id,(row.handles||[]).map(handle=>({handle}))));
+    }catch(error){results.push({ok:false,error:error.message||'Could not refresh brand selections'});}
+    return results;
+  }
   function card(cp) {
     const web=listings.get(cp.websiteCampaignId), s=totals(cp), count=accepted(cp).length;
     const loaded=cards.has(cp.id) || !!snapshots.get(cp.id)?.selection;
     const name=web?.title || cp.name || cp.brand;
+    const source=sourceOf(cp),sourceText={notion:'Notion',excel:'Excel',website:'Website'}[source];
+    const sourceIcon={notion:'N',excel:'▤',website:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.7 5.5 3.7 9s-1.2 6.5-3.7 9c-2.5-2.5-3.7-5.5-3.7-9S9.5 5.5 12 3z"/></svg>'}[source];
     return `<article class="card cv-card">
-      <div class="cv-flex"><small>${esc(web?.category || cp.category || 'Other')}</small>${statusPill(stage(cp))}</div>
+      <div class="cv-flex"><div class="cp-card-meta"><small>${esc(web?.category || cp.category || 'Other')}</small><span class="cp-source-badge ${source}" aria-label="Source: ${sourceText}"><span class="cp-source-icon cp-icon-${source}" aria-hidden="true">${sourceIcon}</span>${sourceText}</span></div>${statusPill(stage(cp))}</div>
       <h3><a class="card-link" href="#/campaigns/${esc(cp.id)}/overview">${esc(name)}</a></h3>
       <div class="cv-sub">${esc(web?.brand || cp.brand)} · ${esc(cp.kind)}</div>
       <div class="cv-flex"><span>${esc(cp.start || '—')} – ${esc(cp.end || '—')}</span><span><a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Visit schedule</a> <button class="btn xs" data-edit-cp="${esc(cp.id)}">Edit</button></span></div>
@@ -195,27 +232,29 @@ const campaignUI = (() => {
       const h=a?.instagram || cr.handle || p?.instagram || p?.handle || decision?.handle || '';
       const key=normHandle(h);
       const matches=x=>key && normHandle(x.handle)===key;
-      const pick=decision || decisions.find(matches);
+      const pick=p?.adminDecision?null:(decision || decisions.find(matches));
       const booking=booked.find(matches);
-      const status=String(a?.status || p?.importedStatus || p?.stage || '').toLowerCase();
+      const status=String(p?.adminDecision ? (p.importedStatus || p.adminDecision) : a?.status || p?.importedStatus || p?.stage || '').toLowerCase();
       const removed=['withdrawn','cancelled','canceled'].includes(status) || /withdraw|cancel|ghost|no show/i.test(p?.dropReason||'');
       const decisionState=importedDecision(p);
       const rejected=/reject|declin/.test(status) || decisionState==='rejected' || (!a && p?.stage==='dropped' && /reject|declin/i.test(p.dropReason||''));
       const confirmed=['approved','confirmed','done','vively confirmed','brand accepted','accepted'].includes(status) || decisionState==='accepted';
+      const acceptanceStep=p?.adminDecision==='vively-accepted'||/vively\s*(?:confirmed|accepted)/.test(status)?'vively':
+        p?.adminDecision==='brand-accepted'||pick?.choice==='accept'||booking||confirmed?'brand':'';
       let label='Applied',group='';
       if(removed)label='Withdrawn';
       else if(rejected){label=/brand/i.test(p?.dropReason||'')?'Brand rejected':'Vively rejected';group='rejected';}
       else if(pick?.choice==='reject'){label='Brand rejected';group='rejected';}
-      else if(pick?.choice==='accept'){label='Accepted';group='accepted';}
+      else if(pick?.choice==='accept'){label='Brand accepted';group='accepted';}
       else if(pick?.choice==='optional')label='Backup';
       else if(pick || a?.sent)label='Awaiting brand';
-      else if(confirmed){label=decisionState==='accepted'&&/accepted|brand accepted|confirmed/.test(status)?'Accepted':'Vively confirmed';group='accepted';}
+      else if(confirmed){label=acceptanceStep==='vively'?'Vively accepted':'Brand accepted';group='accepted';}
       else if(p?.stage==='dropped')label='Dropped';
       const brandAccepted=pick?.choice==='accept' || !!booking || confirmed;
       const slot=participantSlot(p) || normalizeVisit(pick?.slot) || normalizeVisit(booking&&booking.visitDate+'T'+(booking.visitTime||'')) ||
         normalizeVisit(a?.visitDate && a.visitDate+'T'+(a.visitTime||'')) || '';
       const name=a?.fullName || p?.fullName || cr.name || cr.fullName || '';
-      rows.push({h,name,followers:a?.followers??cr.followers,label,group,slot,p,blocked:cr.flag==='blocked',brandAccepted});
+      rows.push({h,name,followers:a?.followers??cr.followers,label,group,slot,p,blocked:cr.flag==='blocked',brandAccepted,acceptanceStep,applicationId:a?.id||p?.applicationId||''});
       if(key)used.add(key);
     }
     for(const a of extra.rows||[]){
@@ -227,12 +266,16 @@ const campaignUI = (() => {
     return rows;
   }
   const myPage='https://www.vivelyglobal.com/my-page.html#mp-applications';
+  const creatorDashboard='https://www.vivelyglobal.com/creator-dashboard/';
   const safeLink=s=>/^https:\/\/[^\s]+$/i.test(s||'')?s:'';
   function messageText(cp,r,kind,extra) {
     const f=extra.fields||{},brand=f.brand||cp.brand||cp.name;
     const hello='Hi '+(r.name || r.h || 'there')+'!';
     const date=r.slot.slice(0,10),time=r.slot.slice(11,16);
     const visit=date ? new Date(date+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'})+(time?' at '+time+' KST':'') : '';
+    if(kind==='website-acceptance')return `${hello}\n\nCongratulations! You’ve been selected for the ${brand} campaign. We’re excited to have you join us!\n\n⚠️ Please set your visiting date on My Page ${creatorDashboard}\n\nAddress and Guidelines are available on the website.\n\nPlease arrive on time for your reservation. If you need to reschedule, please contact us at least three days before your visit.\n\nThank you!\nThe Vively team`;
+    if(kind==='website-d3' || kind==='website-d1')return `${hello}\n\nJust a friendly reminder that your visit for the ${brand} campaign is ${kind==='website-d3'?'in three days':'tomorrow'}, on ${visit||'[Visiting Date]'}. Please arrive on time, and let us know if you have any questions.${kind==='website-d1'?'\n\nFor the Location and Guidelines please check on our Website on “My Page”':''}\n\nSee you soon!`;
+    if(kind==='website-overdue')return `${hello}\n\nThank you for joining the ${brand}! We’re excited to see what you created. If you haven’t posted your content yet, please upload it soon.\n\nAlready posted? Please submit your post link under My Page on the Vively website: ${myPage}\n\nIf you’ve already submitted your link, you’re all set. Thank you!`;
     if(kind==='reject')return `${hello}\n\nThank you for applying for the ${brand} campaign. We received more applications than we had spots, so unfortunately we couldn’t offer you a place this time.\n\nWe’d love to see you apply for another campaign. You can explore our open campaigns here: https://www.vivelyglobal.com/campaigns.html\n\nThanks again for your interest!\nThe Vively team`;
     if(kind===0)return `${hello}\n\nWe’re looking forward to seeing you today for your ${brand} visit${visit?' at '+visit:''}. Please arrive on time, and let us know if anything changes.\n\nSee you soon!\nThe Vively team`;
     if(kind===7)return `${hello}\n\nThank you for joining the ${brand} campaign! We’re excited to see what you created. If you haven’t posted your content yet, please upload it soon.\n\nAlready posted? Please submit your post link under My Page on the Vively website: ${myPage}\n\nIf you’ve already submitted your link, you’re all set. Thank you!`;
@@ -255,6 +298,7 @@ const campaignUI = (() => {
     const group=el.dataset.group||'accepted',reject=group==='rejected';
     const texts=[];
     const button=(r,k,label)=>{
+      if(sourceOf(cp)!=='website')return '<span class="cv-message-locked">Only Website Campaign Available</span>';
       if(r.blocked)return 'Blocked';
       const text=messageText(cp,r,k,extra);
       const missing=/\[(reservation link|address|guidelines link|visit date and time|visit time)\]/.test(text);
@@ -273,7 +317,7 @@ const campaignUI = (() => {
     });
     const labels=reject?['Name','Instagram','Rejected message']:['Name','Instagram','Visit date · KST','Acceptance','DM H−3 · Visit','DM H−1 · Visit','DM D-Day · Visit','DM H+7 · Upload'];
     el.innerHTML=`<div class="card cv-msg"><div class="seg">${['accepted','rejected'].map(g=>`<button data-group="${g}" aria-pressed="${g===group}" class="${g===group?'active':''}">${g==='accepted'?'Accepted':'Rejected'} (${all.filter(r=>r.group===g).length})</button>`).join('')}</div>
-      <p>Copy a message to send on Instagram. ${esc(extra.notice||'')}</p>${table(labels,rows)}</div>`;
+      <p>${sourceOf(cp)==='website'?'Copy a message to send on Instagram.':`<span class="cv-message-locked">Only Website Campaign Available</span>`} ${esc(extra.notice||'')}</p>${table(labels,rows)}</div>`;
     el.onclick=e=>{
       const d=e.target.dataset;
       if(d.group){el.dataset.group=d.group;messages(el,cp,extra);}
@@ -437,22 +481,40 @@ const campaignUI = (() => {
       const needs=[
         ['Brands need to confirm creators',brandProgressLoaded?brandsToConfirm.length:'—','','brands-to-confirm'],
         ['Creators without a visit date',active.filter(p=>!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).length,'','creators-no-date'],
+        ["Need to send today's reminder",active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).length,'','remind-today'],
+        ['Send Accept/Reject Reminders',rows.filter(p=>['confirmed','shortlisted','replied','contacted','sourced'].includes(p.stage)).length,'','accept-reject-reminders'],
+        ['Send D-3 Reminder',active.filter(p=>visitSlotOf(p).slice(0,10)===shift(today,3)).length,'','d3-reminders'],
+        ['Send D-1 Reminders',active.filter(p=>visitSlotOf(p).slice(0,10)===shift(today,1)).length,'','d1-reminders'],
         ['Overdue content',active.filter(p=>postedState(p).state==='overdue').length,'','overdue-content'],
         ['Pending payouts',payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).length,'','pending-payouts'],
-        ["Need to send today's reminder",active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).length,'','remind-today']
+        ['Send payment message',payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).length,'','payment-message']
       ];
+      const visibleNeeds=needs.slice(0,5);
       function openAttention(key){
         const dlg=document.createElement('dialog');dlg.className='hm2-modal';
         const messages=[],ig=raw=>{const h=String(raw||'').replace(/^@/,'').trim();return /^[\w.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener noreferrer">@${esc(h)}</a>`:esc(raw||'—');};
         const person=p=>({p,cp:byCampaign[p.campaignId],cr:byCreator[p.creatorId]||{}});
         let title='',headers=[],data=[],empty='No matching creators.';
-        if(key==='creators-no-date'){
+        const actionKeys=['accept-reject-reminders','d3-reminders','d1-reminders','payment-message'];
+        if(actionKeys.includes(key)){
+          const candidates=key==='accept-reject-reminders'?rows.filter(p=>['confirmed','shortlisted','replied','contacted','sourced','dropped'].includes(p.stage)||/reject|withdraw/i.test(String(p.importedStatus||p.dropReason||''))):
+            key==='payment-message'?payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).map(x=>x.p):
+            active.filter(p=>visitSlotOf(p).slice(0,10)===shift(today,key==='d3-reminders'?3:1));
+          title=key==='accept-reject-reminders'?'Send Accept/Reject Reminders':key==='d3-reminders'?'Send D-3 Reminder':key==='d1-reminders'?'Send D-1 Reminders':'Send payment message';
+          headers=['Name','Instagram handle','Campaign','Message'];
+          data=candidates.map(p=>{const {cp,cr}=person(p),acceptedStatus=PLANNER_CONFIRMED.includes(p.stage)||p.stage==='shortlisted';
+            const kind=key==='accept-reject-reminders'?(acceptedStatus?'website-acceptance':'reject'):key==='d3-reminders'?'website-d3':key==='d1-reminders'?'website-d1':'payment';
+            const text=kind==='payment'?`Hi ${p.fullName||cr.name||'there'}! Your ${cp.brand||cp.name} campaign payment is ready. Please check your payment details on My Page. Thank you! — The Vively team`:messageText(cp,{name:p.fullName||cr.name,h:cr.handle||p.instagram,slot:visitSlotOf(p),p},kind,{});
+            return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,sourceOf(cp)==='website'];
+          });
+          empty='No reminders to send right now.';
+        }else if(key==='creators-no-date'){
           title='Creators without a visit date';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
-          data=active.filter(p=>!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
+          data=active.filter(p=>!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id,sourceOf(cp)==='website'];});
           empty='No creators are waiting for a visit date.';
         }else if(key==='remind-today'){
           title='Creators visiting today';headers=['Name','Instagram handle','Copy message','Send'];
-          data=active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).map(p=>{const {cp,cr}=person(p);return [p.fullName||cr.name||'—',cr.handle||p.instagram,reminderMessage(cp,p),p.id];});
+          data=active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).map(p=>{const {cp,cr}=person(p);return [p.fullName||cr.name||'—',cr.handle||p.instagram,reminderMessage(cp,p),p.id,sourceOf(cp)==='website'];});
           empty='No creators are due to visit today.';
         }else if(key==='pending-payouts'){
           title='Pending payouts';headers=['Name','Instagram handle','Campaign','Reward'];
@@ -460,23 +522,30 @@ const campaignUI = (() => {
           empty='No unpaid creator rewards.';
         }else if(key==='overdue-content'){
           title='Overdue content';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
-          data=active.filter(p=>postedState(p).state==='overdue').map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! This is a friendly reminder that your ${cp.brand||cp.name} campaign content is overdue. Please upload your content and share the link with us as soon as possible. If you need help or more time, please let us know. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
+          data=active.filter(p=>postedState(p).state==='overdue').map(p=>{const {cp,cr}=person(p);const text=messageText(cp,{name:p.fullName||cr.name,h:cr.handle||p.instagram,slot:visitSlotOf(p),p},'website-overdue',{});return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id,sourceOf(cp)==='website'];});
           empty='No overdue content.';
         }else if(key==='brands-to-confirm'){
           title='Brands need to confirm creators';headers=['Brand','Campaign','Approval progress','Copy message'];
-          data=brandsToConfirm.map(({brand,campaign,approved,target})=>{
+          data=brandsToConfirm.map(({cp,brand,campaign,approved,target})=>{
             const text=`안녕하세요, ${brand} 담당자님! 비블리 글로벌입니다. 원활한 시딩 진행을 위해 전달드린 크리에이터 리스트 확인 및 최종 선정(현재 ${approved}/${target}명 승인 완료)을 빠르게 부탁드립니다. 선정이 완료되는 대로 바로 시딩 절차를 시작하겠습니다. 감사합니다!`;
-            return [brand,campaign,`${approved} / ${target}`,text];
+            return [brand,campaign,`${approved} / ${target}`,text,cp?sourceOf(cp)==='website':false];
           });
           empty=brandProgressLoaded?'모든 브랜드가 크리에이터 선정을 완료했습니다.':'브랜드 승인 현황을 불러오는 중입니다.';
         }else return;
         const close='<button type="button" class="icon-btn" data-attn-close aria-label="Close">×</button>';
-        const body=data.map(row=>key==='brands-to-confirm'
-          ? `<tr><td>${esc(row[0])}</td><td>${esc(row[1])}</td><td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td></tr>`
-          : `<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td>${key==='remind-today'?`<td><button class="btn sm" data-copy="${messages.push(row[2])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[3])}">Send</button></td>`:key==='pending-payouts'?`<td>${esc(row[2])}</td><td>${esc(row[3])}</td>`:key==='creators-no-date'?`<td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[4])}">Send</button></td>`:`<td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[4])}">Send</button></td>`}</tr>`).join('');
+        const body=actionKeys.includes(key)?data.map(row=>`<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td><td>${esc(row[2])}</td><td>${row[4]?`<div class="hm-message-bar"><textarea readonly rows="5">${esc(row[3])}</textarea><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy</button><button class="btn sm primary" data-send="${esc(row[1])}">Send</button></div>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea><button class="btn sm" disabled>Copy</button><button class="btn sm primary" disabled>Send</button></div>'}</td></tr>`).join(''):data.map(row=>key==='brands-to-confirm'
+          ? `<tr><td>${esc(row[0])}</td><td>${esc(row[1])}</td><td>${esc(row[2])}</td><td>${row[4]?`<button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td></tr>`
+          : `<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td>${key==='remind-today'?`<td>${row[4]?`<button class="btn sm" data-copy="${messages.push(row[2])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td><td><button class="btn sm primary" data-send="${esc(row[3])}" ${row[4]?'':'disabled'}>Send</button></td>`:key==='pending-payouts'?`<td>${esc(row[2])}</td><td>${esc(row[3])}</td>`:key==='creators-no-date'?`<td>${esc(row[2])}</td><td>${row[5]?`<button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td><td><button class="btn sm primary" data-send="${esc(row[4])}" ${row[5]?'':'disabled'}>Send</button></td>`:`<td>${esc(row[2])}</td><td>${row[5]?`<button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td><td><button class="btn sm primary" data-send="${esc(row[4])}" ${row[5]?'':'disabled'}>Send</button></td>`}</tr>`).join('');
         dlg.innerHTML=`<div class="hm2-modal-head"><h3>${esc(title)}</h3>${close}</div><div class="hm2-modal-body"><table class="tbl"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${data.length?'':`<p>${esc(empty)}</p>`}</div>`;
         document.body.append(dlg);dlg.showModal();
         dlg.addEventListener('click',e=>{const b=e.target.closest('button');if(b?.hasAttribute('data-attn-close')||e.target===dlg){dlg.close();return;}if(b?.hasAttribute('data-copy'))copyText(messages[Number(b.dataset.copy)],'Message');if(b?.hasAttribute('data-send'))toast('Instagram DM auto-send (MUSE) integration coming soon');});
+        dlg.addEventListener('close',()=>dlg.remove(),{once:true});
+      }
+      function openRemainingNeeds(){
+        const remaining=needs.slice(5),dlg=document.createElement('dialog');dlg.className='hm2-modal hm-needs-modal';
+        dlg.innerHTML=`<div class="hm2-modal-head"><h3>More items needing attention</h3><button type="button" class="icon-btn" data-more-close aria-label="Close">×</button></div><div class="hm2-modal-body">${remaining.map(([label,count,,key])=>`<button class="hm-needs-more-row" type="button" data-home-more="${esc(key)}"><span>${esc(label)}</span><b>${num(count)}　›</b></button>`).join('')||'<p>No other items need attention.</p>'}</div>`;
+        document.body.append(dlg);dlg.showModal();
+        dlg.addEventListener('click',e=>{const b=e.target.closest('[data-home-more]');if(b){const key=b.dataset.homeMore;dlg.addEventListener('close',()=>openAttention(key),{once:true});dlg.close();return;}if(e.target===dlg||e.target.closest('[data-more-close]'))dlg.close();});
         dlg.addEventListener('close',()=>dlg.remove(),{once:true});
       }
       const anchor=weekAnchor||today,start=shift(anchor,-new Date(anchor).getUTCDay());
@@ -486,9 +555,9 @@ const campaignUI = (() => {
       const yearNow=Number(today.slice(0,4)),years=[...new Set([...months].map(m=>m.slice(0,4)))];
       root.innerHTML=`<div class="cv-flex hm-header"><h2>${greeting}, ${esc(account)}</h2><div class="hm-filters"><select aria-label="Filter by month" id="homeMonth"><option value="">All months</option>${Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(m=>`<option value="${m}" ${m===homeMonth?'selected':''}>${new Date('2026-'+m+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})}</option>`).join('')}</select><select aria-label="Filter by year" id="homeYear"><option value="">All years</option>${[...new Set([...years,...Array.from({length:5},(_,i)=>String(yearNow+i))])].sort().reverse().map(y=>`<option value="${y}" ${y===homeYear?'selected':''}>${y}</option>`).join('')}</select></div></div>
         <div class="hm-stats card">${stats.map(([k,v])=>`<div>${k}<strong>${num(v)}</strong></div>`).join('')}</div>
-        <div class="hm-middle"><div class="card"><h3><span aria-hidden="true" style="color:#b77900">⚠</span> Needs your attention</h3>${needs.map(([label,n,url,key])=>key
+        <div class="hm-middle"><div class="card"><h3><span aria-hidden="true" style="color:#b77900">⚠</span> Needs your attention</h3>${visibleNeeds.map(([label,n,url,key])=>key
           ? `<button class="cv-flex hm-attn-action" type="button" data-home-modal="${key}"><span>${label}</span><b>${num(n)}　›</b></button>`
-          : `<a class="cv-flex" href="${url}"><span>${label}</span><b>${num(n)}　›</b></a>`).join('')}</div>
+          : `<a class="cv-flex" href="${url}"><span>${label}</span><b>${num(n)}　›</b></a>`).join('')}${needs.length>5?`<button class="hm-needs-toggle" type="button" data-needs-toggle>See more</button>`:''}</div>
         <div class="card hm-perf"><div class="hm-perf-head"><h3>Performance highlights</h3><a class="btn sm" href="#/social">Check details →</a></div><div class="hm-perf-grid">
           <div class="hm-perf-cell views"><span>Total views</span><strong>${num(views)}</strong></div>
           <div class="hm-perf-cell"><span>Total likes</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.likes)||0),0))}</strong></div>
@@ -500,6 +569,7 @@ const campaignUI = (() => {
       $('#homeMonth').onchange=e=>{homeMonth=e.target.value;weekAnchor=homeMonth?(homeYear||today.slice(0,4))+'-'+homeMonth+'-01':today;home(view);};
       $('#homeYear').onchange=e=>{homeYear=e.target.value;weekAnchor=homeYear?(homeYear+'-'+(homeMonth||'01')+'-01'):today;home(view);};
       $$('[data-home-modal]',root).forEach(b=>b.onclick=()=>openAttention(b.dataset.homeModal));
+      $('[data-needs-toggle]',root)?.addEventListener('click',openRemainingNeeds);
       $$('[data-week]',root).forEach(b=>b.onclick=()=>{weekAnchor=+b.dataset.week?shift(anchor,+b.dataset.week):today;draw();});
       $$('[data-visit]',root).forEach(b=>b.onclick=()=>openReminder(b.dataset.visit));
     }
@@ -596,10 +666,11 @@ const campaignUI = (() => {
   }
   function workflow(el,cp,extra){
     let rows=applicants(cp,extra);
+    const allRows=rows;
     const statusFilter=extra.rosterStatus||'all',scheduleFilter=extra.rosterSchedule||'all',sortKey=extra.rosterSort||'name',sortDir=extra.rosterDir||1;
     rows=rows.filter(r=>{
       const statusOk=statusFilter==='all'||(statusFilter==='applied'&&['Applied','Awaiting brand','Backup'].includes(r.label))||
-        (statusFilter==='accepted'&&(r.brandAccepted||r.label==='Vively confirmed'))||(statusFilter==='rejected'&&r.group==='rejected');
+        (statusFilter==='vively'&&r.acceptanceStep==='vively')||(statusFilter==='brand'&&r.acceptanceStep==='brand')||(statusFilter==='rejected'&&r.group==='rejected');
       const scheduleOk=scheduleFilter==='all'||(scheduleFilter==='scheduled'&&!!r.slot)||(scheduleFilter==='unscheduled'&&!r.slot);
       return statusOk&&scheduleOk;
     }).sort((a,b)=>{
@@ -609,17 +680,71 @@ const campaignUI = (() => {
     });
     const snap=snapshots.get(cp.id),sel=snap?.selection;
     const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.slot?esc(r.slot.replace('T',' ').trim()):r.brandAccepted?'<span class="pill amber">Not scheduled</span>':'<span class="pill grey" title="A visit date is available after acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
+    const boardRows=allRows;
+    const boardStatus=r=>r.group==='rejected'||/rejected|dropped/i.test(r.label)?'rejected':r.acceptanceStep==='vively'?'vively':r.acceptanceStep==='brand'?'brand':'applied';
+    const boardColumns=[['applied','Applied'],['vively','Vively accepted'],['brand','Brand accepted'],['rejected','Rejected']];
+    const boardHtml=`<section class="cv-status-board-wrap"><div class="cv-status-board-head"><div><h3>Creator status board</h3><p>Drag a creator to another status, or use the menu on their card.</p></div></div><div class="cv-status-board">${boardColumns.map(([key,label])=>{
+      const items=boardRows.map((r,i)=>({r,i})).filter(x=>boardStatus(x.r)===key);
+      return `<section class="cv-status-column" data-board-status="${key}"><header><strong>${label}</strong><span>${items.length}</span></header><div class="cv-status-list">${items.map(({r,i})=>`<article class="cv-status-card" draggable="true" data-board-row="${i}"><strong>${esc(r.name||'—')}</strong>${ig(r.h)}<small>${r.followers==null?'—':num(r.followers)} followers${r.slot?' · '+esc(r.slot.replace('T',' ')):''}</small><label>Move to<select data-board-move="${i}">${boardColumns.map(([v,l])=>`<option value="${v}" ${v===key?'selected':''}>${l}</option>`).join('')}</select></label></article>`).join('')||'<div class="cv-status-empty">No creators</div>'}</div></section>`;
+    }).join('')}</div></section>`;
     el.innerHTML=`<div class="card cv-work"><div class="cv-flex cv-brand-review-head"><h3>Brand review · ${sel?esc(sel.state.replace('_',' ')):'Unavailable'}</h3>
       <div class="cv-brand-actions"><a class="btn sm" href="/campaign/${encodeURIComponent(cp.id)}#creators" target="_blank" rel="noopener">Manage applicants & brand access ↗</a>
       <button class="btn sm" data-copy>Copy brand link</button>
       <button class="btn primary sm" data-send ${!sel||sel.state!=='open'?'disabled':''}>Send confirmed list to brand</button></div></div>
       <p>Confirm creators first. Sending updates the brand portal. Share the link separately.</p>
-      <div class="cv-roster-tools"><strong>All applicants · ${rows.length}</strong><label>Status<select data-roster-status><option value="all" ${statusFilter==='all'?'selected':''}>All</option><option value="applied" ${statusFilter==='applied'?'selected':''}>Applied</option><option value="accepted" ${statusFilter==='accepted'?'selected':''}>Vively confirmed / Accepted</option><option value="rejected" ${statusFilter==='rejected'?'selected':''}>Brand rejected / Rejected</option></select></label><label>Schedule<select data-roster-schedule><option value="all" ${scheduleFilter==='all'?'selected':''}>All</option><option value="scheduled" ${scheduleFilter==='scheduled'?'selected':''}>Scheduled</option><option value="unscheduled" ${scheduleFilter==='unscheduled'?'selected':''}>Not scheduled</option></select></label><label>Sort by<select data-roster-sort><option value="name" ${sortKey==='name'?'selected':''}>Name</option><option value="followers" ${sortKey==='followers'?'selected':''}>Followers</option><option value="status" ${sortKey==='status'?'selected':''}>Status</option><option value="visit" ${sortKey==='visit'?'selected':''}>Visit · KST</option></select></label><button class="btn xs" data-roster-dir>${sortDir===1?'Ascending ↑':'Descending ↓'}</button></div><span role="status">${esc(extra.notice||'')}</span>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr>${['Name','Instagram','Followers','Status','Visit · KST'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tableRows.join('')||'<tr><td colspan="5"><div class="empty">No applicants match these filters.</div></td></tr>'}</tbody></table></div></div>`;
+      <div class="cv-roster-tools"><strong>All applicants · ${rows.length}</strong><label>Status<select data-roster-status><option value="all" ${statusFilter==='all'?'selected':''}>All</option><option value="applied" ${statusFilter==='applied'?'selected':''}>Applied</option><option value="vively" ${statusFilter==='vively'?'selected':''}>Vively accepted</option><option value="brand" ${statusFilter==='brand'?'selected':''}>Brand accepted</option><option value="rejected" ${statusFilter==='rejected'?'selected':''}>Rejected</option></select></label><label>Schedule<select data-roster-schedule><option value="all" ${scheduleFilter==='all'?'selected':''}>All</option><option value="scheduled" ${scheduleFilter==='scheduled'?'selected':''}>Scheduled</option><option value="unscheduled" ${scheduleFilter==='unscheduled'?'selected':''}>Not scheduled</option></select></label><label>Sort by<select data-roster-sort><option value="name" ${sortKey==='name'?'selected':''}>Name</option><option value="followers" ${sortKey==='followers'?'selected':''}>Followers</option><option value="status" ${sortKey==='status'?'selected':''}>Status</option><option value="visit" ${sortKey==='visit'?'selected':''}>Visit · KST</option></select></label><button class="btn xs" data-roster-dir>${sortDir===1?'Ascending ↑':'Descending ↓'}</button></div><span role="status">${esc(extra.notice||'')}</span>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr>${['Name','Instagram','Followers','Status','Visit · KST'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tableRows.join('')||'<tr><td colspan="5"><div class="empty">No applicants match these filters.</div></td></tr>'}</tbody></table></div>${boardHtml}</div>`;
     el.querySelector('[data-roster-status]').onchange=e=>{extra.rosterStatus=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-schedule]').onchange=e=>{extra.rosterSchedule=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-sort]').onchange=e=>{extra.rosterSort=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-dir]').onclick=()=>{extra.rosterDir=-sortDir;workflow(el,cp,extra);};
+    const currentBoardStatus=r=>boardStatus(r);
+    const moveStatus=(r,next)=>{
+      const previous=currentBoardStatus(r);if(!r||next===previous)return;
+      const names={applied:'Applied',vively:'Vively accepted',brand:'Brand accepted',rejected:'Rejected'};
+      const dlg=document.createElement('dialog');dlg.className='cv-status-confirm';
+      dlg.innerHTML=`<form method="dialog"><h3>Move creator?</h3><p>Move <strong>${esc(r.name||r.h||'this creator')}</strong> from <strong>${names[previous]}</strong> to <strong>${names[next]}</strong>?</p><div class="cv-status-confirm-actions"><button class="btn" value="no">No</button><button class="btn primary" value="yes">Yes, move creator</button></div></form>`;
+      document.body.append(dlg);dlg.showModal();
+      dlg.addEventListener('close',()=>{
+        const accepted=dlg.returnValue==='yes';dlg.remove();if(!accepted){if(el.isConnected)workflow(el,cp,extra);return;}
+        if(!el.isConnected)return;
+        const cr=DB.creators.find(c=>normHandle(c.handle)===normHandle(r.h));
+        if(!cr)return toast('Creator record not found.');
+        let p=r.p||campaignParts(cp).find(x=>creatorFor(x)?.id===cr.id);
+        if(!p){p={id:newId('p'),campaignId:cp.id,creatorId:cr.id,source:'Admin board',fee:0,content:null};DB.participants.push(p);}
+        p.adminDecision=next;
+        if(next==='brand'){
+          p.adminDecision='brand-accepted';p.importedStatus='Brand accepted';p.stage='confirmed';p.dropReason=null;
+          if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
+          else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
+        }else if(next==='vively'){
+          p.adminDecision='vively-accepted';p.importedStatus='Vively confirmed';p.stage='confirmed';p.dropReason=null;
+          if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
+        }else if(next==='accepted'){
+          p.importedStatus='Accepted';p.stage='confirmed';p.dropReason=null;
+          if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
+          else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
+        }else if(next==='rejected'){
+          p.importedStatus='Rejected';p.stage='dropped';p.dropReason='Rejected';
+        }else{
+          p.importedStatus='Applied';p.stage='sourced';p.dropReason=null;
+        }
+        persist(true);render();
+        if(sourceOf(cp)==='notion'&&p.notionPageId)syncStageToNotion(p,p.stage);
+        serverSave({silent:true}).then(result=>toastAfterSave(`${r.name||r.h} moved to ${next}`,result));
+      });
+    };
+    el.querySelectorAll('[data-board-move]').forEach(select=>select.onchange=()=>moveStatus(boardRows[Number(select.dataset.boardMove)],select.value));
+    let draggedRow=null;
+    el.querySelectorAll('[data-board-row]').forEach(card=>{
+      card.ondragstart=()=>{draggedRow=Number(card.dataset.boardRow);card.classList.add('is-dragging');};
+      card.ondragend=()=>{draggedRow=null;card.classList.remove('is-dragging');};
+    });
+    el.querySelectorAll('[data-board-status]').forEach(column=>{
+      column.ondragover=e=>{e.preventDefault();column.classList.add('is-over');};
+      column.ondragleave=e=>{if(!column.contains(e.relatedTarget))column.classList.remove('is-over');};
+      column.ondrop=e=>{e.preventDefault();column.classList.remove('is-over');if(draggedRow!=null)moveStatus(boardRows[draggedRow],column.dataset.boardStatus);};
+    });
     el.querySelector('[data-copy]').onclick=()=>copyBrandLink(cp.id);
     el.querySelector('[data-send]').onclick=async e=>{
       const btn=e.currentTarget;btn.disabled=true;
@@ -774,5 +899,5 @@ const campaignUI = (() => {
     if(linked(cp))loadListings().then(()=>{if(mount.isConnected)update();}).catch(()=>{});
     refresh();
   }
-  return {messageText,applicants,people,grid,linked,options,setStage,stage,content,report,attach,accepted,pending,isAccepted,totals,loadListings,home,openReminder,beginRead,noteSaved,acceptSummary};
+  return {messageText,applicants,people,grid,linked,options,setStage,stage,sourceOf,filterCampaigns,content,report,attach,accepted,pending,isAccepted,totals,loadListings,refreshWebsiteCampaigns,home,openReminder,beginRead,noteSaved,acceptSummary};
 })();

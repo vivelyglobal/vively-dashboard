@@ -81,11 +81,79 @@
 @media(max-width:720px){.cv-kpis,.cv-report nav{grid-template-columns:repeat(2,minmax(0,1fr))}.cv-card.card{padding:16px}.cv-report h2{font-size:23px}}
 @media print{.cv-report nav,.cv-report button,.cv-report .no-print,#cpStatus,#cpDelete{display:none!important}.cv-kpis>div{break-inside:avoid}}
 #cpGrid .cv-card .pill{font-size:12px}
+.cp-campaign-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cp-campaign-count{flex:0 0 auto;font-size:13px;color:var(--text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cp-source-filter{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--surface);white-space:nowrap}
+.cp-source-option{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:5px 11px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--text-2);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+.cp-source-option:hover{background:var(--surface-2)}
+.cp-source-option.active{background:#25272b;color:#fff}
+.cp-source-icon{display:inline-grid;place-items:center;width:15px;height:15px;flex:0 0 15px;font-size:12px;line-height:1}
+.cp-icon-notion{border:1.5px solid currentColor;border-radius:3px;font-family:Georgia,serif;font-size:11px;font-weight:700}
+.cp-icon-excel{border-radius:2px;background:#e6f4ec;color:#16834a;font-size:13px;font-weight:700}
+.cp-icon-website svg,.cp-source-badge svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cp-category-filter{width:142px;min-width:0;padding-left:10px;padding-right:24px;white-space:nowrap;text-overflow:ellipsis}
+.cp-card-meta{display:inline-flex;align-items:center;gap:7px;min-width:0}
+.cp-source-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border:1px solid transparent;border-radius:999px;font-size:10px;font-weight:550;line-height:1.2;white-space:nowrap}
+.cp-source-badge.notion{background:#f0f0f1;border-color:#e3e3e5;color:#4c4e52}
+.cp-source-badge.excel{background:#e8f5ed;border-color:#d1e9d9;color:#167447}
+.cp-source-badge.website{background:#eaf1fb;border-color:#d5e3f7;color:#285d9c}
+.cp-source-badge .cp-icon-notion{width:12px;height:12px;flex-basis:12px;font-size:9px}
+.cp-source-badge .cp-icon-excel{width:12px;height:12px;flex-basis:12px;font-size:10px}
+.cp-source-badge .cp-icon-website svg{width:12px;height:12px}
+@media(max-width:760px){.cp-campaign-toolbar{align-items:flex-start}.cp-campaign-toolbar .sp{display:none}.cp-category-filter{margin-left:auto;width:132px}.cp-source-filter{max-width:100%;overflow-x:auto}.cp-source-option{padding-inline:8px}.cp-campaign-toolbar #cpExport{margin-left:auto}}
 .cv-work .tbl-wrap{max-height:320px;overflow:auto}
 .cv-work .tbl-wrap:has(.empty){display:none}
 .cv-card,.cv-report,.cv-work,.cv-calendar{min-width:0}
 .cv-report .tbl-wrap,.cv-work .tbl-wrap,.cv-calendar .tbl-wrap{overflow-x:auto}
 @media print{body:has(.cv-report) :is(.main,#view,.content,.app){overflow:visible!important;height:auto!important}}
+
+/* Campaign KPIs use open separators instead of six separate tiles. */
+.campaign-kpis{gap:0;align-items:stretch}
+.campaign-kpis>.stat{padding:12px 16px;background:transparent;border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none}
+.campaign-kpis>.stat:last-child{border-right:0}
+.campaign-kpis>.stat .foot{display:none}
+.campaign-kpis>.stat .value{margin:8px 0 0}
+
+/* Status board stage markers. */
+.cv-status-column[data-board-status="applied"]>header strong::before,
+.cv-status-column[data-board-status="vively"]>header strong::before,
+.cv-status-column[data-board-status="brand"]>header strong::before,
+.cv-status-column[data-board-status="rejected"]>header strong::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:1px}
+.cv-status-column[data-board-status="applied"]>header strong::before{background:#d79b00}
+.cv-status-column[data-board-status="vively"]>header strong::before{background:#15965b}
+.cv-status-column[data-board-status="brand"]>header strong::before{background:#0b63f6}
+.cv-status-column[data-board-status="rejected"]>header strong::before{background:#d94444}
+
+/* The hamburger controls the filter panel; keep its hit area but remove its box. */
+#panelToggle{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--blue)!important}
+#panelToggle:hover{background:var(--blue-soft)!important}
+
+/* Requested neutral outlined controls. */
+.brand{display:none!important}
+#contextbar{display:none!important}
+#panelHide{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--blue)!important}
+#panelHide:hover{background:var(--blue-soft)!important}
+.cp-status-select{background:#fff!important;border:1px solid #c7c9cc!important;color:#292b2f!important;border-radius:8px}
+.cp-outline-action,.dir-view-btn,.cp-campaign-toolbar>.btn,.cp-campaign-toolbar>.cp-category-filter{background:#fff!important;border:1px solid #c7c9cc!important;color:#292b2f!important;box-shadow:none!important}
+.cp-outline-action:hover,.dir-view-btn:hover,.cp-campaign-toolbar>.btn:hover,.cp-campaign-toolbar>.cp-category-filter:hover{background:#f7f7f8!important;border-color:#9da1a6!important;color:#111!important}
+.cp-trash-action{border-radius:8px!important}
+.payout-creator{display:grid;gap:2px;line-height:1.3}
+.payout-creator small{color:var(--text-3);font-size:11px}
+.hm-needs-modal{width:min(620px,calc(100vw - 28px))}
+.hm-needs-more-row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:13px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.hm-needs-more-row:last-child{border-bottom:0}
+.hm-needs-more-row:hover{background:var(--surface-2)}
+.hm-needs-more-row b{white-space:nowrap}
+
+/* Keep action color consistent with Vively's website after theme styles load. */
+:root,:root[data-theme]{--blue:#0b63f6;--blue-hi:#0a52cf;--blue-soft:rgba(11,99,246,.10);--blue-soft-2:rgba(11,99,246,.20)}
+body .btn:not(.ghost){background:var(--blue);border-color:var(--blue);color:#fff}
+body .btn:not(.ghost):hover:not(:disabled){background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
+body .btn:not(.ghost):disabled{opacity:.48}
+body .icon-btn:not(#panelToggle){background:var(--blue);border-color:var(--blue);color:#fff}
+body .icon-btn:not(#panelToggle):hover{background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
+@media(max-width:900px){.campaign-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.campaign-kpis>.stat:nth-child(3){border-right:0}}
+@media(max-width:560px){.campaign-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.campaign-kpis>.stat:nth-child(2n){border-right:0}.campaign-kpis>.stat{border-bottom:1px solid var(--line)}.campaign-kpis>.stat:nth-last-child(-n+2){border-bottom:0}}
 .cv-report .cv-tools{justify-content:flex-end}
 .cv-tools strong{margin-right:auto}
 .cv-report button[data-copy]{background:#393b40;color:white;border-color:#393b40;font-weight:600}
@@ -95,6 +163,60 @@
 .cv-work th{position:sticky;top:0;background:var(--surface);z-index:1}
 .cv-msg .seg{margin-bottom:16px}
 .cv-msg .tbl-wrap{overflow-x:auto}
+
+/* Campaign status board */
+.cv-status-board-wrap{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.cv-status-board-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
+.cv-status-board-head h3{margin:0;font-size:16px;color:var(--text)}
+.cv-status-board-head p{margin:4px 0 0;color:var(--text-3);font-size:12px}
+.cv-status-board{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:4px}
+.cv-status-column{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);overflow:hidden;transition:border-color .15s,background .15s}
+.cv-status-column>header{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.cv-status-column>header strong{font-size:13px;color:var(--text)}
+.cv-status-column>header span{min-width:22px;height:22px;display:grid;place-items:center;border-radius:99px;background:var(--blue-soft);color:var(--blue-hi);font-size:11px;font-weight:600}
+.cv-status-list{min-height:90px;max-height:440px;overflow-y:auto;padding:9px;display:grid;align-content:start;gap:8px}
+.cv-status-column.is-over{border-color:var(--blue);background:var(--blue-soft)}
+.cv-status-card{display:grid;gap:5px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:grab;color:var(--text)}
+.cv-status-card.is-dragging{opacity:.5;cursor:grabbing}
+.cv-status-card>strong{font-size:13px;font-weight:600}
+.cv-status-card>a{font-size:12px;color:var(--blue-hi)}
+.cv-status-card>small{font-size:11px;color:var(--text-3)}
+.cv-status-card label{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--text-3);font-size:11px}
+.cv-status-card select{min-width:0;flex:1;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit}
+.cv-status-empty{padding:12px 4px;color:var(--text-3);font-size:12px;text-align:center}
+.cv-status-confirm{width:min(390px,calc(100vw - 28px));padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 18px 60px #0003}
+.cv-status-confirm::backdrop{background:#1118}
+.cv-status-confirm h3{margin:0 0 8px;font-size:17px}
+.cv-status-confirm p{margin:0;color:var(--text-2);font-size:13px;line-height:1.5}
+.cv-status-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+@media(max-width:1080px){.cv-status-board{grid-template-columns:repeat(2,minmax(220px,1fr))}}
+@media(max-width:560px){.cv-status-board{grid-template-columns:1fr}}
+
+/* Keep the main section rail fixed. The hamburger controls the adjacent
+   section filter/list panel, which starts collapsed on each page load. */
+.app{grid-template-columns:76px var(--panelw,0px) minmax(0,1fr)!important}
+body{--panelw:0px}
+body.panel-open{--panelw:268px}
+.rail{position:sticky;top:0;z-index:31;width:76px;height:100vh;transform:none;visibility:visible;opacity:1;box-shadow:none}
+.panel{display:flex!important;min-width:0;width:100%;visibility:hidden;overflow:hidden;border-right:0}
+body.panel-open .panel{visibility:visible;border-right:1px solid var(--line)}
+.nav-scrim{display:none!important}
+#panelToggle{flex:0 0 38px;width:38px;height:38px;border-radius:10px}
+
+/* Use the Vively site blue for action buttons throughout the dashboard. */
+:root,:root[data-theme]{--blue:#0b63f6;--blue-hi:#0a52cf;--blue-soft:rgba(11,99,246,.10);--blue-soft-2:rgba(11,99,246,.20)}
+body .btn:not(.ghost){background:var(--blue);border-color:var(--blue);color:#fff}
+body .btn:not(.ghost):hover:not(:disabled){background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
+body .btn:not(.ghost):disabled{opacity:.48}
+body .icon-btn{background:var(--blue);border-color:var(--blue);color:#fff}
+body .icon-btn:hover{background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
+
+@media(max-width:1080px){body.panel-open{--panelw:250px}}
+@media(max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)!important}
+  body,body.panel-open{--panelw:0px}
+  .rail,.panel{display:none!important}
+}
 
 /* compact home dashboard controls and alert rows */
 .hm-header{margin:0 0 14px}
@@ -120,6 +242,12 @@
 .hm2-modal-head h3{margin:0;font-size:17px}
 .hm2-modal-body{max-height:65vh;overflow:auto}
 .hm2-modal .tbl{min-width:620px}
+.hm-needs-toggle{display:block;margin:12px auto 0;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--text-2);font:inherit;font-size:12px;cursor:pointer}
+.hm-needs-toggle:hover{background:var(--surface-2)}
+.hm-message-bar{display:flex;align-items:flex-start;gap:7px;min-width:280px}
+.hm-message-bar textarea{flex:1;min-width:150px;resize:vertical;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);font:inherit;font-size:12px;line-height:1.4}
+.hm-message-bar.is-locked{align-items:center}
+.hm-message-bar.is-locked textarea{background:var(--surface-2);color:var(--text-3);resize:none}
 .hm-middle .card h3{display:flex;align-items:center;gap:7px}
 .hm-middle .card h3:first-letter{color:#b77900}
 .ci-rank-select{min-width:136px}
@@ -137,6 +265,7 @@
 .cv-book-actions{display:flex;justify-content:flex-start;align-items:center;gap:8px;margin-top:10px}
 @media(max-width:900px){.ci-insight-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.hm-header{align-items:flex-start}.hm-header h2{font-size:20px}.hm-filters select{min-width:0;width:112px}.ci-insight-cards>.card{min-height:140px}}
+@media(max-width:760px){.cv-status-board{grid-template-columns:repeat(3,minmax(240px,1fr))}.cv-status-list{max-height:340px}}
 
 /* Dashboard and shared report */
 :root,:root[data-theme]{
@@ -217,3 +346,17 @@ button.cv-event{border:0;cursor:pointer;font:inherit;color:var(--text)}
 .hm-week button:hover{background:var(--surface-3)}
 @media(max-width:1100px){.hm-week,.hm-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:700px){.hm-week,.hm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-middle{grid-template-columns:minmax(0,1fr)}}
+
+/* Final action palette, after the dashboard theme variables above. */
+:root,:root[data-theme]{--blue:#0b63f6;--blue-hi:#0a52cf;--blue-soft:rgba(11,99,246,.10);--blue-soft-2:rgba(11,99,246,.20)}
+body .btn:not(.ghost){background:var(--blue);border-color:var(--blue);color:#fff}
+body .btn:not(.ghost):hover:not(:disabled){background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
+body .btn:not(.ghost):disabled{opacity:.48}
+body .icon-btn:not(#panelToggle){background:var(--blue);border-color:var(--blue);color:#fff}
+body .icon-btn:not(#panelToggle):hover{background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
+#panelToggle{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--blue)!important}
+#panelToggle:hover{background:var(--blue-soft)!important}
+body .btn.cp-outline-action:not(.ghost),body .btn.dir-view-btn:not(.ghost),body .cp-campaign-toolbar>.btn:not(.ghost){background:#fff;border:1px solid #c7c9cc;color:#292b2f}
+body .btn.cp-outline-action:not(.ghost):hover,body .btn.dir-view-btn:not(.ghost):hover,body .cp-campaign-toolbar>.btn:not(.ghost):hover{background:#f7f7f8;border-color:#9da1a6;color:#111}
+body .icon-btn.cp-outline-action{background:#fff;border:1px solid #c7c9cc;color:#292b2f;border-radius:8px}
+body .icon-btn.cp-outline-action:hover{background:#f7f7f8;border-color:#9da1a6;color:#111}

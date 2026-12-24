@@ -12,7 +12,7 @@ function dashboard(){
     STAGE_IDX:{sourced:0,contacted:1,replied:2,shortlisted:3,confirmed:4,shipped:5,submitted:6,review:7,live:8,dropped:9}
   });
   const source = fs.readFileSync(new URL('../campaign-ui.js',import.meta.url),'utf8');
-  vm.runInContext(source.replace('return {messageText,applicants,people,grid,linked,','return {cards,listings,pending,totals,messageText,applicants,people,grid,linked,')+';this.ui=campaignUI',context);
+  vm.runInContext(source.replace('return {messageText,applicants,people,grid,linked,options,setStage,stage,sourceOf,filterCampaigns,content,report,attach,accepted,pending,isAccepted,totals,loadListings,refreshWebsiteCampaigns,home,openReminder,beginRead,noteSaved,acceptSummary};','return {cards,listings,pending,totals,accepted,messageText,applicants,people,grid,linked,filterCampaigns,sourceOf,stage,setStage};')+';this.ui=campaignUI',context);
   return {ui:context.ui,entries};
 }
 test('website recruitment, report, closure, and manual override',()=>{
@@ -51,6 +51,36 @@ test('Notion campaigns stay editable and dropped posts are excluded',()=>{
   assert.equal(ui.stage(cp),'production');
 });
 
+test('accepted imported statuses count as confirmed and uploaded sheet statuses count as delivered',()=>{
+  const {ui,entries}=dashboard(),cp={id:'x',targetCreators:30};
+  entries[0].stage='shortlisted';entries[0].importedStatus='Accepted';
+  assert.equal(ui.accepted(cp).length,1);
+  assert.equal(ui.pending(cp).length,1);
+  entries[0].importedStatus='Uploaded';entries[0].content={postUrl:'https://example.org/post',views:5200,postEr:4.2};
+  assert.equal(ui.pending(cp).length,0);
+  assert.equal(ui.totals(cp).views,5200);
+});
+
+test('campaign source inference and status/source/category filters combine with AND logic',()=>{
+  const {ui}=dashboard();
+  const campaigns=[
+    {id:'w1',source:'website',category:'Beauty',status:'production'},
+    {id:'w2',websiteCampaignId:'web-2',category:'Cafe & Dining',status:'production'},
+    {id:'n1',notionDatabaseId:'notion-db',category:'Beauty',status:'production'},
+    {id:'n2',source:'notion-auto',category:'Beauty',status:'planning'},
+    {id:'e1',workbook:{sheet:'Campaign'},category:'Beauty',status:'production'},
+    {id:'c1',category:'Beauty',status:'wrapped'}
+  ];
+  assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'production','notion','Beauty'),c=>c.id),['n1']);
+  assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'recruiting','notion','Beauty'),c=>c.id),['n2']);
+  assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'wrapped','all','Beauty'),c=>c.id),['c1']);
+  assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'all','excel','Beauty'),c=>c.id),['e1']);
+  assert.equal(ui.filterCampaigns(campaigns,'calendar','website','Cafe & Dining').length,1);
+  assert.equal(ui.sourceOf({importedFrom:'autumn.xlsx'}),'excel');
+  assert.equal(ui.sourceOf({notionAutoLinked:true}),'notion');
+  assert.equal(ui.sourceOf({id:'unknown'}),'website');
+});
+
 test('early rejections, pending applicants and reminder copy',()=>{
   const {ui}=dashboard(),cp={id:'x',brand:'Cafe',websiteCampaignId:'abc'};
   const rows=ui.applicants(cp,{rows:[{instagram:'min',fullName:'Min',status:'rejected'},{instagram:'new',status:'pending'}]});
@@ -62,6 +92,22 @@ test('early rejections, pending applicants and reminder copy',()=>{
   assert.match(ui.messageText(cp,person,-1,{}),/tomorrow.*12:00 KST/);
   assert.match(ui.messageText(cp,person,7,{}),/my-page.html/);
   assert.match(ui.messageText(cp,person,0,{}),/looking forward to seeing you today/);
+});
+
+test('website-only Home reminder templates include creator, brand, visit date, and links',()=>{
+  const {ui}=dashboard(),cp={source:'website',brand:'Juno Seoul'},person={name:'Min Kim',slot:'2026-12-24T14:30'};
+  const accepted=ui.messageText(cp,person,'website-acceptance',{});
+  assert.match(accepted,/Hi Min Kim!/);
+  assert.match(accepted,/selected for the Juno Seoul campaign/);
+  assert.match(accepted,/https:\/\/www\.vivelyglobal\.com\/creator-dashboard\//);
+  const d3=ui.messageText(cp,person,'website-d3',{});
+  assert.match(d3,/in three days, on Thursday, December 24, 2026 at 14:30 KST/);
+  const d1=ui.messageText(cp,person,'website-d1',{});
+  assert.match(d1,/tomorrow, on Thursday, December 24, 2026 at 14:30 KST/);
+  assert.match(d1,/For the Location and Guidelines please check on our Website on “My Page”/);
+  const overdue=ui.messageText(cp,person,'website-overdue',{});
+  assert.match(overdue,/Thank you for joining the Juno Seoul!/);
+  assert.match(overdue,/https:\/\/www\.vivelyglobal\.com\/my-page\.html#mp-applications/);
 });
 
 test('legacy Notion and Excel campaign statuses and visits feed calendar, roster, and accepted messages',()=>{

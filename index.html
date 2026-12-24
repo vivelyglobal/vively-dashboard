@@ -1339,7 +1339,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   </aside>
 
   <!-- layer 2 — section menu -->
-  <aside class="panel">
+  <aside class="panel" id="sectionPanel">
     <div class="panel-head">
       <span class="pt" id="panelTitle">Menu</span>
       <!-- On a phone the list is a page in its own right, with no topbar
@@ -1359,6 +1359,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   <!-- layer 3 — tabbed content -->
   <div class="main">
     <header class="topbar">
+      <button class="icon-btn no-print" id="panelToggle" type="button" aria-label="Open section filters" aria-controls="sectionPanel" aria-expanded="false" title="Open section filters">&#9776;</button>
       <div>
         <div class="crumb" id="crumb"></div>
         <h1 id="pageTitle">Overview</h1>
@@ -1393,6 +1394,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
     <main class="content" id="view"></main>
   </div>
 </div>
+
+<div class="nav-scrim no-print" id="navScrim" aria-hidden="true"></div>
 
 <!-- Phones only. The one thing always on screen: four places you go, and
      everything else behind More. Hidden above 760px, where the rail does
@@ -2315,13 +2318,13 @@ function recomputeCreatorStats() {
   DB.participants.forEach((p) => (byId[p.creatorId] = byId[p.creatorId] || []).push(p));
   DB.creators.forEach((cr) => {
     const ps = byId[cr.id] || [];
-    const live = ps.filter((p) => p.content && p.stage === 'live');
+    const live = ps.filter((p) => p.content && campaignParticipantDelivered(p));
     cr.campaignIds = [...new Set(ps.map((p) => p.campaignId))];
     cr.contentCount = live.length;
     cr.campaignsDone = live.length;
     cr.totalViews = live.reduce((a, p) => a + (p.content.views || 0), 0);
     cr.bestViews = live.reduce((a, p) => Math.max(a, p.content.views || 0), 0);
-    const confirmed = ps.filter((p) => p.stage !== 'dropped' && STAGE_IDX[p.stage] >= 4).length;
+    const confirmed = ps.filter(campaignParticipantConfirmed).length;
     cr.deliveredRate = confirmed ? live.length / confirmed : 0;
     const completed = live.length;
     if (!completed) cr.reliability = null;
@@ -2374,6 +2377,39 @@ const engagementsOf = (c) => c ? (c.likes + c.comments + c.shares + c.saves) : 0
 function partsOf(campaignId) { return DB.participants.filter((p) => p.campaignId === campaignId); }
 function liveOf(campaignId)  { return partsOf(campaignId).filter((p) => p.stage === 'live' && p.content); }
 
+/* Imported campaigns can carry a useful human status before their pipeline
+   stage was normalized. Use the mapped status alongside the stage so an
+   Accepted row counts consistently in campaign KPIs and progress. */
+function importedParticipantStage(p) {
+  const key = String(p && (p.importedStatus || p.status) || '').trim().toLowerCase();
+  return key && STATUS_MAP[key] ? STATUS_MAP[key].stage : '';
+}
+function campaignParticipantConfirmed(p) {
+  const imported = importedParticipantStage(p);
+  return p.stage !== 'dropped' && imported !== 'dropped' &&
+    (STAGE_IDX[p.stage] >= STAGE_IDX.confirmed || STAGE_IDX[imported] >= STAGE_IDX.confirmed);
+}
+function campaignParticipantDelivered(p) {
+  const imported = importedParticipantStage(p);
+  const content = p && p.content;
+  return p.stage !== 'dropped' && imported !== 'dropped' &&
+    (p.stage === 'live' || imported === 'live' || !!(content && (content.postUrl || content.url || content.postedAt || content.publishedAt)));
+}
+function campaignContentRecords(cp, participants) {
+  const records = [];
+  (participants || []).forEach((p) => { if (p.content) records.push(p.content); });
+  (DB.socialContent || []).forEach((c) => {
+    if (String(c.campaignId || '') === String(cp.id || '')) records.push(c);
+  });
+  const seen = new Set();
+  return records.filter((c) => {
+    const key = c.id || c.platformPostId || c.postUrl || c.url;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /* viral score: how far a post beat the creator's own baseline, weighted by
    share+save rate. 1.0 = on par with baseline. */
 function viralScore(p) {
@@ -2393,31 +2429,38 @@ function campaignSpend(cp) {
 
 function campaignStats(cp) {
   const ps = partsOf(cp.id);
-  const live = liveOf(cp.id);
-  const views = live.reduce((a, p) => a + p.content.views, 0);
-  const paid  = live.reduce((a, p) => a + p.content.paidViews, 0);
-  const reach = live.reduce((a, p) => a + p.content.reach, 0);
-  const eng   = live.reduce((a, p) => a + engagementsOf(p.content), 0);
-  const comments = live.reduce((a, p) => a + p.content.comments, 0);
+  const delivered = ps.filter(campaignParticipantDelivered);
+  const deliveredIds = new Set(delivered.map(p=>p.creatorId).filter(Boolean));
+  (DB.socialContent||[]).filter(c=>String(c.campaignId||'')===String(cp.id||'')&&!!(c.postUrl||c.url)).forEach(c=>{
+    if(c.creatorId)deliveredIds.add(c.creatorId);
+  });
+  const contentRows = campaignContentRecords(cp, ps);
+  const views = contentRows.reduce((a, c) => a + (Number(c.views) || 0), 0);
+  const paid  = contentRows.reduce((a, c) => a + (Number(c.paidViews) || 0), 0);
+  const reach = contentRows.reduce((a, c) => a + (Number(c.reach) || 0), 0);
+  const eng   = contentRows.reduce((a, c) => a + engagementsOf(c), 0);
+  const comments = contentRows.reduce((a, c) => a + (Number(c.comments) || 0), 0);
   const spend = campaignSpend(cp);
   const contacted = ps.filter((p) => STAGE_IDX[p.stage] >= 1 && p.stage !== 'dropped').length
                   + ps.filter((p) => p.stage === 'dropped' && p.contactedAt).length;
-  const confirmed = ps.filter((p) => STAGE_IDX[p.stage] >= 4 && p.stage !== 'dropped').length;
+  const confirmed = ps.filter(campaignParticipantConfirmed).length;
   return {
     total: ps.length, contacted, confirmed,
-    delivered: live.length,
+    delivered: deliveredIds.size,
     views, paidViews: paid, organicViews: views - paid, reach, eng, comments,
     er: views ? eng / views : 0,
     spend,
-    cpm: reach ? spend / reach * 1000 : 0,
+    /* Use measured reach where present, otherwise views are the best
+       available impression count from the KOL Manager sheet. */
+    cpm: (reach || views) ? spend / (reach || views) * 1000 : 0,
     cpv: views ? spend / views : 0,
     cpe: eng ? spend / eng : 0,
     cpi: confirmed ? spend / confirmed : 0,          // cost per influencer
     replyRate: contacted ? ps.filter((p) => p.repliedAt).length / contacted : 0,
     confirmRate: contacted ? confirmed / contacted : 0,
-    deliveryRate: confirmed ? live.length / confirmed : 0,
+    deliveryRate: confirmed ? deliveredIds.size / confirmed : 0,
     progress: cp.targetCreators ? Math.min(1, confirmed / cp.targetCreators) : 0,
-    viralCount: live.filter((p) => viralScore(p) >= 3).length
+    viralCount: delivered.filter((p) => p.content && viralScore(p) >= 3).length
   };
 }
 
@@ -3888,7 +3931,7 @@ function renderPayouts(view, item, tab) {
       ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr>
         <th>Creator</th><th>Campaign</th><th class="num">Amount</th><th>${pick === 'paid' ? 'Paid on' : 'Post'}</th><th>Bank</th><th></th>
       </tr></thead><tbody>${list.map((r) => `<tr data-poid="${esc(r.p.id)}">
-        <td>${r.cr.handle ? whoHtml(r.cr, r.p.fullName || r.cr.name || '') : esc(r.p.fullName || '—')}</td>
+        <td><div class="payout-creator">${esc(r.p.fullName || r.cr.name || '—')}${r.cr.handle?`<small>@${esc(normHandle(r.cr.handle))}</small>`:''}</div></td>
         <td>${esc(r.cp.brand)}</td>
         <td class="num">${won(r.pay.amount)}</td>
         <td>${pick === 'paid' ? esc(r.pay.paidAt || 'paid') : `<span class="pill ${r.post.state === 'posted' ? 'green' : 'grey'}">${esc(r.post.label)}</span>`}</td>
@@ -4231,9 +4274,10 @@ function brandMarks(v) {
 
 /* `scope` = a campaign to lock the calendar to (the per-campaign tab).
    Left out, it's the cross-campaign view with its own campaign filter. */
-function renderCampaignCalendar(view, scope) {
+function renderCampaignCalendar(view, scope, allowedCampaignIds) {
   loadBrandVisits();
-  const map = visitsByDay(scope ? scope.id : state.calCampaign,true);
+  const map = visitsByDay(scope ? scope.id : allowedCampaignIds ? null : state.calCampaign,true);
+  if(allowedCampaignIds)Object.keys(map).forEach(day=>{map[day]=map[day].filter(row=>allowedCampaignIds.has(row.cp.id));if(!map[day].length)delete map[day];});
   const total = Object.values(map).reduce((n, l) => n + l.length, 0);
   /* Open on the month the visits are actually in — landing on an empty
      "this month" and making someone page around to find their bookings is
@@ -4362,31 +4406,30 @@ function upcomingVisitsStrip(cp) {
 
 /* ------------------------------ all campaigns ------------------------------ */
 let campaignCategoryFilter = '';
+let campaignSourceFilter = 'all';
 function renderCampaignGrid(view, tab) {
   tab = ['all','recruiting','production','wrapped','calendar'].includes(tab) ? tab : 'production';
-  if (tab === 'calendar') return renderCampaignCalendar(view);
   const categoryOptions = [...new Set(DB.campaigns.map((c) => String(c.category || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   if (campaignCategoryFilter && !categoryOptions.includes(campaignCategoryFilter)) campaignCategoryFilter = '';
-  const list = DB.campaigns.filter((c) => {
-    const s=campaignUI.stage(c);
-    const statusMatch=tab === 'all' ? true : tab === 'wrapped' ? s === 'wrapped' : tab === 'recruiting' ? s === 'outreach' : s === 'production';
-    return statusMatch && (!campaignCategoryFilter || String(c.category || '').trim() === campaignCategoryFilter);
-  });
-
+  const list = campaignUI.filterCampaigns(DB.campaigns,tab,campaignSourceFilter,campaignCategoryFilter);
+  const sourceIcon={notion:'<span class="cp-source-icon cp-icon-notion" aria-hidden="true">N</span>',excel:'<span class="cp-source-icon cp-icon-excel" aria-hidden="true">▤</span>',website:'<span class="cp-source-icon cp-icon-website" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.7 5.5 3.7 9s-1.2 6.5-3.7 9c-2.5-2.5-3.7-5.5-3.7-9S9.5 5.5 12 3z"/></svg></span>'};
   view.innerHTML = `
     ${duplicateIdBanner()}
-    <div class="card-head" style="margin-bottom:14px;">
-      <span style="font-size:13px;color:var(--text-3)">${list.length} campaigns</span>
+    <div class="card-head cp-campaign-toolbar" style="margin-bottom:14px;">
+      <span class="cp-campaign-count" aria-live="polite">${list.length} campaign${list.length===1?'':'s'}</span>
+      <div class="cp-source-filter" role="group" aria-label="Filter campaigns by source">${[['all','All'],['notion','Notion'],['excel','Excel'],['website','Website']].map(([value,label])=>`<button type="button" class="cp-source-option ${campaignSourceFilter===value?'active':''}" data-cp-source="${value}" aria-pressed="${campaignSourceFilter===value}">${value==='all'?'':sourceIcon[value]}${label}</button>`).join('')}</div>
       <div class="sp"></div>
-      <select id="cpCategory" class="btn sm" aria-label="Filter campaigns by category" style="min-width:145px"><option value="">All categories</option>${categoryOptions.map((category)=>`<option value="${esc(category)}" ${campaignCategoryFilter===category?'selected':''}>${esc(category)}</option>`).join('')}</select>
+      <select id="cpCategory" class="btn sm cp-category-filter" aria-label="Filter campaigns by category"><option value="">All categories</option>${categoryOptions.map((category)=>`<option value="${esc(category)}" ${campaignCategoryFilter===category?'selected':''}>${esc(category)}</option>`).join('')}</select>
       <button class="btn sm" id="cpExport">Export list</button>
       <button class="btn sm" id="cpRefresh">Refresh</button>
       <button class="btn primary sm" id="cpNew">New campaign</button>
     </div>
-    <div class="grid g3" id="cpGrid"></div>`;
+    <div id="cpGrid"></div>`;
 
-  campaignUI.grid($('#cpGrid'), list);
+  if(tab==='calendar')renderCampaignCalendar($('#cpGrid'),null,new Set(list.map(cp=>cp.id)));
+  else {$('#cpGrid').className='grid g3';campaignUI.grid($('#cpGrid'), list);}
   wireDuplicateIdBanner();
+  $$('[data-cp-source]').forEach(button=>button.addEventListener('click',()=>{campaignSourceFilter=button.dataset.cpSource;render();}));
   $('#cpCategory').addEventListener('change', (e) => { campaignCategoryFilter=e.currentTarget.value; render(); });
   $('#cpNew').addEventListener('click', () => openNewCampaign());
   $('#cpRefresh').onclick=e=>refreshCampaigns(e.currentTarget);
@@ -4435,20 +4478,61 @@ async function workbookLink(link){
 async function refreshCampaigns(btn){
   btn.disabled=true;btn.textContent='Refreshing…';
   const notes=[];
+  const summary=[];
   try {
-    if(notionLinkedCampaigns().length){
-      try{if(await syncAllNotionCampaigns())notes.push('Some Notion campaigns failed');}catch{notes.push('Notion unavailable');}
-    }
-    try{await campaignUI.loadListings(true);}catch{notes.push('Website unavailable');}
-    const files=DB.campaigns.filter(c=>c.importedFrom && !c.notionDatabaseId && !c.websiteCampaignId && (c.workbook || /\.(csv|xlsx)$/i.test(c.importedFrom)));
+    const website=DB.campaigns.filter(c=>c.websiteCampaignId);
+    try{
+      const results=await campaignUI.refreshWebsiteCampaigns();
+      const failed=results.filter(r=>r.campaign&&!r.ok).length;
+      summary.push(`Website ${website.length-failed}/${website.length}`);
+      results.filter(r=>!r.ok).forEach(r=>notes.push(`${r.campaign?.name||'Website selection'}: ${r.error}`));
+    }catch(error){notes.push('Website unavailable: '+error.message);}
+    const files=DB.campaigns.filter(c=>campaignUI.sourceOf(c)==='excel');
     const local=[];
+    let excelRefreshed=0;
+    let excelRows=0;
     for(const cp of files){
       if(!cp.workbook?.link){local.push(cp);continue;}
-      try{refreshWorkbook(cp,await readCampaignSheet(await workbookLink(cp.workbook.link),cp.workbook));}
-      catch{local.push(cp);notes.push(cp.name+' needs a file');}
+      try{const result=refreshWorkbook(cp,await readCampaignSheet(await workbookLink(cp.workbook.link),cp.workbook));excelRefreshed++;excelRows+=Number(result?.created||0)+Number(result?.matched||0);}
+      catch(error){local.push(cp);notes.push(`${cp.name}: ${error.message||'could not read workbook'}; choose a current file`);}
+    }
+    summary.push(`Excel ${excelRefreshed}/${files.length} (${excelRows} rows read)`);
+    loadSheetMetricsConfig();
+    let kolCommitted={updated:0,created:0,creators:0};
+    if(SM.base){
+      try{
+        /* The KOL Manager master workbook is configured separately from
+           campaign import workbooks. Discover new tabs first, then read
+           every enabled and campaign-mapped tab in one refresh. */
+        await discoverSheetTabs();
+        const dry=await dryRunSheetMetrics();
+        kolCommitted=commitSheetMetrics(dry);
+        summary.push(`KOL Manager Sheet ${kolCommitted.updated} updated · ${kolCommitted.created} added`);
+        dry.errors.forEach(message=>notes.push(`KOL Manager Sheet: ${message}`));
+      }catch(error){notes.push('KOL Manager Sheet unavailable: '+(error.message||'could not refresh'));}
+    }else{
+      summary.push('KOL Manager Sheet not configured');
+    }
+    /* Refresh the live performance snapshot as well as the saved Sheet
+       tabs. It supplies current per-post readings when that integration is
+       enabled, and keeps campaign totals in step with the KOL Manager. */
+    let livePerfCommitted={updated:0,created:0};
+    try{
+      const live=await perfRefreshNow({onChange:()=>{}});
+      if(live.ok&&!PERF.problem&&!PERF.status?.dryRun)livePerfCommitted=applyPerformanceSnapshotToCampaigns();
+      summary.push(`KOL Manager metrics ${livePerfCommitted.updated} updated · ${livePerfCommitted.created} added`);
+      if(!live.ok||PERF.problem)notes.push('KOL Manager live sync: '+(PERF.problem?.text||live.text));
+    }catch(error){notes.push('KOL Manager live sync unavailable: '+(error.message||'could not refresh'));}
+    /* Notion runs last so its mapped video link and status stay authoritative;
+       numeric performance readings from the KOL Manager remain intact. */
+    const notion=notionLinkedCampaigns();
+    if(notion.length){
+      try{const failed=await syncAllNotionCampaigns();summary.push(`Notion ${notion.length-failed}/${notion.length}`);if(failed)notes.push(`${failed} Notion campaign${failed===1?'':'s'} failed`);}catch(error){notes.push('Notion unavailable: '+error.message);}
+    }else if(DB.campaigns.some(c=>campaignUI.sourceOf(c)==='notion')){
+      notes.push('Notion campaigns need a database mapping before they can refresh');
     }
     persist(true);render();
-    if(files.length>local.length)await serverSave({silent:true});
+    if(excelRefreshed||kolCommitted.updated||kolCommitted.created||kolCommitted.creators||livePerfCommitted.updated||livePerfCommitted.created)await serverSave({silent:true});
     if(local.length){
       openDrawer('Refresh Excel campaigns','<p>Select a current copy for each workbook without a readable link.</p>'+local.map((c,i)=>`<div class="field"><label>${esc(c.name)} · ${esc(c.importedFrom)}</label><input type="file" accept=".xlsx,.csv" data-refresh-file="${i}"></div>`).join(''));
       $$('[data-refresh-file]').forEach(input=>input.onchange=async()=>{
@@ -4462,7 +4546,7 @@ async function refreshCampaigns(btn){
         }catch(err){toast(err.message);}
       });
     }
-    toast(notes.join(' · ')||'Campaigns refreshed');
+    toast('Refresh complete · '+summary.join(' · ')+(notes.length?' · '+notes.join(' · '):''));
   }finally{btn.disabled=false;btn.textContent='Refresh';}
 }
 async function readCampaignSheet(file,source){
@@ -4475,6 +4559,45 @@ async function readCampaignSheet(file,source){
   const parsed=parseImportRows(rows,mapping).filter(r=>r.handle);
   if(!parsed.length)throw Error('No creator handles found.');
   return parsed;
+}
+function applyPerformanceSnapshotToCampaigns(){
+  const snapshot=PERF.snapResp?.snapshot;
+  if(!snapshot||!Array.isArray(snapshot.posts)||!Array.isArray(snapshot.campaigns))return {updated:0,created:0};
+  const campaignIds=new Map(snapshot.campaigns.map(c=>[String(c.sheetCampaignId||c.id||''),String(c.match?.dashboardCampaignId||c.dashId||'')]).filter(([id,dash])=>id&&dash&&byCampaign[dash]));
+  let updated=0,created=0;
+  if(!Array.isArray(DB.socialContent))DB.socialContent=[];
+  snapshot.posts.forEach(row=>{
+    const campaignId=campaignIds.get(String(row.sheetCampaignId||row.campaignId||''));
+    const cp=campaignId&&byCampaign[campaignId];
+    const handle=String(row.creator?.handle||row.handle||'').trim();
+    const cr=handle?findCreatorByHandle(handle):null;
+    if(!cp||!cr)return;
+    const p=DB.participants.find(x=>String(x.campaignId)===String(cp.id)&&x.creatorId===cr.id);
+    const url=String(row.postUrl||row.url||'').trim();
+    const postId=String(row.deliverableId||row.id||'').trim();
+    if(!url&&!postId)return;
+    let rec=DB.socialContent.find(c=>(url&&(c.postUrl===url||c.url===url))||(postId&&(c.sheetDeliverableId===postId||c.platformPostId===postId)));
+    if(!rec&&p&&p.content&&campaignUI.sourceOf(cp)==='notion')rec=p.content;
+    if(!rec&&p&&!p.content){
+      rec=attachContent(p,cr,{url,platform:row.platform,dataSource:'google_sheet'});
+      created++;
+    }else if(!rec){
+      rec=Object.assign(socialContentDefaults(),{id:newId('sc'),participantId:'',campaignId:cp.id,creatorId:cr.id,username:cr.handle||handle,createdAt:new Date().toISOString(),dataSource:'google_sheet'});
+      DB.socialContent.push(rec);created++;
+    }
+    if(url && campaignUI.sourceOf(cp)!=='notion'){rec.url=url;rec.postUrl=url;}
+    if(row.platform)rec.platform=row.platform;
+    rec.campaignId=cp.id;rec.creatorId=cr.id;rec.username=cr.handle||handle;rec.dataSource='google_sheet';
+    if(postId)rec.sheetDeliverableId=postId;
+    [['views','views'],['likes','likes'],['comments','comments'],['shares','shares'],['saves','saves']].forEach(([from,to])=>{
+      const value=Number(row[from]);if(row[from]!=null&&row[from]!==''&&Number.isFinite(value)&&value>=0)rec[to]=value;
+    });
+    const rate=Number(row.er);if(row.er!=null&&row.er!==''&&Number.isFinite(rate)&&rate>=0)rec.postEr=rate;
+    const posted=row.postedDate||row.posted;if(posted){rec.postedAt=posted;rec.publishedAt=posted;}
+    if(row.lastScrapedAt||row.scraped)rec.metricsAt=row.lastScrapedAt||row.scraped;
+    rec.updatedAt=new Date().toISOString();updated++;
+  });
+  return {updated,created};
 }
 function refreshWorkbook(cp,parsed){
   const roster=new Map(partsOf(cp.id).map(p=>[normHandle(byCreator[p.creatorId]?.handle),p]));
@@ -4526,6 +4649,7 @@ function openManualCampaign() {
     const id = newId('cp');
     const cp = {
       id,
+      source: 'website',
       brand: $('#ncBrand').value.trim() || 'Untitled brand',
       name: $('#ncName').value.trim() || 'Untitled campaign',
       kind: $('#ncKind').value, category: $('#ncCat').value, market: $('#ncMarket').value,
@@ -4561,20 +4685,20 @@ function renderCampaign(view, id, tab) {
       </div>
       <div class="sp"></div>
       ${s.viralCount ? `<span class="pill green">${s.viralCount} viral</span>` : ''}
-      <select id="cpStatus" style="width:145px" aria-label="Campaign stage">${campaignUI.options(cp)}</select>
-      ${tab === 'booking' ? '' : `<a class="btn sm no-print" id="cpSchedule" href="#/campaigns/${esc(cp.id)}/booking">Visit schedule</a>`}
-      <button class="btn sm no-print" id="cpEdit">Edit</button>
-      <button class="icon-btn no-print" id="cpDelete" title="Delete this campaign" aria-label="Delete this campaign">&#128465;</button>
+      <select id="cpStatus" class="cp-status-select" style="width:145px" aria-label="Campaign stage">${campaignUI.options(cp)}</select>
+      ${tab === 'booking' ? '' : `<a class="btn sm no-print cp-outline-action" id="cpSchedule" href="#/campaigns/${esc(cp.id)}/booking">Visit schedule</a>`}
+      <button class="btn sm no-print cp-outline-action" id="cpEdit">Edit</button>
+      <button class="icon-btn no-print cp-outline-action cp-trash-action" id="cpDelete" title="Delete this campaign" aria-label="Delete this campaign">&#128465;</button>
     </div>
 
     ${campaignSubNav(cp, tab)}
-    ${!['roster', 'performance', 'creators'].includes(tab) ? '' : `<div class="grid g6" style="margin-bottom:16px;">
-      ${statCard('Confirmed', `${s.confirmed}<span style="font-size:15px;color:var(--text-3)"> / ${cp.targetCreators}</span>`, { foot: `${num(s.contacted)} contacted` })}
-      ${statCard('Delivered', s.delivered, { foot: `${pct(s.deliveryRate, 0)} of confirmed` })}
-      ${statCard('Views', kmb(s.views), { foot: `${pct(s.paidViews / (s.views || 1), 0)} paid` })}
-      ${statCard('Engagement rate', s.views ? pct(s.er) : '—', { foot: `${kmb(s.eng)} total` })}
-      ${statCard('Spend', wonK(s.spend), { foot: `${wonK(cp.budget)} budget` })}
-      ${statCard('CPM', s.reach ? money2(s.cpm) : '—', { hint: 'Spend ÷ reach × 1,000', foot: s.views ? `CPV ${money2(s.cpv)}` : '' })}
+    ${!['roster', 'performance', 'creators'].includes(tab) ? '' : `<div class="grid g6 campaign-kpis" style="margin-bottom:16px;">
+      ${statCard('Confirmed', `${s.confirmed}<span style="font-size:15px;color:var(--text-3)"> / ${cp.targetCreators}</span>`)}
+      ${statCard('Delivered', s.delivered)}
+      ${statCard('Views', kmb(s.views))}
+      ${statCard('Engagement rate', s.views ? pct(s.er) : '—')}
+      ${statCard('Spend', wonK(s.spend))}
+      ${statCard('CPM', s.reach || s.views ? money2(s.cpm) : '—', { hint: 'Spend ÷ reach or views × 1,000' })}
     </div>`}
 
     <div id="cpTab"></div>`;
@@ -7292,7 +7416,7 @@ function renderCreators(view, item, tab) {
     const v=value(c,k);
     const text=k==='handle' && v?'@'+normHandle(v):k==='tier'?v[0].toUpperCase()+v.slice(1):n&&Number.isFinite(v)?num(v):v||'—';
     return `<td class="${n?'num':''}">${esc(String(text))}${k==='name'&&isBlocked(c)?' · Blocked':''}</td>`;
-  }).join('')}<td><button class="btn xs" data-dir-view="${i}">View</button></td></tr>`).join('')||`<tr><td colspan="${cols.length+1}" class="empty">No matching creators.</td></tr>`;
+  }).join('')}<td><button class="btn xs dir-view-btn" data-dir-view="${i}">View</button></td></tr>`).join('')||`<tr><td colspan="${cols.length+1}" class="empty">No matching creators.</td></tr>`;
   $$('[data-dir-view]').forEach(b=>b.onclick=()=>showCreator(sorted[b.dataset.dirView].id));
   $$('[data-panel-dir]').forEach(b=>b.onclick=()=>{directoryPanel=directoryPanel===b.dataset.panelDir?'':b.dataset.panelDir;render();});
   $$('[data-filter-dir]').forEach(s=>s.onchange=()=>{f[s.dataset.filterDir]=s.value;render();});
@@ -9526,6 +9650,7 @@ const STATUS_MAP = {
   'pending':             { stage: 'shortlisted' },
   'brand accepted':      { stage: 'confirmed' },
   'accepted':            { stage: 'confirmed' },
+  'vively confirmed':    { stage: 'confirmed' },
   'confirmation sent':   { stage: 'confirmed' },
   'confirmed':           { stage: 'confirmed' },
   'contacted':           { stage: 'contacted' },
@@ -9534,6 +9659,7 @@ const STATUS_MAP = {
   'shipped':             { stage: 'shipped' },
   'visited':             { stage: 'shipped' },
   'uploaded':            { stage: 'live' },
+  'updated':             { stage: 'live' },
   'posted':              { stage: 'live' },
   'live':                { stage: 'live' },
   'in review':           { stage: 'review' },
@@ -10089,22 +10215,35 @@ async function openNotionMappingDrawer(cp) {
    ever set content when there wasn't one — fine for a link, wrong for
    metrics, which are the whole point of re-syncing: views on day 14 are not
    views on day 7. Link is written once; numbers refresh every sync. */
-function applyNotionContent(p, ap, cr) {
+function applyNotionContent(p, ap, cr, contentFieldMapped) {
   const hasMetrics = Object.keys(ap.metrics || {}).length > 0;
-  if (!ap.contentUrl && !hasMetrics) return 0;
+  const hasExistingContent = !!p.content;
+  if (!ap.contentUrl && !hasMetrics && !(contentFieldMapped && hasExistingContent)) return 0;
+  if (!p.content && !ap.contentUrl && !hasMetrics) return 0;
   attachContent(p, cr, { platform: ap.platform, dataSource: 'notion' });
   let touched = 0;
-  if (ap.contentUrl && p.content.url !== ap.contentUrl) { p.content.url = ap.contentUrl; touched++; }
+  if ((ap.contentUrl || contentFieldMapped) && (p.content.url !== ap.contentUrl || p.content.postUrl !== ap.contentUrl)) {
+    /* A mapped Notion column is authoritative, including when a link was
+       removed there. Keep the metrics record, but replace or clear both
+       link aliases so the dashboard never shows a stale video. */
+    p.content.url = ap.contentUrl || '';
+    p.content.postUrl = ap.contentUrl || '';
+    p.content.platformPostId = platformPostIdOf(ap.contentUrl || '');
+    touched++;
+  }
   NOTION_METRIC_KEYS.forEach((k) => {
-    if (ap.metrics[k] == null) return;
+    /* KOL Manager readings are the freshest performance source. Notion still
+       owns the mapped status and video link, but not numeric metrics on a
+       content record already synchronized from the sheet. */
+    if (ap.metrics[k] == null || p.content.dataSource === 'google_sheet') return;
     if (p.content[k] !== ap.metrics[k]) { p.content[k] = ap.metrics[k]; touched++; }
   });
   /* When the numbers were read. Views are a rolling figure, so a bare
      count means little without the date it was taken — record Notion's
      own "Metrics Updated" when set, else stamp today so a refreshed
      figure is never left looking as old as the one it replaced. */
-  if (ap.metricsAt && p.content.metricsAt !== ap.metricsAt) { p.content.metricsAt = ap.metricsAt; touched++; }
-  else if (hasMetrics && touched && !ap.metricsAt) p.content.metricsAt = iso(TODAY);
+  if (p.content.dataSource !== 'google_sheet' && ap.metricsAt && p.content.metricsAt !== ap.metricsAt) { p.content.metricsAt = ap.metricsAt; touched++; }
+  else if (p.content.dataSource !== 'google_sheet' && hasMetrics && touched && !ap.metricsAt) p.content.metricsAt = iso(TODAY);
   /* views recorded but nothing split out — treat it all as organic so the
      performance tab's paid/organic maths doesn't read as 100% paid */
   if (p.content.views && !p.content.paidViews && !p.content.organicViews) {
@@ -10253,7 +10392,7 @@ async function runNotionSync(cp, opts) {
          filled here forever - which is what made the roster look stuck.
          A field with no column mapped to it is still left alone, so this
          cannot wipe something Notion was never asked about. */
-      const mapped = new Set(Object.values(cp.notionMapping || {}).filter((v) => v && v !== 'skip'));
+      const mapped = new Set(Object.entries(cp.notionMapping || {}).filter(([,v]) => v && v !== 'skip').map(([key]) => key));
       const merge = (key, cur) => (mapped.has(key) ? (ap[key] || '') : (ap[key] || cur));
 
       p.fullName = merge('fullName', p.fullName);
@@ -10265,7 +10404,7 @@ async function runNotionSync(cp, opts) {
       p.remark = merge('remark', p.remark);
       p.headcount = merge('headcount', p.headcount);
       if (ap.gender && cr) cr.gender = ap.gender;
-      p.importedStatus = ap.statusRaw || p.importedStatus;
+      p.importedStatus = mapped.has('status') ? ap.statusRaw : (ap.statusRaw || p.importedStatus);
       /* rows that pre-date the field get theirs on the next sync */
       if (!p.appliedAt && row.createdTime) p.appliedAt = row.createdTime;
       /* a booking removed in Notion has to clear here too, or the calendar
@@ -10285,7 +10424,7 @@ async function runNotionSync(cp, opts) {
         else if (p.dropReason) p.dropReason = null;
         moved++;
       }
-      if (applyNotionContent(p, ap, cr)) metricsUpdated++;
+      if (applyNotionContent(p, ap, cr, mapped.has('contentUrl'))) metricsUpdated++;
     } else {
       /* only rows already claimed by a *different* submission are duplicates
          now — unclaimed ones were adopted above */
@@ -10311,7 +10450,7 @@ async function runNotionSync(cp, opts) {
       };
       applyStageDates(np, ap.stage, cp);
       if (ap.visitAt) reslotted++;
-      if (applyNotionContent(np, ap, cr)) metricsUpdated++;
+      if (applyNotionContent(np, ap, cr, mapped.has('contentUrl'))) metricsUpdated++;
       DB.participants.push(np); newRows++;
     }
   });
@@ -10990,6 +11129,7 @@ function commitNotionImport() {
   const target = +$('#niTarget').value || 30;
   const cp = {
     id,
+    source: 'notion',
     brand: $('#niBrand').value.trim() || 'Untitled brand',
     name: $('#niName').value.trim() || 'Notion campaign',
     kind: $('#niKind').value, category: $('#niCat').value, market: $('#niMarket').value,
@@ -11338,6 +11478,7 @@ function commitImport() {
   const target = +$('#impTarget').value || 30;
   const cp = {
     id,
+    source: 'excel',
     brand: $('#impBrand').value.trim() || 'Untitled brand',
     name: $('#impName').value.trim() || 'Imported campaign',
     kind: $('#impKind').value, category: $('#impCat').value, market: $('#impMarket').value,
@@ -15901,7 +16042,7 @@ async function perfRefreshNow(opts) {
     if (r.body && r.body.ok === false) text = perfText(run && run.message, 240) || 'The read did not work. Nothing was updated.';
     else text = PERF.status && PERF.status.dryRun ? 'Preview read finished. Nothing was stored, because preview mode is on.' : 'Read finished. The numbers are up to date.';
   }
-  PERF.refresh = { busy: false, text };
+  PERF.refresh = { busy: false, text, ok: r.ok && !(r.body && r.body.ok === false) };
   again();
   return PERF.refresh;
 }
@@ -17510,9 +17651,9 @@ function renderSocialOverviewLegacy(view) {
 function homeParts(d, campaignId) {
   return (d.participants || []).filter((p) => p.campaignId === campaignId);
 }
-const homeLive = (p) => p.stage === 'live';
-const homeActive = (p) => p.stage !== 'dropped';
-const atLeast = (p, stage) => STAGE_IDX[p.stage] >= STAGE_IDX[stage];
+const homeLive = (p) => campaignParticipantDelivered(p);
+const homeActive = (p) => p.stage !== 'dropped' && importedParticipantStage(p) !== 'dropped';
+const atLeast = (p, stage) => Math.max(STAGE_IDX[p.stage] ?? -1, STAGE_IDX[importedParticipantStage(p)] ?? -1) >= STAGE_IDX[stage];
 const dateOnly = (v) => String(v || '').slice(0, 10);
 
 /* ---- the five headline numbers ------------------------------------- */
@@ -17624,8 +17765,8 @@ function campaignPerformance(db, rows, metric) {
   return (d.campaigns || []).map((cp) => {
     const g = by[cp.id] || { views: 0, engagements: 0, content: 0, measured: 0 };
     const ps = homeParts(d, cp.id);
-    const confirmed = ps.filter((p) => homeActive(p) && atLeast(p, 'confirmed')).length;
-    const delivered = ps.filter(homeLive).length;
+    const confirmed = ps.filter((p) => homeActive(p) && campaignParticipantConfirmed(p)).length;
+    const delivered = ps.filter(campaignParticipantDelivered).length;
     const target = Number(cp.targetCreators) || 0;
     /* A campaign with posts and no readings is not a campaign that did
        badly. The flag lets the view draw it differently from a real
@@ -17665,7 +17806,7 @@ function completionSplit(db, today) {
   const cut = iso(today || TODAY);
   const out = { complete: [], pending: [], overdue: [], noEnd: [] };
   (d.campaigns || []).forEach((cp) => {
-    const delivered = homeParts(d, cp.id).filter(homeLive).length;
+    const delivered = homeParts(d, cp.id).filter(campaignParticipantDelivered).length;
     const target = Number(cp.targetCreators) || 0;
     if (cp.status === 'wrapped' || (target > 0 && delivered >= target)) { out.complete.push(cp.id); return; }
     const end = dateOnly(cp.end);
@@ -17839,8 +17980,8 @@ function campaignRegister(db, rows, today) {
   return (d.campaigns || []).map((cp) => {
     const g = by[cp.id] || { views: 0, engagements: 0, content: 0, measured: 0 };
     const ps = homeParts(d, cp.id);
-    const confirmed = ps.filter((p) => homeActive(p) && atLeast(p, 'confirmed')).length;
-    const delivered = ps.filter(homeLive).length;
+    const confirmed = ps.filter((p) => homeActive(p) && campaignParticipantConfirmed(p)).length;
+    const delivered = ps.filter(campaignParticipantDelivered).length;
     const target = Number(cp.targetCreators) || 0;
     const status = String(cp.status || '').toLowerCase();
     const start = dateOnly(cp.start), end = dateOnly(cp.end);
@@ -21914,6 +22055,7 @@ function renderRail(section) {
   $('#rail').innerHTML = SECTIONS.filter((s) => !s.hidden).map((s) => `${s.sep ? '<div class="rail-sep" role="separator"></div>' : ''}<a class="rail-item ${s.id === on ? 'active' : ''}" href="#/${s.id}">
       <span class="ico">${s.icon}</span><span class="lb">${s.label}</span>
       ${s.badge ? `<span class="dotb">${s.badge()}</span>` : ''}</a>`).join('');
+  $$('.rail-item', $('#rail')).forEach((link) => link.addEventListener('click', () => togglePanel(false)));
 }
 
 function renderPanel(section, item) {
@@ -22111,13 +22253,14 @@ function onPhone() {
   return !!(window.matchMedia && window.matchMedia(PHONE_Q).matches);
 }
 
-/* Desktop only now. On a phone the menu is not a thing you open and
-   close — it is one of the two pages, and the bottom bar decides which. */
-function panelIsOpen() { return !document.body.classList.contains('panel-closed'); }
+/* Desktop hamburger opens the contextual list/filter panel beside the
+   always-visible main section rail. */
+function panelIsOpen() { return document.body.classList.contains('panel-open'); }
 function togglePanel(force) {
   const open = force != null ? !!force : !panelIsOpen();
-  document.body.classList.toggle('panel-closed', !open);
   document.body.classList.toggle('panel-open', open);
+  const button=$('#panelToggle');
+  if(button){button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Hide section filters':'Open section filters');button.title=open?'Hide section filters':'Open section filters';}
 }
 
 /* ------------------------------------------------------------------
@@ -22155,7 +22298,7 @@ function applyMobileShell(section, item) {
   const tog = $('#panelToggle');
   if (!onPhone()) {
     document.body.classList.remove('m-detail');
-    if (tog) { tog.innerHTML = '&#9776;'; tog.title = 'Show / hide menu'; }
+    if (tog) { const open=panelIsOpen();tog.innerHTML = '&#9776;';tog.title=open?'Hide section filters':'Open section filters';tog.setAttribute('aria-expanded',String(open));tog.setAttribute('aria-label',open?'Hide section filters':'Open section filters'); }
     mobileRoute = null;
     return;
   }
@@ -22177,6 +22320,7 @@ function applyMobileShell(section, item) {
   if (tog) {
     tog.innerHTML = detail ? '&#8592;' : '&#9776;';
     tog.title = detail ? 'Back' : 'Show / hide menu';
+    tog.setAttribute('aria-label',detail?'Back to list':'Open navigation');
   }
 }
 
@@ -22834,7 +22978,7 @@ loadWriteback();
 loadPartnerComments();
 lastPushedJson = JSON.stringify(DB);
 wireSearch();
-if (window.innerWidth <= 1080) togglePanel(false);
+togglePanel(false);
 if (authState.user) setAuthLocked(false);
 else setAuthLocked(true);
 
