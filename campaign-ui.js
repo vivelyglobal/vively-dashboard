@@ -56,9 +56,12 @@ const campaignUI = (() => {
   }
   function sourceOf(cp){
     const raw=String(cp?.source||'').trim().toLowerCase();
-    if(raw.includes('notion')||cp?.notionDatabaseId||cp?.notionMapping||cp?.notionPageId||cp?.notionAutoLinked)return 'notion';
-    if(raw==='excel'||raw.includes('excel')||raw.includes('workbook')||cp?.workbook||/\.(?:csv|xlsx|xls)$/i.test(cp?.importedFrom||''))return 'excel';
-    if(raw==='website'||raw.includes('website')||cp?.websiteCampaignId)return 'website';
+    if(raw.includes('notion'))return 'notion';
+    if(raw==='excel'||raw.includes('excel')||raw.includes('workbook'))return 'excel';
+    if(raw==='website'||raw.includes('website'))return 'website';
+    if(cp?.websiteCampaignId)return 'website';
+    if(cp?.workbook||/\.(?:csv|xlsx|xls)$/i.test(cp?.importedFrom||''))return 'excel';
+    if(cp?.notionDatabaseId||cp?.notionMapping||cp?.notionPageId||cp?.notionAutoLinked)return 'notion';
     return 'website';
   }
   function filterCampaigns(items,tab='all',source='all',category=''){
@@ -459,6 +462,11 @@ const campaignUI = (() => {
       const ids=new Set(camps.map(c=>c.id));
       const rows=DB.participants.filter(p=>ids.has(p.campaignId));
       const websiteCampaign=p=>sourceOf(byCampaign[p.campaignId])==='website';
+      const websiteApplicant=p=>{
+        if(!websiteCampaign(p))return false;
+        const origin=String(p.applicationSource||p.submissionSource||p.source||'').trim().toLowerCase();
+        return !/notion|excel|sheet|import|manual|admin board/.test(origin);
+      };
       const active=rows.filter(p=>stage(byCampaign[p.campaignId])!=='wrapped' && PLANNER_CONFIRMED.includes(p.stage) && attendanceOf(p)!=='cancelled');
       const creators=new Set(DB.creators.filter(c=>!c.directoryRemoved&&(!homeMonth&&!homeYear||c.campaignIds?.some(id=>ids.has(id)))).map(c=>c.id));
       rows.forEach(p=>{if(p.creatorId)creators.add(p.creatorId);});
@@ -481,14 +489,14 @@ const campaignUI = (() => {
       }).filter(Boolean);
       const needs=[
         ['Brands need to confirm creators',brandProgressLoaded?brandsToConfirm.length:'—','','brands-to-confirm'],
-        ['Creators without a visit date',active.filter(p=>websiteCampaign(p)&&!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).length,'','creators-no-date'],
-        ["Need to send today's reminder",active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).length,'','remind-today'],
-        ['Send Accept/Reject Reminders',rows.filter(p=>websiteCampaign(p)&&['confirmed','shortlisted','replied','contacted','sourced'].includes(p.stage)).length,'','accept-reject-reminders'],
-        ['Send D-3 Reminder',active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===shift(today,3)).length,'','d3-reminders'],
-        ['Send D-1 Reminders',active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===shift(today,1)).length,'','d1-reminders'],
-        ['Overdue content',active.filter(p=>websiteCampaign(p)&&postedState(p).state==='overdue').length,'','overdue-content'],
+        ['Creators without a visit date',active.filter(p=>websiteApplicant(p)&&!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).length,'','creators-no-date'],
+        ["Need to send today's reminder",active.filter(p=>websiteApplicant(p)&&visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).length,'','remind-today'],
+        ['Send Accept/Reject Reminders',rows.filter(p=>websiteApplicant(p)&&['confirmed','shortlisted','replied','contacted','sourced'].includes(p.stage)).length,'','accept-reject-reminders'],
+        ['Send D-3 Reminder',active.filter(p=>websiteApplicant(p)&&visitSlotOf(p).slice(0,10)===shift(today,3)).length,'','d3-reminders'],
+        ['Send D-1 Reminders',active.filter(p=>websiteApplicant(p)&&visitSlotOf(p).slice(0,10)===shift(today,1)).length,'','d1-reminders'],
+        ['Overdue content',active.filter(p=>websiteApplicant(p)&&postedState(p).state==='overdue').length,'','overdue-content'],
         ['Pending payouts',payoutRows().filter(x=>ids.has(x.cp.id)&&sourceOf(x.cp)==='website'&&!x.pay.paid).length,'','pending-payouts'],
-        ['Send payment message',payoutRows().filter(x=>ids.has(x.cp.id)&&sourceOf(x.cp)==='website'&&!x.pay.paid).length,'','payment-message']
+        ['Send payment message',payoutRows().filter(x=>ids.has(x.cp.id)&&websiteApplicant(x.p)&&!x.pay.paid).length,'','payment-message']
       ];
       const visibleNeeds=needs.slice(0,5);
       function openAttention(key){
@@ -498,9 +506,9 @@ const campaignUI = (() => {
         let title='',headers=[],data=[],empty='No matching creators.';
         const actionKeys=['accept-reject-reminders','d3-reminders','d1-reminders','payment-message'];
         if(actionKeys.includes(key)){
-          const candidates=key==='accept-reject-reminders'?rows.filter(p=>websiteCampaign(p)&&(['confirmed','shortlisted','replied','contacted','sourced','dropped'].includes(p.stage)||/reject|withdraw/i.test(String(p.importedStatus||p.dropReason||'')))):
-            key==='payment-message'?payoutRows().filter(x=>ids.has(x.cp.id)&&sourceOf(x.cp)==='website'&&!x.pay.paid).map(x=>x.p):
-            active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===shift(today,key==='d3-reminders'?3:1));
+          const candidates=key==='accept-reject-reminders'?rows.filter(p=>websiteApplicant(p)&&(['confirmed','shortlisted','replied','contacted','sourced','dropped'].includes(p.stage)||/reject|withdraw/i.test(String(p.importedStatus||p.dropReason||'')))):
+            key==='payment-message'?payoutRows().filter(x=>ids.has(x.cp.id)&&websiteApplicant(x.p)&&!x.pay.paid).map(x=>x.p):
+            active.filter(p=>websiteApplicant(p)&&visitSlotOf(p).slice(0,10)===shift(today,key==='d3-reminders'?3:1));
           title=key==='accept-reject-reminders'?'Send Accept/Reject Reminders':key==='d3-reminders'?'Send D-3 Reminder':key==='d1-reminders'?'Send D-1 Reminders':'Send payment message';
           headers=['Name','Instagram handle','Campaign','Message'];
           data=candidates.map(p=>{const {cp,cr}=person(p),acceptedStatus=PLANNER_CONFIRMED.includes(p.stage)||p.stage==='shortlisted';
@@ -511,11 +519,11 @@ const campaignUI = (() => {
           empty='No reminders to send right now.';
         }else if(key==='creators-no-date'){
           title='Creators without a visit date';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
-          data=active.filter(p=>websiteCampaign(p)&&!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
+          data=active.filter(p=>websiteApplicant(p)&&!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
           empty='No creators are waiting for a visit date.';
         }else if(key==='remind-today'){
           title='Creators visiting today';headers=['Name','Instagram handle','Copy message','Send'];
-          data=active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).map(p=>{const {cp,cr}=person(p);return [p.fullName||cr.name||'—',cr.handle||p.instagram,reminderMessage(cp,p),p.id];});
+          data=active.filter(p=>websiteApplicant(p)&&visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).map(p=>{const {cp,cr}=person(p);return [p.fullName||cr.name||'—',cr.handle||p.instagram,reminderMessage(cp,p),p.id];});
           empty='No creators are due to visit today.';
         }else if(key==='pending-payouts'){
           title='Pending payouts';headers=['Name','Instagram handle','Campaign','Reward'];
@@ -523,7 +531,7 @@ const campaignUI = (() => {
           empty='No unpaid creator rewards.';
         }else if(key==='overdue-content'){
           title='Overdue content';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
-          data=active.filter(p=>websiteCampaign(p)&&postedState(p).state==='overdue').map(p=>{const {cp,cr}=person(p);const text=messageText(cp,{name:p.fullName||cr.name,h:cr.handle||p.instagram,slot:visitSlotOf(p),p},'website-overdue',{});return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
+          data=active.filter(p=>websiteApplicant(p)&&postedState(p).state==='overdue').map(p=>{const {cp,cr}=person(p);const text=messageText(cp,{name:p.fullName||cr.name,h:cr.handle||p.instagram,slot:visitSlotOf(p),p},'website-overdue',{});return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
           empty='No overdue content.';
         }else if(key==='brands-to-confirm'){
           title='Brands need to confirm creators';headers=['Brand','Campaign','Approval progress','Copy message'];
@@ -566,7 +574,7 @@ const campaignUI = (() => {
           <div class="hm-perf-cell"><span>Total saved</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.saves)||0),0))}</strong></div>
         </div></div></div>
         <div class="card"><div class="cv-flex"><h3>Weekly calendar · KST</h3><div class="cv-flex">${fmt(start)} – ${fmt(days[6])}<button class="btn xs" data-week="-7" aria-label="Previous week">‹</button><button class="btn xs" data-week="0">Today</button><button class="btn xs" data-week="7" aria-label="Next week">›</button></div></div>
-        <div class="hm-week">${days.map((d,i)=>`<div class="${d===today?'is-today':''}"><b>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][i]} ${fmt(d)}</b>${events(d).map(({cr,cp,p})=>`<button data-visit="${esc(p.id)}">${esc(visitSlotOf(p).slice(11,16))} ${esc(cr.handle)}<small>${esc(cp.brand)}</small></button>`).join('')||'—'}</div>`).join('')}</div></div>`;
+        <div class="hm-week">${days.map((d,i)=>`<div class="${d===today?'is-today':''}"><b>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][i]} ${fmt(d)}</b>${events(d).map(({cr,cp,p})=>`<button class="hm-week-event source-${sourceOf(cp)}" data-visit="${esc(p.id)}">${esc(visitSlotOf(p).slice(11,16))} ${esc(cr.handle)}<small>${esc(cp.brand)}</small></button>`).join('')||'—'}</div>`).join('')}</div></div>`;
       $('#homeMonth').onchange=e=>{homeMonth=e.target.value;weekAnchor=homeMonth?(homeYear||today.slice(0,4))+'-'+homeMonth+'-01':today;home(view);};
       $('#homeYear').onchange=e=>{homeYear=e.target.value;weekAnchor=homeYear?(homeYear+'-'+(homeMonth||'01')+'-01'):today;home(view);};
       $$('[data-home-modal]',root).forEach(b=>b.onclick=()=>openAttention(b.dataset.homeModal));

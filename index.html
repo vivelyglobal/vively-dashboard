@@ -9850,6 +9850,9 @@ const NOTION_FIELD_DEFS = [
   { key: 'likes',       label: 'Likes' },
   { key: 'comments',    label: 'Comments' },
   { key: 'shares',      label: 'Shares' },
+  { key: 'saves',       label: 'Saves' },
+  { key: 'postEr',      label: 'Engagement rate (ER)' },
+  { key: 'postedAt',    label: 'Posted / published date' },
   { key: 'metricsAt',   label: 'Metrics updated (date the numbers were read)' },
   { key: 'gender',      label: '성별 · Gender' },
   { key: 'formNotes',   label: 'Notes (what the creator wrote)' },
@@ -9862,7 +9865,7 @@ const NOTION_FIELD_DEFS = [
 
 /* the performance columns, kept together so the sync and the mapping UI
    cannot drift apart as more get added */
-const NOTION_METRIC_KEYS = ['views', 'likes', 'comments', 'shares'];
+const NOTION_METRIC_KEYS = ['views', 'likes', 'comments', 'shares', 'saves'];
 
 function guessNotionField(propName, propType) {
   const h = normHeader(propName);
@@ -9901,13 +9904,15 @@ function guessNotionField(propName, propType) {
   if (/^likes?$|like count|좋아요/.test(h)) return 'likes';
   if (/^comments?$|comment count|댓글/.test(h)) return 'comments';
   if (/^shares?$|share count|공유/.test(h)) return 'shares';
+  if (/^saves?$|saved count|저장/.test(h)) return 'saves';
+  if (/^er$|engagement rate|참여율/.test(h)) return 'postEr';
   if (/metrics updated|metric date|stats updated|측정일/.test(h)) return 'metricsAt';
   /* A form's date question is nearly always the booking slot — but Notion
      adds its own bookkeeping timestamps to every database, and those must
      not be mistaken for the slot the creator picked. */
   const bookkeeping = /created|submitted|submission|last edited|last_edited|updated|timestamp|생성|수정/.test(h);
   /* when the content went up is not when the creator is coming in */
-  if (/^posted|posting date|upload date|게시일/.test(h)) return 'skip';
+  if (/^posted|posting date|published date|upload date|게시일|업로드 날짜/.test(h)) return 'postedAt';
   if (!bookkeeping && (propType === 'date' || /when|date|time|schedule|slot|booking|visit|avail|예약|일정|방문/.test(h))) return 'visitAt';
   if (/note|message|comment|비고|메모/.test(h)) return 'note';
   return 'skip';
@@ -10031,6 +10036,14 @@ function notionMetricValue(v) {
   return isNaN(n) ? null : Math.round(n);
 }
 
+function notionRateValue(v) {
+  if (v === '' || v == null) return null;
+  const text = String(v).trim();
+  const n = Number(text.replace(/%/g, '').replace(/,/g, ''));
+  if (!Number.isFinite(n) || n < 0) return null;
+  return text.includes('%') ? n : n <= 1 ? n * 100 : n;
+}
+
 /* one Notion page's properties, read through a saved field mapping,
    shaped exactly like one row out of parseImportRows() above */
 function notionRowToApplicant(properties, mapping) {
@@ -10070,6 +10083,8 @@ function notionRowToApplicant(properties, mapping) {
     headcount: String(get('headcount') || '').trim(),
     gender: String(get('gender') || '').trim(),
     visitAt: notionVisitValue(get('visitAt')),
+    postedAt: notionVisitValue(get('postedAt')),
+    postEr: notionRateValue(get('postEr')),
     metricsAt: notionVisitValue(get('metricsAt')),
     metrics: NOTION_METRIC_KEYS.reduce((acc, k) => {
       const n = notionMetricValue(get(k));
@@ -10215,13 +10230,14 @@ async function openNotionMappingDrawer(cp) {
    ever set content when there wasn't one — fine for a link, wrong for
    metrics, which are the whole point of re-syncing: views on day 14 are not
    views on day 7. Link is written once; numbers refresh every sync. */
-function applyNotionContent(p, ap, cr, contentFieldMapped) {
-  const hasMetrics = Object.keys(ap.metrics || {}).length > 0;
+function applyNotionContent(p, ap, cr, contentFieldMapped, preferNotionMetrics = false) {
+  const hasMetrics = Object.keys(ap.metrics || {}).length > 0 || ap.postEr != null;
   const hasExistingContent = !!p.content;
-  if (!ap.contentUrl && !hasMetrics && !(contentFieldMapped && hasExistingContent)) return 0;
-  if (!p.content && !ap.contentUrl && !hasMetrics) return 0;
+  if (!ap.contentUrl && !ap.postedAt && !hasMetrics && !(contentFieldMapped && hasExistingContent)) return 0;
+  if (!p.content && !ap.contentUrl && !ap.postedAt && !hasMetrics) return 0;
   attachContent(p, cr, { platform: ap.platform, dataSource: 'notion' });
   let touched = 0;
+  if (preferNotionMetrics && p.content.dataSource !== 'notion') { p.content.dataSource = 'notion'; touched++; }
   if ((ap.contentUrl || contentFieldMapped) && (p.content.url !== ap.contentUrl || p.content.postUrl !== ap.contentUrl)) {
     /* A mapped Notion column is authoritative, including when a link was
        removed there. Keep the metrics record, but replace or clear both
@@ -10234,16 +10250,21 @@ function applyNotionContent(p, ap, cr, contentFieldMapped) {
   NOTION_METRIC_KEYS.forEach((k) => {
     /* KOL Manager readings are the freshest performance source. Notion still
        owns the mapped status and video link, but not numeric metrics on a
-       content record already synchronized from the sheet. */
-    if (ap.metrics[k] == null || p.content.dataSource === 'google_sheet') return;
+       content record already synchronized from the sheet unless this
+       campaign is explicitly sourced from Notion. */
+    if (ap.metrics[k] == null || (p.content.dataSource === 'google_sheet' && !preferNotionMetrics)) return;
     if (p.content[k] !== ap.metrics[k]) { p.content[k] = ap.metrics[k]; touched++; }
   });
+  if (ap.postEr != null && (p.content.dataSource !== 'google_sheet' || preferNotionMetrics) && p.content.postEr !== ap.postEr) {
+    p.content.postEr = ap.postEr; touched++;
+  }
+  if (ap.postedAt && p.content.postedAt !== ap.postedAt) { p.content.postedAt = ap.postedAt; p.content.publishedAt = ap.postedAt; touched++; }
   /* When the numbers were read. Views are a rolling figure, so a bare
      count means little without the date it was taken — record Notion's
      own "Metrics Updated" when set, else stamp today so a refreshed
      figure is never left looking as old as the one it replaced. */
-  if (p.content.dataSource !== 'google_sheet' && ap.metricsAt && p.content.metricsAt !== ap.metricsAt) { p.content.metricsAt = ap.metricsAt; touched++; }
-  else if (p.content.dataSource !== 'google_sheet' && hasMetrics && touched && !ap.metricsAt) p.content.metricsAt = iso(TODAY);
+  if ((p.content.dataSource !== 'google_sheet' || preferNotionMetrics) && ap.metricsAt && p.content.metricsAt !== ap.metricsAt) { p.content.metricsAt = ap.metricsAt; touched++; }
+  else if ((p.content.dataSource !== 'google_sheet' || preferNotionMetrics) && hasMetrics && touched && !ap.metricsAt) p.content.metricsAt = iso(TODAY);
   /* views recorded but nothing split out — treat it all as organic so the
      performance tab's paid/organic maths doesn't read as 100% paid */
   if (p.content.views && !p.content.paidViews && !p.content.organicViews) {
@@ -10424,7 +10445,7 @@ async function runNotionSync(cp, opts) {
         else if (p.dropReason) p.dropReason = null;
         moved++;
       }
-      if (applyNotionContent(p, ap, cr, mapped.has('contentUrl'))) metricsUpdated++;
+      if (applyNotionContent(p, ap, cr, mapped.has('contentUrl'), !!(cp.notionDatabaseId&&cp.notionMapping))) metricsUpdated++;
     } else {
       /* only rows already claimed by a *different* submission are duplicates
          now — unclaimed ones were adopted above */
@@ -10450,7 +10471,7 @@ async function runNotionSync(cp, opts) {
       };
       applyStageDates(np, ap.stage, cp);
       if (ap.visitAt) reslotted++;
-      if (applyNotionContent(np, ap, cr, mapped.has('contentUrl'))) metricsUpdated++;
+      if (applyNotionContent(np, ap, cr, mapped.has('contentUrl'), !!(cp.notionDatabaseId&&cp.notionMapping))) metricsUpdated++;
       DB.participants.push(np); newRows++;
     }
   });

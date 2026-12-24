@@ -355,9 +355,13 @@ button.cv-event{border:0;cursor:pointer;font:inherit;color:var(--text)}
 .hm-week button{background:#fff;border:1px solid #c7c9cc;color:#292b2f}
 .hm-week button:hover{background:#f7f7f8;border-color:#a5a8ad}
 .cv-card:hover{border-color:#c7c9cc}
+.cv-card .btn{background:#fff!important;border:1px solid #c7c9cc!important;color:#292b2f!important;box-shadow:none!important}
+.cv-card .btn:hover{background:#f7f7f8!important;border-color:#a5a8ad!important;color:#292b2f!important}
 .cv-calendar .cv-flex>.btn,.cv-calendar .seg button{background:#fff!important;border:1px solid #c7c9cc!important;color:#292b2f!important;box-shadow:none!important}
 .cv-calendar .cv-flex>.btn:hover,.cv-calendar .seg button:hover{background:#f7f7f8!important;border-color:#a5a8ad!important;color:#292b2f!important}
 .cv-calendar .seg button.active{background:#f2f2f3!important;border-color:#c7c9cc!important;color:#111!important}
+.hm-week button.source-website{background:#f0f1f2;border-color:#d8dade}
+.hm-week button.source-website:hover{background:#e8e9eb;border-color:#c7c9cc}
 
 /* Final action palette, after the dashboard theme variables above. */
 :root,:root[data-theme]{--blue:#0b63f6;--blue-hi:#0a52cf;--blue-soft:rgba(11,99,246,.10);--blue-soft-2:rgba(11,99,246,.20)}

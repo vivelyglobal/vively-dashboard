@@ -66,6 +66,7 @@ test('campaign source inference and status/source/category filters combine with 
   const campaigns=[
     {id:'w1',source:'website',category:'Beauty',status:'production'},
     {id:'w2',websiteCampaignId:'web-2',category:'Cafe & Dining',status:'production'},
+    {id:'w3',source:'website',websiteCampaignId:'web-3',notionDatabaseId:'legacy-link',category:'Beauty',status:'production'},
     {id:'n1',notionDatabaseId:'notion-db',category:'Beauty',status:'production'},
     {id:'n2',source:'notion-auto',category:'Beauty',status:'planning'},
     {id:'e1',workbook:{sheet:'Campaign'},category:'Beauty',status:'production'},
@@ -75,7 +76,9 @@ test('campaign source inference and status/source/category filters combine with 
   assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'recruiting','notion','Beauty'),c=>c.id),['n2']);
   assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'wrapped','all','Beauty'),c=>c.id),['c1']);
   assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'all','excel','Beauty'),c=>c.id),['e1']);
-  assert.equal(ui.filterCampaigns(campaigns,'calendar','website','Cafe & Dining').length,1);
+  assert.deepEqual(Array.from(ui.filterCampaigns(campaigns,'calendar','website','Cafe & Dining'),c=>c.id),['w2']);
+  assert.equal(ui.sourceOf(campaigns.find(c=>c.id==='w3')),'website');
+  assert.equal(ui.sourceOf({source:'notion',websiteCampaignId:'web-linked'}),'notion');
   assert.equal(ui.sourceOf({importedFrom:'autumn.xlsx'}),'excel');
   assert.equal(ui.sourceOf({notionAutoLinked:true}),'notion');
   assert.equal(ui.sourceOf({id:'unknown'}),'website');
