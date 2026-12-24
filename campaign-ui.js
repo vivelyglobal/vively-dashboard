@@ -348,8 +348,8 @@ const campaignUI = (() => {
     const at=d.slotAt?' · '+String(d.slotAt).slice(0,16).replace('T',' ')+' UTC':'';
     const c=d.change;
     const words={requested:'Change requested',accepted:'Change confirmed by brand',declined:'Change declined by brand',countered:'Brand chose another time',withdrawn:'Request withdrawn'};
-    const answer=({awaiting_brand:'Waiting for the brand to answer',brand_accepted:'Accepted by brand'+(d.slotAnsweredAt?' · '+String(d.slotAnsweredAt).slice(0,16).replace('T',' ')+' UTC':''),
-      brand_requested:'Brand requested change: '+String(d.slotProposed||'').replace('T',' ')+' KST (pending, the time above stays until you decide)',agreed:'Agreed: the time the brand asked for'})[d.slotState]||'';
+    const answer=({awaiting_brand:'Waiting for the brand to answer',brand_accepted:'Accepted by brand'+(Number.isFinite(Date.parse(d.slotAnsweredAt||''))?' · '+new Date(Date.parse(d.slotAnsweredAt)+9*3600000).toISOString().slice(5,16).replace('T',' ')+' KST':''),
+      brand_requested:'Brand requested change: '+String(d.slotProposed||'').replace('T',' ')+' KST (pending, the time above stays until you decide)',agreed:'Confirmed: the time the brand asked for'})[d.slotState]||'';
     return '<p class="card-sub" data-slot-source>Portal time '+esc(String(d.slot).replace('T',' '))+' KST · '+esc(by+at)+'</p>'+
       (answer?'<p class="card-sub" data-slot-answer="'+esc(d.slotState)+'">'+esc(answer)+'</p>':'')+
       (c?'<p class="card-sub" data-slot-change>'+esc((words[c.status]||c.status)+' ('+(c.source==='creator'?'asked by the creator':'asked by the team')+')'+(c.proposed?' · proposed '+c.proposed.replace('T',' ')+' KST':''))+'</p>':'');

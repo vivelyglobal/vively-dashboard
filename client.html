@@ -312,7 +312,8 @@ td .link{min-height:28px}
 .pickset button:active{transform:scale(.96)}
 .slot-ans{gap:4px 12px;padding:8px 0}.slot-ans time{font-weight:500;font-variant-numeric:tabular-nums}.slot-ans output{flex-basis:100%}.slot-ans output:empty{display:none}
 .slot-ans [data-answer],.slot-ask [data-answer]{transition:background-color .12s ease-out,transform .12s ease-out}.slot-ans [data-answer]:active,.slot-ask [data-answer]:active{transform:scale(.97)}
-.slot-ask{padding:0 0 8px}
+.slot-ask{padding:0 0 8px}.slot-acts{display:flex;gap:8px}.slot-acts .btn{min-height:36px}.slot-prop{display:block}.slot-hint{flex-basis:100%;margin:0}
+@media (max-width:639px){.slot-ans [data-slot-by]{flex-basis:100%}}
 .pickset button:first-child{border-left:0}.pickset button:hover{background:var(--surface-2)}
 .pickset button:focus-visible{outline-offset:-3px}
 .pickset button svg{width:12px;height:12px}
@@ -340,7 +341,7 @@ td .link{min-height:28px}
  .btn,.input,.creator-db .btn,.creator-db .link,.creator-sort{min-height:40px}
  .pickset button,.seg .btn{min-height:44px;min-width:44px}.ib{width:40px;height:40px}
  .bulkset button,.undo .btn{min-height:44px;min-width:44px}
- [data-answer]{min-height:44px;min-width:44px}.slot-ask .btn{min-height:44px}
+ .slot-acts .btn,[data-answer]{min-height:44px;min-width:44px}.slot-ask .btn{min-height:44px}
  thead th{height:40px}
  td .link{min-height:40px}
  .check-hit{min-width:40px;min-height:40px}}
@@ -1241,7 +1242,7 @@ const scheduleISO = (date) => date.toISOString().slice(0, 10);
 const shiftScheduleDay = (iso, by) => scheduleISO(new Date(Date.parse(iso) + by * 86400000));
 
 /* team door only: where the brand stands on a time the team set (state words are fixed, the time is checked text) */
-const teamAnswer = (r) => r.slotState === 'brand_accepted' ? ' · accepted by brand' : r.slotState === 'agreed' ? ' · agreed' : r.slotState === 'awaiting_brand' ? ' · waiting for brand'
+const teamAnswer = (r) => r.slotState === 'brand_accepted' ? ' · accepted by brand' : r.slotState === 'agreed' ? ' · confirmed' : r.slotState === 'awaiting_brand' ? ' · waiting for brand'
   : r.slotState === 'brand_requested' ? ' · brand requested change' + (r.slotProposed ? ': ' + esc(r.slotProposed.replace('T', ' ')) : '') : '';
 function weeklyCalendar(t, by, dates) {
   const header = dates.map((date) => '<div class="calendar-label' + (date === TODAY ? ' calendar-today' : '') + '">' + day(date, { weekday: 'short' }) + '</div>').join('');
@@ -1282,27 +1283,27 @@ function monthlyCalendar(t, by, year, month) {
    goes out behind it, one request at a time, each carrying the version of the last reply. A refusal puts the row back. */
 const SLOT_WORD = {
   en: { waiting: 'Changed by Vively: waiting for your answer', accept: 'Accept', ask: 'Request change', edit: 'Edit request', send: 'Send', cancel: 'Cancel', newTime: 'New time',
-    accepted: 'Accepted', requested: 'Change requested, waiting for Vively', requestedTime: 'Requested time', agreed: 'Agreed with Vively: the requested time', setBy: 'Set by the Vively team',
-    fail: 'Not saved. Try again.', stale: 'The time changed. Showing the latest.', window: 'Choose a time at least one day ahead and within a year.', done: 'Your answer was saved', zone: ' KST' },
+    accepted: 'Accepted', requested: 'Change requested. Waiting for Vively.', requestedTime: 'Requested time', agreed: 'Confirmed: the time you requested', setBy: 'Set by the Vively team',
+    hint: 'Enter the time you want and press Send. Vively will answer here.', fail: 'Not saved. Try again.', stale: 'The time changed. Showing the latest.', window: 'Choose a time at least 24 hours ahead and within a year.', done: 'Your answer was saved', zone: ' KST' },
   ko: { waiting: 'Vively 팀이 변경했습니다 · 답변 대기 중', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
-    accepted: '수락했습니다', requested: '변경을 요청했습니다 · Vively 팀 답변 대기 중', requestedTime: '요청 시간', agreed: '요청한 시간으로 확정되었습니다', setBy: 'Vively 팀이 정한 일정',
-    fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
+    accepted: '수락했습니다', requested: '변경을 요청했습니다. Vively 팀 답변을 기다리고 있습니다.', requestedTime: '요청 시간', agreed: '요청하신 시간으로 확정되었습니다', setBy: 'Vively 팀이 정한 일정',
+    hint: '원하는 시간을 입력하고 보내기를 눌러 주세요. Vively 팀이 여기에서 답변합니다.', fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '지금부터 24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
 };
 let slotAsk = null, slotOut = {}, answerChain = Promise.resolve();
 const kstStamp = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(5, 16).replace('T', ' ') : ''; };
 const slotWhen = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? esc(String(v).replace('T', ' ')) + esc((SLOT_WORD[lang] || SLOT_WORD.en).zone) : '';
 function answerRow(key, handle, full) {
   const w = SLOT_WORD[lang] || SLOT_WORD.en, st = full.slotState, asking = !!(slotAsk && slotAsk.key === key);
-  const noteHtml = st === 'awaiting_brand' ? esc(w.waiting) : esc(w.requested) + (full.slotProposed ? ' · ' + esc(w.requestedTime) + ' <time>' + slotWhen(full.slotProposed) + '</time>' : '');
+  const noteHtml = st === 'awaiting_brand' ? esc(w.waiting) : esc(w.requested) + (full.slotProposed ? '<span class="slot-prop">' + esc(w.requestedTime) + ' <time>' + slotWhen(full.slotProposed) + '</time></span>' : '');
   const min = new Date(Date.now() + 9 * 3600000 + 86400000).toISOString().slice(0, 16);
   return '<div class="row slot-ans" data-visit="' + esc(key) + '" data-slot-state="' + esc(st) + '"><span class="visit-handle">' + esc(handle) + '</span><time>' + slotWhen(full.slot) + '</time>' +
     '<span class="muted" data-slot-by>' + noteHtml + '</span>' +
-    (asking ? '' : st === 'awaiting_brand'
+    (asking ? '' : '<span class="slot-acts">' + (st === 'awaiting_brand'
       ? '<button type="button" class="btn primary" data-answer="accept">' + esc(w.accept) + '</button><button type="button" class="btn" data-answer="ask">' + esc(w.ask) + '</button>'
-      : '<button type="button" class="btn" data-answer="ask">' + esc(w.edit) + '</button>') +
-    '<output data-answer-out role="status">' + esc(slotOut[key] || '') + '</output></div>' +
-    (asking ? '<div class="row slot-ask" data-ask="' + esc(key) + '"><label>' + esc(w.newTime) + ' · ' + esc(w.zone.trim()) + ' <input type="datetime-local" required class="btn" data-ask-input min="' + esc(min) + '" value="' + esc(slotAsk.value || '') + '"></label>' +
-      '<button type="button" class="btn primary" data-answer="send">' + esc(w.send) + '</button><button type="button" class="btn" data-answer="cancel">' + esc(w.cancel) + '</button></div>' : '');
+      : '<button type="button" class="btn" data-answer="ask">' + esc(w.edit) + '</button>') + '</span>') +
+    '<output data-answer-out class="muted"' + (slotOut[key] ? ' role="alert"' : '') + '>' + esc(slotOut[key] || '') + '</output></div>' +
+    (asking ? '<div class="row slot-ask" data-ask="' + esc(key) + '"><label>' + esc(w.newTime) + ' (' + esc(w.zone.trim()) + ') <input type="datetime-local" lang="' + (lang === 'ko' ? 'ko' : 'en') + '" required class="btn" data-ask-input min="' + esc(min) + '" value="' + esc(slotAsk.value || '') + '"></label>' +
+      '<span class="slot-acts"><button type="button" class="btn primary" data-answer="send">' + esc(w.send) + '</button><button type="button" class="btn" data-answer="cancel">' + esc(w.cancel) + '</button></span><p class="muted slot-hint">' + esc(w.hint) + '</p></div>' : '');
 }
 function answerSlot(key, decision, value) {
   if (TEAM || !SEL || SEL.state !== 'sent') return;
@@ -1355,7 +1356,7 @@ function brandScheduleForm() {
     const slot = full.slot || '';
     if (slot && full.slotBy === 'staff' && (full.slotState === 'awaiting_brand' || full.slotState === 'brand_requested')) return answerRow(a.key, a.handle, full) + changeBlock(a.key, full);
     const w = SLOT_WORD[lang] || SLOT_WORD.en;
-    const done = full.slotState === 'brand_accepted' ? w.setBy + ' · ' + w.accepted + (kstStamp(full.slotAnsweredAt) ? ' ' + kstStamp(full.slotAnsweredAt) + w.zone : '') : full.slotState === 'agreed' ? w.agreed : '';
+    const done = full.slotState === 'brand_accepted' ? w.setBy + ' · ' + w.accepted + (kstStamp(full.slotAnsweredAt) ? ' (' + kstStamp(full.slotAnsweredAt) + w.zone + ')' : '') : full.slotState === 'agreed' ? w.agreed : '';
     const by = done || (full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively 팀이 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '');
     return `<div class="row" data-visit="${esc(a.key)}"><label>${esc(a.handle)} · ${lang === 'ko' ? '한국 시간' : 'KST'}
       <input type="datetime-local" required class="btn" value="${esc(slot)}"></label>
@@ -1420,6 +1421,7 @@ async function saveBrandVisit(form) {
     const next = form.querySelector('input').value;
     /* the server settles the answer state: the same time as the team set is an acceptance, any other time is the brand's own */
     if (a.slotState === 'awaiting_brand' && a.slot === next) { a.slotState = 'brand_accepted'; a.slotAnsweredAt = new Date().toISOString(); }
+    else if (a.slot === next && ['brand_accepted', 'agreed', 'brand_requested'].indexOf(a.slotState) >= 0) { /* unchanged time: the state stands */ }
     else { a.slotBy = 'brand'; a.slotState = 'set'; delete a.slotProposed; delete a.slotAnsweredAt; }
     a.slot = next;
     SEL.version = r.json.version;

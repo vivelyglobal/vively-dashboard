@@ -264,6 +264,48 @@ test('LIST STATE: an open (reopened) list refuses answers; the stored state surv
   } finally { h.close(); }
 });
 
+test('SAVE VISIT of the UNCHANGED time leaves a pending request and an accepted or agreed state alone (not wiped, not relabelled as brand-set)', async () => {
+  const h = await harness();
+  try {
+    const s = await ready(h);
+    await setSlot(h, s.handle, SLOT1, 'x');
+    await ans(s, { version: await s.ver(), decision: 'request', slot: SLOT2 });
+    const before = JSON.stringify(s.sel().scheduleMeta[s.a]);
+    const r = await h.put(s.token, '/schedule', { version: await s.ver(), key: s.a, slot: SLOT1 });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(JSON.stringify(s.sel().scheduleMeta[s.a]), before, 'meta untouched');
+    const d = await row(h, s.handle);
+    assert.equal(d.slotState, 'brand_requested'); assert.equal(d.slotProposed, SLOT2); assert.equal(d.slotBy, 'staff');
+    const ev = events(h, 'schedule').pop();
+    assert.deepEqual([ev.fromState, ev.toState], ['brand_requested', 'brand_requested']);
+    /* accepted stays accepted too */
+    await setSlot(h, s.handle, SLOT3, 'x', { expect: SLOT1 });
+    await ans(s, { version: await s.ver(), decision: 'accept', seen: SLOT3 });
+    const acc = JSON.stringify(s.sel().scheduleMeta[s.a]);
+    assert.equal((await h.put(s.token, '/schedule', { version: await s.ver(), key: s.a, slot: SLOT3 })).status, 200);
+    assert.equal(JSON.stringify(s.sel().scheduleMeta[s.a]), acc);
+  } finally { h.close(); }
+});
+
+test('UPDATE CREATOR (syncFor): a time the team changed after the brand answered a request, or one the brand asked to change, is never offered to the website', async () => {
+  const h = await harness();
+  try {
+    const s = await ready(h);
+    await setSlot(h, s.handle, SLOT1, 'x');
+    assert.equal((await h.st('/api/campaign-dash/' + CAMP + '/slot-change', { method: 'POST', body: { handle: s.handle, type: 'raise', source: 'creator', reason: 'clash', proposed: SLOT2 } })).status, 200);
+    const id = (await row(h, s.handle)).change.id;
+    assert.equal((await h.put(s.token, '/slot-change', { version: await s.ver(), key: s.a, id, decision: 'accept' })).status, 200);
+    assert.deepEqual(await h.select.syncFor(s.aId), { slot: SLOT2, from: SLOT1, changeId: id }, 'an answered request is offered');
+    await setSlot(h, s.handle, SLOT3, 'moved again', { expect: SLOT2 });
+    assert.equal(await h.select.syncFor(s.aId), null, 'awaiting the brand: not offered');
+    await ans(s, { version: await s.ver(), decision: 'request', slot: SLOT1 });
+    assert.equal(await h.select.syncFor(s.aId), null, 'brand asked for another time: not offered');
+    await setSlot(h, s.handle, SLOT1, 'ok', { expect: SLOT3, expectProposed: SLOT1 });
+    assert.equal((await row(h, s.handle)).slotState, 'agreed');
+    assert.ok(await h.select.syncFor(s.aId), 'confirmed: offered again');
+  } finally { h.close(); }
+});
+
 /* ---------------- pages: what the code writes (source level; how it looks is in the screenshots) ---------------- */
 import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -272,7 +314,7 @@ test('BRAND PAGE source: answers go only to the slot-answer route, both language
   const c = read('client.html');
   assert.ok(c.includes("selWrite('/slot-answer'"), 'writes to the answer route');
   assert.equal((c.match(/selWrite\('\/slot-answer'/g) || []).length, 1);
-  for (const w of ['수락', '변경 요청', 'Accept', 'Request change', 'Changed by Vively: waiting for your answer', '확정']) assert.ok(c.includes(w), w);
+  for (const w of ['수락', '변경 요청', 'Accept', 'Request change', 'Changed by Vively: waiting for your answer', '확정', 'Confirmed: the time you requested']) assert.ok(c.includes(w), w);
   const block = c.slice(c.indexOf('const SLOT_WORD'), c.indexOf('function brandScheduleForm'));
   assert.ok(!block.includes('\u2014') && !block.includes('\u2013'), 'no em or en dash in the new copy');
   assert.ok(/\[data-answer\]\{min-height:44px;min-width:44px\}/.test(c));

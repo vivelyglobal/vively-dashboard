@@ -18687,7 +18687,7 @@ function brandAnswerLine(a) {
   const st = a.state, at = (x) => esc(String(x).replace('T', ' ') + ' KST');
   if (st === 'awaiting_brand') return '<div class="card-sub" data-brand-answer="awaiting_brand" style="margin:4px 0 0">Waiting for the brand to answer</div>';
   if (st === 'brand_accepted') return '<div class="card-sub" data-brand-answer="brand_accepted" style="margin:4px 0 0">Accepted by brand' + (kstStampOf(a.answeredAt) ? ' · ' + esc(kstStampOf(a.answeredAt)) : '') + '</div>';
-  if (st === 'agreed') return '<div class="card-sub" data-brand-answer="agreed" style="margin:4px 0 0">Agreed: the time the brand asked for</div>';
+  if (st === 'agreed') return '<div class="card-sub" data-brand-answer="agreed" style="margin:4px 0 0">Confirmed: the time the brand asked for</div>';
   if (st === 'brand_requested' && a.proposed) return '<div class="card-sub" data-brand-answer="brand_requested" style="margin:4px 0 0;color:var(--warning)">Brand requested change: ' + at(a.proposed) + ' (pending)</div>' +
     '<div style="margin-top:4px"><button class="btn xs primary" data-portal-accept data-slot="' + esc(a.proposed) + '">Accept ' + at(a.proposed).replace(' KST', '') + '</button> <span class="card-sub" style="margin:0">or set another time and Save</span></div>';
   return '';

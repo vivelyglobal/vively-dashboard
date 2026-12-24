@@ -441,7 +441,10 @@ function createCampaignSelect(deps) {
         if (!slotInWindow(slot)) return { error: "Choose a time at least one day ahead and within a year." };
         /* saving the very time the team set while it waits for an answer is the same as accepting it */
         const old = metaOf(sel, key), at0 = iso();
-        const meta = old && old.state === "awaiting_brand" && before === slot ? Object.assign({}, rawMeta(sel, key), { state: "brand_accepted", answeredAt: at0 }) : { by: "brand", at: at0 };
+        /* the same time again leaves an answered or pending state alone (a pending request is not wiped, the slot is not relabelled) */
+        const keepState = old && before === slot && (old.state === "brand_accepted" || old.state === "agreed" || old.state === "brand_requested");
+        const meta = old && old.state === "awaiting_brand" && before === slot ? Object.assign({}, rawMeta(sel, key), { state: "brand_accepted", answeredAt: at0 })
+          : keepState ? rawMeta(sel, key) : { by: "brand", at: at0 };
         const set = { schedule: { ...sel.schedule, [key]: slot }, scheduleMeta: { ...(isObj(sel.scheduleMeta) ? sel.scheduleMeta : {}), [key]: meta } };
         /* saving a time directly while a change request is open answers that request: the brand chose its own time */
         const open = openChangeOf(sel, key);
@@ -884,6 +887,9 @@ function createCampaignSelect(deps) {
     const last = list[list.length - 1];
     const slot = isObj(at.sel.schedule) ? at.sel.schedule[at.key] : "";
     if (!last || (last.status !== "accepted" && last.status !== "countered") || last.syncedAt || !validSlot(slot) || !validSlot(last.from)) return null;
+    /* a time the team set or changed after that answer, or one the brand has asked to change, is not agreed yet: never push it to the creator */
+    const st = (metaOf(at.sel, at.key) || {}).state;
+    if (st === "awaiting_brand" || st === "brand_requested") return null;
     return { slot, from: last.from, changeId: last.id };
   }
 

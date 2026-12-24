@@ -345,7 +345,7 @@
   }
   /* where the brand stands on a time the team set (research/pm-next/247) */
   function answerWord(r) {
-    return r.slotState === 'brand_accepted' ? ', accepted by brand' : r.slotState === 'awaiting_brand' ? ', waiting for brand' : r.slotState === 'agreed' ? ', agreed'
+    return r.slotState === 'brand_accepted' ? ', accepted by brand' : r.slotState === 'awaiting_brand' ? ', waiting for brand' : r.slotState === 'agreed' ? ', confirmed'
       : r.slotState === 'brand_requested' ? ', brand requested change' : '';
   }
   function when(iso, esc) {
