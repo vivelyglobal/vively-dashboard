@@ -1511,7 +1511,8 @@ const STAGES = [
   { id: 'contacted',  label: 'Contacted',       color: 'var(--s1)', desc: 'First outreach DM sent' },
   { id: 'replied',    label: 'Replied',         color: 'var(--s5)', desc: 'Creator answered, negotiating' },
   { id: 'shortlisted',label: 'Shortlisted',     color: 'var(--s4)', desc: 'Sent to the brand for approval' },
-  { id: 'confirmed',  label: 'Confirmed',       color: 'var(--s3)', desc: 'Participation agreed' },
+  { id: 'confirmed',  label: 'Vively accepted', color: 'var(--s3)', desc: 'Vively has approved the creator' },
+  { id: 'brand-accepted', label: 'Brand accepted', color: 'var(--s2)', desc: 'The brand has approved the creator' },
   { id: 'shipped',    label: 'Shipped / Booked',color: 'var(--s2)', desc: 'Product dispatched or store visit scheduled' },
   { id: 'submitted',  label: 'Content in',      color: 'var(--s5)', desc: 'Draft received, awaiting review' },
   { id: 'review',     label: 'In review',       color: 'var(--s4)', desc: 'Brand / VIVELY review, revisions possible' },
@@ -2393,7 +2394,7 @@ function campaignParticipantDelivered(p) {
   const imported = importedParticipantStage(p);
   const content = p && p.content;
   return p.stage !== 'dropped' && imported !== 'dropped' &&
-    (p.stage === 'live' || imported === 'live' || !!(content && (content.postUrl || content.url || content.postedAt || content.publishedAt)));
+    (p.stage === 'live' || imported === 'live' || imported === 'brand-accepted' || !!(content && (content.postUrl || content.url || content.postedAt || content.publishedAt)));
 }
 function campaignContentRecords(cp, participants) {
   const records = [];
@@ -2422,7 +2423,7 @@ function viralScore(p) {
 
 function campaignSpend(cp) {
   const ps = partsOf(cp.id);
-  const shipped = ps.filter((p) => STAGE_IDX[p.stage] >= 5 && p.stage !== 'dropped').length;
+  const shipped = ps.filter((p) => STAGE_IDX[p.stage] >= STAGE_IDX.shipped && p.stage !== 'dropped').length;
   const fees = ps.reduce((a, p) => a + (STAGE_IDX[p.stage] >= 4 && p.stage !== 'dropped' ? p.fee : 0), 0);
   return shipped * cp.productCostPer + fees + cp.adSpend;
 }
@@ -4009,7 +4010,7 @@ function ovSummary(view, tab, all, act) {
         <div id="ovOrg" style="margin-top:12px"></div>
       </div>
     </div>`;
-    const shipped = DB.participants.filter((p) => STAGE_IDX[p.stage] >= 5 && p.stage !== 'dropped');
+    const shipped = DB.participants.filter((p) => STAGE_IDX[p.stage] >= STAGE_IDX.shipped && p.stage !== 'dropped');
     const productCost = shipped.reduce((a, p) => a + byCampaign[p.campaignId].productCostPer, 0);
     const fees = DB.participants.reduce((a, p) => a + (STAGE_IDX[p.stage] >= 4 && p.stage !== 'dropped' ? p.fee : 0), 0);
     const ads = DB.campaigns.reduce((a, c) => a + c.adSpend, 0);
@@ -4523,8 +4524,18 @@ async function refreshCampaigns(btn){
       summary.push(`KOL Manager metrics ${livePerfCommitted.updated} updated · ${livePerfCommitted.created} added`);
       if(!live.ok||PERF.problem)notes.push('KOL Manager live sync: '+(PERF.problem?.text||live.text));
     }catch(error){notes.push('KOL Manager live sync unavailable: '+(error.message||'could not refresh'));}
-    /* Notion runs last so its mapped video link and status stay authoritative;
-       numeric performance readings from the KOL Manager remain intact. */
+    /* Reconcile campaign identity/section from the two Notion parent pages
+       before reading each campaign table. */
+    let notionStructure={updated:0,pruned:0,missing:0,campaigns:0};
+    let notionStructureOk=false;
+    try{
+      notionStructure=await syncNotionCampaignStructure();
+      notionStructureOk=true;
+      summary.push(`Notion pages ${notionStructure.campaigns} found · ${notionStructure.updated} updated · ${notionStructure.pruned} removed`);
+      if(notionStructure.missing)notes.push(`${notionStructure.missing} Notion campaign page${notionStructure.missing===1?'':'s'} could not be inspected; stale records were retained`);
+    }catch(error){notes.push('Notion campaign pages unavailable: '+error.message);}
+    /* Notion runs last so its mapped video link, metrics, and status stay
+       authoritative for Notion campaigns. */
     const notion=notionLinkedCampaigns();
     if(notion.length){
       try{const failed=await syncAllNotionCampaigns();summary.push(`Notion ${notion.length-failed}/${notion.length}`);if(failed)notes.push(`${failed} Notion campaign${failed===1?'':'s'} failed`);}catch(error){notes.push('Notion unavailable: '+error.message);}
@@ -4532,7 +4543,7 @@ async function refreshCampaigns(btn){
       notes.push('Notion campaigns need a database mapping before they can refresh');
     }
     persist(true);render();
-    if(excelRefreshed||kolCommitted.updated||kolCommitted.created||kolCommitted.creators||livePerfCommitted.updated||livePerfCommitted.created)await serverSave({silent:true});
+    if(notionStructureOk||excelRefreshed||kolCommitted.updated||kolCommitted.created||kolCommitted.creators||livePerfCommitted.updated||livePerfCommitted.created)await serverSave({silent:true});
     if(local.length){
       openDrawer('Refresh Excel campaigns','<p>Select a current copy for each workbook without a readable link.</p>'+local.map((c,i)=>`<div class="field"><label>${esc(c.name)} · ${esc(c.importedFrom)}</label><input type="file" accept=".xlsx,.csv" data-refresh-file="${i}"></div>`).join(''));
       $$('[data-refresh-file]').forEach(input=>input.onchange=async()=>{
@@ -5002,6 +5013,16 @@ function overviewTab(mount, cp) {
       <div class="hub-counts tnum"><span><strong>${s.confirmed}</strong> / ${hubNum(cp.targetCreators)} confirmed</span><span><strong>${s.delivered}</strong> posts live</span>
         <a href="#/campaigns/${esc(cp.id)}/roster">Open the creators</a></div>
     </section>
+    <div class="grid g4" style="margin:12px 0" aria-label="Campaign summary">
+      ${statCard('Confirmed', `${s.confirmed} / ${hubNum(cp.targetCreators)}`)}
+      ${statCard('Delivered', s.delivered)}
+      ${statCard('Views', kmb(s.views))}
+      ${statCard('Engagement rate', s.er ? pct(s.er) : '—')}
+    </div>
+    <div class="grid g2" style="margin-bottom:12px">
+      ${statCard('Spend', wonK(s.spend))}
+      ${statCard('CPM', s.cpm ? won(s.cpm) : '—')}
+    </div>
     <section class="card hub-notion" aria-labelledby="hubNotionTitle">
       <div class="card-head"><h3 id="hubNotionTitle">Notion</h3><div class="sp"></div>
         ${linked ? '<button class="btn xs" id="hubNotionRefresh">Check again</button>' : ''}</div>
@@ -5459,7 +5480,7 @@ function moveStage(p, stage) {
   if (stage === 'contacted' && !p.contactedAt) p.contactedAt = t;
   if (STAGE_IDX[stage] >= 2 && !p.repliedAt && stage !== 'dropped') p.repliedAt = t;
   if (STAGE_IDX[stage] >= 4 && !p.confirmedAt && stage !== 'dropped') p.confirmedAt = t;
-  if (STAGE_IDX[stage] >= 5 && !p.shippedAt && stage !== 'dropped') p.shippedAt = t;
+  if (STAGE_IDX[stage] >= STAGE_IDX.shipped && !p.shippedAt && stage !== 'dropped') p.shippedAt = t;
   toast(byCreator[p.creatorId].handle + ' → ' + stageOf(stage).label);
   /* the only place a stage changes, so the only place that has to tell
      Notion. Deliberately not awaited: a dragged card should land at once,
@@ -5993,14 +6014,19 @@ const REVISION_TYPES = ['Video', 'Subtitles / ratio', 'Audio', 'Edit', 'Caption'
 function contentTab(mount, cp) {
   const ps = partsOf(cp.id).filter((p) => p.content);
   const pending = ps.filter((p) => p.stage === 'submitted' || p.stage === 'review');
-  const live = ps.filter((p) => p.stage === 'live');
+  const live = ps.filter((p) => campaignParticipantDelivered(p));
+  const contentMetrics = campaignUI.totals(cp);
+  const turnaroundRows = ps.filter(p => p.shippedAt && p.content.submittedAt);
+  const avgTurnaround = turnaroundRows.length
+    ? (turnaroundRows.reduce((sum, p) => sum + (new Date(p.content.submittedAt) - new Date(p.shippedAt)) / DAY, 0) / turnaroundRows.length).toFixed(1) + ' d'
+    : '—';
 
   mount.innerHTML = `
     <div class="grid g4" style="margin-bottom:16px;">
-      ${statCard('Awaiting review', pending.length, { foot: pending.length ? 'oldest ' + daysAgo(pending.map((p) => p.content.submittedAt).sort()[0]) : 'all clear' })}
       ${statCard('Live posts', live.length)}
-      ${statCard('Revisions requested', ps.reduce((a, p) => a + p.revisions, 0))}
-      ${statCard('Avg. turnaround', ps.length ? (ps.reduce((a, p) => a + (p.shippedAt && p.content.submittedAt ? (new Date(p.content.submittedAt) - new Date(p.shippedAt)) / DAY : 0), 0) / ps.length).toFixed(1) + ' d' : '—', { foot: 'ship → draft in' })}
+      ${statCard('Views', kmb(contentMetrics.views))}
+      ${statCard('ER', contentMetrics.er == null ? '—' : pct(contentMetrics.er))}
+      ${statCard('Avg. turnaround', avgTurnaround, { foot: 'ship → draft in' })}
     </div>
 
     ${pending.length ? `<div class="sec-title">Review queue</div><div id="reviewQ" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px"></div>` : ''}
@@ -6568,7 +6594,7 @@ function anCost(view, tab, s, withLive, live) {
     return;
   }
 
-  const shipped = DB.participants.filter((p) => STAGE_IDX[p.stage] >= 5 && p.stage !== 'dropped');
+  const shipped = DB.participants.filter((p) => STAGE_IDX[p.stage] >= STAGE_IDX.shipped && p.stage !== 'dropped');
   const productCost = shipped.reduce((a, p) => a + byCampaign[p.campaignId].productCostPer, 0);
   const fees = DB.participants.reduce((a, p) => a + (STAGE_IDX[p.stage] >= 4 && p.stage !== 'dropped' ? p.fee : 0), 0);
   const ads = DB.campaigns.reduce((a, c) => a + c.adSpend, 0);
@@ -9648,7 +9674,7 @@ const STATUS_MAP = {
   'applied':             { stage: 'sourced' },
   'waiting approval':    { stage: 'shortlisted' },
   'pending':             { stage: 'shortlisted' },
-  'brand accepted':      { stage: 'confirmed' },
+  'brand accepted':      { stage: 'brand-accepted' },
   'accepted':            { stage: 'confirmed' },
   'vively confirmed':    { stage: 'confirmed' },
   'confirmation sent':   { stage: 'confirmed' },
@@ -9658,9 +9684,9 @@ const STATUS_MAP = {
   'waiting upload':      { stage: 'shipped' },
   'shipped':             { stage: 'shipped' },
   'visited':             { stage: 'shipped' },
-  'uploaded':            { stage: 'live' },
-  'updated':             { stage: 'live' },
-  'posted':              { stage: 'live' },
+  'uploaded':            { stage: 'brand-accepted' },
+  'updated':             { stage: 'brand-accepted' },
+  'posted':              { stage: 'brand-accepted' },
   'live':                { stage: 'live' },
   'in review':           { stage: 'review' },
   'brand rejected':      { stage: 'dropped', reason: 'Brand rejected' },
@@ -9869,6 +9895,12 @@ const NOTION_METRIC_KEYS = ['views', 'likes', 'comments', 'shares', 'saves'];
 
 function guessNotionField(propName, propType) {
   const h = normHeader(propName);
+  const numberedMetric = h.match(/^(views?|likes?|comments?|shares?|reposts?|saves?)(?: \d+)?$/);
+  if (numberedMetric) return numberedMetric[1].startsWith('view') ? 'views'
+    : numberedMetric[1].startsWith('like') ? 'likes'
+    : numberedMetric[1].startsWith('comment') ? 'comments'
+    : numberedMetric[1].startsWith('save') ? 'saves' : 'shares';
+  if (/^(post )?er(?: \d+)?$/.test(h)) return 'postEr';
   /* Settled before the generic alias table, which mis-reads both of these:
      "Email Address" contains "address" so it gets claimed as the shipping
      address, and "Instagram Follower" contains "instagram" so it gets
@@ -10044,6 +10076,14 @@ function notionRateValue(v) {
   return text.includes('%') ? n : n <= 1 ? n * 100 : n;
 }
 
+/* The legacy post_er columns store percentage points (0.61 means 0.61%),
+   unlike a decimal fraction such as 0.0061. Preserve their precision. */
+function notionPostErValue(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).trim().replace(/%/g, '').replace(/,/g, ''));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 /* one Notion page's properties, read through a saved field mapping,
    shaped exactly like one row out of parseImportRows() above */
 function notionRowToApplicant(properties, mapping) {
@@ -10084,7 +10124,8 @@ function notionRowToApplicant(properties, mapping) {
     gender: String(get('gender') || '').trim(),
     visitAt: notionVisitValue(get('visitAt')),
     postedAt: notionVisitValue(get('postedAt')),
-    postEr: notionRateValue(get('postEr')),
+    postEr: /post[ _-]?er/i.test(String(mapping.postEr || ''))
+      ? notionPostErValue(get('postEr')) : notionRateValue(get('postEr')),
     metricsAt: notionVisitValue(get('metricsAt')),
     metrics: NOTION_METRIC_KEYS.reduce((acc, k) => {
       const n = notionMetricValue(get(k));
@@ -10110,7 +10151,7 @@ function applyStageDates(p, stage, cp) {
   if (at >= 1 && !p.contactedAt) p.contactedAt = when;
   if (at >= 2 && !dropped && !p.repliedAt) p.repliedAt = when;
   if (at >= 4 && !dropped && !p.confirmedAt) p.confirmedAt = when;
-  if (at >= 5 && !dropped && !p.shippedAt) p.shippedAt = p.arrivingDate || when;
+  if (at >= STAGE_IDX.shipped && !dropped && !p.shippedAt) p.shippedAt = p.arrivingDate || when;
 }
 
 function openNotionLinkDrawer(cp) {
@@ -10301,6 +10342,23 @@ async function runNotionSync(cp, opts) {
     return { campaign: cp, error: err.message };
   }
 
+  /* Notion tables often keep an old empty metric property beside the current
+     one (for example "Views" and "views 1"). Prefer the populated column so
+     a saved mapping cannot silently hide current post metrics. */
+  cp.notionMapping = cp.notionMapping || {};
+  NOTION_FIELD_DEFS.forEach(field => {
+    const props = new Set();
+    data.rows.forEach(row => Object.keys(row.properties || {}).forEach(name => {
+      if (guessNotionField(name, '') === field.key) props.add(name);
+    }));
+    const candidates = [...props].map(name => ({ name,
+      filled: data.rows.reduce((n, row) => n + (row.properties?.[name] !== '' && row.properties?.[name] != null ? 1 : 0), 0) }));
+    if (!candidates.length) { cp.notionMapping[field.key] = null; return; }
+    const current = candidates.find(x => x.name === cp.notionMapping[field.key]);
+    candidates.sort((a, b) => b.filled - a.filled || (a.name === cp.notionMapping[field.key] ? -1 : 0));
+    if (!current || candidates[0].filled > current.filled) cp.notionMapping[field.key] = candidates[0].name;
+  });
+
   /* THE LIST-GOES-TO-ZERO BUG.
 
      The rehoming rule below reads "this submission came from this
@@ -10321,6 +10379,9 @@ async function runNotionSync(cp, opts) {
   const dbIsShared = twins.length > 0;
 
   let newRows = 0, updated = 0, newCreators = 0, matched = 0, skipped = 0, moved = 0, reslotted = 0, adopted = 0, metricsUpdated = 0, rehomed = 0, heldBack = 0, ambiguous = 0;
+  const strictNotion = campaignUI.sourceOf(cp) === 'notion';
+  const authoritativePageIds = new Set();
+  const seenHandles = new Set();
   /* "1 skipped" is a useless thing to be told. There are exactly two
      reasons a submission is dropped and they need completely different
      fixes — a handle the parser could not read is a typo in Notion, while
@@ -10339,6 +10400,10 @@ async function runNotionSync(cp, opts) {
         : (col ? `"${col}" is empty` : 'no column is mapped to Instagram')));
       return;
     }
+    const handleKey = normHandle(ap.handle);
+    if (seenHandles.has(handleKey)) { skip('duplicate', `${ap.handle} appears more than once in Notion`); return; }
+    seenHandles.add(handleKey);
+    authoritativePageIds.add(row.pageId);
 
     let cr = findCreatorByHandle(ap.handle);
     if (!cr) {
@@ -10439,13 +10504,21 @@ async function runNotionSync(cp, opts) {
          a Notion row that simply hasn't been updated yet. Dropped always
          wins — a rejection in Notion should always land. */
       const wasIdx = STAGE_IDX[p.stage], nowIdx = STAGE_IDX[ap.stage];
-      if (ap.stage !== p.stage && (ap.stage === 'dropped' || p.stage === 'dropped' || nowIdx > wasIdx)) {
+      if (ap.stage !== p.stage && (strictNotion || ap.stage === 'dropped' || p.stage === 'dropped' || nowIdx > wasIdx)) {
         applyStageDates(p, ap.stage, cp);
         if (ap.stage === 'dropped') p.dropReason = ap.dropReason || p.dropReason;
         else if (p.dropReason) p.dropReason = null;
         moved++;
       }
       if (applyNotionContent(p, ap, cr, mapped.has('contentUrl'), !!(cp.notionDatabaseId&&cp.notionMapping))) metricsUpdated++;
+      if (strictNotion && p.content) {
+        p.content.dataSource = 'notion';
+        NOTION_METRIC_KEYS.forEach(k => { p.content[k] = mapped.has(k) ? Number(ap.metrics[k] || 0) : null; });
+        p.content.postEr = mapped.has('postEr') ? Number(ap.postEr || 0) : null;
+        p.content.postedAt = mapped.has('postedAt') ? ap.postedAt || '' : '';
+        p.content.publishedAt = p.content.postedAt;
+      }
+      if (strictNotion && mapped.has('contentUrl') && !ap.contentUrl && ap.stage !== 'brand-accepted' && ap.stage !== 'live' && p.content?.dataSource === 'notion') p.content = null;
     } else {
       /* only rows already claimed by a *different* submission are duplicates
          now — unclaimed ones were adopted above */
@@ -10476,6 +10549,14 @@ async function runNotionSync(cp, opts) {
     }
   });
 
+  let prunedRows = 0;
+  if (strictNotion) {
+    const before = DB.participants.length;
+    DB.participants = DB.participants.filter(p => p.campaignId !== cp.id || authoritativePageIds.has(p.notionPageId));
+    prunedRows = before - DB.participants.length;
+    DB.socialContent = (DB.socialContent || []).filter(c => String(c.campaignId || '') !== String(cp.id));
+  }
+
   const dedupe = batch ? { mergedCreators: 0 } : mergeDuplicateCreators();
   cp.notionSyncedAt = new Date().toISOString();
 
@@ -10487,7 +10568,7 @@ async function runNotionSync(cp, opts) {
     else if (!data.rows.some((r) => r.properties[mappedTo])) visitWarning = `“${mappedTo}” is empty for every row`;
   }
 
-  const stats = { campaign: cp, rows: data.rows.length, newRows, updated, moved, reslotted, skipped, skips, newCreators, adopted, metricsUpdated, rehomed, heldBack, ambiguous, twins: twins.map((c) => c.name), visitWarning };
+  const stats = { campaign: cp, rows: data.rows.length, newRows, updated, moved, reslotted, skipped, skips, newCreators, adopted, metricsUpdated, prunedRows, rehomed, heldBack, ambiguous, twins: twins.map((c) => c.name), visitWarning };
   if (batch) return stats;
 
   render();
@@ -10502,6 +10583,7 @@ async function runNotionSync(cp, opts) {
     (rehomed ? `, ${rehomed} moved back to this campaign` : '') +
     (heldBack ? `, ${heldBack} left where you pinned ${heldBack === 1 ? 'it' : 'them'}` : '') +
     (moved ? `, ${moved} moved stage` : '') +
+    (prunedRows ? `, ${prunedRows} stale roster rows removed` : '') +
     (reslotted ? `, ${reslotted} visit date${reslotted === 1 ? '' : 's'}` : '') +
     (metricsUpdated ? `, ${metricsUpdated} content/metrics` : '') +
     (ambiguous ? `, ${ambiguous} left alone (this form is linked to more than one campaign)` : '') +
@@ -10521,7 +10603,64 @@ async function runNotionSync(cp, opts) {
 /* Sync every campaign that has a Notion database linked. Syncing is
    otherwise per-campaign and manual, so with several live campaigns it's
    easy to update one and assume the rest followed — they don't. */
-function notionLinkedCampaigns() { return DB.campaigns.filter((c) => c.notionDatabaseId && c.notionMapping); }
+function notionLinkedCampaigns() { return DB.campaigns.filter((c) => c.notionDatabaseId && (c.notionMapping || campaignUI.sourceOf(c) === 'notion')); }
+
+const NOTION_PARENT_IDS = new Set([
+  '383ce5b8-09f9-808e-8aaa-e7021218ae00',
+  '3c3ce5b8-09f9-8049-ab1a-e624ab4764db'
+]);
+const notionIdKey = value => String(value || '').replace(/-/g, '').trim().toLowerCase();
+const campaignNameKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/* Reconcile campaigns against the two authoritative parent pages. The
+   campaign page ID is the primary identity; data-source ID is the secondary
+   identity for campaigns linked before page IDs were stored. */
+async function syncNotionCampaignStructure() {
+  const response = await fetch('/api/notion/campaign-index', { cache: 'no-store' });
+  const index = await response.json();
+  if (!response.ok || !index.complete || !Array.isArray(index.campaigns)) {
+    throw new Error(index.error || 'Could not read both Notion campaign pages');
+  }
+  const entries = index.campaigns;
+  let updated = 0, missing = 0, pruned = 0;
+  for (const entry of entries) {
+    if (!entry.pageId || entry.lookupError) { missing++; continue; }
+    const pageKey = notionIdKey(entry.pageId), dbKey = notionIdKey(entry.dataSourceId);
+    let cp = DB.campaigns.find(c => notionIdKey(c.notionCampaignPageId) === pageKey);
+    if (!cp && dbKey) cp = DB.campaigns.find(c => notionIdKey(c.notionDatabaseId) === dbKey);
+    /* One-time bridge for imports made before page IDs were persisted. */
+    if (!cp) cp = DB.campaigns.find(c => campaignUI.sourceOf(c) === 'notion' &&
+      !c.notionCampaignPageId && campaignNameKey(c.name) === campaignNameKey(entry.title));
+    if (!cp) continue;
+    cp.source = 'notion';
+    cp.notionCampaignPageId = entry.pageId;
+    cp.notionParentPageId = entry.parentPageId;
+    cp.notionSection = entry.section;
+    if (entry.dataSourceId) cp.notionDatabaseId = entry.dataSourceId;
+    if (entry.title && cp.name !== entry.title) { cp.name = entry.title; updated++; }
+    const nextStatus = entry.section === 'closed' ? 'wrapped' : 'production';
+    if (cp.status !== nextStatus || cp.manualStage) {
+      cp.status = nextStatus;
+      delete cp.manualStage;
+      updated++;
+    }
+  }
+  /* Only prune after every page has been inspected successfully. */
+  if (!missing && !index.duplicatePageIds?.length) {
+    const knownPages = new Set(entries.map(x => notionIdKey(x.pageId)));
+    const stale = DB.campaigns.filter(c => c.notionParentPageId && NOTION_PARENT_IDS.has(c.notionParentPageId) &&
+      c.notionCampaignPageId && !knownPages.has(notionIdKey(c.notionCampaignPageId)));
+    if (stale.length) {
+      const staleIds = new Set(stale.map(c => c.id));
+      DB.campaigns = DB.campaigns.filter(c => !staleIds.has(c.id));
+      DB.participants = DB.participants.filter(p => !staleIds.has(p.campaignId));
+      DB.socialContent = (DB.socialContent || []).filter(c => !staleIds.has(c.campaignId));
+      stale.forEach(c => { delete byCampaign[c.id]; });
+      pruned = stale.length;
+    }
+  }
+  return { campaigns: entries.length, updated, pruned, missing };
+}
 
 async function syncAllNotionCampaigns() {
   const list = notionLinkedCampaigns();
@@ -10533,6 +10672,7 @@ async function syncAllNotionCampaigns() {
     /* sequential on purpose: Notion rate-limits, and a half-applied
        parallel run is far harder to reason about than a slower clean one */
     try {
+      cp.notionMapping = cp.notionMapping || {};
       await healNotionMapping(cp);
       results.push(await runNotionSync(cp, { batch: true }));
     } catch (err) {
@@ -11212,7 +11352,7 @@ function commitNotionImport() {
       contactedAt: STAGE_IDX[r.stage] >= 1 ? cp.start : null,
       repliedAt: STAGE_IDX[r.stage] >= 2 && r.stage !== 'dropped' ? cp.start : null,
       confirmedAt: STAGE_IDX[r.stage] >= 4 && r.stage !== 'dropped' ? cp.start : null,
-      shippedAt: STAGE_IDX[r.stage] >= 5 && r.stage !== 'dropped' ? cp.start : null,
+      shippedAt: STAGE_IDX[r.stage] >= STAGE_IDX.shipped && r.stage !== 'dropped' ? cp.start : null,
       dropReason: r.dropReason, revisions: 0, note: r.note || '',
       fullName: r.fullName, address: r.address, contact: r.contact,
       nationality: r.nationality, otherSns: r.otherSns,
@@ -11470,7 +11610,7 @@ function appendWorkbookRows(cp,parsed,merge,skipBlocked){
       contactedAt: STAGE_IDX[r.stage] >= 1 ? cp.start : null,
       repliedAt: STAGE_IDX[r.stage] >= 2 && r.stage !== 'dropped' ? cp.start : null,
       confirmedAt: STAGE_IDX[r.stage] >= 4 && r.stage !== 'dropped' ? cp.start : null,
-      shippedAt: STAGE_IDX[r.stage] >= 5 && r.stage !== 'dropped' ? (r.arrivingDate ? iso(r.arrivingDate) : cp.start) : null,
+      shippedAt: STAGE_IDX[r.stage] >= STAGE_IDX.shipped && r.stage !== 'dropped' ? (r.arrivingDate ? iso(r.arrivingDate) : cp.start) : null,
       dropReason: r.dropReason, revisions: 0, note: '',
       fullName: r.fullName, address: r.address, contact: r.contact,
       nationality: r.nationality,
@@ -11590,7 +11730,8 @@ const SHEET_SCHEMA = {
     ['owner','s'],['note','s'],['createdAt','s'],['fulfilment','s'],['importedFrom','s'],
     ['notionDatabaseId','s'],['notionSyncedAt','s'],['notionDescription','s'],['storeName','s'],
     /* staff-only links; listed so a pull of the workspace mirror does not drop them */
-    ['sheetUrl','s'],['guidelineUrl','s']
+    ['sheetUrl','s'],['guidelineUrl','s'],
+    ['notionCampaignPageId','s'],['notionParentPageId','s'],['notionSection','s']
   ],
   creators: [
     ['id','s'],['handle','s'],['name','s'],['platform','s'],['followers','n'],['er','n'],['avgViews','n'],
