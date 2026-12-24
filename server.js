@@ -105,6 +105,7 @@ const bookingRoutes = require("./server/booking-routes.js");
 const sheetProxy = require("./server/sheet-proxy.js");
 const websiteApi = require("./server/website-api.js");
 const notionAutocreate = require("./server/notion-autocreate.js");
+const notionCampaignIndex = require("./server/notion-campaign-index.js");
 const perfSyncLib = require("./server/perf-sync.js");
 const { writeWorkspaceCas: writeWorkspaceCasRaw } = require("./server/workspace-cas.js");
 const { createWorkspaceCache } = require("./server/workspace-cache.js");
@@ -1074,6 +1075,23 @@ app.get("/api/notion/query", requireStaff(async (req, res) => {
     return res.json({ ok: true, count: rows.length, rows });
   } catch (err) {
     console.error("GET /api/notion/query failed:", err.message);
+    return res.status(502).json({ error: err.message });
+  }
+}));
+
+/* Campaign structure comes from the two Notion parent pages. Returning page
+   IDs as well as each embedded source ID lets the browser reconcile renames
+   and moves without using campaign titles as identity. */
+app.get("/api/notion/campaign-index", requireStaff(async (req, res) => {
+  if (!NOTION_TOKEN) return res.status(503).json({ error: "Notion is not configured on the server yet — set NOTION_TOKEN." });
+  try {
+    const index = await notionCampaignIndex.readCampaignIndex({
+      notionGet: notionFetch,
+      resolveDataSourceId
+    });
+    return res.json(index);
+  } catch (err) {
+    console.error("GET /api/notion/campaign-index failed:", err.message);
     return res.status(502).json({ error: err.message });
   }
 }));
