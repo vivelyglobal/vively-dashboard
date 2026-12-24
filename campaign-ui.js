@@ -458,6 +458,7 @@ const campaignUI = (() => {
       });
       const ids=new Set(camps.map(c=>c.id));
       const rows=DB.participants.filter(p=>ids.has(p.campaignId));
+      const websiteCampaign=p=>sourceOf(byCampaign[p.campaignId])==='website';
       const active=rows.filter(p=>stage(byCampaign[p.campaignId])!=='wrapped' && PLANNER_CONFIRMED.includes(p.stage) && attendanceOf(p)!=='cancelled');
       const creators=new Set(DB.creators.filter(c=>!c.directoryRemoved&&(!homeMonth&&!homeYear||c.campaignIds?.some(id=>ids.has(id)))).map(c=>c.id));
       rows.forEach(p=>{if(p.creatorId)creators.add(p.creatorId);});
@@ -475,19 +476,19 @@ const campaignUI = (() => {
       const localPending=rows.filter(p=>!linked(byCampaign[p.campaignId])&&['sourced','contacted','replied','shortlisted'].includes(p.stage)&&matches(p.appliedAt||byCampaign[p.campaignId].start)).length;
       const brandsToConfirm=camps.map(cp=>{
         const progress=brandProgress.get(cp.id), target=Number(listings.get(cp.websiteCampaignId)?.spots)||Number(cp.targetCreators)||0;
-        if(!progress||!['sent','change_requested'].includes(progress.state)||!target||progress.approved>=target)return null;
+        if(sourceOf(cp)!=='website'||!progress||!['sent','change_requested'].includes(progress.state)||!target||progress.approved>=target)return null;
         return {cp,brand:listings.get(cp.websiteCampaignId)?.brand||cp.brand||cp.name,campaign:listings.get(cp.websiteCampaignId)?.title||cp.name||cp.brand,approved:progress.approved,target};
       }).filter(Boolean);
       const needs=[
         ['Brands need to confirm creators',brandProgressLoaded?brandsToConfirm.length:'—','','brands-to-confirm'],
-        ['Creators without a visit date',active.filter(p=>!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).length,'','creators-no-date'],
-        ["Need to send today's reminder",active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).length,'','remind-today'],
-        ['Send Accept/Reject Reminders',rows.filter(p=>['confirmed','shortlisted','replied','contacted','sourced'].includes(p.stage)).length,'','accept-reject-reminders'],
-        ['Send D-3 Reminder',active.filter(p=>visitSlotOf(p).slice(0,10)===shift(today,3)).length,'','d3-reminders'],
-        ['Send D-1 Reminders',active.filter(p=>visitSlotOf(p).slice(0,10)===shift(today,1)).length,'','d1-reminders'],
-        ['Overdue content',active.filter(p=>postedState(p).state==='overdue').length,'','overdue-content'],
-        ['Pending payouts',payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).length,'','pending-payouts'],
-        ['Send payment message',payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).length,'','payment-message']
+        ['Creators without a visit date',active.filter(p=>websiteCampaign(p)&&!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).length,'','creators-no-date'],
+        ["Need to send today's reminder",active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).length,'','remind-today'],
+        ['Send Accept/Reject Reminders',rows.filter(p=>websiteCampaign(p)&&['confirmed','shortlisted','replied','contacted','sourced'].includes(p.stage)).length,'','accept-reject-reminders'],
+        ['Send D-3 Reminder',active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===shift(today,3)).length,'','d3-reminders'],
+        ['Send D-1 Reminders',active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===shift(today,1)).length,'','d1-reminders'],
+        ['Overdue content',active.filter(p=>websiteCampaign(p)&&postedState(p).state==='overdue').length,'','overdue-content'],
+        ['Pending payouts',payoutRows().filter(x=>ids.has(x.cp.id)&&sourceOf(x.cp)==='website'&&!x.pay.paid).length,'','pending-payouts'],
+        ['Send payment message',payoutRows().filter(x=>ids.has(x.cp.id)&&sourceOf(x.cp)==='website'&&!x.pay.paid).length,'','payment-message']
       ];
       const visibleNeeds=needs.slice(0,5);
       function openAttention(key){
@@ -497,9 +498,9 @@ const campaignUI = (() => {
         let title='',headers=[],data=[],empty='No matching creators.';
         const actionKeys=['accept-reject-reminders','d3-reminders','d1-reminders','payment-message'];
         if(actionKeys.includes(key)){
-          const candidates=key==='accept-reject-reminders'?rows.filter(p=>['confirmed','shortlisted','replied','contacted','sourced','dropped'].includes(p.stage)||/reject|withdraw/i.test(String(p.importedStatus||p.dropReason||''))):
-            key==='payment-message'?payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).map(x=>x.p):
-            active.filter(p=>visitSlotOf(p).slice(0,10)===shift(today,key==='d3-reminders'?3:1));
+          const candidates=key==='accept-reject-reminders'?rows.filter(p=>websiteCampaign(p)&&(['confirmed','shortlisted','replied','contacted','sourced','dropped'].includes(p.stage)||/reject|withdraw/i.test(String(p.importedStatus||p.dropReason||'')))):
+            key==='payment-message'?payoutRows().filter(x=>ids.has(x.cp.id)&&sourceOf(x.cp)==='website'&&!x.pay.paid).map(x=>x.p):
+            active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===shift(today,key==='d3-reminders'?3:1));
           title=key==='accept-reject-reminders'?'Send Accept/Reject Reminders':key==='d3-reminders'?'Send D-3 Reminder':key==='d1-reminders'?'Send D-1 Reminders':'Send payment message';
           headers=['Name','Instagram handle','Campaign','Message'];
           data=candidates.map(p=>{const {cp,cr}=person(p),acceptedStatus=PLANNER_CONFIRMED.includes(p.stage)||p.stage==='shortlisted';
@@ -510,32 +511,32 @@ const campaignUI = (() => {
           empty='No reminders to send right now.';
         }else if(key==='creators-no-date'){
           title='Creators without a visit date';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
-          data=active.filter(p=>!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id,sourceOf(cp)==='website'];});
+          data=active.filter(p=>websiteCampaign(p)&&!campaignShips(byCampaign[p.campaignId])&&!visitSlotOf(p)).map(p=>{const {cp,cr}=person(p);const text=`Hi ${p.fullName||cr.name||'there'}! Please choose or confirm your visit date for the ${cp.brand||cp.name} campaign as soon as possible. Let us know if you need help booking. Thank you! — VIVELY`;return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
           empty='No creators are waiting for a visit date.';
         }else if(key==='remind-today'){
           title='Creators visiting today';headers=['Name','Instagram handle','Copy message','Send'];
-          data=active.filter(p=>visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).map(p=>{const {cp,cr}=person(p);return [p.fullName||cr.name||'—',cr.handle||p.instagram,reminderMessage(cp,p),p.id,sourceOf(cp)==='website'];});
+          data=active.filter(p=>websiteCampaign(p)&&visitSlotOf(p).slice(0,10)===today&&!p.reminderFor&&!p.reminderSentAt).map(p=>{const {cp,cr}=person(p);return [p.fullName||cr.name||'—',cr.handle||p.instagram,reminderMessage(cp,p),p.id];});
           empty='No creators are due to visit today.';
         }else if(key==='pending-payouts'){
           title='Pending payouts';headers=['Name','Instagram handle','Campaign','Reward'];
-          data=payoutRows().filter(x=>ids.has(x.cp.id)&&!x.pay.paid).map(({p,cp,cr,pay})=>[p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,wonK(pay.amount)]);
+          data=payoutRows().filter(x=>ids.has(x.cp.id)&&sourceOf(x.cp)==='website'&&!x.pay.paid).map(({p,cp,cr,pay})=>[p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,wonK(pay.amount)]);
           empty='No unpaid creator rewards.';
         }else if(key==='overdue-content'){
           title='Overdue content';headers=['Name','Instagram handle','Campaign','Copy message','Send'];
-          data=active.filter(p=>postedState(p).state==='overdue').map(p=>{const {cp,cr}=person(p);const text=messageText(cp,{name:p.fullName||cr.name,h:cr.handle||p.instagram,slot:visitSlotOf(p),p},'website-overdue',{});return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id,sourceOf(cp)==='website'];});
+          data=active.filter(p=>websiteCampaign(p)&&postedState(p).state==='overdue').map(p=>{const {cp,cr}=person(p);const text=messageText(cp,{name:p.fullName||cr.name,h:cr.handle||p.instagram,slot:visitSlotOf(p),p},'website-overdue',{});return [p.fullName||cr.name||'—',cr.handle||p.instagram,cp.name||cp.brand,text,p.id];});
           empty='No overdue content.';
         }else if(key==='brands-to-confirm'){
           title='Brands need to confirm creators';headers=['Brand','Campaign','Approval progress','Copy message'];
           data=brandsToConfirm.map(({cp,brand,campaign,approved,target})=>{
             const text=`안녕하세요, ${brand} 담당자님! 비블리 글로벌입니다. 원활한 시딩 진행을 위해 전달드린 크리에이터 리스트 확인 및 최종 선정(현재 ${approved}/${target}명 승인 완료)을 빠르게 부탁드립니다. 선정이 완료되는 대로 바로 시딩 절차를 시작하겠습니다. 감사합니다!`;
-            return [brand,campaign,`${approved} / ${target}`,text,cp?sourceOf(cp)==='website':false];
+            return [brand,campaign,`${approved} / ${target}`,text];
           });
           empty=brandProgressLoaded?'모든 브랜드가 크리에이터 선정을 완료했습니다.':'브랜드 승인 현황을 불러오는 중입니다.';
         }else return;
         const close='<button type="button" class="icon-btn" data-attn-close aria-label="Close">×</button>';
-        const body=actionKeys.includes(key)?data.map(row=>`<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td><td>${esc(row[2])}</td><td>${row[4]?`<div class="hm-message-bar"><textarea readonly rows="5">${esc(row[3])}</textarea><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy</button><button class="btn sm primary" data-send="${esc(row[1])}">Send</button></div>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea><button class="btn sm" disabled>Copy</button><button class="btn sm primary" disabled>Send</button></div>'}</td></tr>`).join(''):data.map(row=>key==='brands-to-confirm'
-          ? `<tr><td>${esc(row[0])}</td><td>${esc(row[1])}</td><td>${esc(row[2])}</td><td>${row[4]?`<button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td></tr>`
-          : `<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td>${key==='remind-today'?`<td>${row[4]?`<button class="btn sm" data-copy="${messages.push(row[2])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td><td><button class="btn sm primary" data-send="${esc(row[3])}" ${row[4]?'':'disabled'}>Send</button></td>`:key==='pending-payouts'?`<td>${esc(row[2])}</td><td>${esc(row[3])}</td>`:key==='creators-no-date'?`<td>${esc(row[2])}</td><td>${row[5]?`<button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td><td><button class="btn sm primary" data-send="${esc(row[4])}" ${row[5]?'':'disabled'}>Send</button></td>`:`<td>${esc(row[2])}</td><td>${row[5]?`<button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button>`:'<div class="hm-message-bar is-locked"><textarea disabled rows="2">Only Website Campaign Available</textarea></div>'}</td><td><button class="btn sm primary" data-send="${esc(row[4])}" ${row[5]?'':'disabled'}>Send</button></td>`}</tr>`).join('');
+        const body=actionKeys.includes(key)?data.map(row=>`<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td><td>${esc(row[2])}</td><td><div class="hm-message-bar"><textarea readonly rows="5">${esc(row[3])}</textarea><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy</button><button class="btn sm primary" data-send="${esc(row[1])}">Send</button></div></td></tr>`).join(''):data.map(row=>key==='brands-to-confirm'
+          ? `<tr><td>${esc(row[0])}</td><td>${esc(row[1])}</td><td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td></tr>`
+          : `<tr><td>${esc(row[0])}</td><td>${ig(row[1])}</td>${key==='remind-today'?`<td><button class="btn sm" data-copy="${messages.push(row[2])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[3])}">Send</button></td>`:key==='pending-payouts'?`<td>${esc(row[2])}</td><td>${esc(row[3])}</td>`:key==='creators-no-date'?`<td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[4])}">Send</button></td>`:`<td>${esc(row[2])}</td><td><button class="btn sm" data-copy="${messages.push(row[3])-1}">Copy message</button></td><td><button class="btn sm primary" data-send="${esc(row[4])}">Send</button></td>`}</tr>`).join('');
         dlg.innerHTML=`<div class="hm2-modal-head"><h3>${esc(title)}</h3>${close}</div><div class="hm2-modal-body"><table class="tbl"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${data.length?'':`<p>${esc(empty)}</p>`}</div>`;
         document.body.append(dlg);dlg.showModal();
         dlg.addEventListener('click',e=>{const b=e.target.closest('button');if(b?.hasAttribute('data-attn-close')||e.target===dlg){dlg.close();return;}if(b?.hasAttribute('data-copy'))copyText(messages[Number(b.dataset.copy)],'Message');if(b?.hasAttribute('data-send'))toast('Instagram DM auto-send (MUSE) integration coming soon');});
