@@ -146,7 +146,7 @@
 .hm-needs-more-row b{white-space:nowrap}
 
 /* Keep action color consistent with Vively's website after theme styles load. */
-:root,:root[data-theme]{--blue:#0b63f6;--blue-hi:#0a52cf;--blue-soft:rgba(11,99,246,.10);--blue-soft-2:rgba(11,99,246,.20)}
+/* accent tokens now come from the SAAS-THEME block in index.html (Vively red); no override here */
 body .btn:not(.ghost){background:var(--blue);border-color:var(--blue);color:#fff}
 body .btn:not(.ghost):hover:not(:disabled){background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
 body .btn:not(.ghost):disabled{opacity:.48}
@@ -204,7 +204,7 @@ body.panel-open .panel{visibility:visible;border-right:1px solid var(--line)}
 #panelToggle{flex:0 0 38px;width:38px;height:38px;border-radius:10px}
 
 /* Use the Vively site blue for action buttons throughout the dashboard. */
-:root,:root[data-theme]{--blue:#0b63f6;--blue-hi:#0a52cf;--blue-soft:rgba(11,99,246,.10);--blue-soft-2:rgba(11,99,246,.20)}
+/* accent tokens now come from the SAAS-THEME block in index.html (Vively red); no override here */
 body .btn:not(.ghost){background:var(--blue);border-color:var(--blue);color:#fff}
 body .btn:not(.ghost):hover:not(:disabled){background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
 body .btn:not(.ghost):disabled{opacity:.48}
@@ -269,13 +269,8 @@ body .icon-btn:hover{background:var(--blue-hi);border-color:var(--blue-hi);color
 
 /* Dashboard and shared report */
 :root,:root[data-theme]{
-  --font:"Brut Grotesque","Pretendard Variable",Arial,sans-serif;
+  /* font, accent and neutrals come from the SAAS-THEME block in index.html */
   --mono:var(--font);
-  --blue:#efefef;--blue-hi:#fff;--blue-soft:#ffffff15;--blue-soft-2:#ffffff30;
-}
-:root:not([data-theme]),:root[data-theme=light]{
-  --blue:#242424;--blue-hi:#090909;--blue-soft:#ededed;--blue-soft-2:#dedede;
-  --bg:#f6f6f6;--surface-2:#f1f1f1;--surface-3:#e6e6e6;
 }
 body,body :is(input,button,textarea,select,table,.wb,.cv-report){font-family:var(--font)}
 body{accent-color:var(--blue)}
@@ -364,7 +359,7 @@ button.cv-event{border:0;cursor:pointer;font:inherit;color:var(--text)}
 .hm-week button.source-website:hover{background:#e8e9eb;border-color:#c7c9cc}
 
 /* Final action palette, after the dashboard theme variables above. */
-:root,:root[data-theme]{--blue:#0b63f6;--blue-hi:#0a52cf;--blue-soft:rgba(11,99,246,.10);--blue-soft-2:rgba(11,99,246,.20)}
+/* accent tokens now come from the SAAS-THEME block in index.html (Vively red); no override here */
 body .btn:not(.ghost){background:var(--blue);border-color:var(--blue);color:#fff}
 body .btn:not(.ghost):hover:not(:disabled){background:var(--blue-hi);border-color:var(--blue-hi);color:#fff}
 body .btn:not(.ghost):disabled{opacity:.48}
@@ -376,3 +371,27 @@ body .btn.cp-outline-action:not(.ghost),body .btn.dir-view-btn:not(.ghost),body 
 body .btn.cp-outline-action:not(.ghost):hover,body .btn.dir-view-btn:not(.ghost):hover,body .cp-campaign-toolbar>.btn:not(.ghost):hover{background:#f7f7f8;border-color:#9da1a6;color:#111}
 body .icon-btn.cp-outline-action{background:#fff;border:1px solid #c7c9cc;color:#292b2f;border-radius:8px}
 body .icon-btn.cp-outline-action:hover{background:#f7f7f8;border-color:#9da1a6;color:#111}
+
+/* ===== SAAS-THEME (restyle, same tokens as index.html): navy primary buttons, token-based outlines, no hard-coded greys ===== */
+body .btn:not(.ghost),body .icon-btn:not(#panelToggle){background:var(--ink,var(--blue));border-color:var(--ink,var(--blue));color:var(--ink-on,#fff)}
+body .btn:not(.ghost):hover:not(:disabled),body .icon-btn:not(#panelToggle):hover{background:var(--ink,var(--blue-hi));border-color:var(--ink,var(--blue-hi));color:var(--ink-on,#fff);opacity:.9}
+.cp-status-select,.cp-outline-action,.dir-view-btn,.cp-campaign-toolbar>.btn,.cp-campaign-toolbar>.cp-category-filter,.cv-card .btn,.cv-calendar .cv-flex>.btn,.cv-calendar .seg button,body .btn.cp-outline-action:not(.ghost),body .btn.dir-view-btn:not(.ghost),body .cp-campaign-toolbar>.btn:not(.ghost),body .icon-btn.cp-outline-action{background:var(--surface)!important;border:1px solid var(--line-strong)!important;color:var(--text)!important;box-shadow:none!important}
+.cp-outline-action:hover,.dir-view-btn:hover,.cp-campaign-toolbar>.btn:hover,.cp-campaign-toolbar>.cp-category-filter:hover,.cv-card .btn:hover,.cv-calendar .cv-flex>.btn:hover,.cv-calendar .seg button:hover,body .btn.cp-outline-action:not(.ghost):hover,body .btn.dir-view-btn:not(.ghost):hover,body .cp-campaign-toolbar>.btn:not(.ghost):hover,body .icon-btn.cp-outline-action:hover{background:var(--surface-2)!important;border-color:var(--text-3)!important;color:var(--text)!important}
+.cv-calendar .seg button.active{background:var(--ink)!important;border-color:var(--ink)!important;color:var(--ink-on)!important}
+.cv-report nav [aria-pressed=true],.cp-source-option.active{background:var(--ink);color:var(--ink-on);box-shadow:none}
+.cv-report button[data-copy]{background:var(--ink);border-color:var(--ink);color:var(--ink-on)}
+.cv-report button[data-copy]:hover{background:var(--ink);opacity:.9}
+.hm-week>div,.hm-week button{background:var(--surface);border-color:var(--line-strong);color:var(--text)}
+.hm-week .is-today{border-color:var(--blue)}
+.hm-week button:hover{background:var(--surface-2);border-color:var(--text-3)}
+.hm-week button.source-website{background:var(--surface-2);border-color:var(--line)}
+.cv-card:hover{border-color:var(--line-strong)}
+.cv-hour-timeline{background:var(--surface-3)}
+.cv-hour-timeline i{background:var(--text-2)}
+.cv-kpis>div:is(:nth-child(2),:nth-child(6)){background:var(--blue-soft);border-color:var(--blue-soft-2)}
+.cv-kpis>div:is(:nth-child(2),:nth-child(6)) b{color:var(--blue-hi)}
+.cv-status-column[data-board-status="brand"]>header strong::before{background:var(--s1)}
+.cp-checks input{accent-color:var(--blue)}
+.cv-report .cv-kpis>div,.cp-home .card{border-radius:var(--r-lg,20px)}
+.cp-picker{border-radius:20px;box-shadow:var(--shadow-2,0 12px 52px #0002)}
+@media(max-width:760px){.cp-home,.cv-report,.hm-week>div{min-width:0}.cp-home strong{font-size:clamp(18px,5.6vw,24px)}}

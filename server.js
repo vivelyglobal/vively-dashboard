@@ -789,6 +789,24 @@ app.use((req, res, next) => {
   next();
 });
 
+/* Self-hosted fonts for the brand page (research/pm-next/262, 265). Serves ONLY
+   the public-fonts/ folder at /fonts/: no directory listing, no redirects, no
+   dotfiles. Long immutable cache is safe: a font holds nothing per visitor and
+   a new version gets a new file name. This is separate from the brand page's
+   own no-store headers, which are set on /c and /api/client only. */
+app.use("/fonts", express.static(path.join(__dirname, "public-fonts"), {
+  index: false, redirect: false, dotfiles: "ignore", etag: false, lastModified: false,
+  setHeaders(res, filePath) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (!/\.woff2$/i.test(filePath)) return;
+    res.setHeader("Content-Type", "font/woff2");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  }
+}));
+/* anything under /fonts/ that is not a file there is a plain 404, not the app shell */
+app.use("/fonts", (req, res) => res.status(404).type("text/plain").send("Not found"));
+
 app.use(express.static(__dirname));
 
 /* A loopback-only, sanitized sample workspace for local UI previews. This is

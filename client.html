@@ -8,24 +8,34 @@
 <title>VIVELY</title>
 <style>
 /* Plain document look: white page, near-black text, hairlines, small controls, soft colour tags. */
+/* Self-hosted (same origin, SIL OFL 1.1, see public-fonts/OFL.txt). Latin only: Korean falls back to installed fonts. */
+@font-face{font-family:"Plus Jakarta Sans";font-style:normal;font-weight:200 800;font-display:swap;
+ src:url(/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format("woff2");
+ unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{color-scheme:light dark;
- --bg:#fff;--surface:#fff;--surface-2:#f7f6f3;--track:#efeeec;--hair:#e9e9e7;--edge:#8f8e8a;--edge-soft:#dfdfdc;
- --text:#37352f;--text-2:#55534e;--text-3:#73726e;
- --accent:#37352f;--accent-ink:#37352f;--on-accent:#fff;--fill:rgba(55,53,47,.06);--focus:#2383e2;
- --s2:#73726e;--s3:#b3b2ae;--s4:#dad9d5;--line2:#8f8e8a;
- --warn:#37352f;--danger:#b3261e;--tip:#37352f;--tip-ink:#fff;
- --amber:#b7791f;--gray-bg:#ebeae7;--gray:#4b4a46;--green-bg:#dbeddb;--green:#1c4a2c;--yellow-bg:#fbecc2;--yellow:#5c4400;--red-bg:#ffe2dd;--red:#7a1f16;--blue-bg:#d9ebf6;--blue:#14415e}
+ /* Saas theme (same tokens as the approved prototype): pale blue canvas, white lifted surfaces, navy ink, Vively red accent */
+ --font:"Plus Jakarta Sans",Pretendard,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+ --bg:#f2f5fb;--surface:#fff;--surface-2:#f5f7fc;--track:#e8edf8;--hair:#e4e8f2;--edge:#8a94b0;--edge-soft:#d0d7e8;
+ --text:#14213d;--text-2:#475270;--text-3:#5f6a88;
+ --accent:#d9332a;--accent-ink:#b72a22;--on-accent:#fff;--fill:rgba(20,33,61,.06);--focus:#2b6ef2;
+ --ink:#14213d;--ink-on:#fff;--acc-soft:rgba(217,51,42,.09);
+ --sh:0 1px 2px rgba(20,33,61,.04),0 10px 28px rgba(20,33,61,.06);--sh2:0 2px 4px rgba(20,33,61,.05),0 16px 36px rgba(20,33,61,.10);
+ --s2:#5f6a88;--s3:#aeb6cc;--s4:#d0d7e8;--line2:#8a94b0;
+ --warn:#14213d;--danger:#b3261e;--tip:#14213d;--tip-ink:#fff;
+ --amber:#b7791f;--gray-bg:#e8edf8;--gray:#3a4666;--green-bg:#dbeddb;--green:#1c4a2c;--yellow-bg:#fbecc2;--yellow:#5c4400;--red-bg:#ffe2dd;--red:#7a1f16;--blue-bg:#d9ebf6;--blue:#14415e}
 @media (prefers-color-scheme:dark){:root{
- --bg:#191919;--surface:#191919;--surface-2:#222;--track:#2c2c2c;--hair:#2f2f2f;--edge:#767676;--edge-soft:#3a3a3a;
- --text:#e3e2df;--text-2:#bfbeba;--text-3:#9b9a97;
- --accent:#e3e2df;--accent-ink:#e3e2df;--on-accent:#191919;--fill:rgba(255,255,255,.08);--focus:#5aa7f0;
- --s2:#9b9a97;--s3:#6b6a67;--s4:#44433f;--line2:#9b9a97;
- --warn:#e3e2df;--danger:#ff9a91;--tip:#e3e2df;--tip-ink:#191919;
- --amber:#c9972f;--gray-bg:#33322f;--gray:#d6d5d1;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}}
+ --bg:#0c111e;--surface:#151c2f;--surface-2:#1b2338;--track:#232d47;--hair:#243049;--edge:#6b7799;--edge-soft:#34426a;
+ --text:#e9edf7;--text-2:#b6bfd6;--text-3:#919bb6;
+ --accent:#ff7a6e;--accent-ink:#ffa49b;--on-accent:#151c2f;--fill:rgba(255,255,255,.08);--focus:#6aa6ff;
+ --ink:#e9edf7;--ink-on:#151c2f;--acc-soft:rgba(255,122,110,.13);
+ --sh:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.28);--sh2:0 2px 4px rgba(0,0,0,.35),0 16px 36px rgba(0,0,0,.38);
+ --s2:#919bb6;--s3:#5f6a8c;--s4:#3a4768;--line2:#919bb6;
+ --warn:#e9edf7;--danger:#ff9a91;--tip:#2a3659;--tip-ink:#fff;
+ --amber:#c9972f;--gray-bg:#232d47;--gray:#cbd3e6;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
- font:14px/20px "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo","Malgun Gothic","Segoe UI",sans-serif;
+ font:14px/20px var(--font);
  word-break:keep-all;overflow-wrap:break-word}
 h1,h2,h3{font-weight:600;margin:0;text-wrap:balance}
 h1{font-size:24px;line-height:32px;letter-spacing:-.01em}h2{font-size:16px;line-height:24px}h3{font-size:14px;line-height:20px}
@@ -484,6 +494,69 @@ footer{margin-top:40px;color:var(--text-3);font-size:13px}
 .vh .lim{display:block;margin-top:4px}
 .vh .sumhead{margin-top:24px}
 html{scroll-padding-bottom:96px}
+
+/* ===== Saas theme layer (restyle only; same prototype tokens, radii, shadows, motion). Later rules win on purpose. =====
+   The strict CSP blocks web fonts here, so the stack names Plus Jakarta Sans first and falls back to the system font until the CSP is changed. */
+html,body{overflow-x:clip}
+body{background:var(--bg);font-variant-numeric:tabular-nums;letter-spacing:-.003em}
+h1{font-weight:700;letter-spacing:-.02em}
+h2,h3{letter-spacing:-.01em}
+.xl,.xl2{font-weight:700}
+.logo{color:var(--ink)}
+/* buttons: primary navy, secondary hairline, press 0.96 */
+.btn{border-radius:12px;font-weight:600;transition-property:background-color,border-color,color,transform;transition-duration:150ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
+.btn:hover{background:var(--surface-2);border-color:var(--edge)}
+.btn:active{transform:scale(.96)}
+.btn.primary,.vh .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--ink-on);box-shadow:0 6px 16px rgba(20,33,61,.16)}
+.btn.primary:hover,.vh .btn.primary:hover{background:var(--ink);border-color:var(--ink);opacity:.9}
+.btn[aria-disabled=true],.btn:disabled{box-shadow:none}
+.ib{border-radius:10px}
+.input{border-radius:12px;min-height:36px}
+.pill{border-radius:999px;min-height:24px;padding:0 10px;font-weight:600}
+.lnk,a.link{font-weight:600}
+/* selected choices use the dark selected state, not a red slab */
+.vh .sg input:checked+span,.vh .hch[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--ink-on)}
+/* surfaces: white lifted cards on the tinted canvas; stat tiles; no card inside a card */
+.card{background:var(--surface);border:0;border-radius:20px;padding:20px 22px;box-shadow:var(--sh)}
+.card .card{background:var(--surface-2);box-shadow:none;border-radius:14px}
+.stats .card{padding:16px 18px}
+.stats .card dd,.stats .xl{font-variant-numeric:tabular-nums}
+[role=tablist]{border-bottom-color:var(--hair)}
+[role=tab]{font-weight:500}
+[role=tab][aria-selected=true]{box-shadow:inset 0 -2px 0 var(--accent)}
+.ctab[aria-current=true]{box-shadow:inset 0 -2px 0 var(--accent)}
+@media (min-width:1024px){
+ [role=tab]{border-radius:12px}
+ [role=tab][aria-selected=true]{background:var(--acc-soft);box-shadow:inset 3px 0 0 var(--accent)}
+}
+.area .fill{fill:var(--acc-soft)}
+.bar,.meter,.vh .rail{height:10px;border-radius:5px}
+.bar i{border-radius:5px}
+/* motion: one easing, enter once per tab change, off for reduced motion */
+.in{animation:vsRise 380ms cubic-bezier(.22,1,.36,1) backwards}
+.in .ov>*,.in .stats>*{animation:vsRise 380ms cubic-bezier(.22,1,.36,1) backwards}
+.in .ov>:nth-child(2),.in .stats>:nth-child(2){animation-delay:60ms}
+.in .ov>:nth-child(3),.in .stats>:nth-child(3){animation-delay:120ms}
+.in .ov>:nth-child(4),.in .stats>:nth-child(4){animation-delay:180ms}
+.in .ov>:nth-child(n+5){animation-delay:240ms}
+@keyframes vsRise{from{opacity:0;transform:translateY(10px)}}
+@media (hover:hover){.card[role=button]:hover,.card[role=link]:hover{transform:translateY(-2px);box-shadow:var(--sh2)}}
+.card[role=button],.card[role=link]{transition-property:transform,box-shadow;transition-duration:200ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
+/* phone: no sideways leak, 44px hit areas, two-column stat tiles with figures that cannot wrap */
+@media (max-width:640px){
+ .shell{padding:0 12px 48px}
+ .card{padding:16px;border-radius:18px}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .stats .card{padding:14px}
+ .stats dt{font-size:12px}
+ .xl{font-size:clamp(20px,5.6vw,28px);white-space:nowrap}
+ .btn,select.input,.input{min-height:44px}
+ .ib::after{inset:-6px}
+ .meta,.ch{flex-wrap:wrap}
+ main,.card,.ov>*,.col>*{min-width:0}
+ .card,.ch>div{overflow-wrap:anywhere}
+}
 </style>
 </head>
 <body>
