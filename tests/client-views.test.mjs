@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const express = require('express');
 const CV = require('../server/client-views.js');
+const CA = require('../server/creator-age.js');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const ctx = vm.createContext({ Object, String, Set, RegExp, Math, console, crypto, Buffer, Map, Number });
@@ -39,7 +40,7 @@ class Col {
   async findOne(f) { this._t('findOne'); for (const d of this.docs.values()) if (this._m(d, f)) return structuredClone(d); return null; }
   find(f) { this._t('find'); const out = [...this.docs.values()].filter((d) => this._m(d, f)).map((d) => structuredClone(d));
     return { toArray: async () => out }; }
-  async insertOne(doc) { this._t('insertOne'); if (this.docs.has(doc._id)) throw dup(); this._checkUnique(doc, null); this.docs.set(doc._id, structuredClone(doc)); return {}; }
+  async insertOne(doc) { this._t('insertOne'); if (doc._id === undefined) doc._id = 'auto_' + (++this.n);   /* Mongo makes an _id when none is given */ if (this.docs.has(doc._id)) throw dup(); this._checkUnique(doc, null); this.docs.set(doc._id, structuredClone(doc)); return {}; }
   async updateOne(f, u, o) {
     this._t('updateOne');
     if (this.failUpdate) throw new Error('boom');
@@ -120,6 +121,7 @@ function withContent(db, pidIndex, url) {
 }
 
 /* ---------------- harness ---------------- */
+let GENDER_SWITCH = false;   /* stands in for BRAND_SHOW_GENDER (wired in server.js); default off */
 async function harness(opts) {
   opts = opts || {};
   const m = fakeMongo();
@@ -140,7 +142,7 @@ async function harness(opts) {
     },
     rateLimiter: require('../server/booking-routes.js').rateLimiter,
     clientIp: (req) => String(req.headers['x-test-ip'] || '10.0.0.1'),
-    helpers, pageFile: ROOT + 'client.html', ttlDays: opts.ttlDays, now: () => clock,
+    helpers, pageFile: ROOT + 'client.html', ttlDays: opts.ttlDays, now: () => clock, showGender: () => GENDER_SWITCH === true,
     log: { error() {}, warn() {}, log() {} }
   });
   const app = express(); app.use(express.json()); cv.mount(app);
@@ -207,7 +209,7 @@ test('LEAK: the response keys equal the allow-list exactly', async () => {
     api.rows.forEach((r) => assert.deepEqual(Object.keys(r).sort(), [...CV.CLIENT_ROW_FIELDS].sort()));
     /* the list itself is pinned, so widening it is a visible, reviewed change */
     assert.deepEqual([...CV.CLIENT_ROW_FIELDS], ['handle', 'igUrl', 'bucket', 'visitDate', 'visitTime', 'people', 'contentUrl',
-      'followers', 'postedDate', 'otherSns', 'contentTypes', 'metrics']);
+      'followers', 'postedDate', 'otherSns', 'contentTypes', 'metrics', 'ageRange']);
     assert.deepEqual([...CV.CLIENT_CAMPAIGN_FIELDS], ['name', 'start', 'end', 'status', 'headcount', 'type']);
     assert.deepEqual([...CV.CLIENT_TOP_FIELDS], ['ok', 'updatedAt', 'campaign', 'counts', 'rows', 'regions']);
     api.regions.forEach((g) => assert.deepEqual(Object.keys(g).sort(), [...CV.CLIENT_REGION_FIELDS].sort()));
@@ -587,6 +589,173 @@ test('PAGE: hostile values are escaped and only https links open (client.html ru
   assert.equal((pageScript().match(/method:\s*'POST'/g) || []).length, 2, 'selWrite and the visit form post()');
 });
 
+/* ================= 8. age range, gender switch, no email (founder decision 2026-12-26) ================= */
+const NOW = Date.parse('2026-12-26T03:00:00Z');
+test('AGE: labels and edges (9, 10, 19, 20, 29, 30, 99, 100), birthday not yet reached, missing, invalid, future, leap day', () => {
+  const a = (d) => CV.ageRangeOf(d, NOW);
+  assert.equal(a('2017-12-26'), '');            /* 9 today */
+  assert.equal(a('2016-12-27'), '');            /* turns 10 tomorrow: still 9 */
+  assert.equal(a('2016-12-26'), 'Under 20');    /* 10 today */
+  assert.equal(a('2006-12-27'), 'Under 20');    /* 19, turns 20 tomorrow */
+  assert.equal(a('2006-12-26'), '20s');         /* 20 today */
+  assert.equal(a('1997-12-26'), '20s');         /* 29 today */
+  assert.equal(a('1996-12-27'), '20s');         /* 29, turns 30 tomorrow */
+  assert.equal(a('1996-12-26'), '30s');         /* 30 today */
+  assert.equal(a('1927-12-26'), '90s');         /* 99 */
+  assert.equal(a('1926-12-27'), '90s');         /* 99, turns 100 tomorrow */
+  assert.equal(a('1926-12-26'), '');            /* 100 */
+  assert.equal(a('2000-02-29'), '20s');         /* real leap day */
+  for (const bad of [undefined, null, '', '   ', 0, 20000101, {}, [], 'abc', '2000-02-30', '2001-02-29', '2000-13-01', '2000-00-10', '2000-1-1', '31/12/1990']) assert.equal(a(bad), '', 'invalid: ' + String(bad));
+  for (const future of ['2026-12-27', '2027-01-01', '2999-01-01']) assert.equal(a(future), '', 'future: ' + future);
+  assert.equal(a('2026-12-26'), '');            /* born today */
+  assert.equal(a('1990-05-05T10:00:00Z'), '30s'); /* a full timestamp is cut to its date */
+});
+
+test('AGE: the day turns over at midnight in Seoul (UTC+9), not at midnight UTC', () => {
+  const kst = (iso) => Date.parse(iso);
+  /* 2026-12-25 23:59:59 in Seoul = 14:59:59Z: still the 25th, so a 2006-12-26 birthday is not yet 20 */
+  assert.equal(CV.ageRangeOf('2006-12-26', kst('2026-12-25T14:59:59Z')), 'Under 20');
+  /* 00:00:00 on the 26th in Seoul = 15:00:00Z on the 25th in UTC (UTC still says the 25th): now 20 */
+  assert.equal(CV.ageRangeOf('2006-12-26', kst('2026-12-25T15:00:00Z')), '20s');
+  /* year turn: 2026-12-31T15:00Z is already 2027-01-01 in Seoul */
+  assert.equal(CV.ageRangeOf('2007-01-01', kst('2026-12-31T14:59:59Z')), 'Under 20');
+  assert.equal(CV.ageRangeOf('2007-01-01', kst('2026-12-31T15:00:00Z')), '20s');
+  assert.equal(CA.seoulDay(kst('2026-12-31T15:00:00Z')).iso, '2027-01-01');
+  /* no daylight saving in Seoul: the same offset in July */
+  assert.equal(CA.seoulDay(kst('2026-07-01T14:59:59Z')).iso, '2026-07-01');
+  assert.equal(CA.seoulDay(kst('2026-07-01T15:00:00Z')).iso, '2026-07-02');
+});
+
+function dobDb() {
+  const db = sentinelDb();
+  /* creator 0 has an age decade (as the sync stores it); creator 1 has none. No date of birth anywhere. */
+  db.creators[0].ageDecade = '20s'; db.creators[0].ageAsOf = CA.seoulDay(NOW).iso;
+  db.creators[0].dateOfBirth = '1999-06-15';   /* a legacy value that must never reach a brand */
+  db.creators[0].gender = 'Female';
+  db.creators[1].gender = 'Male';
+  db.creators[0].email = 'real.person@example.test';
+  return { db: withContent(db, 2, 'https://www.instagram.com/reel/abc123/'), dob: '1999-06-15' };
+}
+const withSwitch = async (value, fn) => {
+  const was = GENDER_SWITCH;
+  GENDER_SWITCH = value !== undefined;
+  try { return await fn(); } finally { GENDER_SWITCH = was; }
+};
+test('SWITCH wiring: server.js passes BRAND_SHOW_GENDER (default off) and client-views.js reads no setting itself', () => {
+  const s = fs.readFileSync(ROOT + 'server.js', 'utf8');
+  assert.match(s, /showGender: \(\) => \/\^\(1\|true\|on\|yes\)\$\/i\.test\(String\(process\.env\.BRAND_SHOW_GENDER \|\| ""\)\.trim\(\)\)/);
+  assert.doesNotMatch(fs.readFileSync(ROOT + 'server/client-views.js', 'utf8'), /process\.env/);
+  /* no switch handed in: off */
+  const row = CV.buildClientView(sentinelDb(), CAMP, helpers).rows[0];
+  assert.ok(!('gender' in row) && 'ageRange' in row);
+});
+
+test('AGE + GENDER OFF (default): rows carry ageRange, never gender, never the birth date, never an email', async () => {
+  await withSwitch(undefined, async () => {
+    const { db, dob } = dobDb();
+    const h = await harness({ db, now: NOW });
+    try {
+      const c = await h.create();
+      const api = await h.brand('/api/client/' + c.json.token);
+      const stored = stringify([...h.m.cols.client_views.docs.values()].map((d) => d.payload));
+      const everything = api.text + stored;
+      assert.equal(api.json.rows.length, 3);
+      api.json.rows.forEach((r) => assert.deepEqual(Object.keys(r).sort(), [...CV.CLIENT_ROW_FIELDS].sort()));
+      assert.ok(api.json.rows.every((r) => !('gender' in r)), 'gender absent while the switch is off');
+      assert.ok(!('showGender' in api.json));
+      assert.deepEqual(api.json.rows.map((r) => [r.handle, r.ageRange]), [['@onehandle', '20s'], ['@onehandle', '20s'], ['@twohandle', '']]);
+      assert.ok(!everything.includes(dob) && !everything.includes(dob.slice(0, 4) + '-'), 'birth date reached the brand answer or the stored copy');
+      assert.ok(!/"age"|dateOfBirth|birth/i.test(everything), 'exact age or birth field present');
+      assert.ok(!everything.includes('Female') && !everything.includes('Male') && !everything.includes('SENT_gender'), 'gender leaked while off');
+      assert.ok(!/[^\s@"]+@[^\s@"]+\.[a-z]{2,}/i.test(everything) && !/"email"/i.test(everything), 'an email reached the brand answer');
+    } finally { h.close(); }
+  });
+});
+
+test('GENDER ON: the column appears (and showGender is announced); switching OFF again strips it from the stored copy at read time', async () => {
+  const { db } = dobDb();
+  let token, h;
+  await withSwitch('1', async () => {
+    h = await harness({ db, now: NOW });
+    const c = await h.create();
+    token = c.json.token;
+    const api = await h.brand('/api/client/' + token);
+    assert.equal(api.json.showGender, true);
+    api.json.rows.forEach((r) => assert.deepEqual(Object.keys(r).sort(), [...CV.rowFields(true)].sort()));
+    assert.ok(CV.rowFields(true).includes('gender') && !CV.CLIENT_ROW_FIELDS.includes('gender'));
+    assert.deepEqual(api.json.rows.map((r) => r.gender), ['Female', 'Female', 'Male']);
+    const page = await runPage({ path: '/c/abcdefgh12345678', payload: api.json });
+    const m = JSON.parse(JSON.stringify(vm.runInContext('matrix()', page.ctx)));
+    assert.deepEqual(m[0], ['Status', 'Instagram link', 'Instagram followers', 'Age range', 'Gender', 'Visit date', 'Content link', 'Other active SNS', 'Type of content']);
+    assert.ok(m.slice(1).every((l) => l[3] === '20s' || l[3] === ''));
+    assert.ok(m.some((l) => l[4] === 'Female') && m.some((l) => l[4] === 'Male'));
+    const ko = await runPage({ path: '/c/abcdefgh12345678', payload: api.json, lang: 'ko-KR' });
+    const km = JSON.parse(JSON.stringify(vm.runInContext('matrix()', ko.ctx)));
+    assert.ok(km[0].includes('연령대') && km[0].includes('성별'));
+    assert.ok(km.slice(1).some((l) => l[3] === '20대'));
+  });
+  try {
+    await withSwitch(undefined, async () => {
+      assert.ok(stringify([...h.m.cols.client_views.docs.values()]).includes('Female'), 'the stored copy still holds gender (built while on)');
+      const off = await h.brand('/api/client/' + token);
+      assert.ok(!off.text.includes('Female') && !off.text.includes('Male') && !('showGender' in off.json), 'gender went out after the switch was turned off');
+      off.json.rows.forEach((r) => assert.deepEqual(Object.keys(r).sort(), [...CV.CLIENT_ROW_FIELDS].sort()));
+    });
+  } finally { h.close(); }
+});
+
+test('GENDER OFF page: a payload that carries gender without showGender never draws it; the OFF columns are the default', async () => {
+  await withSwitch(undefined, async () => {
+    const { db } = dobDb();
+    const h = await harness({ db, now: NOW });
+    try {
+      const c = await h.create();
+      const api = (await h.brand('/api/client/' + c.json.token)).json;
+      api.rows.forEach((r) => { r.gender = 'PLANTED_GENDER'; });
+      const run = await runPage({ path: '/c/abcdefgh12345678', payload: api });
+      assert.ok(!run.out().includes('PLANTED_GENDER'));
+      const m = JSON.parse(JSON.stringify(vm.runInContext('matrix()', run.ctx)));
+      assert.deepEqual(m[0], ['Status', 'Instagram link', 'Instagram followers', 'Age range', 'Visit date', 'Content link', 'Other active SNS', 'Type of content']);
+      assert.ok(!JSON.stringify(m).includes('PLANTED_GENDER'));
+    } finally { h.close(); }
+  });
+});
+
+test('EMAIL regression: no brand-door row, matrix() (copy table), CSV text or column ever holds an email, with the gender switch off or on', async () => {
+  const EMAIL_LIKE = /[^\s@",]+@[^\s@",]+\.[A-Za-z]{2,}/;
+  for (const sw of [undefined, '1']) {
+    await withSwitch(sw, async () => {
+      const { db } = dobDb();
+      db.participants.forEach((p) => { p.email = 'p.' + p.id + '@example.test'; });
+      const h = await harness({ db, now: NOW });
+      try {
+        const c = await h.create();
+        const api = (await h.brand('/api/client/' + c.json.token)).json;
+        api.rows.forEach((r) => { assert.ok(!('email' in r)); Object.values(r).forEach((v) => assert.ok(!EMAIL_LIKE.test(JSON.stringify(v)), 'email-like row value: ' + JSON.stringify(v))); });
+        /* a server mistake: the answer carries emails on every row; the page and its export still hold none */
+        const dirty = JSON.parse(JSON.stringify(api));
+        dirty.rows.forEach((r, i) => { r.email = 'leak' + i + '@example.test'; r.contact = 'x@example.test'; });
+        const run = await runPage({ path: '/c/abcdefgh12345678', payload: dirty });
+        const m = JSON.parse(JSON.stringify(vm.runInContext('matrix()', run.ctx)));
+        assert.ok(!m[0].some((n) => /e-?mail|이메일/i.test(n)), 'an email column');
+        assert.ok(!EMAIL_LIKE.test(m.flat().join('\n')), 'email-like cell in matrix');
+        /* the CSV text exactly as downloadCsv builds it */
+        const csv = m.map((l) => l.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+        assert.ok(!EMAIL_LIKE.test(csv) && !/leak\d/.test(csv + run.out()), 'email-like text in the CSV or on the page');
+      } finally { h.close(); }
+    });
+  }
+});
+
+test('CSV: cells starting with = + - @, or a tab / CR / LF in front of them, cannot run as formulas', async () => {
+  const run = await runPage({ path: '/c/abcdefgh12345678', payload: { ok: true, campaign: { name: 'N', start: '', end: '', status: { key: 'live', en: 'Live', ko: '진행 중' }, headcount: 1, type: 'offline' },
+    counts: { confirmed: 1, waiting: 0, posted: 0, total: 1 }, regions: [], rows: [{ handle: '=HYPERLINK("http://x")', igUrl: '', bucket: 'confirmed', visitDate: '', visitTime: '', people: 1, contentUrl: '', followers: 5, postedDate: '', otherSns: ['@evil', '-2+3'], contentTypes: ['+cmd|x'], metrics: null, ageRange: '20s' }] } });
+  const sc = (v) => vm.runInContext('safeCell(' + JSON.stringify(v) + ')', run.ctx);
+  for (const v of ['=1+1', '+1', '-1', '@x', '\t=1+1', '\r@x', '\n+1', ' =1']) assert.ok(sc(v).startsWith("'"), 'not neutralised: ' + JSON.stringify(v));
+  const m = JSON.parse(JSON.stringify(vm.runInContext('matrix()', run.ctx)));
+  m.slice(1).flat().forEach((cell) => assert.ok(!/^[=+\-@\t\r]/.test(cell), 'formula cell in the export: ' + cell));
+});
+
 test('TOKEN: revoke holds even if a brand copy somehow still exists (the link row is checked on every request)', async () => {
   const h = await harness();
   try {
@@ -951,4 +1120,176 @@ test('REBUILD (review 41 #1): resetRevision rewrites views stored AHEAD of the w
     assert.equal(h.cv.state.lastRevision, 5);
     assert.equal((await h.call('/api/client-links/status')).json.aheadCount, 0);
   } finally { h.close(); }
+});
+
+/* ================= 9. decade-only sync, read-time validation, brand export log ================= */
+test('SYNC: stores the decade and the Seoul day only; the date of birth is never stored, logged or returned; old DOB-like fields are removed', () => {
+  const logs = [];
+  const orig = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+  for (const k of Object.keys(orig)) console[k] = (...a) => logs.push(a.join(' '));
+  let db, r, json;
+  try {
+    db = { creators: [
+      { id: 'c1', handle: '@Sample_One', dateOfBirth: '1999-06-15', birthday: '1999-06-15', age: 27, ageDecade: '10s', ageAsOf: '2020-01-01' },
+      { id: 'c2', handle: '@other' }
+    ] };
+    r = CA.syncCreatorAge(db, { instagram: 'https://www.instagram.com/sample_one/', dateOfBirth: '1999-06-15', email: 'a@b.test' }, NOW, CV.igHandle);
+    json = JSON.stringify(db);
+  } finally { Object.assign(console, orig); }
+  assert.deepEqual(r, { matched: 1, changed: 1 });
+  assert.equal(db.creators[0].ageDecade, '20s');
+  assert.equal(db.creators[0].ageAsOf, '2026-12-26');
+  assert.ok(!json.includes('1999') && !/dateOfBirth|birthday|"age"|06-15/.test(json), 'a date of birth or exact age was stored: ' + json);
+  assert.ok(!('ageDecade' in db.creators[1]), 'another creator was touched');
+  assert.equal(logs.join('\n').includes('1999'), false);
+  /* refreshed on every sync: a later day updates ageAsOf and, across a birthday, the decade */
+  const later = Date.parse('2029-06-15T03:00:00Z');
+  CA.syncCreatorAge(db, { instagram: '@sample_one', dateOfBirth: '1999-06-15' }, later, CV.igHandle);
+  assert.deepEqual([db.creators[0].ageDecade, db.creators[0].ageAsOf], ['30s', '2029-06-15']);
+  /* a creator whose date of birth is now missing or invalid keeps no old guess */
+  CA.syncCreatorAge(db, { instagram: '@sample_one', dateOfBirth: '' }, later, CV.igHandle);
+  assert.ok(!('ageDecade' in db.creators[0]) && !('ageAsOf' in db.creators[0]));
+  /* no match, no handle, bad db: nothing happens */
+  assert.deepEqual(CA.syncCreatorAge(db, { instagram: '@nobody', dateOfBirth: '1999-06-15' }, NOW, CV.igHandle), { matched: 0, changed: 0 });
+  assert.deepEqual(CA.syncCreatorAge(null, {}, NOW, CV.igHandle), { matched: 0, changed: 0 });
+});
+
+test('SYNC wiring: the website creator read hands the answer to the age sync, which saves through saveWorkspaceDoc; nothing logs the answer', () => {
+  const s = fs.readFileSync(ROOT + 'server.js', 'utf8'), e = fs.readFileSync(ROOT + 'server/website-edit.js', 'utf8'), w = fs.readFileSync(ROOT + 'server/website-api.js', 'utf8');
+  assert.match(s, /onCreatorRead: async \(person\) =>[\s\S]*syncCreatorAge\(doc\.db, person, Date\.now\(\), clientViewsLib\.igHandle\)[\s\S]*saveWorkspaceDoc/);
+  assert.match(e, /action === "creator"\) await creatorRead\(r\.result\)/);
+  assert.match(e, /console\.error\("Creator age decade not synced\."\)/);
+  assert.match(w, /onCreatorRead: deps\.onCreatorRead/);
+  assert.doesNotMatch(fs.readFileSync(ROOT + 'server/creator-age.js', 'utf8'), /console\.|process\.env/);
+});
+
+test('BRAND ROW: a stale, future, malformed or hostile stored decade never reaches the brand (build time and read time)', async () => {
+  const day = (offset) => CA.seoulDay(NOW + offset * 86400000).iso;
+  for (const [dec, asOf, want] of [['Under 20', day(0), 'Under 20'], ['50s', day(-399), '50s'], ['50s', day(-401), ''], ['50s', day(1), ''], ['50s', '', ''],
+    ['10s', day(0), ''], ['100s', day(0), ''], ['<b>20s</b>', day(0), ''], ['20s ', day(0), ''], [27, day(0), ''], [{ a: 1 }, day(0), '']]) {
+    assert.equal(CA.storedAgeLabel({ ageDecade: dec, ageAsOf: asOf }, NOW), want, JSON.stringify([dec, asOf]));
+  }
+  /* read time: a bad value written into a stored view is cut to "" before it is sent */
+  const { db } = dobDb();
+  const h = await harness({ db, now: NOW });
+  try {
+    const c = await h.create();
+    const doc = [...h.m.cols.client_views.docs.values()][0];
+    doc.payload.rows[0].ageRange = '<img src=x>'; doc.payload.rows[1].ageRange = 'Age 27'; doc.payload.rows[2].ageRange = '40s';
+    const api = (await h.brand('/api/client/' + c.json.token)).json;
+    assert.deepEqual(api.rows.map((r) => r.ageRange), ['', '', '40s']);
+  } finally { h.close(); }
+});
+
+test('EXPORT LOG (brand door): Copy and CSV are recorded server-side with kind, row count and time only; bad input, bad tokens and floods are refused', async () => {
+  const { db } = dobDb();
+  const h = await harness({ db, now: NOW });
+  try {
+    const c = await h.create();
+    const url = '/api/client/' + c.json.token + '/selection/export-log';
+    const post = (body, u) => h.brand(u || url, { method: 'POST', body });
+    const ok = await post({ kind: 'csv', rows: 3 });
+    assert.equal(ok.status, 200); assert.deepEqual(ok.json, { ok: true });
+    assert.equal((await post({ kind: 'copy', rows: 0 })).status, 200);
+    const ev = [...h.m.cols.client_link_events.docs.values()].filter((e) => e.action === 'brand_export');
+    assert.equal(ev.length, 2);
+    assert.deepEqual(Object.keys(ev[0]).sort(), ['_id', 'action', 'at', 'by', 'campaignId', 'kind', 'linkId', 'rows'].sort());
+    assert.equal(ev[0].kind, 'csv'); assert.equal(ev[0].rows, 3); assert.ok(Date.parse(ev[0].at) > 0);
+    const dump = stringify(ev);
+    for (const x of SENT) assert.ok(!dump.includes(x), 'a creator value reached the export log: ' + x);
+    assert.ok(!/@onehandle|example\.test|Female|1999/.test(dump));
+    for (const bad of [{ kind: 'pdf', rows: 1 }, { kind: 'csv', rows: -1 }, { kind: 'csv', rows: 1.5 }, { kind: 'csv', rows: '3' }, { kind: 'csv' }, {}]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+    assert.equal((await post({ kind: 'csv', rows: 1 }, '/api/client/zzzzzzzzzzzz/selection/export-log')).status, 404);
+    assert.equal((await h.brand(url, { method: 'GET' })).status === 200, false, 'a GET must not record');
+    /* rate limit: ten per minute per link and address (this one already used 2 good and 6 bad: bad ones count too) */
+    let last = 0; for (let i = 0; i < 12; i++) last = (await post({ kind: 'csv', rows: 1 })).status;
+    assert.equal(last, 429);
+  } finally { h.close(); }
+});
+
+test('EXPORT LOG (brand page): Copy and CSV ask the server first and stop when it says no', async () => {
+  const run = await runPage({ path: '/c/abcdefgh12345678', payload: (() => { const p = { ok: true, campaign: { name: 'N', start: '', end: '', status: { key: 'live', en: 'Live', ko: 'x' }, headcount: 1, type: 'offline' }, counts: { confirmed: 1, waiting: 0, posted: 0, total: 1 }, regions: [], rows: [{ handle: '@a', igUrl: 'https://www.instagram.com/a/', bucket: 'confirmed', visitDate: '', visitTime: '', people: 1, contentUrl: '', followers: 5, postedDate: '', otherSns: [], contentTypes: [], metrics: null, ageRange: 'Under 20' }] }; return p; })() });
+  const before = run.fetches.length;
+  assert.equal(await vm.runInContext("allowExport('csv', 1)", run.ctx), true);
+  const sent = run.fetches.slice(before).filter((f) => /\/selection\/export-log/.test(f.url));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].init.method, 'POST'); assert.equal(sent[0].init.credentials, 'omit');
+  assert.deepEqual(JSON.parse(sent[0].init.body), { kind: 'csv', rows: 1 });
+  const m = JSON.parse(JSON.stringify(vm.runInContext('matrix()', run.ctx)));
+  assert.ok(m[0].includes('Age range') && m[1].includes('Under 20'));
+  const ko = await runPage({ path: '/c/abcdefgh12345678', lang: 'ko-KR', payload: run.fetches[0] && JSON.parse(JSON.stringify({ ok: true, campaign: { name: 'N', start: '', end: '', status: { key: 'live', en: 'Live', ko: 'x' }, headcount: 1, type: 'offline' }, counts: { confirmed: 1, waiting: 0, posted: 0, total: 1 }, regions: [], rows: [{ handle: '@a', igUrl: '', bucket: 'confirmed', visitDate: '', visitTime: '', people: 1, contentUrl: '', followers: 5, postedDate: '', otherSns: [], contentTypes: [], metrics: null, ageRange: 'Under 20' }] })) });
+  assert.ok(JSON.parse(JSON.stringify(vm.runInContext('matrix()', ko.ctx)))[1].includes('20세 미만'));
+  const failing = await runPage({ path: '/c/abcdefgh12345678', payload: { ok: true, campaign: { name: 'N', start: '', end: '', status: { key: 'live', en: 'Live', ko: 'x' }, headcount: 1, type: 'offline' }, counts: { confirmed: 0, waiting: 0, posted: 0, total: 0 }, regions: [], rows: [] }, selReply: (u) => (/export-log/.test(u) ? { status: 500, json: {} } : { status: 200, json: { ok: true } }) });
+  assert.equal(await vm.runInContext("allowExport('copy', 0)", failing.ctx), false, 'an export the server did not record must not go ahead');
+});
+
+/* ================= 10. sync writes only on change; the count tool; Korean export message ================= */
+test('SYNC: opening the same creator again changes nothing (no write, no revision); a changed decade, a legacy DOB field or a stale ageAsOf does', () => {
+  const db = { creators: [{ id: 'c1', handle: '@sample_one' }] };
+  const p = { instagram: '@sample_one', dateOfBirth: '1999-06-15' };
+  assert.deepEqual(CA.syncCreatorAge(db, p, NOW, CV.igHandle), { matched: 1, changed: 1 });   /* first time */
+  const snap = JSON.stringify(db);
+  for (const day of ['2026-12-27T03:00:00Z', '2027-03-01T03:00:00Z', '2027-06-01T03:00:00Z']) {   /* same decade, ageAsOf not stale */
+    assert.deepEqual(CA.syncCreatorAge(db, p, Date.parse(day), CV.igHandle), { matched: 1, changed: 0 }, day);
+    assert.equal(JSON.stringify(db), snap, 'the record changed without need on ' + day);
+  }
+  /* same decade but ageAsOf older than the refresh limit: one refresh write */
+  const stale = Date.parse('2026-12-26T03:00:00Z') + (CA.REFRESH_ASOF_DAYS + 1) * 86400000;
+  assert.equal(CA.syncCreatorAge(db, p, stale, CV.igHandle).changed, 1);
+  assert.equal(db.creators[0].ageDecade, '20s');
+  /* decade really changes (a 30th birthday): written */
+  assert.equal(CA.syncCreatorAge(db, p, Date.parse('2029-06-16T03:00:00Z'), CV.igHandle).changed, 1);
+  assert.equal(db.creators[0].ageDecade, '30s');
+  /* a legacy DOB field is removed once (one write), then nothing more */
+  db.creators[0].dateOfBirth = '1999-06-15';
+  assert.equal(CA.syncCreatorAge(db, p, Date.parse('2029-06-17T03:00:00Z'), CV.igHandle).changed, 1);
+  assert.ok(!('dateOfBirth' in db.creators[0]));
+  assert.equal(CA.syncCreatorAge(db, p, Date.parse('2029-06-18T03:00:00Z'), CV.igHandle).changed, 0);
+  /* a future ageAsOf (clock fixed or bad data) is repaired, not kept */
+  db.creators[0].ageAsOf = '2999-01-01';
+  assert.equal(CA.syncCreatorAge(db, p, Date.parse('2029-06-18T03:00:00Z'), CV.igHandle).changed, 1);
+  /* the server saves only when something changed */
+  assert.match(fs.readFileSync(ROOT + 'server.js', 'utf8'), /if \(!r\.changed\) return;\s*\n\s*await saveWorkspaceDoc/);
+});
+
+test('TOOL: count-dob-fields prints counts only, never a value, and reads nothing but the file it is given', async () => {
+  const tool = await import('../tools/count-dob-fields.mjs');
+  const secret = 'SECRET_DOB_VALUE_1987-04-03';
+  const data = { db: { creators: [
+    { id: 'a', handle: '@x1', dateOfBirth: secret },
+    { id: 'b', handle: '@x2', birthday: secret, ageDecade: '30s', ageAsOf: '2026-12-01' },
+    { id: 'c', handle: '@x3', ageDecade: '20s', ageAsOf: '2026-12-01' },
+    { id: 'd', handle: '@x4' },
+    { id: 'e', handle: '@x5', dob: '', age: 31 },
+    null
+  ] } };
+  const r = tool.countDobFields(data);
+  assert.deepEqual({ ...r, byField: undefined }, { ok: true, creators: 5, withDobLikeField: 3, withDecade: 2, withBoth: 1, withNeither: 1, byField: undefined });
+  assert.deepEqual(r.byField, { dateOfBirth: 1, birthday: 1, birthDate: 0, dob: 0, age: 1 });
+  assert.equal(tool.countDobFields({ creators: [{ dob: secret }] }).withDobLikeField, 1);      /* the db itself */
+  assert.equal(tool.countDobFields({ nothing: 1 }).ok, false);
+  assert.ok(!JSON.stringify(r).includes('SECRET') && !JSON.stringify(r).includes('1987') && !JSON.stringify(r).includes('@x'));
+  /* the command line prints counts only: run it on a fake file in a temp folder */
+  const os = require('node:os'), path = require('node:path'), cp = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dobcount-'));
+  const file = path.join(dir, 'fake-workspace.json');
+  fs.writeFileSync(file, JSON.stringify(data));
+  try {
+    const run = cp.spawnSync(process.execPath, [ROOT + 'tools/count-dob-fields.mjs', file], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /Creator records:\s+5/); assert.match(run.stdout, /date-of-birth-like field:\s+3/);
+    assert.ok(!/SECRET|1987|@x\d|sample/i.test(run.stdout + run.stderr), 'a value reached the output');
+    const bad = cp.spawnSync(process.execPath, [ROOT + 'tools/count-dob-fields.mjs', path.join(dir, 'missing.json')], { encoding: 'utf8' });
+    assert.equal(bad.status, 1); assert.ok(!bad.stdout.includes('SECRET'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const src = fs.readFileSync(ROOT + 'tools/count-dob-fields.mjs', 'utf8');
+  assert.doesNotMatch(src, /writeFile|appendFile|fetch\(|https?:|process\.env|child_process/);
+});
+
+test('KOREAN: the export-failed message in the Korean block is Korean, and the English block keeps the English one', () => {
+  const page = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  const i = page.search(/\n\s*ko: \{\n/), tEn = page.slice(page.indexOf('const T = {'), i), tKo = page.slice(i, page.indexOf('};', i));
+  assert.match(tEn, /exportFailed: 'The export could not be recorded/);
+  assert.match(tKo, /exportFailed: '내보내기 기록을 남기지 못해 아무것도 내보내지 않았습니다\. 잠시 후 다시 시도해 주세요\.'/);
+  assert.doesNotMatch(tKo, /exportFailed: '[A-Za-z]/);
 });

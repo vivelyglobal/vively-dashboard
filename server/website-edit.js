@@ -405,6 +405,13 @@ function mount(app, deps) {
     return fail(res, r.status, r.code);
   }));
 
+  /* Best effort, after the website answered a "creator" read: hand the server-side age-decade sync the answer.
+     It stores a decade only (server/creator-age.js); a failure is logged without any value and never fails the read. */
+  async function creatorRead(result) {
+    if (!deps.onCreatorRead || !result || !result.creator) return;
+    try { await deps.onCreatorRead(result.creator); } catch (e) { console.error("Creator age decade not synced."); }
+  }
+
   /* creator personal data and approve / reject: approvers only (website-people.js) */
   app.post("/api/website/person", guard(async (req, res) => {
     res.set("Cache-Control", "no-store");
@@ -438,6 +445,7 @@ function mount(app, deps) {
     const r = await send(outBody, who(req), people.PATH, people.shapePerson(action), PEOPLE_TIMEOUT_MS);
     const decision = people.DECISION_ACTIONS.indexOf(action) !== -1;
     if (r.result) {
+      if (action === "creator") await creatorRead(r.result);
       if (decision) invalidate();
       if (action === "set-visit" && syncId && deps.onVisitSynced) {
         try { await deps.onVisitSynced(p.body.applicationId, syncId, who(req)); } catch (e) { console.error("Change request not marked as sent to the creator."); }
@@ -491,7 +499,7 @@ function mount(app, deps) {
     if (cfg.mode !== "live") return err(503, "not_configured");
     if (limited("person:" + who(req), PEOPLE_PER_MINUTE)) return err(429, "too_many");
     const r = await send(p.body, who(req), people.PATH, people.shapePerson(p.body.action), PEOPLE_TIMEOUT_MS);
-    if (r.result) return { ok: true, data: r.result };
+    if (r.result) { if (p.body.action === "creator") await creatorRead(r.result); return { ok: true, data: r.result }; }
     console.error("Website person request failed: %s (%s)", p.body.action, r.code);
     if (r.code === "conflict" || r.code === "rejected") return err(r.status, r.code, r.reason || "The website did not accept that.");
     return err(r.status, r.code);

@@ -121,6 +121,7 @@ const sheetsClient = require("./server/sheets-client.js");
 const notionApplicants = require("./server/notion-applicants.js");
 const notionApplicantsPilot = require("./server/pilot-allowlist.js");
 const clientViewsLib = require("./server/client-views.js");
+const creatorAgeLib = require("./server/creator-age.js");
 const campaignDashLib = require("./server/campaign-dash.js");
 const campaignSelectLib = require("./server/campaign-select.js");
 const campaignVisitLib = require("./server/campaign-visit.js");
@@ -2104,6 +2105,8 @@ clientViews = clientViewsLib.createClientViews({
   helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
   pageFile: path.join(__dirname, "client.html"),
   ttlDays: process.env.CLIENT_LINK_TTL_DAYS || PARTNER_LINK_TTL_DAYS,
+  /* Vively-only switch, default OFF: show creator gender on the brand board. Read on every build and read. See README. */
+  showGender: () => /^(1|true|on|yes)$/i.test(String(process.env.BRAND_SHOW_GENDER || "").trim()),
   bookedVisits: (campaignId) => (campaignSelect ? campaignSelect.bookedVisits(campaignId) : Promise.resolve([])),
   onLinkGone: (linkId) => (campaignSelect ? campaignSelect.onLinkGone(linkId) : Promise.resolve()),
   onMove: (from, to, info) => (campaignSelect ? campaignSelect.moveData(from, to, info) : Promise.reject(new Error("not ready"))),
@@ -2899,7 +2902,16 @@ websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff,
   visitFor: (applicationId) => campaignSelect.visitFor(applicationId),
   /* an answered change request, sent to the creator's application by an approver's click */
   syncFor: (applicationId) => campaignSelect.syncFor(applicationId),
-  onVisitSynced: (applicationId, changeId, actor) => campaignSelect.markSynced(applicationId, changeId, actor) });
+  onVisitSynced: (applicationId, changeId, actor) => campaignSelect.markSynced(applicationId, changeId, actor),
+  /* Age decade only: when staff open a creator, store "Under 20" / "20s" ... and the Seoul day on the matching workspace creator.
+     The date of birth is read here and dropped; it is never stored or logged. See server/creator-age.js. */
+  onCreatorRead: async (person) => {
+    const doc = await loadWorkspaceDoc();
+    if (!doc || !doc.db) return;
+    const r = creatorAgeLib.syncCreatorAge(doc.db, person, Date.now(), clientViewsLib.igHandle);
+    if (!r.changed) return;
+    await saveWorkspaceDoc({ db: doc.db, settings: doc.settings || {}, revision: Number(doc.revision || 0) });
+  } });
 
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));

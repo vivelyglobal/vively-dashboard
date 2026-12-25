@@ -470,7 +470,7 @@ test('PAGE (brand door): fed a payload that WRONGLY carries personal details, th
   const m = JSON.parse(JSON.stringify(vm.runInContext('matrix()', run.ctx)));
   const flat = JSON.stringify(m);
   for (const s of planted) assert.ok(!flat.includes(s), 'the brand export held: ' + s);
-  assert.deepEqual(m[0], ['Status', 'Instagram link', 'Instagram followers', 'Visit date', 'Content link', 'Other active SNS', 'Type of content']);
+  assert.deepEqual(m[0], ['Status', 'Instagram link', 'Instagram followers', 'Age range', 'Visit date', 'Content link', 'Other active SNS', 'Type of content']);
   assert.equal(m.length, 1 + 7);
   /* the brand door asked only for its own three read addresses (the page, the selection, the visit information), with no cookies, and never loaded the team script */
   assert.equal(run.fetches.length, 3);
@@ -625,10 +625,13 @@ test('PAGE (team door): Copy and CSV are recorded first; if the record fails not
   assert.equal(await vm.runInContext("allowExport('copy', 7)", okRun.ctx), true);
 });
 
-test('PAGE (brand door): an export is not recorded and not blocked (no personal details in it)', async () => {
+test('PAGE (brand door): an export is recorded on the server first (kind and row count only), through the brand link own selection address', async () => {
   const run = await runPage({ path: '/c/abcdefgh12345678', payload: brandPayload() });
   assert.equal(await vm.runInContext("allowExport('csv', 7)", run.ctx), true);
-  assert.equal(run.fetches.filter((f) => /export-log/.test(f.url)).length, 0);
+  const sent = run.fetches.filter((f) => /export-log/.test(f.url));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].url, /^\/api\/client\/abcdefgh12345678\/selection\/export-log/);
+  assert.deepEqual(JSON.parse(sent[0].init.body), { kind: 'csv', rows: 7 });
 });
 
 /* ================= the files themselves ================= */
@@ -657,7 +660,7 @@ test('FILES: the page script writes only to the brand link\'s own selection addr
   assert.match(s, /fetch\(selUrl\(tail\), \{ method: 'POST', credentials: 'omit'/);
   assert.match(s, /const selUrl = \(tail\) => '\/api\/client\/' \+ encodeURIComponent\(KEY\) \+ '\/selection' \+ tail \+ tabQ\(\);/);
   assert.match(s, /const tabQ = \(\) => \(TAB \? '\?tab=' \+ encodeURIComponent\(TAB\) : ''\);/, 'the campaign tab rides in the address, never in the body');
-  assert.deepEqual([...s.matchAll(/selWrite\('([^']*)'/g)].map((m) => m[1]).sort(), ['/bulk', '/request-change', '/schedule', '/send', '/slot-answer', '/slot-change'], 'only choose (batched, /bulk), send, request-change, schedule, the answer to a team-set time and the answer to a slot change request write');
+  assert.deepEqual([...s.matchAll(/selWrite\('([^']*)'/g)].map((m) => m[1]).sort(), ['/bulk', '/export-log', '/request-change', '/schedule', '/send', '/slot-answer', '/slot-change'], 'only choose (batched, /bulk), the count-only export record (/export-log), send, request-change, schedule, the answer to a team-set time and the answer to a slot change request write');
   /* and no team route is ever called from the shared page code */
   assert.doesNotMatch(s, /campaign-dash\/[^']*'\s*,\s*\{\s*method/);
   /* the only script it can load is the team one, and only on the team door */
