@@ -6,6 +6,7 @@
 <title>VIVELY — Creator Seeding Dashboard</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/plus-jakarta-sans@5/index.css">
 <style>
 /* ============================================================
    VIVELY DASHBOARD — tokens
@@ -378,7 +379,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .cal-cell:nth-child(7n) { border-right: 0; }
 .cal-empty { background: color-mix(in srgb, var(--text-3) 5%, transparent); }
 .cal-date { font-size: 12px; color: var(--text-3); margin-bottom: 5px; display: flex; align-items: center; gap: 6px; }
-.cal-today .cal-date { color: var(--accent, #4a8cf7); font-weight: 600; }
+.cal-today .cal-date { color: var(--blue-hi); font-weight: 600; }
 .cal-count { margin-left: auto; font-size: 10.5px; padding: 1px 6px; border-radius: 9px; background: color-mix(in srgb, var(--text-3) 16%, transparent); color: var(--text-2); }
 .cal-item { display: inline-flex; width: 100%; align-items: center; gap: 5px; padding: 2px 3px; border-radius: 5px; cursor: pointer; font-size: 11.5px; }
 .cal-time { color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -756,7 +757,7 @@ input[type=checkbox] { accent-color: var(--blue); width: 15px; height: 15px; cur
   border: 1px solid var(--line-strong); background: transparent; color: var(--text-2);
 }
 .chip:hover { background: var(--surface-2); color: var(--text); }
-.chip.on { background: var(--blue-soft); border-color: rgba(78,142,247,.45); color: var(--blue-hi); }
+.chip.on { background: var(--blue-soft); border-color: rgba(217,51,42,.45); color: var(--blue-hi); }
 
 /* avatar */
 .av {
@@ -936,7 +937,7 @@ tr.preferred-row td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 }
 
 .note {
-  font-size: 12.5px; color: var(--text-2); background: var(--blue-soft); border: 1px solid rgba(78,142,247,.25);
+  font-size: 12.5px; color: var(--text-2); background: var(--blue-soft); border: 1px solid rgba(217,51,42,.25);
   border-radius: var(--r); padding: 12px 14px; line-height: 1.6;
 }
 .note strong { color: var(--blue-hi); font-weight: 500; }
@@ -1320,6 +1321,159 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .rail-item:active, .icon-btn:active { transform: none; }
 }
 /* ==== VIVELY-SKIN:END ==== */
+
+/* ==== SAAS-THEME:BEGIN ===== restyle to the approved prototype theme (founder go-ahead 2026-12-26) =====
+   Tokens, radii, shadows and motion are the prototype's. Token NAMES are unchanged: --blue now carries the Vively
+   red accent (kept for history, every rule already reads it), --blue-hi is the darker red used for text and links.
+   Delete this block and the skin above returns. CSS only: no markup, ids, classes or script were touched. */
+:root {
+  --font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Pretendard Variable", Pretendard, -apple-system,
+          BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif;
+
+  --bg:            #0c111e;
+  --surface:       #151c2f;
+  --surface-2:     #1b2338;
+  --surface-3:     #232d47;
+  --line:          rgba(255,255,255,0.09);
+  --line-strong:   rgba(150,170,220,0.26);
+
+  --text:          #e9edf7;
+  --text-2:        #b6bfd6;
+  --text-3:        #919bb6;
+
+  --blue:          #ff7a6e;
+  --blue-hi:       #ffa49b;
+  --blue-soft:     rgba(255,122,110,0.13);
+  --blue-soft-2:   rgba(255,122,110,0.24);
+
+  --s1: #338ced;  --s2: #e76624;  --s3: #00a888;  --s4: #d28e05;
+  --s5: #e24d8b;  /* s6 and s7 keep their values */
+
+  --grid:     #243049;
+  --axis:     #34426a;
+  --muted-ink:#919bb6;
+
+  --rail-bg:     #111827;
+  --tip-bg:      #232d47;
+  --toast-bg:    #e9edf7;
+  --toast-fg:    #151c2f;
+  --on-accent:   #151c2f;
+  --scroll-thumb:    #33415f;
+  --scroll-thumb-hi: #475779;
+
+  --r-sm: 8px;
+  --r:    12px;
+  --r-lg: 20px;
+  --r-inner: calc(var(--r-lg) - var(--sp-2));   /* concentric, same rule as the skin block; defined here so removing the skin leaves it set */
+  --hov: rgba(255,255,255,.05);
+  --shadow:   0 16px 36px rgba(0,0,0,.45);
+  --shadow-1: 0 1px 2px rgba(0,0,0,.3), 0 10px 28px rgba(0,0,0,.28);
+  --shadow-2: 0 2px 4px rgba(0,0,0,.35), 0 16px 36px rgba(0,0,0,.38);
+  --ease: 150ms cubic-bezier(.22,1,.36,1);
+  --ink: #e9edf7;  --ink-on: #151c2f;
+}
+:root[data-theme="light"] {
+  --bg:            #f2f5fb;
+  --surface:       #ffffff;
+  --surface-2:     #f5f7fc;
+  --surface-3:     #e8edf8;
+  --line:          rgba(20,33,61,0.10);
+  --line-strong:   rgba(20,33,61,0.20);
+
+  --text:          #14213d;
+  --text-2:        #475270;
+  --text-3:        #5f6a88;
+
+  --blue:          #d9332a;
+  --blue-hi:       #b72a22;   /* red as text and links: about 5.7:1 on the canvas, 6.5:1 on white (computed by hand, re-check) */
+  --blue-soft:     rgba(217,51,42,0.09);
+  --blue-soft-2:   rgba(217,51,42,0.16);
+
+  --s1: #257de0;  --s2: #f47230;  --s3: #00b894;  --s4: #f2a600;
+  --s5: #ee7fac;
+
+  --grid:     #e4e8f2;
+  --axis:     #d0d7e8;
+  --muted-ink:#5f6a88;
+
+  --rail-bg:     #ffffff;
+  --tip-bg:      #ffffff;
+  --toast-bg:    #14213d;
+  --toast-fg:    #ffffff;
+  --on-accent:   #ffffff;
+  --scroll-thumb:    #c3cbe0;
+  --scroll-thumb-hi: #a9b3cd;
+
+  --shadow:   0 16px 36px rgba(20,33,61,.12);
+  --hov: rgba(20,33,61,.045);
+  --shadow-1: 0 1px 2px rgba(20,33,61,.04), 0 10px 28px rgba(20,33,61,.06);
+  --shadow-2: 0 2px 4px rgba(20,33,61,.05), 0 16px 36px rgba(20,33,61,.10);
+  --ink: #14213d;  --ink-on: #ffffff;
+}
+
+html, body { overflow-x: clip; }
+body { letter-spacing: -.003em; }
+.page-title, .topbar h1 { font-weight: 700; letter-spacing: -.02em; }
+.stat .value, .hm-big, .hm-sat .v, .dk-b .big, .td-bar .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* chrome: white bars and rail on the tinted canvas */
+.topbar, .tabbar, .contextbar, .mbar { background: var(--surface); }
+.rail-item { border-radius: 12px; font-weight: 600; }
+.rail-item:hover { background: var(--surface-3); }
+.rail-item.active { background: var(--blue-soft); color: var(--blue-hi); box-shadow: inset 3px 0 0 var(--blue); }
+.subnav { border-radius: 999px; background: var(--surface-3); }
+.subnav a { border-radius: 999px; font-weight: 600; }
+.subnav a.active { background: var(--ink); color: var(--ink-on); box-shadow: none; }
+.tab { font-weight: 600; }
+.mbar { box-shadow: 0 -8px 24px rgba(20,33,61,.07); }
+
+/* buttons: primary navy ink, secondary hairline, ghost quiet, pill toggles with a dark selected state */
+.btn { border-radius: var(--r); font-weight: 600; }
+.btn.sm { border-radius: 10px; }
+.btn.xs { border-radius: 8px; }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--ink-on); box-shadow: 0 6px 16px rgba(20,33,61,.16); }
+.btn.primary:hover { filter: none; opacity: .9; background: var(--ink); border-color: var(--ink); }
+:root[data-theme="light"] .btn.primary:hover { filter: none; opacity: .9; background: var(--ink); border-color: var(--ink); }
+.btn:disabled { box-shadow: none; }
+.btn.ghost { color: var(--blue-hi); }
+.seg button.active, .so-seg button[aria-pressed="true"],
+:root[data-theme="light"] .seg button.active, :root[data-theme="light"] .so-seg button[aria-pressed="true"] {
+  background: var(--ink); color: var(--ink-on); box-shadow: none; }
+.chip.on, .pl-chip.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-hi); }
+.tab.active { border-bottom-color: var(--blue); color: var(--blue-hi); }
+
+/* surfaces: white lifted cards (light) or raised navy (dark); no card in a card; tables stay open */
+.card { border-radius: var(--r-lg); }
+:root[data-theme="light"] .card { border-color: transparent; box-shadow: var(--shadow-1); }
+.card .card, :root[data-theme="light"] .card .card { border-radius: var(--r-inner); box-shadow: none; }
+:root[data-theme="light"] .card .card { border-color: var(--line); }
+.acct-menu, .auth-modal { border-radius: var(--r-lg); box-shadow: var(--shadow-2); }
+.acct-menu:not([hidden]) { animation: vsRise 180ms cubic-bezier(.22,1,.36,1); }
+.save-badge { background: var(--surface-3); }
+table.tbl th { font-weight: 600; color: var(--text-3); }
+table.tbl tbody tr:hover { background: var(--hov, var(--surface-2)); }
+
+/* status and info pills: red is the accent and error, so "blue" pills use the info colour instead */
+.pill.blue { color: #8ec5ea; border-color: rgba(142,197,234,.35); background: rgba(142,197,234,.13); }
+:root[data-theme="light"] .pill.blue { color: #14577f; border-color: rgba(20,87,127,.35); background: rgba(20,87,127,.10); }
+.pill { font-weight: 600; }
+
+/* motion: named transitions only, rise for menus, off for reduced motion */
+@keyframes vsRise { from { opacity: 0; transform: translateY(8px); } }
+@media (hover: hover) { .card-link:hover, .card[role="button"]:hover, .card[role="link"]:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); } }
+.card-link, .card[role="button"], .card[role="link"] { transition: transform 200ms cubic-bezier(.22,1,.36,1), box-shadow 200ms cubic-bezier(.22,1,.36,1); }
+@media (prefers-reduced-motion: reduce) { .acct-menu:not([hidden]) { animation: none; } .card-link, .card[role="button"], .card[role="link"] { transition: none; } }
+
+/* phone: tables scroll inside themselves, controls reach 44px, stat figures cannot wrap */
+.tbl-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.content, .main, .card, .grid > * { min-width: 0; }
+@media (max-width: 760px) {
+  .card.stat .value { white-space: nowrap; font-size: clamp(18px, 5.6vw, 24px); }
+  .stat .delta, .stat .foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .mbar a { min-height: 44px; }
+  .mbar a.active { box-shadow: inset 0 3px 0 var(--blue); }
+}
+/* ==== SAAS-THEME:END ==== */
 @media print {
   .rail, .panel, .topbar, .tabbar, .no-print { display: none !important; }
   body { background: #fff; color: #111; }
@@ -17324,7 +17478,7 @@ const RB_CSS = `
   .rb-staff{margin:0 0 var(--sp-3,12px);padding:var(--sp-3,12px);border:1px solid var(--warn-line);border-radius:var(--r);background:var(--warn-bg);color:var(--text);font:400 var(--fs-body,14px)/1.45 var(--font)}
   .rb-prev{overflow-x:auto;min-width:0}
   .rb-empty{margin:0;padding:var(--sp-5,24px);border:1px dashed var(--line-strong);border-radius:var(--r);color:var(--text-2);font:400 var(--fs-body,14px)/1.45 var(--font)}
-  .rp-sheet{--pp-bg:#ffffff;--pp-ink:#111111;--pp-ink2:#555555;--pp-ink3:#666666;--pp-line:#d3d5db;--pp-blue:#0b63f6;
+  .rp-sheet{--pp-bg:#ffffff;--pp-ink:#111111;--pp-ink2:#555555;--pp-ink3:#666666;--pp-line:#d3d5db;--pp-blue:#b72a22;
     box-sizing:border-box;max-width:210mm;margin:0 auto;padding:var(--sp-5,24px);background:var(--pp-bg);color:var(--pp-ink);
     border:1px solid var(--line-strong);border-radius:var(--r-lg,16px);font:400 var(--fs-body,14px)/1.45 var(--font);
     -webkit-print-color-adjust:exact;print-color-adjust:exact}

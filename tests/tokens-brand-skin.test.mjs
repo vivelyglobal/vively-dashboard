@@ -91,8 +91,8 @@ const TEXT_PAIRS = [
   ['link (--blue-hi) on surface-2',         T('blue-hi'), [T('surface-2')]],
   ['link (--blue-hi) on blue-soft over card (.chip.on, .tab.active)', T('blue-hi'), [T('surface'), T('blue-soft')]],
   ['link (--blue-hi) on blue-soft over page (.chip.on, .rail-item.active)', T('blue-hi'), [T('bg'), T('blue-soft')]],
-  ['--blue as text on card (.cal-today)',   T('blue'),    [T('surface')]],
-  ['--blue as text on page',                T('blue'),    [T('bg')]],
+  ['--blue-hi as text on card (.cal-today, red text uses the darker red)', T('blue-hi'), [T('surface')]],
+  ['--blue-hi as text on page (.cal-today)', T('blue-hi'), [T('bg')]],
   ['primary button label (--on-accent) on --blue', T('on-accent'), [T('blue')]],
   ['Desk "to look at" (.dk-day .w), .big.warn: --warn-ink on card', T('warn-ink'), [T('surface')]],
   ['Desk .dk-day.on .w: --warn-ink on blue-soft over page (the chip replaces the card fill)', T('warn-ink'), [T('bg'), T('blue-soft')]],
@@ -145,29 +145,29 @@ test('contrast: focus ring clears 3:1 against what it sits on', () => {
 });
 
 test('the spec values are the ones in the sheet (blue, helper grey, status text)', () => {
-  assert.equal(TH.light['--blue'], '#0b63f6');
-  assert.equal(TH.dark['--blue'], '#4d8dff');
-  assert.equal(TH.light['--text-3'], '#666666');
+  assert.equal(TH.light['--blue'], '#d9332a');
+  assert.equal(TH.dark['--blue'], '#ff7a6e');
+  assert.equal(TH.light['--text-3'], '#5f6a88');
   assert.equal(TH.light['--danger'], '#b42318');
   assert.equal(TH.light['--success'], '#0b6b1f');
   assert.equal(TH.light['--warn-ink'], '#8a5a00');
   assert.equal(TH.dark['--danger'], '#f08a8a');
   assert.equal(TH.dark['--success'], '#6fce6f');
   assert.equal(TH.dark['--warn-ink'], '#f5c451');
-  assert.equal(TH.dark['--text-3'], '#8f949a', 'dark helper text is unchanged');
-  assert.equal(TH.dark['--bg'], '#101012', 'dark surfaces are unchanged');
+  assert.equal(TH.dark['--text-3'], '#919bb6', 'dark helper text (new theme)');
+  assert.equal(TH.dark['--bg'], '#0c111e', 'dark canvas (new theme)');
 });
 
 test('radius, spacing, shadow and type tokens exist with the spec values', () => {
   const d = TH.dark;
-  assert.equal(d['--r-sm'], '6px'); assert.equal(d['--r'], '10px'); assert.equal(d['--r-lg'], '16px');
+  assert.equal(d['--r-sm'], '8px'); assert.equal(d['--r'], '12px'); assert.equal(d['--r-lg'], '20px');
   assert.equal(d['--r-pill'], '999px');
   [['--sp-1', 4], ['--sp-2', 8], ['--sp-3', 12], ['--sp-4', 16], ['--sp-5', 24], ['--sp-6', 32], ['--sp-7', 48]]
     .forEach(([k, v]) => assert.equal(d[k], v + 'px', k));
   ['--shadow-1', '--shadow-2', '--r-inner', '--fs-eyebrow', '--fs-caption', '--fs-body', '--fs-card-title', '--fs-kpi',
     '--fs-title', '--fs-title-phone', '--ease', '--hit'].forEach((k) => assert.ok(k in d, k + ' missing'));
-  assert.equal(TH.light['--shadow-1'], '0 1px 2px rgba(17,17,17,.05)');
-  assert.equal(TH.light['--shadow-2'], '0 8px 24px rgba(17,17,17,.08)');
+  assert.equal(TH.light['--shadow-1'], '0 1px 2px rgba(20,33,61,.04), 0 10px 28px rgba(20,33,61,.06)');
+  assert.equal(TH.light['--shadow-2'], '0 2px 4px rgba(20,33,61,.05), 0 16px 36px rgba(20,33,61,.10)');
   /* every pre-existing token name is still defined */
   ['--bg', '--surface', '--surface-2', '--surface-3', '--line', '--line-strong', '--text', '--text-2', '--text-3',
     '--blue', '--blue-hi', '--blue-soft', '--blue-soft-2', '--s1', '--good', '--warning', '--serious', '--critical',
@@ -261,9 +261,9 @@ test('removing the skin block leaves nothing undefined, and brings back the old 
   const bare = new Set([...css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map((m) => m[1]));
   assert.deepEqual([...bare].filter((n) => !defined.has(n)).sort(), []);
   const old = themes(without.slice(without.indexOf('<style>') + 7));
-  assert.equal(old.dark['--blue'], '#9b8cff');
-  assert.equal(old.light['--blue'], '#5b45e0');
-  assert.equal(old.dark['--r-lg'], '14px');
+  assert.equal(old.dark['--blue'], '#ff7a6e');
+  assert.equal(old.light['--blue'], '#d9332a');
+  assert.equal(old.dark['--r-lg'], '20px');
 });
 
 test('microcopy: the plain-words strings are in the code and the old ones are gone', () => {
