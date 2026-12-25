@@ -56,11 +56,27 @@ const DAY = 86400000;
 
 /* ---- what a brand may receive ------------------------------------- */
 /* A creator is identified to a brand by an Instagram handle ONLY (founder
-   decision, 2026-12-09). Never a name, email, phone, Kakao, gender,
-   nationality or residence. Nationality is used server-side to count regions
+   decision, 2026-12-09), plus a rough age range (2026-12-26). Never a name, email, phone, Kakao,
+   nationality or residence; gender only behind the BRAND_SHOW_GENDER switch (below). Nationality is used server-side to count regions
    and is not a field of any row. */
 const CLIENT_ROW_FIELDS = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl",
-  "followers", "postedDate", "otherSns", "contentTypes", "metrics"];
+  "followers", "postedDate", "otherSns", "contentTypes", "metrics", "ageRange"];
+/* Founder decision 2026-12-26: a brand sees a ROUGH AGE (a decade such as "20s", worked out at
+   sync time; the birth date and exact age are never stored or sent) and, only while the
+   Vively-only switch BRAND_SHOW_GENDER is on, gender. Default OFF: the sign-up form tells creators
+   gender is "Not shown to brands", so the switch stays off until that wording is changed. Email is
+   never a brand field. The switch is read on every build AND every read, so turning it off removes
+   gender from stored copies at once. */
+const CLIENT_GENDER_FIELD = "gender";
+/* The switch is handed in (deps.showGender, wired in server.js from BRAND_SHOW_GENDER): this file reads no setting itself. */
+const rowFields = (genderOn) => (genderOn === true ? CLIENT_ROW_FIELDS.concat(CLIENT_GENDER_FIELD) : CLIENT_ROW_FIELDS.slice());
+const genderOnFor = (h) => !!(h && typeof h.showGender === "function" && h.showGender() === true);
+
+/* The age label comes from server/creator-age.js: a decade stored on the creator at sync time ("Under 20", "20s" ...).
+   No date of birth or exact age is stored or read here. */
+const creatorAge = require("./creator-age.js");
+const ageRangeOf = creatorAge.bucketOf;   /* pure helper, kept exported for tests */
+const brandAge = (v) => (creatorAge.validLabel(v) ? v : "");   /* anything else is dropped */
 const CLIENT_CAMPAIGN_FIELDS = ["name", "start", "end", "status", "headcount", "type"];
 const CLIENT_COUNT_FIELDS = ["confirmed", "waiting", "posted", "total"];
 const CLIENT_REGION_FIELDS = ["key", "count"];
@@ -334,7 +350,12 @@ function buildClientView(db, campaignId, h) {
   const got = collectItems(db, campaignId, h);
   if (!got) return null;
   const { cp, items } = got;
-  const rows = items.map((it) => pick(it.row, CLIENT_ROW_FIELDS));
+  const nowMs = typeof h.now === "function" ? h.now() : Date.now();
+  const fieldsNow = rowFields(genderOnFor(h));
+  const rows = items.map((it) => pick(Object.assign({}, it.row, {
+    ageRange: creatorAge.storedAgeLabel(it.cr, nowMs),
+    gender: clean(it.cr.gender, 30)
+  }), fieldsNow));
   const counts = { confirmed: 0, waiting: 0, posted: 0, total: rows.length };
   rows.forEach((r) => { counts[r.bucket]++; });
   return {
@@ -365,7 +386,8 @@ function createClientViews(deps) {
   const now = deps.now || (() => Date.now());
   const log = deps.log || console;
   const ttlDays = Math.min(365, Math.max(1, Math.floor(Number(deps.ttlDays)) || 90));
-  const h = deps.helpers;
+  /* the age range uses this clock; showGender is the Vively-only switch (default off) */
+  const h = Object.assign({}, deps.helpers, { now, showGender: () => (typeof deps.showGender === "function" ? deps.showGender() === true : false) });
   const writeTimeoutMs = deps.writeTimeoutMs || 4000;
 
   const state = {
@@ -578,10 +600,42 @@ function createClientViews(deps) {
         if (deps.bookedVisits) { try { booked = await deps.bookedVisits(m.campaignId); } catch (e) { log.error("booked visits not read:", e && e.message); } }
         /* a view stored before regions existed has none: an empty list, not an error */
         return res.json({ ok: true, updatedAt: view.builtAt || null,
-          campaign: p.campaign, counts: p.counts, rows: p.rows, regions: Array.isArray(p.regions) ? p.regions : [],
+          campaign: p.campaign, counts: p.counts,
+          /* cut to the CURRENT allow-list on every read: a stored copy built while gender was on loses it the moment the switch is off */
+          rows: (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; }),
+          regions: Array.isArray(p.regions) ? p.regions : [],
+          ...(genderOnFor(h) ? { showGender: true } : {}),
           ...(booked.length ? { booked } : {}), tab: m.tab, tabs: tabsFor(p.campaign && p.campaign.name) });
       } catch (err) {
         log.error("GET /api/client failed:", err && err.message);
+        return res.status(502).json({ error: "Could not reach the database." });
+      }
+    });
+
+    /* One audit row per Copy table / Download CSV on the brand door: kind, row count and time only, never a
+       creator value. The page calls this BEFORE it builds the file and stops if it fails, as the team door does. */
+    const exportLimit = deps.rateLimiter({ windowMs: 60000, max: 10 });
+    app.post("/api/client/:token/selection/export-log", async (req, res) => {
+      if (limited(req, res)) return;
+      if (!exportLimit("cx|" + sha256Hex(String(req.params.token || "")).slice(0, 24) + "|" + deps.clientIp(req))) {
+        res.set("Retry-After", "60");
+        return res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
+      }
+      if (!deps.MONGODB_URI) return res.status(503).json({ error: "Not configured." });
+      try {
+        const c = await cols();
+        const link = c && await resolveLink(c, req.params.token);
+        if (!link) return res.status(404).json(NOT_FOUND);
+        const m = pickMember(link, req.query.tab);
+        if (!m || !m.open) return res.status(404).json(NOT_FOUND);
+        const b = req.body && typeof req.body === "object" ? req.body : {};
+        const kind = b.kind === "csv" ? "csv" : b.kind === "copy" ? "copy" : "";
+        const rows = Number.isInteger(b.rows) && b.rows >= 0 && b.rows <= 100000 ? b.rows : -1;
+        if (!kind || rows < 0) return res.status(400).json({ error: "Say how the table left and how many rows." });
+        const ok = await record(c, req, { action: "brand_export", linkId: link._id, campaignId: m.campaignId, kind, rows });
+        return ok ? res.json({ ok: true }) : res.status(502).json({ error: "Could not record the export." });
+      } catch (err) {
+        log.error("POST /api/client export-log failed:", err && err.message);
         return res.status(502).json({ error: "Could not reach the database." });
       }
     });
@@ -977,6 +1031,7 @@ module.exports = {
   createClientViews, buildClientView, linkStatus, sha256Hex,
   brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
   membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
+  ageRangeOf, rowFields, CLIENT_GENDER_FIELD,
   CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_REGION_FIELDS, CLIENT_TOP_FIELDS,
   BUCKET_BY_STATUS_EN, CAMPAIGN_BUCKET, TOKEN_RE
 };

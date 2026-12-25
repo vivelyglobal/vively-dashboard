@@ -536,7 +536,7 @@ function mountWebsiteApi(app, deps) {
   /* R2: the one write route (POST /api/website/edit), in its own file. It is
      mounted here so it sits behind the same two guards and BEFORE the
      catch-all at the bottom. */
-  const edit = require("./website-edit.js").mount(app, { env, fetchImpl, now, guard, readCfg: cfg, invalidate: () => cache.clear(), onDecision: deps.onDecision, visitFor: deps.visitFor, syncFor: deps.syncFor, onVisitSynced: deps.onVisitSynced });
+  const edit = require("./website-edit.js").mount(app, { env, fetchImpl, now, guard, readCfg: cfg, invalidate: () => cache.clear(), onDecision: deps.onDecision, visitFor: deps.visitFor, syncFor: deps.syncFor, onVisitSynced: deps.onVisitSynced, onCreatorRead: deps.onCreatorRead });
 
   /* brand application forms (one Google Sheet, read only), in its own file */
   require("./brand-forms.js").mount(app, Object.assign({ env, fetchImpl, now, guard, sameOrigin: edit.sameOrigin, sample: cfg.mode === "mock" }, deps.brandForms || {}));
