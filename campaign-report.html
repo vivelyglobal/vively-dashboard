@@ -2,6 +2,9 @@
 <link rel="stylesheet" href="/campaign-ui.css"><style>
 :root{--font:"Plus Jakarta Sans Variable","Plus Jakarta Sans","Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Segoe UI",sans-serif;--bg:#f2f5fb;--surface:#fff;--surface-2:#f5f7fc;--surface-3:#e8edf8;--line:#e4e8f2;--line-strong:#d0d7e8;--text:#14213d;--text-2:#475270;--text-3:#5f6a88;--blue:#d9332a;--blue-hi:#b72a22;--blue-soft:rgba(217,51,42,.09);--blue-soft-2:rgba(217,51,42,.16);--ink:#14213d;--ink-on:#fff;--s1:#257de0;--on-accent:#fff;--r-lg:20px;--shadow-2:0 2px 4px rgba(20,33,61,.05),0 16px 36px rgba(20,33,61,.10)}
 body{color:var(--text);background:var(--bg);font:14px/1.5 var(--font);margin:4vw auto;padding:0 4vw;overflow-x:clip}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:14px;border-bottom:1px solid var(--line)}a{color:var(--blue-hi)}*{box-sizing:border-box}main{min-width:0}
+/* round 2: quiet header cells, tabular figures, soft row hover (markup comes from campaign-report.js; this page adds only its own rules) */
+h1,h2,h3{text-wrap:balance;letter-spacing:-.01em}table{font-variant-numeric:tabular-nums}th{font-size:12px;font-weight:500;color:var(--text-3)}td,th{padding:12px 14px;border-bottom-color:var(--line)}tbody tr:hover>*{background:var(--surface-2)}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 </style></head><body><main>보고서를 불러오는 중입니다.</main><script src="/campaign-report.js"></script><script>
 const target=document.querySelector('main');
 async function loadReport(){

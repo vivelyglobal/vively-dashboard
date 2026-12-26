@@ -1473,6 +1473,154 @@ table.tbl tbody tr:hover { background: var(--hov, var(--surface-2)); }
   .mbar a { min-height: 44px; }
   .mbar a.active { box-shadow: inset 0 3px 0 var(--blue); }
 }
+
+/* ==== SAAS-PARITY-R2 (round 2, 2026-12-26): the prototype's finish, lighter. CSS follows the markup changes
+   in statCard/hmSat/chart helpers. Rules prefixed "body" outrank the Home styles injected later by ensureHomeStyles. ==== */
+/* logo: the real wordmark, as the prototype shows it */
+.brand { height: 64px; display: grid; place-items: center; width: 100%; flex-shrink: 0; color: var(--text); text-decoration: none; }
+.brand .logo { width: 56px; height: auto; aspect-ratio: 248.8 / 64.61; fill: currentColor; display: block; }
+.brand:focus-visible { outline: 2px solid var(--blue); outline-offset: -6px; border-radius: 12px; }
+
+/* quieter chrome: hairline top bar, no heavy fills, soft single shadow */
+.topbar { box-shadow: none; border-bottom: 1px solid var(--line); }
+.icon-btn { border-radius: 12px; min-width: 40px; min-height: 40px; }
+.rail { border-right-color: var(--line); }
+.rail-item { gap: 4px; }
+.rail-item .ico svg { stroke-width: 1.5; }
+:root[data-theme="light"] .card { box-shadow: 0 1px 2px rgba(20,33,61,.03), 0 8px 24px rgba(20,33,61,.045); }
+:root[data-theme="light"] .card .card, .card .card { box-shadow: none; background: var(--surface-2); }
+:root[data-theme="dark"] .card { border-color: var(--line); }
+.page-title, .topbar h1 { text-wrap: balance; }
+.card h3, .card h4, .page-sub, .sub { text-wrap: pretty; }
+
+/* icon chips and stat cards: tinted chip + label, big figure, delta as a pill */
+.ci { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--blue-soft); color: var(--blue-hi); flex: none; }
+.ci svg { width: 18px; height: 18px; }
+.card.stat, .hm-sat { transition-property: transform, box-shadow; transition-duration: 200ms; transition-timing-function: cubic-bezier(.22,1,.36,1); }
+.card.stat { padding: 20px; border-radius: 20px; }
+.stat .label, .hm-sat .l { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13px; color: var(--text-2); }
+.stat .value { font-size: 32px; font-weight: 700; letter-spacing: -.02em; margin: 14px 0 10px; line-height: 1.15; }
+.stat .delta { padding: 3px 10px; border-radius: 999px; font-weight: 600; background: var(--surface-3); width: fit-content; }
+.delta.up { background: color-mix(in srgb, var(--good) 14%, transparent); }
+.delta.down { background: color-mix(in srgb, var(--critical) 12%, transparent); }
+.stat .foot { margin-top: 6px; }
+@media (hover: hover) { .card.stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); } }
+
+/* Home band: one soft panel, no inner rules */
+body .hm-band { border: 0; border-radius: 20px; box-shadow: var(--shadow-1); padding: 28px; }
+body .hm-big { font-size: clamp(48px, 6vw, 68px); font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+body .hm-sats { border-left: 0; padding-left: 0; }
+body .hm-sat { padding: 4px 0; }
+body .hm-sat .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin-top: 12px; }
+body .hm-rail { border-top: 0; padding-top: 8px; }
+/* pipeline: thin rounded track; the live stage is the accent gradient, earlier stages are hatched; counts sit above their bar */
+body .hm-track { height: 12px; gap: 6px; margin-top: 26px; }
+body .hm-seg { height: 12px; min-width: 28px; border-radius: 6px; position: relative; align-self: flex-start; background: var(--surface-3); box-shadow: none; transition-property: transform, opacity; transition-duration: 160ms; transition-timing-function: cubic-bezier(.22,1,.36,1); }
+body .hm-seg.mid { background-color: var(--surface-3); background-image: repeating-linear-gradient(135deg, var(--line-strong) 0 2px, transparent 2px 6px); }
+body .hm-seg.on { background: linear-gradient(90deg, var(--s2), var(--blue)); }
+body .hm-seg.zero { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+body .hm-seg .c { position: absolute; left: 2px; bottom: 18px; font: 700 14px/1 var(--font); color: var(--text); font-variant-numeric: tabular-nums; }
+body .hm-seg.on .c, body .hm-seg.zero .c { color: var(--text); }
+body .hm-seg:hover { transform: translateY(-1px); }
+body .hm-seg:active { transform: scale(.98); }
+body .hm-seg:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+body .hm-labs { gap: 6px; margin-top: 12px; }
+body .hm-sec .ln { opacity: .6; }
+body .hm-reg-row { border-radius: 12px; }
+body .hm-reg-row + .hm-reg-row { box-shadow: none; }
+body .hm-reg-row:hover { background: var(--hov, var(--surface-2)); }
+body .hm-prog .t { height: 8px; border-radius: 4px; }
+body .hm-prog .f { border-radius: 4px; background: linear-gradient(90deg, var(--s2), var(--blue)); }
+body .hm-prog .f.nil { background: var(--danger); }
+body .hm-att .row { border-radius: 12px; }
+body .hm-att .row + .row { box-shadow: none; }
+body .hm-att .row.crit .dot, body .hm-att .row.warn .dot { box-shadow: none; }
+
+/* panel headers: icon chip, title, quiet right-hand link; no rule line */
+body .hm2-ch, body .hm-sec { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+body .hm2-ch .ci, body .hm-sec .ci { width: 32px; height: 32px; }
+body .hm2-ch h3, body .hm-sec h4 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+body .hm2-ch .hm2-r { margin-left: auto; font-size: 13px; font-weight: 600; }
+body .hm-sec .ln { opacity: 0; flex: 1; }
+.ph { display: flex; align-items: center; gap: 12px; }
+.ph .ci { width: 32px; height: 32px; }
+.card-head { margin-bottom: 14px; }
+.card-head h3, .card > h3 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+.card-sub { color: var(--text-3); margin-top: -6px; }
+body .hm-sec .m { color: var(--blue-hi); font-weight: 600; font-size: 13px; }
+body .hm-sec .m:not(a) { color: var(--text-3); font-weight: 400; }
+body .hm2-card { border: 0; border-radius: 20px; box-shadow: var(--shadow-1); padding: 22px; }
+body .sx-details summary, details > summary:has(+ .tbl-wrap) { color: var(--blue-hi); font-weight: 600; font-size: 13px; }
+body .hm2-note { color: var(--text-3); }
+/* Social tiles and panels (hand-built): same card language as Home */
+body .sx-stat, .sx-card { border: 0 !important; border-radius: 20px !important; box-shadow: var(--shadow-1); }
+body .sx-stat { padding: 20px; }
+body .sx-stat h4, .sx-stat .so-lab { display: flex; align-items: center; gap: 10px; font: 600 13px/1.3 var(--font); color: var(--text-2); }
+body .sx-stat .ci { width: 32px; height: 32px; }
+body .sx-big, .sx-stat .so-big { font: 700 32px/1.15 var(--font); margin: 14px 0 8px; }
+body .sx-stat .pf-asof { margin-top: 8px; }
+body .sx-card { padding: 22px; }
+body .sx-card h4 { font: 650 16px/1.3 var(--font); letter-spacing: -.01em; }
+body .sx-card > .ph, .sx-card .so-chart-h > .ph { margin-bottom: 4px; }
+body .sx-subt { color: var(--text-3); }
+body .pf-asof { border: 0 !important; background: var(--surface-3) !important; }
+
+/* chart language: faint dashed grid, smooth curves, soft fills, end dots, thin rounded bars */
+.viz .gridline { stroke-dasharray: 2 5; }
+.viz .gridline:first-of-type { stroke-dasharray: none; }
+.viz .axisline { stroke: var(--grid); }
+.viz .serieline { stroke-width: 2.5; }
+.viz .vz-end { stroke: var(--surface); stroke-width: 2; }
+.viz text.dlabel { fill: var(--text); font-weight: 600; }
+.vz-track { background: var(--surface-3); border-radius: 5px; overflow: hidden; position: relative; }
+.vz-bar { height: 100%; border-radius: 5px; min-width: 4px; }
+.fn-track { height: 8px; border-radius: 5px; background: var(--surface-3); }
+.fn-fill { border-radius: 5px; }
+.fn-row { gap: 16px; }
+.fn-row .fl { font-weight: 600; }
+.spark .vz-end { stroke: var(--surface); stroke-width: 1.5; }
+#hmFlow .vz-end { stroke: var(--surface); }
+
+/* tables: open rows, avatar chips, quiet header, row hover */
+.av { border-radius: 12px; font-weight: 700; }
+table.tbl td, table.tbl th { border-bottom-color: var(--line); }
+table.tbl tbody tr { transition-property: background-color; transition-duration: 120ms; }
+.pill { border-color: transparent; background: var(--surface-3); }
+
+/* buttons, dialogs, toasts */
+.btn, .icon-btn, .chip, .pl-chip, .seg button, .subnav a, .rail-item { transition-property: transform, background-color, border-color, color, box-shadow, opacity; transition-duration: 150ms; transition-timing-function: cubic-bezier(.22,1,.36,1); }
+.btn:active, .icon-btn:active, .chip:active { transform: scale(.98); }
+.btn:not(.primary) { border-color: var(--line); background: transparent; }
+.btn:not(.primary):hover { background: var(--hov, var(--surface-2)); }
+.btn:focus-visible, .icon-btn:focus-visible, .rail-item:focus-visible, .subnav a:focus-visible, .seg button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.drawer { border-radius: 20px 0 0 20px; box-shadow: var(--shadow-2); }
+.toast { border-radius: 14px; box-shadow: var(--shadow-2); }
+.save-badge { border-radius: 999px; }
+
+/* motion: one easing, rise once per page arrival, charts draw in once per page; all off for reduced motion */
+.vz-rise { animation: vzRise 380ms cubic-bezier(.22,1,.36,1) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes vzRise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes vzFade { from { opacity: 0; } }
+@keyframes vzDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes vzGrowX { from { transform: scaleX(0); } }
+.vz-anim .vz-draw { stroke-dasharray: 1; animation: vzDraw 1000ms cubic-bezier(.22,1,.36,1) backwards; animation-delay: calc(var(--k, 0) * 80ms); }
+.vz-anim .vz-fill { animation: vzFade 600ms ease-out 400ms backwards; }
+.vz-anim .vz-end { animation: vzFade 300ms ease-out 800ms backwards; }
+.vz-anim .vz-seg { animation: vzFade 500ms ease-out backwards; animation-delay: calc(var(--k, 0) * 90ms); }
+.vz-anim .vz-bar, .vz-anim .fn-fill { transform-origin: left; animation: vzGrowX 700ms cubic-bezier(.22,1,.36,1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .vz-rise, .vz-anim .vz-draw, .vz-anim .vz-fill, .vz-anim .vz-end, .vz-anim .vz-seg, .vz-anim .vz-bar, .vz-anim .fn-fill { animation: none; }
+  .btn:active, .icon-btn:active, .chip:active, body .hm-seg:active { transform: none; }
+  .card.stat:hover, body .hm-seg:hover { transform: none; }
+}
+@media (max-width: 760px) {
+  .card.stat { padding: 16px; }
+  .stat .value { font-size: clamp(20px, 6vw, 26px); margin: 10px 0 8px; }
+  .stat .label { font-size: 12px; gap: 8px; }
+  .ci { width: 30px; height: 30px; }
+  body .hm-band { padding: 20px 16px; }
+}
+/* ==== SAAS-PARITY-R2:END ==== */
 /* ==== SAAS-THEME:END ==== */
 @media print {
   .rail, .panel, .topbar, .tabbar, .no-print { display: none !important; }
@@ -1492,7 +1640,9 @@ table.tbl tbody tr:hover { background: var(--hov, var(--surface-2)); }
 
   <!-- layer 1 — section rail -->
   <aside class="rail">
-    <div class="brand"><div class="mark">V</div></div>
+    <!-- Real Vively logo, same paths as the approved prototype (saas-prototype/ref/vively-logo-defs.html), unchanged -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="vively-logo"><path d="M101.364 112.296C98.491 108.621 97.054 103.571 97.054 97.148C97.054 95.799 97.462 94.716 98.277 93.901C99.093 93.085 100.175 92.678 101.524 92.678C102.820 92.678 103.840 93.062 104.585 93.830C105.319 94.587 105.686 95.590 105.686 96.840L105.686 102.079C105.686 104.937 106.435 107.205 107.932 108.882C109.477 110.612 111.553 111.477 114.160 111.477C116.767 111.477 118.843 110.612 120.388 108.882C121.885 107.205 122.634 104.937 122.634 102.079L122.634 96.840C122.634 95.590 123.001 94.587 123.735 93.830C124.480 93.062 125.500 92.678 126.796 92.678C128.145 92.678 129.227 93.085 130.043 93.901C130.858 94.716 131.266 95.799 131.266 97.148C131.266 103.571 129.829 108.621 126.956 112.296C124.008 116.067 119.743 117.952 114.160 117.952C108.577 117.952 104.312 116.067 101.364 112.296M94.138 89.762C92.180 91.720 91.201 94.182 91.201 97.148C91.201 104.916 93.052 111.167 96.753 115.901C100.873 121.170 106.675 123.805 114.160 123.805C121.645 123.805 127.447 121.170 131.567 115.901C135.268 111.167 137.119 104.916 137.119 97.148C137.119 94.182 136.140 91.720 134.182 89.762C132.223 87.804 129.761 86.825 126.796 86.825C123.849 86.825 121.428 87.802 119.533 89.756C117.698 91.648 116.781 94.009 116.781 96.840L116.781 102.079C116.781 103.449 116.528 104.417 116.022 104.984C115.641 105.411 115.020 105.625 114.160 105.625C113.300 105.625 112.679 105.411 112.298 104.984C111.792 104.417 111.539 103.449 111.539 102.079L111.539 96.840C111.539 94.009 110.622 91.648 108.787 89.756C106.892 87.802 104.471 86.825 101.524 86.825C98.559 86.825 96.097 87.804 94.138 89.762"/><path d="M312.849 135.281C311.969 135.281 311.252 135.059 310.702 134.614C310.163 134.180 309.844 133.598 309.743 132.867C309.656 132.148 309.788 131.385 310.140 130.581L314.764 120.657L314.764 123.626L302.197 95.616C301.834 94.769 301.714 93.986 301.834 93.266C301.954 92.535 302.319 91.953 302.923 91.519C303.529 91.075 304.366 90.852 305.433 90.852C306.337 90.852 307.058 91.053 307.598 91.456C308.147 91.858 308.637 92.599 309.067 93.679L318.959 117.195L317.010 117.195L327.067 93.615C327.497 92.567 328.003 91.847 328.587 91.456C329.171 91.053 329.957 90.852 330.949 90.852C331.829 90.852 332.522 91.075 333.029 91.519C333.536 91.953 333.844 92.525 333.954 93.234C334.075 93.943 333.937 94.716 333.541 95.552L316.779 132.566C316.284 133.614 315.738 134.328 315.144 134.709C314.560 135.090 313.796 135.281 312.849 135.281M293.851 123.705C290.284 123.705 287.587 122.710 285.760 120.720C283.942 118.719 283.034 115.808 283.034 111.987L283.034 80.293C283.034 79.128 283.342 78.245 283.959 77.641C284.587 77.038 285.490 76.736 286.668 76.736C287.834 76.736 288.738 77.038 289.377 77.641C290.026 78.245 290.351 79.128 290.351 80.293L290.351 111.574C290.351 113.702 290.807 115.279 291.721 116.306C292.646 117.333 293.966 117.846 295.685 117.846C296.058 117.846 296.406 117.836 296.726 117.814C297.043 117.793 297.358 117.761 297.666 117.719C298.250 117.656 298.651 117.804 298.872 118.164C299.091 118.513 299.202 119.228 299.202 120.307C299.202 121.271 298.993 122.017 298.574 122.546C298.168 123.076 297.483 123.404 296.526 123.531C296.098 123.573 295.658 123.610 295.206 123.642C294.755 123.684 294.303 123.705 293.851 123.705M260.707 123.705C257.063 123.705 253.925 123.038 251.294 121.705C248.662 120.371 246.632 118.476 245.201 116.020C243.769 113.564 243.053 110.648 243.053 107.271C243.053 103.979 243.748 101.099 245.135 98.633C246.532 96.156 248.459 94.219 250.915 92.821C253.380 91.424 256.188 90.725 259.337 90.725C261.637 90.725 263.702 91.090 265.529 91.821C267.356 92.551 268.914 93.599 270.202 94.965C271.502 96.330 272.486 97.992 273.159 99.951C273.841 101.899 274.183 104.095 274.183 106.540C274.183 107.282 273.935 107.843 273.440 108.224C272.943 108.605 272.228 108.795 271.293 108.795L248.867 108.795L248.867 104.572L269.145 104.572L268.039 105.508C268.039 103.391 267.714 101.607 267.065 100.157C266.416 98.696 265.469 97.580 264.224 96.807C262.991 96.023 261.450 95.632 259.601 95.632C257.553 95.632 255.814 96.092 254.382 97.013C252.952 97.924 251.862 99.199 251.113 100.840C250.375 102.481 250.005 104.413 250.005 106.636L250.005 107.064C250.005 110.780 250.925 113.580 252.763 115.464C254.602 117.338 257.278 118.275 260.789 118.275C262.089 118.275 263.481 118.116 264.967 117.799C266.454 117.481 267.875 116.925 269.228 116.131C270.053 115.665 270.786 115.459 271.425 115.512C272.063 115.554 272.581 115.766 272.978 116.147C273.373 116.518 273.615 116.978 273.704 117.529C273.803 118.079 273.709 118.645 273.423 119.228C273.137 119.799 272.630 120.302 271.904 120.736C270.363 121.731 268.567 122.477 266.519 122.975C264.473 123.462 262.534 123.705 260.707 123.705M221.524 123.578C220.523 123.578 219.654 123.324 218.916 122.816C218.178 122.308 217.567 121.530 217.082 120.482L205.952 95.616C205.600 94.769 205.472 93.986 205.572 93.266C205.671 92.535 206.024 91.953 206.630 91.519C207.234 91.075 208.072 90.852 209.139 90.852C210.043 90.852 210.762 91.053 211.303 91.456C211.853 91.858 212.343 92.599 212.773 93.679L222.665 117.179L220.716 117.179L230.822 93.615C231.262 92.578 231.764 91.858 232.325 91.456C232.886 91.053 233.662 90.852 234.654 90.852C235.535 90.852 236.228 91.075 236.733 91.519C237.240 91.953 237.548 92.525 237.659 93.234C237.779 93.943 237.642 94.716 237.245 95.552L225.966 120.482C225.526 121.530 224.931 122.308 224.183 122.816C223.445 123.324 222.560 123.578 221.524 123.578M193.863 84.421C192.454 84.421 191.353 84.077 190.560 83.389C189.779 82.701 189.389 81.748 189.389 80.531C189.389 79.282 189.779 78.329 190.560 77.673C191.353 77.006 192.454 76.673 193.863 76.673C195.317 76.673 196.423 77.006 197.183 77.673C197.954 78.329 198.339 79.282 198.339 80.531C198.339 81.748 197.954 82.701 197.183 83.389C196.423 84.077 195.317 84.421 193.863 84.421M193.863 123.483C192.685 123.483 191.782 123.150 191.156 122.483C190.538 121.805 190.231 120.868 190.231 119.672L190.231 94.758C190.231 93.520 190.538 92.578 191.156 91.932C191.782 91.276 192.685 90.948 193.863 90.948C195.031 90.948 195.933 91.276 196.572 91.932C197.221 92.578 197.546 93.520 197.546 94.758L197.546 119.672C197.546 120.868 197.233 121.805 196.605 122.483C195.988 123.150 195.075 123.483 193.863 123.483M166.195 123.578C165.192 123.578 164.322 123.324 163.585 122.816C162.847 122.308 162.237 121.530 161.751 120.482L150.621 95.616C150.269 94.769 150.143 93.986 150.242 93.266C150.341 92.535 150.694 91.953 151.298 91.519C151.905 91.075 152.742 90.852 153.809 90.852C154.712 90.852 155.433 91.053 155.972 91.456C156.523 91.858 157.012 92.599 157.441 93.679L167.334 117.179L165.386 117.179L175.492 93.615C175.933 92.578 176.433 91.858 176.994 91.456C177.555 91.053 178.332 90.852 179.323 90.852C180.203 90.852 180.898 91.075 181.404 91.519C181.910 91.953 182.219 92.525 182.328 93.234C182.450 93.943 182.311 94.716 181.916 95.552L170.637 120.482C170.197 121.530 169.601 122.308 168.852 122.816C168.115 123.324 167.230 123.578 166.195 123.578"/></g></defs></svg>
+    <a class="brand" href="#/today" aria-label="Vively, go to Home"><svg class="logo" viewBox="88.2 73.67 248.8 64.61" role="img" aria-label="Vively"><use href="#vively-logo"/></svg></a>
     <nav id="rail" style="width:100%;display:flex;flex-direction:column;align-items:center;"></nav>
   </aside>
 
@@ -1990,13 +2140,22 @@ function storageAvailable() {
   catch (e) { return false; }
 }
 
+let lastStoredJson = '';
 function persist(now) {
   clearTimeout(persistTimer);
   const write = () => {
+    let json = '';
     if (persistState.on) {
       try {
-        const json = JSON.stringify({ savedAt: new Date().toISOString(), db: dbPayload(), settings: SETTINGS });
-        localStorage.setItem(localDemoMode ? DEMO_STORE_KEY : STORE_KEY, json);
+        json = JSON.stringify({ savedAt: new Date().toISOString(), db: dbPayload(), settings: SETTINGS });
+        /* the stamp changes every call, so compare the data part only: a
+           page visit that changed nothing must not rewrite megabytes of
+           local storage (a synchronous write that stalls taps on a phone) */
+        const body = json.slice(json.indexOf('"db":'));
+        if (body !== lastStoredJson) {
+          localStorage.setItem(localDemoMode ? DEMO_STORE_KEY : STORE_KEY, json);
+          lastStoredJson = body;
+        }
         persistState.at = new Date();
         persistState.bytes = json.length;
         persistState.error = null;
@@ -2007,12 +2166,19 @@ function persist(now) {
       }
     }
     /* these two run even if this browser blocks local storage — the server
-       save in particular does not depend on it at all */
-    if (typeof scheduleSheetPush === 'function') scheduleSheetPush(JSON.stringify(DB));
+       save in particular does not depend on it at all. The Sheet push only
+       needs the whole workspace as text when a Sheet is connected. */
+    if (typeof scheduleSheetPush === 'function') scheduleSheetPush(SYNC && SYNC.url && SYNC.auto ? JSON.stringify(DB) : '');
     if (typeof scheduleServerSave === 'function') scheduleServerSave();
     updateSaveBadge();
   };
-  if (now) write(); else persistTimer = setTimeout(write, 600);
+  /* A routine redraw saves on the browser's idle time, not in the middle
+     of the next tap or keystroke. persist(true) still writes at once. */
+  const later = () => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(write, { timeout: 2500 });
+    else write();
+  };
+  if (now) write(); else persistTimer = setTimeout(later, 600);
 }
 
 /* ------------------------------------------------------------------
@@ -2755,6 +2921,30 @@ function tableFallback(headers, rows) {
   return d;
 }
 
+/* --------------------- chart language (prototype parity) --------------------
+   Smooth curve (Catmull-Rom as cubic Bezier, never dips below the floor), soft
+   fill under the lead line, end dot, draw-in once per tab visit. All motion is
+   CSS (.vz-draw etc.) and is switched off under prefers-reduced-motion. */
+function smoothPath(p, floor) {
+  if (p.length < 2) return p.length ? `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}` : '';
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c, t = 0.18;
+    let y1 = b[1] + (c[1] - a[1]) * t, y2 = c[1] - (e[1] - b[1]) * t;
+    if (floor != null) { y1 = Math.min(y1, floor); y2 = Math.min(y2, floor); }
+    d += `C${(b[0] + (c[0] - a[0]) * t).toFixed(1)},${y1.toFixed(1)} ${(c[0] - (e[0] - b[0]) * t).toFixed(1)},${y2.toFixed(1)} ${c[0].toFixed(1)},${c[1].toFixed(1)}`;
+  }
+  return d;
+}
+const CHART_MOTION = { hash: null, seen: new Set(), uid: 0 };
+function chartMayAnimate(key) {
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  if (CHART_MOTION.hash !== location.hash) { CHART_MOTION.hash = location.hash; CHART_MOTION.seen.clear(); }
+  if (CHART_MOTION.seen.has(key)) return false;
+  CHART_MOTION.seen.add(key);
+  return true;
+}
+
 /* ------------------------------ line chart ------------------------------ */
 function lineChart(mount, opt) {
   const { labels, series } = opt;
@@ -2794,23 +2984,38 @@ function lineChart(mount, opt) {
     svg.appendChild(tx);
   });
 
+  const animate = chartMayAnimate('line:' + (opt.title || '') + ':' + series.map((s) => s.name).join('|'));
+  if (animate) wrap.classList.add('vz-anim');
+  const gid = 'lg' + (++CHART_MOTION.uid);
   series.forEach((s, si) => {
     const color = s.color || SERIES_COLORS[si % 7];
     /* a null value is a gap: it is never drawn as zero */
     const gaps = s.values.some((v) => v == null);
-    if (s.area && !gaps) {
-      const d = `M${x(0)},${y(0)} ` + s.values.map((v, i) => `L${x(i)},${y(v)}`).join(' ') + ` L${x(s.values.length - 1)},${y(0)} Z`;
-      const g = el('path', { d, fill: hexOf(s, si), opacity: 0.12 });
-      svg.appendChild(g);
+    const pts = s.values.map((v, i) => [x(i), y(v)]);
+    /* soft fill sits under the lead line only (the first series, or any series that asked for an area) */
+    if ((s.area || si === 0) && !gaps && s.values.length > 1) {
+      const base = y(0), ln = smoothPath(pts, base);
+      svg.appendChild(el('defs', {}));
+      const dfs = svg.lastChild;
+      const lg = el('linearGradient', { id: `${gid}-${si}`, x1: 0, y1: 0, x2: 0, y2: 1 });
+      lg.appendChild(el('stop', { offset: 0, style: `stop-color:${hexOf(s, si)};stop-opacity:.26` }));
+      lg.appendChild(el('stop', { offset: 1, style: `stop-color:${hexOf(s, si)};stop-opacity:0` }));
+      dfs.appendChild(lg);
+      svg.appendChild(el('path', { class: 'vz-fill', d: `${ln}L${x(s.values.length - 1).toFixed(1)},${base}L${x(0).toFixed(1)},${base}Z`, fill: `url(#${gid}-${si})` }));
     }
-    const d = s.values.map((v, i) => (v == null ? '' : `${i && s.values[i - 1] != null ? 'L' : 'M'}${x(i)},${y(v)}`)).filter(Boolean).join(' ');
-    svg.appendChild(el('path', { class: 'serieline', d, stroke: color }));
+    let d;
+    if (gaps) d = s.values.map((v, i) => (v == null ? '' : `${i && s.values[i - 1] != null ? 'L' : 'M'}${x(i)},${y(v)}`)).filter(Boolean).join(' ');
+    else d = smoothPath(pts, y(0));
+    svg.appendChild(el('path', { class: 'serieline vz-draw', d, stroke: color, pathLength: 1, style: `--k:${si}` }));
     s.values.forEach((v, i) => {
       if (v != null && s.values[i - 1] == null && s.values[i + 1] == null) svg.appendChild(el('circle', { r: 3, fill: color, cx: x(i), cy: y(v) }));
     });
+    /* end dot on every line: the current value is the point the eye wants */
+    const li = s.values.length - 1;
+    if (li >= 0 && s.values[li] != null) svg.appendChild(el('circle', { class: 'vz-end', r: 4.5, fill: color, cx: x(li), cy: y(s.values[li]) }));
     if (series.length <= 4 && s.values.length && s.values[s.values.length - 1] != null) {
       const lastV = s.values[s.values.length - 1];
-      const t = el('text', { class: 'dlabel', x: x(s.values.length - 1) + 8, y: y(lastV) + 4 });
+      const t = el('text', { class: 'dlabel', x: x(s.values.length - 1) + 10, y: y(lastV) + 4 });
       t.textContent = fmt(lastV);
       svg.appendChild(t);
     }
@@ -2868,9 +3073,15 @@ function lineChart(mount, opt) {
 }
 
 /* --------------------------- horizontal bars --------------------------- */
+/* Shares of a whole read as accent, navy, slate, then quieter tints (the prototype's gender donut), not
+   a rainbow: every part also carries a direct label, so colour never has to do the telling alone. */
+const SHARE_FILLS = ['var(--blue)', 'var(--text)', 'var(--text-3)', 'color-mix(in srgb, var(--blue) 42%, var(--surface))', 'color-mix(in srgb, var(--text) 38%, var(--surface))', 'color-mix(in srgb, var(--text-3) 50%, var(--surface))'];
+const shareFill = (p, i) => (/^var\(--s\d\)$/.test(String(p.color || '')) ? SHARE_FILLS[i % SHARE_FILLS.length] : p.color);
 function barsH(mount, rows, opt) {
   opt = opt || {};
   const fmt = opt.format || kmb;
+  /* one measure across every row is one colour: the accent */
+  if (rows.length && rows.every((r) => r.color === rows[0].color && /^var\(--s\d\)$/.test(String(r.color || '')))) rows = rows.map((r) => ({ ...r, color: 'var(--blue)' }));
   const max = Math.max(1, ...rows.map((r) => r.value));
   const wrap = document.createElement('div');
   wrap.className = 'viz';
@@ -2881,8 +3092,8 @@ function barsH(mount, rows, opt) {
     row.style.cssText = 'display:grid;grid-template-columns:' + (opt.labelWidth || '150px') + ' 1fr auto;gap:12px;align-items:center;';
     row.innerHTML =
       `<div style="font-size:12.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(r.label)}">${r.sub ? `<span style="color:var(--text)">${esc(r.label)}</span>` : esc(r.label)}</div>
-       <div style="background:var(--surface-2);border-radius:4px;height:${opt.barH || 18}px;position:relative;">
-         <div style="height:100%;width:${(r.value / max * 100).toFixed(2)}%;background:${r.color || 'var(--s1)'};border-radius:4px;min-width:2px;"></div>
+       <div class="vz-track" style="height:${opt.barH && opt.barH < 14 ? opt.barH : 8}px;">
+         <div class="vz-bar" style="width:${(r.value / max * 100).toFixed(2)}%;${r.value ? '' : 'min-width:0;'}background:${r.color || 'var(--s1)'};"></div>
        </div>
        <div style="font-size:12.5px;font-variant-numeric:tabular-nums;min-width:${opt.valueWidth || '58px'};text-align:right;">${fmt(r.value)}</div>`;
     row.title = `${r.label} — ${fmt(r.value)}${r.sub ? ' · ' + r.sub : ''}`;
@@ -2897,15 +3108,16 @@ function barsH(mount, rows, opt) {
 /* --------------------------- stacked split bar -------------------------- */
 function splitBar(mount, parts, opt) {
   opt = opt || {};
-  parts = parts.filter((p) => p.value > 0);
+  parts = parts.filter((p) => p.value > 0).map((p, i) => ({ ...p, color: shareFill(p, i) }));
   if (!parts.length) { mount.innerHTML = '<div class="empty" style="padding:18px">No data yet.</div>'; return; }
   const total = parts.reduce((a, p) => a + p.value, 0) || 1;
   const wrap = document.createElement('div');
   const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;gap:2px;height:26px;border-radius:5px;overflow:hidden;';
+  bar.className = 'vz-split';
+  bar.style.cssText = 'display:flex;gap:3px;height:12px;';
   parts.forEach((p) => {
     const s = document.createElement('div');
-    s.style.cssText = `flex:${p.value};background:${p.color};min-width:2px;`;
+    s.style.cssText = `flex:${p.value};background:${p.color};min-width:6px;border-radius:6px;`;
     s.title = `${p.label}: ${num(p.value)} (${pct(p.value / total)})`;
     bar.appendChild(s);
   });
@@ -2924,8 +3136,13 @@ function sparkSvg(values, color) {
   if (!values || values.length < 2) return '';
   const W = 160, H = 34, max = Math.max(...values), min = Math.min(...values);
   const rng = max - min || 1;
-  const pts = values.map((v, i) => `${(i / (values.length - 1) * W).toFixed(1)},${(H - 3 - ((v - min) / rng) * (H - 8)).toFixed(1)}`);
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="${color || 'var(--s1)'}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(' ')}"/></svg>`;
+  /* smooth curve, soft fill, end dot: the same sparkline the prototype draws. Fixed 160x34 box, so the
+     end dot stays round (preserveAspectRatio none would squash it, so the box is meet and left-aligned). */
+  const pad = 4;
+  const p = values.map((v, i) => [pad + i / (values.length - 1) * (W - 2 * pad), H - 4 - ((v - min) / rng) * (H - 10)]);
+  const ln = smoothPath(p, H - 3), l = p[p.length - 1], col = color || 'var(--s1)';
+  const id = 'sp' + (++CHART_MOTION.uid);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.26"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs><path class="vz-fill" d="${ln}L${l[0].toFixed(1)},${H}L${pad},${H}Z" fill="url(#${id})"/><path class="vz-draw" pathLength="1" d="${ln}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle class="vz-end" cx="${l[0].toFixed(1)}" cy="${l[1].toFixed(1)}" r="3.5" fill="${col}"/></svg>`;
 }
 
 /* -------------------------------- funnel -------------------------------- */
@@ -2940,7 +3157,7 @@ function funnelView(mount, counts, total) {
     row.className = 'fn-row';
     row.innerHTML =
       `<div class="fl">${c.stage.label}</div>
-       <div class="fn-track"><div class="fn-fill" style="width:${(c.n / max * 100).toFixed(1)}%;background:${c.stage.color};opacity:${0.55 + 0.05 * i};"></div></div>
+       <div class="fn-track"><div class="fn-fill vz-bar" style="width:${(c.n / max * 100).toFixed(1)}%;background:${c.stage.color};"></div></div>
        <div class="fv">${num(c.n)}${i ? `<em>${(conv * 100).toFixed(0)}%</em>` : ''}</div>`;
     row.title = `${c.stage.label}: ${c.n} — ${c.stage.desc}`;
     wrap.appendChild(row);
@@ -3085,10 +3302,45 @@ function deltaHtml(v, invert) {
   const arrow = Math.abs(v) < 0.002 ? '–' : (v > 0 ? '▲' : '▼');
   return `<span class="delta ${cls}">${arrow} ${Math.abs(v * 100).toFixed(1)}%</span>`;
 }
+/* one icon set: 24 grid, 1.5 stroke, drawn at 18px; the chip colour never carries meaning */
+const CI_PATHS = {
+  users:  '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.3 3.5 5.2"/>',
+  eye:    '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  heart:  '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',
+  film:   '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9.5v5l4.2-2.5z"/>',
+  coin:   '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.1 0-2-.4-2.5-1.2M12 6.5V8M12 16v1.5"/>',
+  check:  '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9.5"/>',
+  cal:    '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3.5V7M16 3.5V7M3.5 10h17"/>',
+  trend:  '<path d="M3 17l5.5-5.5 4 4L21 7"/><path d="M15 7h6v6"/>',
+  warn:   '<path d="M12 3.5l9 15.5H3z"/><path d="M12 10v4M12 16.8v.2"/>',
+  flow:   '<path d="M3 6h6c4 0 4 12 8 12h4"/><path d="M3 18h4M17 6h4"/>',
+  layers: '<path d="M12 3.5l9 4.8-9 4.8-9-4.8z"/><path d="M3 12.6l9 4.8 9-4.8"/>',
+  list:   '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.8" cy="6" r="1"/><circle cx="3.8" cy="12" r="1"/><circle cx="3.8" cy="18" r="1"/>'
+};
+/* panel header: icon chip + title + one-line subtitle, as the prototype's panels have */
+function chipByKey(k) {
+  return `<span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${CI_PATHS[k] || CI_PATHS.trend}</svg></span>`;
+}
+function chipIcon(label) {
+  const l = String(label || '').toLowerCase();
+  const k = /report|summary|detail|table|health|note|setting|template/.test(l) ? 'list'
+    : /black|attention|warn|error|problem/.test(l) ? 'warn'
+    : /campaign|open|closed|on-going|funnel|pipeline/.test(l) ? 'layers'
+    : /flow/.test(l) ? 'flow'
+    : /view|reach|impression/.test(l) ? 'eye'
+    : /follow|like|engag/.test(l) ? 'heart'
+    : /post|content|video|piece|live/.test(l) ? 'film'
+    : /cost|₩|\bkrw\b|paid|payout|spend|budget|price|fee|cpm|cpv|revenue/.test(l) ? 'coin'
+    : /creator|roster|contact|confirm|people|team/.test(l) ? 'users'
+    : /visit|date|day|due|late|week|month|schedule/.test(l) ? 'cal'
+    : /done|complete|ship|deliver|approved|fresh/.test(l) ? 'check'
+    : 'trend';
+  return `<span class="ci" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${CI_PATHS[k]}</svg></span>`;
+}
 function statCard(label, value, opts) {
   opts = opts || {};
   return `<div class="card stat">
-    <div class="label">${esc(label)}${opts.hint ? ` <span title="${esc(opts.hint)}" style="cursor:help;color:var(--text-3)">ⓘ</span>` : ''}</div>
+    <div class="label">${chipIcon(label)}<span>${esc(label)}${opts.hint ? ` <span title="${esc(opts.hint)}" style="cursor:help;color:var(--text-3)">ⓘ</span>` : ''}</span></div>
     <div class="value">${value}</div>
     ${opts.delta != null ? deltaHtml(opts.delta, opts.invert) : ''}
     ${opts.foot ? `<div class="foot">${opts.foot}</div>` : ''}
@@ -3363,8 +3615,15 @@ function creatorUse() {
   return by;
 }
 /* the Creators page's "Never in a campaign" segment uses this per creator */
+/* one pass over the participants per redraw instead of one pass per creator
+   (1,000 creators x 1,000 participants was a million checks per segment) */
+let bicCache = null, bicLen = -1;
 function hasBeenInCampaign(creatorId) {
-  return DB.participants.some((p) => p.creatorId === creatorId && PLANNER_CONFIRMED.includes(p.stage) && byCampaign[p.campaignId]);
+  if (!bicCache || bicLen !== DB.participants.length) {
+    bicCache = new Set(); bicLen = DB.participants.length;
+    DB.participants.forEach((p) => { if (PLANNER_CONFIRMED.includes(p.stage) && byCampaign[p.campaignId]) bicCache.add(p.creatorId); });
+  }
+  return bicCache.has(creatorId);
 }
 const creatorTier = (c) => c.tier || tierOf(c.followers || 0).id;
 
@@ -3723,8 +3982,9 @@ const HOME_WHY = {
   notion: { loading: 'Checking Notion…', off: 'Notion sync is off', signin: 'Sign in as staff', forbidden: 'Staff only',
     unreachable: 'Could not reach the server', unavailable: 'Notion check not available' }
 };
+const HM2_ICON = { needs: 'warn', perf: 'trend', week: 'cal', notion: 'list' };
 const homeCardHtml = (id, title, right, body) => `<section class="hm2-card" aria-labelledby="hm2h-${id}">
-  <div class="hm2-ch"><h3 id="hm2h-${id}">${esc(title)}</h3>${right || ''}</div>${body}</section>`;
+  <div class="hm2-ch">${chipByKey(HM2_ICON[id])}<h3 id="hm2h-${id}">${esc(String(title).replace(/^\u26a0\s*/, ''))}</h3>${right ? `<span class="hm2-r">${right}</span>` : ''}</div>${body}</section>`;
 const homeNoteHtml = (text, cls) => `<p class="hm2-note${cls ? ' ' + cls : ''}">${esc(text)}</p>`;
 const homeRetryHtml = () => '<button type="button" class="btn sm" data-hm2-retry="1">Try again</button>';
 
@@ -7462,6 +7722,7 @@ let creatorSort = { key: 'followers', dir: -1 };
 const CREATOR_SEARCH_DEBOUNCE_MS = 140;
 let creatorSearchCaret = null;
 let creatorSearchTimer = null;
+let creatorRedraw = null;
 
 /* Called right after the filter card is rebuilt. preventScroll matters
    on a phone: without it the browser scrolls the refocused input back
@@ -7581,7 +7842,9 @@ async function refreshDirectoryFollowers(){
     if(changed && db===DB){persist();if(location.hash.startsWith('#/creators') && !document.querySelector('#drawer.open') && document.activeElement!==$('#crQ')) render();}
   }
 }
-let directoryPanel='',directoryLimit=200;
+/* a phone lays out and paints 200 table rows slowly (about a second at 4x throttle): 50 at a time there */
+const directoryStep=(window.matchMedia&&matchMedia('(max-width: 760px)').matches)?50:200;
+let directoryPanel='',directoryLimit=directoryStep;
 const directoryColumns=[
   ['name','Name'],['handle','Instagram handle'],['tier','Tier'],['country','Country'],
   ['followers','Followers',1],['avgViews','Avg views',1],['campaignsDone','Campaign',1],
@@ -7590,15 +7853,16 @@ const directoryColumns=[
 const hiddenColumns=new Set();
 try{for(const key of JSON.parse(localStorage.getItem('directory-hidden')||'[]'))hiddenColumns.add(key);}catch{}
 function renderCreators(view, item, tab) {
-  const segId=item||'all', list=tab==='blacklisted'?filteredCreators('all').filter(isBlocked):filteredCreators(segId);
+  const segId=item||'all'; let list=tab==='blacklisted'?filteredCreators('all').filter(isBlocked):filteredCreators(segId);
   if(tab==='insights')return creatorInsights(view,list,segId);
   refreshDirectoryFollowers();
   const f=state.creatorFilters;
-  const filters=[['Tier','tier',['nano','micro','mid','macro']],['Category','cat',[...new Set([...CATEGORIES,...DB.creators.flatMap(c=>c.categories||[])])]],['Country','country',allCountries()],['Platform','platform',[...new Set([...PLATFORMS,...DB.creators.map(c=>c.platform).filter(Boolean)])]]];
-  const count=filters.filter(([,k])=>f[k]).length;
+  /* the option lists scan every creator, so they are only built when the filter panel is open */
+  const filters=directoryPanel==='filters'?[['Tier','tier',['nano','micro','mid','macro']],['Category','cat',[...new Set([...CATEGORIES,...DB.creators.flatMap(c=>c.categories||[])])]],['Country','country',allCountries()],['Platform','platform',[...new Set([...PLATFORMS,...DB.creators.map(c=>c.platform).filter(Boolean)])]]]:[];
+  const count=['tier','cat','country','platform'].filter(k=>f[k]).length;
   const cols=directoryColumns.filter(([key])=>!hiddenColumns.has(key));
   const value=(c,k)=>k==='country'?directoryCountry(c):k==='tier'?creatorTier(c):k==='handle' && c.platform && c.platform!=='Instagram'?null:c[k];
-  const sorted=sortTable(list,c=>value(c,creatorSort.key),creatorSort.dir);
+  let sorted=sortTable(list,c=>value(c,creatorSort.key),creatorSort.dir);
   const icon=path=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
   view.innerHTML=`<div class="dir-tools">
     <span>${num(list.length)} creators</span>
@@ -7609,12 +7873,25 @@ function renderCreators(view, item, tab) {
   ${directoryPanel?`<div class="dir-panel">${directoryPanel==='filters'?filters.map(([label,key,values])=>`<label>${label}<select data-filter-dir="${key}">${optList(values.filter(Boolean),f[key],'Any '+label.toLowerCase())}</select></label>`).join(''):directoryColumns.map(([k,l])=>`<label><input type="checkbox" data-col-dir="${k}" ${hiddenColumns.has(k)?'':'checked'} ${cols.length===1&&!hiddenColumns.has(k)?'disabled':''}> ${l}</label>`).join('')}</div>`:''}
   <div class="card" style="padding:0"><div class="tbl-wrap" style="max-height:64vh;overflow:auto"><table class="tbl"><thead><tr>${cols.map(([k,l,n])=>th(l,k,n)).join('')}<th>View</th></tr></thead><tbody id="crBody"></tbody></table></div></div>
   <div class="dir-footer">${sorted.length>directoryLimit?'<button class="btn sm" id="dirMore">Show more</button>':''}<button class="btn sm" id="crExport">Export Excel ↓</button></div>`;
+  const drawRows=()=>{
   $('#crBody').innerHTML=sorted.slice(0,directoryLimit).map((c,i)=>`<tr class="${isBlocked(c)?'blocked-row':''}">${cols.map(([k,,n])=>{
     const v=value(c,k);
     const text=k==='handle' && v?'@'+normHandle(v):k==='tier'?v[0].toUpperCase()+v.slice(1):n&&Number.isFinite(v)?num(v):v||'—';
     return `<td class="${n?'num':''}">${esc(String(text))}${k==='name'&&isBlocked(c)?' · Blocked':''}</td>`;
   }).join('')}<td><button class="btn xs dir-view-btn" data-dir-view="${i}">View</button></td></tr>`).join('')||`<tr><td colspan="${cols.length+1}" class="empty">No matching creators.</td></tr>`;
   $$('[data-dir-view]').forEach(b=>b.onclick=()=>showCreator(sorted[b.dataset.dirView].id));
+  };
+  drawRows();
+  /* typing redraws only the rows, the count and the Show more button, not the whole app */
+  creatorRedraw=()=>{
+    list=tab==='blacklisted'?filteredCreators('all').filter(isBlocked):filteredCreators(segId);
+    sorted=sortTable(list,c=>value(c,creatorSort.key),creatorSort.dir);
+    const n=$('.dir-tools span'); if(n)n.textContent=num(list.length)+' creators';
+    drawRows();
+    const foot=$('.dir-footer'), more=$('#dirMore');
+    if(sorted.length>directoryLimit&&!more&&foot){const b=document.createElement('button');b.className='btn sm';b.id='dirMore';b.textContent='Show more';b.onclick=()=>{directoryLimit+=directoryStep;render();};foot.insertBefore(b,foot.firstChild);}
+    else if(sorted.length<=directoryLimit&&more)more.style.display='none';
+  };
   $$('[data-panel-dir]').forEach(b=>b.onclick=()=>{directoryPanel=directoryPanel===b.dataset.panelDir?'':b.dataset.panelDir;render();});
   $$('[data-filter-dir]').forEach(s=>s.onchange=()=>{f[s.dataset.filterDir]=s.value;render();});
   $$('[data-col-dir]').forEach(s=>s.onchange=()=>{
@@ -7622,7 +7899,7 @@ function renderCreators(view, item, tab) {
     try{localStorage.setItem('directory-hidden',JSON.stringify([...hiddenColumns]));}catch{}
     render();
   });
-  if($('#dirMore'))$('#dirMore').onclick=()=>{directoryLimit+=200;render();};
+  if($('#dirMore'))$('#dirMore').onclick=()=>{directoryLimit+=directoryStep;render();};
   $('#crExport').onclick=()=>downloadXlsx('Creators',[cols.map(([,l])=>l),...sorted.map(c=>cols.map(([k])=>value(c,k)))],'vively-creators.xlsx');
   restoreCreatorSearchCaret();
   /* the text box fires per keystroke: record where the caret is, write
@@ -7634,7 +7911,11 @@ function renderCreators(view, item, tab) {
     state.creatorFilters.q = el.value;
     creatorSearchCaret = { start: el.selectionStart, end: el.selectionEnd };
     clearTimeout(creatorSearchTimer);
-    creatorSearchTimer = setTimeout(() => render(), CREATOR_SEARCH_DEBOUNCE_MS);
+    creatorSearchTimer = setTimeout(() => {
+      creatorSearchCaret = null;
+      const draw = creatorRedraw;
+      if (draw && $('#crBody')) draw(); else render();
+    }, CREATOR_SEARCH_DEBOUNCE_MS);
   });
 
   $$('th.sortable').forEach((h) => h.addEventListener('click', () => {
@@ -8358,11 +8639,24 @@ function postedState(p, today, dueDays) {
    cr.campaignsDone, which only counts campaigns where a post was
    recorded — a creator who came to three dinners and whose posts were
    never logged is still somebody we have worked with three times. */
+/* Built once per run of code (cleared in a microtask, so a later edit is never
+   read from a stale copy): the old version scanned every participant for every
+   row, which on a roster of a thousand made each page draw a million checks. */
+let pcwCache = null;
 function pastCampaignsWith(p) {
   if (!p) return 0;
-  return new Set(DB.participants
-    .filter((q) => q.creatorId === p.creatorId && q.campaignId !== p.campaignId && PLANNER_CONFIRMED.includes(q.stage))
-    .map((q) => q.campaignId)).size;
+  if (!pcwCache) {
+    pcwCache = new Map();
+    DB.participants.forEach((q) => {
+      if (!PLANNER_CONFIRMED.includes(q.stage)) return;
+      let set = pcwCache.get(q.creatorId);
+      if (!set) pcwCache.set(q.creatorId, (set = new Set()));
+      set.add(q.campaignId);
+    });
+    queueMicrotask(() => { pcwCache = null; });
+  }
+  const set = pcwCache.get(p.creatorId);
+  return set ? set.size - (set.has(p.campaignId) ? 1 : 0) : 0;
 }
 
 /* ---- what a planner row is ---- */
@@ -8995,9 +9289,12 @@ function plannerConfirmed(cp, b) {
 
 /* "Tue 13 Oct" — the ISO date is kept in the tooltip, because a column
    this narrow breaks 2026-10-13 across two lines. */
+/* toLocaleDateString builds a new formatter on every call (slow in a loop); one shared formatter gives the same text */
+const PLANNER_DAY_SHORT_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const PLANNER_DAY_LONG_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
 function plannerDayShort(k) {
   const d = parseVisitSlot(k);
-  return d ? d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : k;
+  return d ? PLANNER_DAY_SHORT_FMT.format(d) : k;
 }
 
 function plannerDayLabel(k) {
@@ -9005,7 +9302,7 @@ function plannerDayLabel(k) {
   if (!d) return k;
   const days = Math.round((d - TODAY) / DAY);
   const rel = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days > 0 ? `in ${days} days` : `${-days} days ago`;
-  return `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })} · ${rel}`;
+  return `${PLANNER_DAY_LONG_FMT.format(d)} · ${rel}`;
 }
 
 /* ---- wiring ---- */
@@ -15873,7 +16170,8 @@ function overviewCoverage(rows, db) {
    other charts do, so the numbers survive when the shape does not. */
 function donutChart(mount, parts, opt) {
   opt = opt || {};
-  const live = parts.filter((p) => p.value > 0);
+  const live = parts.filter((p) => p.value > 0).map((p, i) => ({ ...p, color: shareFill(p, i) }));
+  parts = parts.map((p) => (live.find((l) => l.label === p.label) || p));
   const total = live.reduce((a, p) => a + p.value, 0);
   const wrap = document.createElement('div');
   wrap.className = 'viz';
@@ -15886,22 +16184,29 @@ function donutChart(mount, parts, opt) {
 
   const R = 45, C = 2 * Math.PI * R;
   let offset = 0;
-  const arcs = live.map((p) => {
-    const len = (p.value / total) * C;
-    const seg = `<circle cx="59" cy="59" r="${R}" fill="none" stroke="${p.color}" stroke-width="17"
-      stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}"
-      stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 59 59)"><title>${esc(p.label)}: ${num(p.value)}</title></circle>`;
-    offset += len;
+  /* rounded caps: a segment long enough to carry a round cap is shortened by the cap and a gap, so
+     neighbours never touch; a sliver stays butt-ended so it cannot turn into a dot */
+  const SW = 14, GAP = 4;
+  const dnAnim = chartMayAnimate('donut:' + (opt.aria || '') + ':' + live.map((p) => p.value).join(','));
+  const arcs = live.map((p, i) => {
+    const full = (p.value / total) * C, round = live.length > 1 && full > SW + GAP + 8;
+    const len = live.length === 1 ? full - 0.01 : round ? full - GAP - SW : Math.max(1, full - GAP);
+    const start = offset + (live.length === 1 ? 0 : round ? GAP / 2 + SW / 2 : GAP / 2);
+    const seg = `<circle class="vz-seg" style="--k:${i}" cx="59" cy="59" r="${R}" fill="none" stroke="${p.color}" stroke-width="${SW}"
+      stroke-linecap="${round ? 'round' : 'butt'}" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}"
+      stroke-dashoffset="${(-start).toFixed(2)}" transform="rotate(-90 59 59)"><title>${esc(p.label)}: ${num(p.value)}</title></circle>`;
+    offset += full;
     return seg;
   }).join('');
 
+  if (dnAnim) wrap.classList.add('vz-anim');
   wrap.innerHTML = `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-    <svg viewBox="0 0 118 118" style="width:118px;height:118px;flex:0 0 118px" role="img"
+    <svg viewBox="0 0 118 118" style="width:132px;height:132px;flex:0 0 132px" role="img"
          aria-label="${esc(opt.aria || 'breakdown')}">
-      <circle cx="59" cy="59" r="${R}" fill="none" stroke="var(--surface-3)" stroke-width="17"></circle>
+      <circle cx="59" cy="59" r="${R}" fill="none" stroke="var(--surface-3)" stroke-width="${SW}"></circle>
       ${arcs}
-      <text x="59" y="55" text-anchor="middle" style="font:500 21px var(--font);fill:var(--text)">${kmb(total)}</text>
-      <text x="59" y="70" text-anchor="middle" style="font:400 9px var(--font);fill:var(--text-3)">${esc(opt.centreLabel || 'TOTAL')}</text>
+      <text x="59" y="57" text-anchor="middle" style="font:700 22px var(--font);fill:var(--text);letter-spacing:-.02em">${kmb(total)}</text>
+      <text x="59" y="71" text-anchor="middle" style="font:500 9px var(--font);fill:var(--text-3)">${esc(opt.centreLabel || 'Total')}</text>
     </svg>
     <div style="flex:1;min-width:150px;display:flex;flex-direction:column;gap:7px">
       ${parts.map((p) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;${p.value ? '' : 'opacity:.5'}">
@@ -16010,7 +16315,7 @@ function ensureOverviewStyles() {
   .so-tc .plate{aspect-ratio:4/3;position:relative;display:flex;align-items:flex-end;padding:9px}
   .so-tc .plate .big{font:500 19px/1 var(--font);color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6)}
   .so-tc .plate .tag{position:absolute;top:8px;left:8px;font:500 12px/1.3 var(--font);
-    background:rgba(0,0,0,.42);color:#fff;border-radius:3px;padding:4px 5px;letter-spacing:.04em}
+    background:rgba(0,0,0,.66);color:#fff;border-radius:3px;padding:4px 5px;letter-spacing:.04em}
   .so-tc .body{padding:9px 10px 11px;display:flex;flex-direction:column;gap:6px}
   .so-tc .h{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .so-tc .m{font:400 12px/1.3 var(--font);color:var(--text-3)}
@@ -16259,7 +16564,7 @@ function perfLegacyFreshness(db, importedAt, nowMs) {
     : 'No import has been run in this browser.';
   if (!asOf) {
     return { level: 'grey', word: PERF_LEVELS.grey.word, shape: 'ring',
-      text: 'Imported numbers have no read time', short: 'imported, no time recorded',
+      text: 'Imported numbers have no read time', short: 'imported numbers',
       tip: [impLine, 'These numbers change only when someone runs the sheet import in Setup.'] };
   }
   const ageH = Math.max(0, nowMs - asOf) / 3600000;
@@ -16538,7 +16843,7 @@ function sxBarsHtml(rows) {
     return `<li>${r.attr ? `<button type="button" class="sx-row" ${r.attr}="${esc(r.key)}">${inner}</button>` : `<div class="sx-row">${inner}</div>`}</li>`;
   }).join('')}</ul>`;
 }
-const SX_COLORS = ['var(--s3)', 'var(--s2)', 'var(--s1)', 'var(--s4)', 'var(--text-3)'];
+const SX_COLORS = ['var(--blue)', 'var(--text)', 'var(--text-3)', 'color-mix(in srgb, var(--blue) 42%, var(--surface))', 'color-mix(in srgb, var(--text) 38%, var(--surface))'];
 /* items: { label, value (null = not read) } */
 function sxDonutHtml(items, unit) {
   const total = items.reduce((a, i) => a + (i.value || 0), 0);
@@ -16562,7 +16867,7 @@ function sxGaugeHtml(total, unit, first, rest) {
   return `<svg class="sx-gauge" viewBox="0 0 240 128" aria-hidden="true"><path class="sx-rail" d="${arc}"/>
       ${first.value ? `<path class="sx-fill" d="${arc}" stroke-dasharray="${(first.value / total * len).toFixed(2)} ${len.toFixed(2)}"/>` : ''}
       <text class="sx-mid" x="120" y="94" text-anchor="middle">${esc(num(total))}</text><text x="120" y="116" text-anchor="middle">${esc(unit)}</text></svg>
-    <ul class="sx-keys">${[first, rest].map((p, i) => `<li><i style="background:${i ? 'var(--surface-3)' : 'var(--s3)'}" aria-hidden="true"></i><span>${esc(p.label)}</span><span class="sx-n"><b>${esc(num(p.value))}</b> ${esc(pct(p.value / total, 0))}</span></li>`).join('')}</ul>`;
+    <ul class="sx-keys">${[first, rest].map((p, i) => `<li><i style="background:${i ? 'var(--surface-3)' : 'var(--blue)'}" aria-hidden="true"></i><span>${esc(p.label)}</span><span class="sx-n"><b>${esc(num(p.value))}</b> ${esc(pct(p.value / total, 0))}</span></li>`).join('')}</ul>`;
 }
 /* a radar needs three or more categories with a number; with fewer it is a bar list */
 function sxRadarHtml(items, head, unit) {
@@ -16913,6 +17218,7 @@ function ensurePerfStyles() {
   .pf-ico{flex:0 0 auto;width:12px;height:12px}
   .pf-word{font-weight:600}
   .pf-txt{color:var(--text-2)}
+  .pf-word + .pf-txt::before{content:"· ";color:var(--text-3);white-space:pre}
   .pf-green{color:var(--success);background:var(--success-bg)}
   .pf-amber{color:var(--warn-ink);background:var(--warn-bg);border-color:var(--warn-line)}
   .pf-red{color:var(--danger);background:var(--danger-bg)}
@@ -16972,7 +17278,7 @@ function ensurePerfStyles() {
   .sx-n{font-size:12px;color:var(--text-3);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
   .sx-n b{color:var(--text);font-weight:600}
   .sx-track{grid-column:1/-1;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
-  .sx-track i{display:block;height:100%;border-radius:3px;background:var(--s3)}
+  .sx-track i{display:block;height:100%;border-radius:3px;background:var(--blue)}
   .sx-keys li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:30px;font-size:13px}
   .sx-keys i{width:10px;height:10px;border-radius:3px}
   .sx-donut,.sx-gauge,.sx-radar{display:block;width:100%;height:auto;margin:4px auto 12px}
@@ -16980,9 +17286,9 @@ function ensurePerfStyles() {
   .sx-card svg.sx-donut text,.sx-card svg.sx-gauge text,.sx-card svg.sx-radar text{fill:var(--text-3);font-size:12px}
   .sx-card svg text.sx-mid{fill:var(--text);font-size:28px;font-weight:600}
   .sx-card svg text.sx-strong{fill:var(--text);font-weight:600}
-  .sx-rail,.sx-fill{fill:none;stroke-width:14}.sx-rail{stroke:var(--surface-3)}.sx-fill{stroke:var(--s3)}
+  .sx-rail,.sx-fill{fill:none;stroke-width:14}.sx-rail{stroke:var(--surface-3)}.sx-fill{stroke:var(--blue)}
   .sx-web{fill:none;stroke:var(--line-strong);stroke-width:1}
-  .sx-shape{fill:var(--s3);fill-opacity:.16;stroke:var(--s3);stroke-width:2;stroke-linejoin:round}
+  .sx-shape{fill:var(--blue);fill-opacity:.16;stroke:var(--blue);stroke-width:2;stroke-linejoin:round}
   .sx-none{display:flex;flex-direction:column;gap:4px;justify-content:center;min-height:96px;padding:16px;border-radius:8px;background:var(--surface-2);font-size:13px}
   .sx-none span{color:var(--text-3)}
   .sx-details{margin-top:8px;font-size:12px}
@@ -17015,7 +17321,7 @@ function perfDrawTimeline(root) {
   const likes = PERF.metric === 'views' ? perfTimeline(posts, 'likes') : null;
   const days = likes ? [...new Set(t.labels.concat(likes.labels))].sort() : t.labels;
   const on = (line) => { const by = new Map(line.labels.map((d, i) => [d, line.values[i]])); return days.map((d) => (by.has(d) ? by.get(d) : null)); };
-  const series = [{ name: label, values: on(t), color: PERF.metric === 'likes' ? 'var(--s2)' : 'var(--s3)', area: !(likes && likes.labels.length) }];
+  const series = [{ name: label, values: on(t), color: PERF.metric === 'likes' ? 'var(--text)' : 'var(--blue)', area: !(likes && likes.labels.length) }];
   if (likes && likes.labels.length) series.push({ name: 'Likes', values: on(likes), color: 'var(--s2)' });
   if (!days.length) {
     mount.innerHTML = '<div class="empty" style="padding:18px">No dated posts with a reading in this selection.</div>';
@@ -17740,7 +18046,7 @@ function renderSocialOverviewLegacy(view) {
 
     <div class="sx-stats">
       <section class="sx-stat">
-          <div class="so-lab">Total views ${perfLegacyChipHtml()}</div>
+          <h4>Total views</h4>${perfLegacyChipHtml()}
           <div class="so-big">${k.measuredCount ? num(k.views) : '—'}</div>
           <p>${num(k.measuredCount)} measured · ${pct(k.coverage, 0)} coverage</p>
       </section>
@@ -17812,9 +18118,9 @@ function renderSocialOverviewLegacy(view) {
       timeMount.innerHTML = '<div class="empty" style="padding:26px">No dated posts in this selection.</div>';
     } else {
       const line = (name, key, color, area) => ({ name, values: series.map((p) => p[key]), color, area });
-      const lines = soOverview.metric === 'content' ? [line(OVERVIEW_METRICS.content.label, 'content', 'var(--s3)', true)]
+      const lines = soOverview.metric === 'content' ? [line(OVERVIEW_METRICS.content.label, 'content', 'var(--blue)', true)]
         : soOverview.metric === 'eng' ? [line(OVERVIEW_METRICS.eng.label, 'engagements', 'var(--s2)', true)]
-        : [line(OVERVIEW_METRICS.views.label, 'views', 'var(--s3)'), line(OVERVIEW_METRICS.eng.label, 'engagements', 'var(--s2)')];
+        : [line(OVERVIEW_METRICS.views.label, 'views', 'var(--blue)'), line(OVERVIEW_METRICS.eng.label, 'engagements', 'var(--text)')];
       lineChart(timeMount, { labels: series.map((p) => p.date), series: lines, height: 260, fit: true,
         format: soOverview.metric === 'content' ? num : kmb });
     }
@@ -18521,14 +18827,14 @@ function ensureHomeStyles() {
   document.head.appendChild(s);
 }
 
-const hmSat = (l, v, s, extra, id) => `<div class="hm-sat"${id ? ' id="' + esc(id) + '"' : ''}><div class="l">${esc(l)}</div>
+const hmSat = (l, v, s, extra, id) => `<div class="hm-sat"${id ? ' id="' + esc(id) + '"' : ''}><div class="l">${chipIcon(l)}<span>${esc(l)}</span></div>
   <div class="v">${v}</div><div class="s">${esc(s)}</div>${extra || ''}</div>`;
 
 /* The flow is drawn rather than charted: the ribbon's narrowing is the
    drop-off, and the shed volume is filled in so the loss is a shape you
    can see instead of a percentage you have to read. */
 function flowSvg(flow) {
-  const W = 720, top = 26, maxH = 130, nodeW = 14;
+  const W = 720, top = 26, maxH = 130, nodeW = 8;
   const xs = [24, 248, 472, 680];
   const max = Math.max(1, ...flow.steps.map((s) => s.n));
   const h = (n) => Math.max(2, (n / max) * maxH);
@@ -18536,26 +18842,31 @@ function flowSvg(flow) {
   for (let i = 0; i < 3; i++) {
     const lx = xs[i] + nodeW, rx = xs[i + 1];
     const lh = top + h(flow.steps[i].n), rh = top + h(flow.steps[i + 1].n);
-    body += `<polygon points="${lx},${top} ${rx},${top} ${rx},${rh} ${lx},${lh}" fill="url(#hmFl)" opacity=".85"/>`
-      + `<polygon points="${lx},${lh} ${rx},${rh} ${rx},${lh}" fill="var(--danger)" opacity=".2"/>`
-      + `<line x1="${lx}" y1="${lh}" x2="${rx}" y2="${rh}" stroke="var(--danger)" stroke-width="1.25" opacity=".75"/>`;
+    /* the kept ribbon is a soft accent wash with a smooth lower edge; the shed volume below it is a quiet hatch */
+    const mx = (lx + rx) / 2;
+    const edge = `M${lx},${lh} C${mx},${lh} ${mx},${rh} ${rx},${rh}`;
+    body += `<path class="vz-fill" d="M${lx},${top} L${rx},${top} L${rx},${rh} C${mx},${rh} ${mx},${lh} ${lx},${lh} Z" fill="url(#hmFl)"/>`
+      + `<path d="${edge} L${rx},${lh} Z" fill="url(#hmHatch)" opacity=".9"/>`
+      + `<path class="vz-draw" pathLength="1" style="--k:${i}" d="${edge}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round"/>`;
   }
   const nodes = flow.steps.map((s, i) =>
-    `<rect x="${xs[i]}" y="${top}" width="${nodeW}" height="${h(s.n)}" rx="3" fill="var(--s1)"/>`).join('');
+    `<rect x="${xs[i]}" y="${top}" width="${nodeW}" height="${h(s.n)}" rx="4" fill="var(--blue)" fill-opacity=".85"/>`).join('');
   const counts = flow.steps.map((s, i) =>
     `<text x="${i === 3 ? xs[i] - 24 : xs[i]}" y="18">${num(s.n)}</text>`).join('');
   const labels = flow.steps.map((s, i) =>
     `<text x="${i === 3 ? xs[i] - 24 : xs[i]}" y="180">${esc(s.label)}</text>`).join('');
   const losses = flow.losses.map((l, i) => {
     const mid = (xs[i] + nodeW + xs[i + 1]) / 2 - 46;
-    return `<text x="${mid}" y="203" fill="var(--danger)" font-weight="500">−${num(l.lost)} ${esc(l.label)}</text>`
+    return `<text x="${mid}" y="203" fill="var(--text-2)" font-weight="600">−${num(l.lost)} ${esc(l.label)}</text>`
       + `<text x="${mid}" y="217" fill="var(--text-3)">${(l.through * 100).toFixed(0)}% through</text>`;
   }).join('');
-  return `<svg viewBox="0 0 ${W} 226" role="img" aria-label="Creator flow: ${
+  return `<svg class="${chartMayAnimate('flow:' + flow.steps.map((s) => s.n).join(',')) ? 'vz-anim' : ''}" viewBox="0 0 ${W} 226" role="img" aria-label="Creator flow: ${
     flow.steps.map((s) => s.label + ' ' + s.n).join(', ')}">
     <defs><linearGradient id="hmFl" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="var(--s1)" stop-opacity=".92"/>
-      <stop offset="1" stop-color="var(--s3)" stop-opacity=".62"/></linearGradient></defs>
+      <stop offset="0" style="stop-color:var(--blue);stop-opacity:.24"/>
+      <stop offset="1" style="stop-color:var(--blue);stop-opacity:.07"/></linearGradient>
+      <pattern id="hmHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="7" stroke-width="2" style="stroke:var(--line-strong)"/></pattern></defs>
     ${body}${nodes}
     <g font-family="inherit" font-size="21" font-weight="600" fill="var(--text)">${counts}</g>
     <g font-family="inherit" font-size="12" fill="var(--text-3)">${labels}</g>
@@ -18633,12 +18944,12 @@ function renderHome(view) {
     <div class="hm-flow">
       <div class="hm-duo">
         <div>
-          <div class="hm-sec"><h4>Creator flow</h4><div class="ln"></div>
+          <div class="hm-sec">${chipByKey('flow')}<h4>Creator flow</h4><div class="ln"></div>
             <span class="m">${num(flow.total)} active · ${num(flow.dropped)} dropped</span></div>
           <div id="hmFlow">${flowSvg(flow)}</div>
         </div>
         <div class="hm-att">
-          <div class="hm-sec"><h4>Today</h4><div class="ln"></div>
+          <div class="hm-sec">${chipByKey('check')}<h4>Today</h4><div class="ln"></div>
             <a class="m" href="#/today">${num(today.length)} open →</a></div>
           ${today.length ? today.slice(0, 6).map((i) => `<a class="row ${i.sev === 'now' ? 'crit' : i.sev === 'todo' ? 'warn' : 'done'}"
              href="#/today"><span class="dot"></span>
@@ -18651,7 +18962,7 @@ function renderHome(view) {
       </div>
 
       <div>
-        <div class="hm-sec"><h4>Campaigns</h4><div class="ln"></div></div>
+        <div class="hm-sec">${chipByKey('layers')}<h4>Campaigns</h4><div class="ln"></div></div>
         <div class="hm-reg-head"><span>Campaign</span><span>Status</span><span>Creators confirmed</span>
           <span class="r">Posts</span><span class="r">Views</span><span class="r">Health</span></div>
         <div id="hmRegister">${shown.map((c) => `
@@ -18672,12 +18983,12 @@ function renderHome(view) {
 
       <div class="hm-duo">
         <div>
-          <div class="hm-sec"><h4>Top content</h4><div class="ln"></div>
+          <div class="hm-sec">${chipByKey('film')}<h4>Top content</h4><div class="ln"></div>
             <span class="m">by views · measured only</span></div>
           <div id="hmTop"></div>
         </div>
         <div>
-          <div class="hm-sec"><h4>Activity</h4><div class="ln"></div></div>
+          <div class="hm-sec">${chipByKey('trend')}<h4>Activity</h4><div class="ln"></div></div>
           <div id="hmFeed"></div>
         </div>
       </div>
@@ -20977,7 +21288,8 @@ function renderDesk(view, item) {
   DESK.only = item && item !== 'today' ? item : '';
   if (!DESK.from) { DESK.from = kstToday(); DESK.day = DESK.from; }
 
-  if (!DESK.data) {
+  /* a failed read must stop here: retrying from render() looped forever (fetch, render, fetch...) and kept the phone busy */
+  if (!DESK.data && !DESK.error) {
     view.innerHTML = `<div class="empty">Reading every campaign's bookings…</div>`;
     loadDesk().then(() => render());
     return;
@@ -22522,7 +22834,54 @@ function paintSaveBadge(el) {
    else — see the note about scrolling in render(). */
 let lastRoute = null;
 
+/* Entrance and count-up, once per arrival on a page (a redraw from a click is not an arrival).
+   Off for prefers-reduced-motion. Only plain whole numbers count up; anything with units, dates or
+   words is left exactly as drawn, so no figure is ever rewritten. */
+/* Every panel title in the page body gets the prototype's icon chip, including panels that draw late
+   (async Home, Social). Titles only; nothing is rewritten. Skips dialogs, drawers and titles that have one. */
+function decoratePanels() {
+  const view = document.getElementById('view');
+  if (!view) return;
+  view.querySelectorAll('.card-head > h3, .card > h3, .so-sec > h4, .sx-card > h4, .sx-card .so-chart-h > h4, .sx-stat > h4').forEach((h) => {
+    if (h.querySelector('.ci') || h.closest('dialog, .drawer, .modal') || h.dataset.nochip != null) return;
+    const t = h.textContent || '';
+    if (!t.trim() || t.length > 80) return;
+    h.insertAdjacentHTML('afterbegin', chipIcon(t.replace(/^[^\w]+/, '')));
+    h.classList.add('ph');
+  });
+}
+(function watchPanels() {
+  const view = document.getElementById('view');
+  if (!view || typeof MutationObserver !== 'function') return;
+  let q = 0;
+  new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; decoratePanels(); }); }).observe(view, { childList: true, subtree: true });
+})();
+function motionPass(view, arriving) {
+  if (!arriving || !view) return;
+  if (typeof requestAnimationFrame !== 'function' || typeof performance === 'undefined' || typeof matchMedia !== 'function') return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  Array.from(view.children).slice(0, 8).forEach((n, i) => {
+    n.style.setProperty('--i', i);
+    n.classList.add('vz-rise');
+    setTimeout(() => n.classList.remove('vz-rise'), 380 + i * 60 + 60);
+  });
+  view.querySelectorAll('.stat .value, .hm-big, .hm-sat .v').forEach((n) => {
+    const t = n.textContent.trim();
+    if (!/^\d{1,3}(,\d{3})*$|^\d+$/.test(t) || n.children.length) return;
+    const to = Number(t.replace(/,/g, ''));
+    if (!to || to > 1e9) return;
+    const t0 = performance.now(), D = 800;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      n.textContent = Math.round(to * e).toLocaleString('en-US');
+      if (k < 1) requestAnimationFrame(step); else n.textContent = t;
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 function render() {
+  bicCache = null;
   recomputeCreatorStats();
   /* Where the page is sitting right now, read before anything clears it.
      A redraw is not a navigation: expanding a date, ticking a box,
@@ -22567,6 +22926,7 @@ function render() {
   else if (item === 'summary' || !item) renderHome(view);
   else if (item === 'report')       renderReportBuilder(view);
   else                              renderOverview(view, item, tab);
+  motionPass(view, arriving);
   if (arriving) { window.scrollTo(0, 0); view.scrollTop = 0; }
   else { window.scrollTo(0, was.y); view.scrollTop = was.v; }
   persist();

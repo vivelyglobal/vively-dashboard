@@ -343,7 +343,7 @@ td .link{min-height:28px}
 .undo .btn{min-height:32px;padding:0 8px}
 .cnt{font-variant-numeric:tabular-nums}
 .meter{flex-basis:100%;order:3;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
-.meter i{display:block;height:100%;background:var(--green)}.meter.over i{background:var(--amber)}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-ink))}.meter.over i{background:var(--amber)}
 .sumbar>p:not(.sumtx){order:4}
 .morebtn{display:none}
 /* touch screens: 40px hit areas */
@@ -557,6 +557,193 @@ h2,h3{letter-spacing:-.01em}
  main,.card,.ov>*,.col>*{min-width:0}
  .card,.ch>div{overflow-wrap:anywhere}
 }
+
+/* ===== Round 2: prototype parity (feat/saas-parity). Quieter chrome, icon chips, pill controls, smooth charts. Later rules win on purpose.
+   Inline SVG and CSS gradients only: the strict policy allows no images. Every animation here is off under prefers-reduced-motion (rule above). ===== */
+:root{--sh:0 1px 2px rgba(20,33,61,.03),0 8px 24px rgba(20,33,61,.04);--ease:cubic-bezier(.22,1,.36,1)}
+@media (prefers-color-scheme:dark){:root{--sh:0 0 0 1px rgba(255,255,255,.04)}}
+/* fewer boxes: panels keep one soft lift, inner rows use hairlines only */
+.card{padding:24px}
+.stats{gap:16px}
+.stats .card{padding:18px 20px;gap:12px}
+.stats dt{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:500;color:var(--text-2)}
+.stats dd{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.02em}
+.stats>*{animation:vsRise 380ms var(--ease) backwards}
+.stats>:nth-child(2){animation-delay:60ms}.stats>:nth-child(3){animation-delay:120ms}
+.chip{flex:none;display:inline-grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--acc-soft);color:var(--accent-ink)}
+.chip svg.i{width:18px;height:18px}
+.ch .hd{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.ch .hd>div{min-width:0}
+.ch h2{font-weight:600}
+/* buttons: pill, navy primary, quiet outline, no shadow */
+.btn{border-radius:999px;padding:0 14px}
+input.btn,.slot-ask input.btn{border-radius:12px;font-weight:500}
+.btn.primary,.vh .btn.primary{box-shadow:none}
+.ib{border-radius:999px}
+.ib[data-tv]{width:auto;min-width:36px;height:36px;margin:-4px 0 0;padding:0 12px;gap:6px;display:inline-flex;align-items:center;color:var(--accent-ink);font-size:13px;font-weight:600}
+.ib[data-tv][aria-pressed=true]{background:var(--acc-soft)}
+.pickset{border-radius:999px;border-color:var(--hair)}
+.pickset button{border-left-color:var(--hair)}
+/* segmented controls: one pill group, active = navy pill */
+.seg{display:inline-flex;gap:2px;padding:4px;border:0;border-radius:999px;background:var(--fill)}
+.seg .btn{min-height:36px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--text-2);font-weight:600;box-shadow:none}
+.seg .btn:hover{background:var(--surface);color:var(--text)}
+.seg .btn[aria-pressed=true]{background:var(--ink);color:var(--ink-on);font-weight:600;box-shadow:none}
+.seg .btn[aria-pressed=true] .cnt{color:inherit;opacity:.8}
+.seg .btn:focus-visible{outline-offset:1px}
+.tools{margin-bottom:12px}
+/* tables: avatar chip, icon + text status, no coloured boxes, hairlines only */
+.av{flex:none;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc-soft);color:var(--accent-ink);font-style:normal;font-weight:700;font-size:12px;line-height:1}
+.who-cell{gap:10px}
+.pin{border-right:0}
+th,td{border-bottom-color:var(--hair)}
+tbody tr:hover>*{background:var(--surface-2)}
+main :is(.status,.creator-status,.creator-status-text,.usage-text){gap:6px;padding:0;min-height:20px;border-radius:0;background:none;color:var(--text-2);font-weight:500;font-size:13px}
+main .status svg.i{width:14px;height:14px}
+main :is(.status.up,.usage-text.agreed,.creator-status[data-status=accept],.creator-status-text[data-status=accept]){background:none;color:var(--green)}
+main :is(.status.wait,.creator-status[data-status=optional],.creator-status-text[data-status=optional]){background:none;color:var(--yellow)}
+main .status.before{background:none;color:var(--blue)}
+main :is(.usage-text.declined,.creator-status[data-status=reject],.creator-status-text[data-status=reject]){background:none;color:var(--red)}
+.pill{background:var(--fill);color:var(--text-2)}
+/* progress places: rounded; places not filled yet are hatched */
+.places i{border-radius:6px}
+.places.cont i{border-radius:4px}
+.k-undated,.k-open{background:repeating-linear-gradient(135deg,var(--edge-soft) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--edge-soft)}
+.bar{height:8px;border-radius:999px}
+.bar i{border-radius:999px;background:linear-gradient(90deg,var(--accent-ink),var(--accent));transform-origin:left}
+.in .bar i{animation:vsGrow 700ms var(--ease) backwards}
+@keyframes vsGrow{from{transform:scaleX(0)}}
+.meter{border-radius:999px}
+/* line chart: smooth curves, soft fill, end dots, faint grid, draws in once */
+.area .fill{fill:url(#vsFill)}
+.area path{stroke-linecap:round}
+.area line{stroke-dasharray:2 5}
+.dot{width:10px;height:10px;margin:-5px 0 0 -5px;box-shadow:0 0 0 3px var(--surface)}
+.dot.d2{border-radius:50%}
+.in .area svg{animation:vsDraw 900ms var(--ease) backwards}
+@keyframes vsDraw{from{clip-path:inset(-10% 100% -10% 0)}to{clip-path:inset(-10% -10% -10% 0)}}
+.in .dot{animation:vsPop 320ms var(--ease) 700ms backwards}
+@keyframes vsPop{from{opacity:0;transform:scale(.4)}}
+/* donut: rounded caps, centre number, legend rows with count and share */
+.donut{position:relative;width:176px;height:176px;margin:4px auto 20px}
+.donut svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
+.donut circle{fill:none;stroke-width:12;stroke-linecap:round}
+.donut .trk{stroke:var(--track)}
+.donut .c0{stroke:var(--accent)}.donut .c1{stroke:var(--ink)}.donut .c2{stroke:var(--s2)}.donut .c3{stroke:var(--s3)}
+.in .donut svg{animation:vsFade 600ms var(--ease) backwards}
+@keyframes vsFade{from{opacity:0}}
+.dc{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.dc strong{font-size:28px;line-height:32px;font-weight:700}
+.dc span{font-size:12px;line-height:16px;color:var(--text-3)}
+.rrows li{grid-template-columns:minmax(0,1fr) auto 52px;gap:12px;border-bottom:1px solid var(--hair)}
+.rrows li:last-child{border-bottom:0}
+.rrows .pc{text-align:right;color:var(--text-3)}
+.dsw{display:inline-block;width:10px;height:10px;margin-right:10px;border-radius:50%}
+.dsw.c0{background:var(--accent)}.dsw.c1{background:var(--ink)}.dsw.c2{background:var(--s2)}.dsw.c3{background:var(--s3)}
+/* profiles */
+.pgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.in .pgrid>*{animation:vsRise 380ms var(--ease) backwards}
+.in .pgrid>:nth-child(2){animation-delay:60ms}.in .pgrid>:nth-child(3){animation-delay:120ms}.in .pgrid>:nth-child(n+4){animation-delay:180ms}
+.prof{gap:16px;padding:20px}
+.prof strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof .who-cell>div{min-width:0}
+.prof dl{display:grid;gap:8px;margin:0}
+.prof dl div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.prof dt{color:var(--text-3)}
+.prof dd{margin:0;font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+/* scheduler: break-time look (navy track = visits can be booked, hatched red = break) */
+.vh-wrap{margin-top:24px}
+.vh-wrap .vh{max-width:none;padding-bottom:24px}
+.vh .fs{border-top:0;padding-top:24px}
+.vh .btn,.vh .hch{border-radius:999px}
+.vh .c,.vh .sg span{border-radius:12px;border-color:var(--edge-soft)}
+.vh .sg span{background:var(--surface)}
+.vh .rail{height:12px;border-radius:999px;background:var(--track)}
+.vh .rail .o{background:var(--ink)}
+.vh .rail .b{z-index:1;background:repeating-linear-gradient(135deg,var(--surface) 0 2px,var(--accent) 2px 4px);box-shadow:inset 0 0 0 1px var(--accent)}
+.vh .rkey .o{background:var(--ink)}
+.vh .rkey .b{background:repeating-linear-gradient(135deg,var(--surface) 0 2px,var(--accent) 2px 4px);box-shadow:inset 0 0 0 1px var(--accent)}
+.vh .bl{display:flex;align-items:center;gap:10px}
+.vh .bl::before{content:"";flex:none;width:28px;height:28px;border-radius:10px;background:var(--acc-soft) repeating-linear-gradient(135deg,transparent 0 3px,var(--accent) 3px 5px);opacity:.9}
+.vh .grp{border-bottom-color:var(--hair)}
+.vh .ovl{z-index:30}
+.calendar-scroll{border:0;border-radius:16px;background:var(--surface)}
+.week-grid,.month-grid{background:var(--hair)}
+button.month-cell{border-radius:0}
+/* phone and tablet: the section bar sits at the bottom like the prototype, icon over label, tinted active tab with a red top rail */
+@media (max-width:1023px){
+ .shell{padding-bottom:112px}
+ header{padding:16px 0 8px}
+ [role=tablist]{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:2px;overflow-x:auto;background:var(--surface);border:0;box-shadow:0 -1px 0 var(--hair),0 -8px 24px rgba(20,33,61,.05)}
+ [role=tab]{flex:1 0 64px;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:6px 4px;border-radius:12px;font-size:11px;line-height:14px;font-weight:500;box-shadow:none}
+ [role=tab] svg.i{display:block;width:20px;height:20px}
+ [role=tab] small{display:none}
+ [role=tab][aria-selected=true]{background:var(--acc-soft);color:var(--accent-ink);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
+ .vh .submit{bottom:calc(68px + env(safe-area-inset-bottom))}
+ html{scroll-padding-bottom:168px}
+}
+@media (pointer:coarse),(max-width:639px){.ib[data-tv]{height:44px}.seg .btn{min-height:44px}}
+@media (max-width:640px){.card{padding:18px}.stats dd{font-size:24px;line-height:32px}.donut{width:160px;height:160px}}
+/* round 2 verification: scheduler rows grouped by hairlines, change request as a quiet tinted note */
+/* ===== Round 2 fixes (design review 274): lighter, fewer boxes, one title block per tab ===== */
+.ptitle{margin:0 0 20px}
+.ptitle .pt{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.02em}
+.ptitle p{margin:4px 0 0;font-size:14px;line-height:20px}
+@media (max-width:640px){.ptitle .pt{font-size:24px;line-height:30px}.ptitle{margin-bottom:16px}.stats>:nth-child(3):last-child{grid-column:1/-1}.ch .hd{flex:1 1 0}.ch .ib[data-tv]{flex:none}}
+.card{box-shadow:0 1px 2px rgba(20,33,61,.03),0 4px 16px rgba(20,33,61,.03)}
+.meter{height:8px}
+/* the lone campaign tab (one tab only) is redundant with the page title */
+.ctabs:has(.ctab:only-child){display:none}
+/* quiet links: no red underline; accent and underline on hover only */
+td a.link,.prof a.link{color:var(--text);font-weight:600;text-decoration:none}
+td a.link svg,.prof a.link svg{opacity:.4}
+td a.link:hover,.prof a.link:hover{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:1px}
+td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
+.prof strong a.link{min-height:0;max-width:100%}
+.prof strong a.link .t{overflow:hidden;text-overflow:ellipsis}
+/* light nav pill */
+[role=tab][aria-selected=true]{background:#fdecec}
+@media (min-width:1024px){[role=tab][aria-selected=true]{background:#fdecec}}
+@media (prefers-color-scheme:dark){[role=tab][aria-selected=true],
+ [role=tab][aria-selected=true]:hover{background:var(--acc-soft)}@media (min-width:1024px){[role=tab][aria-selected=true]{background:var(--acc-soft)}}}
+/* progress: thin tiles, five-up legend that wraps cleanly */
+.places{height:12px;gap:4px;margin:16px 0 20px}
+.places.cont{height:12px;gap:3px}
+.places i,.places.cont i{border-radius:6px}
+.stages{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+@media (min-width:640px){.stages{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}}
+.bar{height:10px}
+.bar i,.meter i{background:linear-gradient(90deg,var(--accent),var(--accent-ink))}
+/* line chart: end labels and a second soft fill */
+.area .fill.f2{fill:url(#vsFill2)}
+.endl{position:absolute;z-index:1;transform:translate(-100%,-135%);font-size:12px;line-height:16px;font-weight:600;white-space:nowrap;pointer-events:none;padding-right:6px}
+.endl.e1{color:var(--accent-ink)}.endl.e2{color:var(--text-2)}
+.endl.low{transform:translate(-100%,35%)}
+/* Visit schedule: the Korean form is one panel; the answer rows are one panel with a header */
+.vh-wrap{background:var(--surface);border-radius:20px;padding:24px;box-shadow:0 1px 2px rgba(20,33,61,.03),0 4px 16px rgba(20,33,61,.03);margin-top:16px}
+.vh-wrap .vh{padding-bottom:0}
+.vh .h1row{margin-bottom:4px}
+.ans-card{margin-bottom:16px}
+.ans-card .ch{margin-bottom:8px}
+.ans-card .row[data-visit],.ans-card .slot-ask{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:6px 16px;padding:14px 0;border-top:1px solid var(--hair);font-size:14px;line-height:20px}
+.ans-card .row[data-visit] .visit-handle{font-size:15px;line-height:22px;font-weight:600}
+.ans-card .slot-ans time{font-size:15px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.ans-card [data-slot-by]{flex:1 1 160px;font-size:13px;line-height:20px;color:var(--text-3)}
+.ans-card .slot-acts,.ans-card [data-save-visit]{margin-left:auto}
+.ans-card .slot-ask{border-top:0;padding-top:0}
+.ans-card .slot-ask .slot-acts{margin-left:0}
+.ans-card .note[data-change]{margin:0 0 12px;padding:12px 16px;font-size:14px;line-height:20px;color:var(--text-2);background:var(--acc-soft);border-left:3px solid var(--accent);border-radius:0 12px 12px 0}
+.ans-card .note[data-change] p{margin:4px 0 0;font-size:14px;line-height:20px}
+.ans-card .note[data-change] .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;padding:0;border:0}
+.ans-card .note[data-change] label{font-size:13px;color:var(--text-2)}
+.ans-card .note[data-change] .row .btn{margin-left:0}
+@media (max-width:639px){.ans-card .slot-acts,.ans-card [data-save-visit]{margin-left:0}}
+/* PHONE SPEED: a tab change replayed a rise/grow/draw animation on every card, bar, dot and chart in the panel
+   (about 300 ms of style work per tap at 4x slowdown). On a phone the panel just appears. */
+@media (max-width:820px){
+  .in,.in .ov>*,.in .stats>*,.in .pgrid>*,.in .bar i,.in .area svg,.in .dot,.in .donut svg,.stats>*{animation:none!important}
+  .btn.primary,.vh .btn.primary{box-shadow:none}
+}
 </style>
 </head>
 <body>
@@ -625,7 +812,7 @@ const KEYS = ['views', 'likes', 'comments', 'shares'];
 const T = {
  en: {
   other: '한국어', otherLabel: 'Switch to Korean', wm: 'Campaign dashboard',
-  tabs: { edit: 'Edit', overview: 'Overview', creators: 'Creators', visit: 'Visit info', schedule: 'Visit schedule', content: 'Content' },
+  tabs: { edit: 'Edit', overview: 'Overview', creators: 'Creators', profiles: 'Profiles', visit: 'Visit info', schedule: 'Scheduler', content: 'Social' },
   progress: 'Campaign progress', progressSub: 'Where each place stands today', ofWanted: (n) => 'of ' + n + ' creators confirmed', confirmedN: 'creators confirmed',
   openP: 'Open places', status: 'Status',
   left: 'Time left', days: (n) => n > 1 ? n + ' days' : n === 1 ? '1 day' : n === 0 ? 'Ends today' : 'Ended',
@@ -699,7 +886,7 @@ const T = {
  },
  ko: {
   other: 'English', otherLabel: '영어로 보기', wm: '캠페인 대시보드',
-  tabs: { edit: '편집', overview: '개요', creators: '크리에이터', visit: '방문 정보', schedule: '방문 일정', content: '콘텐츠' },
+  tabs: { edit: '편집', overview: '개요', creators: '크리에이터', profiles: '프로필', visit: '방문 정보', schedule: '방문 일정', content: '게시물' },
   progress: '캠페인 진행 현황', progressSub: '오늘 기준 자리별 상태', ofWanted: (n) => '/ 모집 ' + n + '명 확정', confirmedN: '명 확정',
   openP: '남은 자리', status: '상태',
   left: '남은 기간', days: (n) => n > 0 ? n + '일' : n === 0 ? '오늘 종료' : '종료',
@@ -730,7 +917,7 @@ const T = {
   posts: '게시물', posted: '게시일',
   noNum: ['수치가 아직 입력되지 않았습니다', '게시 후 Vively에서 조회수와 반응 수치를 입력합니다.'],
   caption: '게시물 수치', post: '게시물', creatorName: '크리에이터',
-  eCreators: ['아직 확정된 크리에이터가 없습니다', '확정되면 여기에 표시됩니다.'], eSchedule: ['아직 방문 일정이 없습니다', '방문 시간이 정해지면 여기에 표시됩니다.'], eContent: ['아직 콘텐츠가 없습니다', '크리에이터가 게시하면 링크가 표시됩니다.'],
+  eCreators: ['아직 확정된 크리에이터가 없습니다', '확정되면 여기에 표시됩니다.'], eSchedule: ['아직 방문 일정이 없습니다', '방문 시간이 정해지면 여기에 표시됩니다.'], eContent: ['아직 게시물이 없습니다', '크리에이터가 게시하면 링크가 표시됩니다.'],
   loading: '캠페인을 불러오는 중',
   bad: ['이 링크를 열 수 없습니다', '만료되었거나 새 링크로 교체되었을 수 있습니다. Vively 담당자에게 새 링크를 요청해 주세요.'],
   busy: ['요청이 너무 많습니다', '잠시 후 다시 시도해 주세요.'],
@@ -882,9 +1069,15 @@ const P = {
   image: 'M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15 9h.01', copy: 'M8 8h11v12H8ZM5 16V4h11', down: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z',
   chev: 'm4 6 4 4 4-4', check: 'm5 12 5 5L20 7', send: 'M4 12 20 4l-6 16-3-7-7-1Z', lock: 'M6 11h12v9H6ZM8 11V8a4 4 0 0 1 8 0v3',
-  warn: 'M12 4 2 20h20L12 4ZM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01'
+  warn: 'M12 4 2 20h20L12 4ZM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01',
+  okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8 12l3 3 5-6', trend: 'm4 16 5-5 4 3 7-8M15 6h5v5', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  badge: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8 11h.01M6 16a2.5 2.5 0 0 1 4 0M13 10h5M13 14h3',
+  hourglass: 'M7 3h10M7 21h10M8 3v4l4 5-4 5v4M16 3v4l-4 5 4 5v4', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'
 };
-const TAB_ICON = { overview: 'grid', creators: 'person', visit: 'info', schedule: 'cal', content: 'image', edit: 'pencil' };
+const TAB_ICON = { overview: 'grid', creators: 'person', profiles: 'badge', visit: 'info', schedule: 'cal', content: 'link', edit: 'pencil' };
+/* initial of a handle in a soft circle (handle only: no photos are held for brands) */
+const av = (s) => '<i class="av" aria-hidden="true">' + esc(String(s == null ? '' : s).replace(/^@/, '').charAt(0).toUpperCase()) + '</i>';
+const chip = (n) => '<i class="chip" aria-hidden="true">' + icon(n) + '</i>';
 const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
 const link = (url, text, who) => !safeUrl(url) ? '<span class="muted">' + tt().noLink + '</span>'
   : '<a class="link" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer" title="' + esc(text) + '" aria-label="' + esc(text + ', ' + who) + ' ' + tt().newTab + '"><span class="t">' + esc(text) + '</span>' + icon('ext') + '</a>';
@@ -893,8 +1086,8 @@ const inset = (e) => '<div class="inset"><strong>' + e[0] + '</strong><span clas
 const visitRow = (r, t) => '<li><div><strong>' + esc(nameOf(r)) + '</strong>' + (TEAM && r.fullName ? ' <span class="muted visit-handle">(' + esc(r.handle) + ')</span>' : '') + '</div><div class="side">' + (r.time ? '<span>' + esc(r.time) + '</span>' : '') + '<span class="muted">' + esc(t.people(r.people)) + '</span></div></li>';
 
 /* ---------- cards ---------- */
-const head = (id, title, sub, withTable) => '<div class="ch"><div><h2 id="h-' + id + '">' + title + '</h2>' + (sub ? '<p class="muted">' + sub + '</p>' : '') + '</div>' + (withTable
-  ? '<button type="button" class="ib" data-tv="' + id + '" aria-pressed="' + tv.has(id) + '" aria-label="' + tt().table + ': ' + esc(title) + '" title="' + tt().table + '">' + icon('table') + '</button>' : '') + '</div>';
+const head = (id, title, sub, withTable, ic) => '<div class="ch"><div class="hd">' + (ic ? chip(ic) : '') + '<div><h2 id="h-' + id + '">' + title + '</h2>' + (sub ? '<p class="muted">' + sub + '</p>' : '') + '</div></div>' + (withTable
+  ? '<button type="button" class="ib" data-tv="' + id + '" aria-pressed="' + tv.has(id) + '" aria-label="' + tt().table + ': ' + esc(title) + '" title="' + tt().table + '">' + icon('table') + '<span class="tvl" aria-hidden="true">' + tt().table + '</span></button>' : '') + '</div>';
 const body = (id, viz, tables) => '<div class="viz"' + (tv.has(id) ? ' hidden' : '') + '>' + viz + '</div><div class="tv"' + (tv.has(id) ? '' : ' hidden') + '>' + tables + '</div>';
 const tableHtml = (caption, hd, data) => '<div class="scroll" role="region" tabindex="0" aria-label="' + esc(caption) + '"><table><caption class="sr">' + esc(caption) + '</caption><thead><tr>' + hd.map((h, i) => '<th scope="col"' + (i ? ' class="n"' : '') + '>' + h + '</th>').join('') + '</tr></thead><tbody>' + data.map((r) => '<tr>' + r.map((c, i) => i ? '<td class="n">' + c + '</td>' : '<th scope="row">' + c + '</th>').join('') + '</tr>').join('') + '</tbody></table></div>';
 
@@ -902,11 +1095,24 @@ const tableHtml = (caption, hd, data) => '<div class="scroll" role="region" tabi
 function lines(labels, a, b, names, title) {
   const top = Math.max(1, ...a, ...b), max = Math.ceil(top / 2) * 2, n = labels.length, last = n - 1;
   const x = (i) => (i + .5) / n * 100, y = (v) => 100 - v / max * 100;
-  const path = (s) => s.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join('');
+  /* smooth curve through the points (Catmull-Rom turned into cubic curves; control points stay inside the plot) */
+  const clampY = (v) => Math.max(0, Math.min(100, v));
+  const path = (s) => {
+    const p = s.map((v, i) => [x(i), y(v)]);
+    let d = 'M' + p[0][0] + ' ' + p[0][1];
+    for (let i = 0; i < p.length - 1; i++) {
+      const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+      d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6) + ' ' + clampY(p1[1] + (p2[1] - p0[1]) / 6) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6) + ' ' + clampY(p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ' ' + p2[1];
+    }
+    return d;
+  };
   return '<div class="plot"><div class="yax" aria-hidden="true"><span>' + max + '</span><span>' + max / 2 + '</span><span>0</span></div>' +
-    '<div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + [0, 50, 100].map((v) => '<line x1="0" x2="100" y1="' + v + '" y2="' + v + '"/>').join('') +
-    '<path class="fill" d="' + path(b) + 'L' + x(last) + ' 100L' + x(0) + ' 100Z"/><path class="l2" d="' + path(a) + '"/><path class="l1" d="' + path(b) + '"/></svg>' +
+    '<div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient><linearGradient id="vsFill2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--line2);stop-opacity:.2"/><stop offset="1" style="stop-color:var(--line2);stop-opacity:0"/></linearGradient></defs>' + [0, 50, 100].map((v) => '<line x1="0" x2="100" y1="' + v + '" y2="' + v + '"/>').join('') +
+    /* the soft fill sits under the series that has the larger end value (a flat line at zero would show no fill) */
+    '<path class="fill' + (a[last] > b[last] ? ' f2' : '') + '" d="' + path(a[last] > b[last] ? a : b) + 'L' + x(last) + ' 100L' + x(0) + ' 100Z"/><path class="l2" d="' + path(a) + '"/><path class="l1" d="' + path(b) + '"/></svg>' +
     '<i class="dot d2" style="left:' + x(last) + '%;top:' + y(a[last]) + '%"></i><i class="dot" style="left:' + x(last) + '%;top:' + y(b[last]) + '%"></i>' +
+    '<span class="endl e2' + (Math.abs(y(a[last]) - y(b[last])) < 16 && a[last] <= b[last] ? ' low' : '') + '" aria-hidden="true" style="left:' + x(last) + '%;top:' + y(a[last]) + '%">' + esc(names[0]) + ' ' + a[last] + '</span>' +
+    '<span class="endl e1' + (Math.abs(y(a[last]) - y(b[last])) < 16 && b[last] < a[last] ? ' low' : '') + '" aria-hidden="true" style="left:' + x(last) + '%;top:' + y(b[last]) + '%">' + esc(names[1]) + ' ' + b[last] + '</span>' +
     '<div class="hits" role="group" aria-label="' + esc(title) + '. ' + tt().arrows + '">' + labels.map((l, i) => '<div class="hit ' + (i < n / 3 ? 'l' : i > n * 2 / 3 ? 'r' : '') + '" role="img" tabindex="' + (i === last ? 0 : -1) + '" aria-label="' + esc(l) + ': ' + esc(names[1]) + ' ' + b[i] + ', ' + esc(names[0]) + ' ' + a[i] + '"><span class="tip">' + esc(l) + '<br>' + esc(names[1]) + ': ' + b[i] + '<br>' + esc(names[0]) + ': ' + a[i] + '</span></div>').join('') + '</div></div></div>' +
     '<div class="xax" aria-hidden="true"><span>' + esc(labels[0]) + '</span><span>' + esc(labels[last]) + '</span></div>';
 }
@@ -937,27 +1143,27 @@ function overview(t) {
       lines(dates.map((d) => day(d)), visitsRun, postsRun, names, t.overTime);
     heroTables += tableHtml(t.overTime, [t.period, t.postsS, t.visitsS], dates.map((d, i) => [day(d), postsRun[i], visitsRun[i]]));
   } else trend = '<div class="divider"></div>' + inset(t.noTime);
-  const hero = '<section class="card hero" aria-labelledby="h-progress">' + head('progress', t.progress, t.progressSub, n > 0) +
-    '<p class="kpi"><span class="xl">' + n + '</span><span>' + (target ? t.ofWanted(target) : t.confirmedN) + '</span></p>' +
+  const hero = '<section class="card hero" aria-labelledby="h-progress">' + head('progress', t.progress, t.progressSub, n > 0, 'trend') +
+    '<p class="kpi"><span class="xl" data-count="' + n + '">' + n + '</span><span>' + (target ? t.ofWanted(target) : t.confirmedN) + '</span></p>' +
     (n ? body('progress', places + legend + trend, heroTables) : places + inset(t.eCreators)) + '</section>';
 
   const posted = list.filter(isPosted);
   const withViews = list.filter((r) => isPosted(r) && r.m);
-  const views = '<section class="card" aria-labelledby="h-total-views">' + head('total-views', t.totalViews) +
-    '<p class="xl2">' + (withViews.length ? num(withViews.reduce((s, r) => s + r.m.views, 0)) : '–') + '</p>' +
+  const views = '<section class="card" aria-labelledby="h-total-views">' + head('total-views', t.totalViews, '', false, 'eye') +
+    '<p class="xl2"' + (withViews.length ? ' data-count="' + withViews.reduce((s, r) => s + r.m.views, 0) + '"' : '') + '>' + (withViews.length ? num(withViews.reduce((s, r) => s + r.m.views, 0)) : '–') + '</p>' +
     '<p class="muted">' + (withViews.length ? t.from(withViews.length, posted.length) : t.noNum[0]) + '</p></section>';
 
   /* 2. Time left and next visit (supporting) */
   let time;
   if (cp.start && cp.end) {
     const tot = daysBetween(cp.start, cp.end), elapsed = Math.min(tot, Math.max(0, daysBetween(cp.start, TODAY)));
-    time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left) + '<p class="xl2">' + t.days(daysBetween(TODAY, cp.end)) + '</p><p class="muted">' + t.ofDays(tot, day(cp.end)) + '</p>' +
+    time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left, '', false, 'hourglass') + '<p class="xl2">' + t.days(daysBetween(TODAY, cp.end)) + '</p><p class="muted">' + t.ofDays(tot, day(cp.end)) + '</p>' +
       '<div class="tl" aria-hidden="true"><span class="bar"><i style="width:' + (tot > 0 ? elapsed / tot * 100 : 100) + '%"></i></span><div class="tlx muted"><span>' + day(cp.start) + '</span><span>' + day(cp.end) + '</span></div></div></section>';
-  } else time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left) + '<p class="muted">' + t.noDates + '</p></section>';
+  } else time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left, '', false, 'hourglass') + '<p class="muted">' + t.noDates + '</p></section>';
   const coming = visitRows().filter((r) => r.date >= TODAY).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const nextDay = coming.length ? coming[0].date : '', that = coming.filter((r) => r.date === nextDay);
   /* the brand sees how many; only the team sees who */
-  const next = '<section class="card" aria-labelledby="h-next">' + head('next', t.next) +
+  const next = '<section class="card" aria-labelledby="h-next">' + head('next', t.next, '', false, 'cal') +
     (!nextDay ? '<p class="muted">' + t.noNext + '</p>' : '<p class="xl2">' + day(nextDay, { weekday: 'short' }) + '</p><p class="muted">' + t.visits(that.length) + ', ' + t.people(that.reduce((s, r) => s + r.people, 0)) + '</p>' +
       (TEAM ? '<ul class="list">' + that.map((r) => visitRow(r, t)).join('') + '</ul>' : '')) +
     '<div class="foot"><button type="button" class="lnk" data-go="schedule">' + t.seeSchedule + icon('right') + '</button></div></section>';
@@ -968,7 +1174,7 @@ function overview(t) {
   const emax = Math.max(0.0001, ...measured.map((r) => engagement(r.m) || 0));
   const cell = (v, max, label) => '<span class="ec"><span class="bar" aria-hidden="true"><i style="width:' + (v == null ? 0 : v / max * 100) + '%"></i></span><span class="v"><span class="sr">' + esc(label) + ': </span>' + pct(v) + '</span></span>';
   const postLabel = (r, i) => r.posted ? t.postN(day(r.posted)) : t.postNo(i + 1);
-  const eng = '<section class="card eng" aria-labelledby="h-eng">' + head('eng', t.eng, t.engSub, okEng) +
+  const eng = '<section class="card eng" aria-labelledby="h-eng">' + head('eng', t.eng, t.engSub, okEng, 'trend') +
     (!okEng ? inset(t.noNum) : body('eng', '<div class="kpis"><div><p class="xl2">' + pct(engagement(sum)) + '</p><p class="muted">' + t.erAll + '</p></div>' +
       '<div><p class="xl2">' + pct(virality(sum)) + '</p><p class="muted" title="' + esc(t.viralDef) + '">' + t.viralAll + '</p></div></div>' +
       '<div class="eng-row ehead" aria-hidden="true"><span>' + t.post + '</span><span>' + t.er + '</span></div>' +
@@ -976,9 +1182,18 @@ function overview(t) {
       tableHtml(t.eng, [t.post, t.er, t.viral], measured.map((r, i) => [esc(postLabel(r, i)), pct(engagement(r.m)), pct(virality(r.m))])))) + '</section>';
 
   /* 4. Regions: the server already combined groups under 3 for a brand */
-  const gs = groups(), gmax = Math.max(1, ...gs.map((g) => g[1]));
-  const reg = '<section class="card reg" aria-labelledby="h-reg">' + head('reg', t.regions, t.regionsSub, gs.length > 0) +
-    (!gs.length ? inset(t.tooFew) : body('reg', '<ul class="rrows">' + gs.map(([k, v]) => '<li><span class="who">' + esc(t.regionName[k]) + '</span><span class="bar" aria-hidden="true"><i style="width:' + v / gmax * 100 + '%"></i></span><span class="v">' + v + '</span></li>').join('') + '</ul>',
+  const gs = groups(), gsum = gs.reduce((s, g) => s + g[1], 0);
+  /* share chart: rounded segments on a ring; the legend rows carry the name, count and share, so colour is never the only cue */
+  const ring = (() => {
+    const C = 2 * Math.PI * 46, gap = gs.length > 1 ? 14 : 0;
+    let off = 0;
+    return '<div class="donut"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="46"/>' + gs.map(([, v], i) => {
+      const part = v / gsum * C, len = Math.max(0.1, part - gap), s = '<circle class="c' + (i % 4) + '" cx="60" cy="60" r="46" stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-(off + gap / 2)).toFixed(2) + '"/>';
+      off += part; return s;
+    }).join('') + '</svg><div class="dc"><strong>' + gsum + '</strong><span>' + t.count + '</span></div></div>';
+  })();
+  const reg = '<section class="card reg" aria-labelledby="h-reg">' + head('reg', t.regions, t.regionsSub, gs.length > 0, 'globe') +
+    (!gs.length ? inset(t.tooFew) : body('reg', ring + '<ul class="rrows">' + gs.map(([k, v], i) => '<li><span class="who"><i class="dsw c' + (i % 4) + '" aria-hidden="true"></i>' + esc(t.regionName[k]) + '</span><span class="v">' + v + '</span><span class="pc">' + Math.round(v / gsum * 100) + '%</span></li>').join('') + '</ul>',
       tableHtml(t.regions, [t.group, t.count], gs.map(([k, v]) => [esc(t.regionName[k]), v])))) +
     (gs.length ? '<p class="muted foot"' + (TEAM ? ' lang="en"' : '') + '>' + (TEAM ? t.regionTeam : t.regionRule) + '</p>' : '') + '</section>';
 
@@ -1077,7 +1292,7 @@ function selection(t) {
   const cell = (a, k) => k === 'status'
     ? (locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
       : '<span class="pickset" role="group" aria-label="' + esc(s.decFor(a.handle)) + '">' + CHOICE_KEYS.map((d) => '<button type="button" data-pick="' + esc(a.key) + '" data-choice="' + d + '" aria-pressed="' + (d === a.choice) + '"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + (d === a.choice ? icon('check') : '') + s.btn[d] + '</button>').join('') + '</span>')
-    : k === 'ig' ? (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>') + (a.confirmed ? '<br><span class="creator-status" data-status="accept">' + s.byVively + '</span>' : '')
+    : k === 'ig' ? '<span class="who-cell">' + av(a.handle) + (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>') + '</span>' + (a.confirmed ? '<br><span class="creator-status" data-status="accept">' + s.byVively + '</span>' : '')
     : k === 'followers' ? followersText(a.followers)
     : k === 'sns' ? esc(a.sns || '–') : k === 'type' ? esc(a.type || '–')
     : k === 'pref' ? (a.pref ? day(a.pref, { weekday: 'short' }) : '–')
@@ -1086,7 +1301,7 @@ function selection(t) {
   const table = '<div class="scroll creator-scroll cards" role="region" tabindex="0" aria-labelledby="h-choose"><table class="creator-db" aria-labelledby="h-choose"><thead><tr>' +
     columns.map((k) => '<th scope="col"' + (k === 'ig' ? ' class="pin"' : '') + '>' + s.cols[k] + '</th>').join('') + '</tr></thead><tbody>' +
     shown.map((a) => '<tr role="row" data-row="' + esc(a.key) + '">' + columns.map((k) => '<td role="cell"' + (tdCls[k] ? ' class="' + tdCls[k] + '"' : '') + (tdCls[k] ? '' : ' data-label="' + s.cols[k] + '"') + '>' + cell(a, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
-  return '<section class="card" aria-labelledby="h-choose"><div class="ch"><div><h2 id="h-choose">' + s.choose + '</h2></div></div>' +
+  return '<section class="card" aria-labelledby="h-choose"><div class="ch"><div class="hd">' + chip('person') + '<div><h2 id="h-choose">' + s.choose + '</h2></div></div></div>' +
     '<p class="recnote">' + icon('info') + '<span>' + s.rec + ' ' + s.optHint + '</span></p>' + sum + sendPanel + sentPanel + '<div class="tools">' + filters + '</div>' +
     (locked ? '' : bulkHtml(s, v)) + (shown.length ? table : inset(s.noMatch)) + '</section>';
 }
@@ -1259,21 +1474,37 @@ function creators(t) {
   return lead ? lead + '<div class="section">' + confirmedTable(t) + '</div>' : confirmedTable(t);
 }
 
+/* ---------- profiles tab: one light card per confirmed creator, from the same rows as the table (handle only for a brand) ---------- */
+function profiles(t) {
+  const list = rows(), names = COL_NAME[lang];
+  if (!list.length) return empty(t.eCreators);
+  const line = (label, v) => v ? '<div><dt>' + esc(label) + '</dt><dd>' + v + '</dd></div>' : '';
+  return '<div class="pgrid">' + list.map((r) => '<article class="card prof" aria-label="' + esc(nameOf(r)) + '"><div class="who-cell">' + av(nameOf(r)) + '<div><strong>' + (!TEAM && safeUrl(r.ig) ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
+    (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '</div></div>' +
+    '<p>' + statusTag(r, t) + '</p><dl>' +
+    line(names.followers, r.followers > 0 ? esc(followersText(r.followers)) : '') + line(names.sns, esc(TEAM ? r.snsText : r.sns)) + line(names.type, esc(r.type)) +
+    line(names.date, r.date ? esc(day(r.date)) : '') + '</dl>' +
+    (TEAM && safeUrl(r.ig) ? '<p>' + link(r.ig, r.handle, 'Instagram') + '</p>' : '') + '</article>').join('') + '</div>';
+}
+
 /* ---------- confirmed creators table and export ---------- */
+/* status = a small icon plus the words (never colour alone) */
+const STATUS_ICON = { up: 'okc', wait: 'clock', before: 'cal', undated: 'clock' };
+const statusTag = (r, t) => { const k = statusKey(r); return '<span class="status ' + (k === 'undated' ? 'nodate' : k) + '">' + icon(STATUS_ICON[k] || 'clock') + t[k] + '</span>'; };
 function confirmedTable(t) {
   const list = sortedRows(t);
   if (!list.length) return empty(t.eCreators);
   const names = COL_NAME[lang], pinned = TEAM ? 'fullName' : 'ig';
   const cls = (k) => [k === 'followers' ? 'n' : '', k === pinned ? 'pin' : ''].join(' ').trim();
   const cell = (r, k) => k === 'url' ? (r.url ? link(r.url, t.view, r.handle) : '–')
-    : k === 'ig' ? link(r.ig, r.handle, 'Instagram')
+    : k === 'ig' ? '<span class="who-cell">' + av(r.handle) + link(r.ig, r.handle, 'Instagram') + '</span>'
     : k === 'followers' ? followersText(r.followers)
-    : k === 'status' ? '<span class="status ' + (statusKey(r) === 'undated' ? 'nodate' : statusKey(r)) + '">' + t[statusKey(r)] + '</span>'
+    : k === 'status' ? statusTag(r, t)
     : k === 'date' ? (r.date ? day(r.date) : '–')
     : k === 'submitted' ? esc(r.submitted.slice(0, 16).replace('T', ' ') || '–')
     : esc(plain(r, k, t) || '–');
   const shownCols = [pinned].concat(cols().filter((k) => k !== pinned));
-  return '<section class="card"><div class="ch wrap"><div><h2>' + t.creators(list.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(cols().length) + '</span></p></div>' +
+  return '<section class="card"><div class="ch wrap"><div class="hd">' + chip('okc') + '<div><h2>' + t.creators(list.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(cols().length) + '</span></p></div></div>' +
     '<div class="row"><button type="button" class="btn" id="copy">' + icon('copy') + t.copy + '</button><button type="button" class="btn" id="csv">' + icon('down') + t.csv + '</button></div></div>' +
     '<div class="scroll creator-grid cards sortable" role="region" tabindex="0" aria-label="' + esc(t.creators(list.length)) + '"><table>' +
     '<thead><tr>' + shownCols.map((k) => sortHeader(k, names[k], cls(k))).join('') + '</tr></thead>' +
@@ -1434,7 +1665,7 @@ function slotAnswerClick(btn) {
 }
 function brandScheduleForm() {
   if (TEAM || !SEL || SEL.state !== 'sent') return '';
-  return selRows().filter(a => a.choice === 'accept').map(a => {
+  const out = selRows().filter(a => a.choice === 'accept').map(a => {
     const full = SEL.applicants.find(r => r.key === a.key);
     const slot = full.slot || '';
     if (slot && full.slotBy === 'staff' && (full.slotState === 'awaiting_brand' || full.slotState === 'brand_requested')) return answerRow(a.key, a.handle, full) + changeBlock(a.key, full);
@@ -1445,6 +1676,11 @@ function brandScheduleForm() {
       <input type="datetime-local" required class="btn" value="${esc(slot)}"></label>
       <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
   }).join('');
+  if (!out) return '';
+  /* one card with a header (existing strings only): the rows are the same markup as before */
+  const w = SLOT_WORD[lang] || SLOT_WORD.en, t = tt();
+  const waiting = selRows().some(a => { const f = SEL.applicants.find(r => r.key === a.key); return a.choice === 'accept' && f && f.slotState === 'awaiting_brand'; });
+  return '<section class="card ans-card" aria-labelledby="h-ans">' + head('ans', waiting ? w.waiting : t.tabs.schedule, t.agendaZone, false, 'cal') + out + '</section>';
 }
 /* A request to change one creator's visit time (raised by Vively on the creator's behalf, or by Vively). The brand answers:
    accept the proposed time, decline (the time stays), or propose another time. Its answer is final. All text escaped. */
@@ -1561,7 +1797,7 @@ function content(t) {
     '<thead><tr><th scope="col" class="pin">' + t.creatorName + '</th><th scope="col">' + t.post + '</th><th scope="col">' + t.posted + '</th>' + KEYS.map((k) => '<th scope="col" class="n">' + t.m[k] + '</th>').join('') + '<th scope="col" class="n">' + t.er + '</th><th scope="col" class="n">' + t.viral + '</th></tr></thead>' +
     '<tbody>' + posts.map((r) => '<tr><th scope="row" class="pin">' + esc(nameOf(r)) + '</th><td>' + (safeUrl(r.url) ? link(r.url, r.handle, t.view) : esc(r.handle)) + '</td><td>' + (r.posted ? day(r.posted) : '–') + '</td>' +
       (r.m ? KEYS.map((k) => '<td class="n">' + num(r.m[k]) + '</td>').join('') + '<td class="n">' + pct(engagement(r.m)) + '</td><td class="n">' + pct(virality(r.m)) + '</td>' : '<td colspan="' + (KEYS.length + 2) + '">' + t.noNum[0] + '</td>') + '</tr>').join('') + '</tbody></table></div>';
-  return top + '<section class="section" aria-labelledby="h-posts"><h2 id="h-posts" style="margin-bottom:12px">' + t.posts + '</h2>' + table + '</section>';
+  return top + '<section class="card section" aria-labelledby="h-posts">' + head('posts', t.posts, t.caption, false, 'link') + table + '</section>';
 }
 
 /* ---------- shell ---------- */
@@ -1570,9 +1806,37 @@ const hasEdit = () => !!(TEAM && TEAMX && DATA && DATA.edit && TEAMX.editHtml);
 /* the server says whether the tab is offered (offline campaign, or its website listing says people visit); without an answer, the campaign type decides */
 const visitElig = () => { const e = TEAM ? (TEAMX && TEAMX.visitEligible ? TEAMX.visitEligible() : null) : VH.eligible(); return typeof e === 'boolean' ? e : campaign().type === 'offline'; };
 const visitTab = () => !!DATA && !problem && !LOCKED && visitElig() && (TEAM ? !!(hasEdit() && TEAMX.visitHtml) : VH.available());
-const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, visit: () => TEAM ? TEAMX.visitHtml(editCtx()) : VH.html(), schedule, content };
-const ids = () => (hasEdit() ? ['edit', 'overview', 'creators'] : ['overview', 'creators']).concat(visitTab() ? ['visit'] : [], ['schedule', 'content']);
+/* Scheduler (brand door): the visit schedule with Accept / Request change, then the visit hours and break times form, one tab.
+   The team door keeps its own Visit info tab. */
+const brandVisitInScheduler = () => !TEAM && visitTab();
+const scheduler = (t) => schedule(t) + (brandVisitInScheduler() ? '<div class="vh-wrap">' + VH.html() + '</div>' : '');
+const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, profiles, visit: () => TEAM ? TEAMX.visitHtml(editCtx()) : VH.html(), schedule: scheduler, content };
+/* a title block for every tab except Overview (which has the three numbers) and the team Edit and Visit info tabs; only existing strings */
+function pageHead(id, t) {
+  if (id === 'overview' || id === 'edit' || id === 'visit') return '';
+  const n = rows().length, cn = String(campaign().name || '');
+  const sub = id === 'creators' ? (cn ? esc(cn) : esc(t.creators(n))) : id === 'profiles' ? esc(t.creators(n)) : id === 'schedule' ? t.agendaZone : t.caption;
+  return '<div class="ptitle"><h2 class="pt">' + t.tabs[id] + '</h2><p class="muted">' + sub + '</p></div>';
+}
+const ids = () => (hasEdit() ? ['edit', 'overview', 'creators'] : ['overview', 'creators']).concat(['profiles'], TEAM && visitTab() ? ['visit'] : [], ['schedule', 'content']);
 const editCtx = () => ({ data: DATA, esc, safeUrl, safeCell, icon, num, announce: (m) => { $('live').textContent = m; }, rerender: () => render() });
+/* numbers count up once per tab visit (and once for the three stat cards); nothing moves under prefers-reduced-motion or without a frame clock */
+const counted = new Set();
+function countUp(scope, key) {
+  if (!scope || counted.has(key) || typeof scope.querySelectorAll !== 'function') return;
+  const els = [...scope.querySelectorAll('[data-count]')];
+  if (!els.length) return;
+  counted.add(key);
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if (reduce || typeof requestAnimationFrame !== 'function' || typeof performance !== 'object') return;
+  const t0 = performance.now(), end = els.map((el) => el.textContent);
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - p, 3);
+    els.forEach((el, i) => { el.textContent = p < 1 ? num(Math.round(Number(el.dataset.count) * e)) : end[i]; });
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width:1024px)') : { matches: false, addEventListener() {} };
 const orient = () => $('tabs').setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
 function select(id, focus) {
@@ -1583,9 +1847,11 @@ function select(id, focus) {
   drawStats();
   if (id === 'creators' && !TEAM && selRows().length) $('stats').hidden = true;
   /* the visit form is the one tab the brand writes in: the 'view only' footer would contradict it */
-  if (!TEAM && $('foot')) $('foot').hidden = id === 'visit';
+  if (!TEAM && $('foot')) $('foot').hidden = id === 'visit' || (id === 'schedule' && brandVisitInScheduler());
   const p = $('panel-' + id);
   if (changed && p) { void p.offsetWidth; p.classList.add('in'); }
+  countUp($('stats'), 'stats');
+  if (p) countUp(p, id);
   if (typeof history === 'object' && history.replaceState) history.replaceState(null, '', '#' + id);
   if (focus && $('tab-' + id)) $('tab-' + id).focus();
 }
@@ -1702,10 +1968,10 @@ function confirmedCount() {
 }
 /* the three numbers of an open campaign (brand door) */
 function drawStats() {
-  const t = tt(), show = !TEAM && !!DATA && !problem && !LOCKED;
+  const t = tt(), show = !TEAM && !!DATA && !problem && !LOCKED && current === 'overview';
   $('stats').hidden = !show;
   $('stats').innerHTML = show ? [['applied', SEL ? String(selRows().length) : '–'], ['confirmed', String(confirmedCount())], ['needed', campaign().target ? String(campaign().target) : '–']]
-    .map((s) => '<div class="card"><dt>' + t.sel.stat[s[0]] + '</dt><dd class="xl2">' + esc(s[1]) + '</dd></div>').join('') : '';
+    .map((s) => '<div class="card"><dt>' + chip({ applied: 'person', confirmed: 'okc', needed: 'target' }[s[0]]) + '<span>' + t.sel.stat[s[0]] + '</span></dt><dd class="xl2"' + (/^\d+$/.test(s[1]) && Number(s[1]) > 0 ? ' data-count="' + s[1] + '"' : '') + '>' + esc(s[1]) + '</dd></div>').join('') : '';
 }
 
 function render() {
@@ -1745,7 +2011,7 @@ function render() {
   $('tabs').innerHTML = ready ? ids().map((id) => '<button type="button" role="tab" data-tab="' + id + '" id="tab-' + id + '" aria-controls="panel-' + id + '">' + icon(TAB_ICON[id]) + '<span class="tx">' + t.tabs[id] + (id === 'edit' ? '<small lang="en">' + t.teamOnly + '</small>' : '') + '</span></button>').join('') : '';
   orient();
   $('panels').setAttribute('aria-busy', String(loading));
-  $('panels').innerHTML = problem ? '' : (ready ? ids() : ['overview']).map((id) => '<div role="tabpanel" id="panel-' + id + '" aria-labelledby="tab-' + id + '" tabindex="0">' + (ready ? VIEWS[id](t) : SKELETON) + '</div>').join('');
+  $('panels').innerHTML = problem ? '' : (ready ? ids() : ['overview']).map((id) => '<div role="tabpanel" id="panel-' + id + '" aria-labelledby="tab-' + id + '" tabindex="0">' + (ready ? pageHead(id, t) + VIEWS[id](t) : SKELETON) + '</div>').join('');
   const pr = problem && t[problem] ? t[problem] : t.err;
   $('fail').innerHTML = problem ? '<div class="card" role="alert"><h2>' + pr[0] + '</h2><p class="muted" style="margin:4px 0 16px">' + pr[1] + '</p><div>' +
     (problem === 'signin' ? '<a class="btn" href="/">Open the dashboard</a>' : '<button type="button" class="btn" id="retry">' + t.retry + '</button>') + '</div></div>' : '';
@@ -1980,9 +2246,9 @@ const VH = (() => {
       '<span class="sep" aria-hidden="true">~</span>' +
       '<div class="t"><label for="la-' + id + '">' + w + '마지막 시작 시간</label><select class="c" id="la-' + id + '" data-k="' + p + '.last"' + ar('la-' + id) + '>' + timeOpts(g.last, '선택', 1410) + '</select></div></div>' +
       errHtml('st-' + id) + errHtml('la-' + id) + railG(g);
-    if (!g.breaks.length) h += '<div><button type="button" class="linkbtn" id="ab-' + id + '" data-act="addbrk" data-i="' + id + '">휴게시간 (브레이크타임) 설정하기</button></div>';
+    if (!g.breaks.length) h += '<div><button type="button" class="linkbtn" id="ab-' + id + '" data-act="addbrk" data-i="' + id + '">휴게시간 설정하기</button></div>';
     else {
-      h += '<p class="bl">휴게시간 (브레이크타임)</p>';
+      h += '<p class="bl">휴게시간</p>';
       g.breaks.forEach((b, k) => {
         const pre = '<span class="sr">' + (label ? esc(label) + ' ' : '') + '브레이크타임 ' + (k + 1) + ' </span>';
         h += '<div class="tp brk"><div class="t"><label for="bs-' + id + '-' + k + '">' + pre + '시작</label><select class="c" id="bs-' + id + '-' + k + '" data-k="' + p + '.breaks.' + k + '.s"' + ar('bs-' + id + '-' + k) + '>' + timeOpts(b.s, '선택', 1410) + '</select></div>' +
@@ -2204,7 +2470,7 @@ const VH = (() => {
   };
   function render() {
     const pl = S.asked ? ['wait', '변경 요청 중'] : { draft: ['', '작성 중 · 아직 보내지 않음'], review: ['wait', '검토 중'], returned: ['wait', '수정 요청됨'], confirmed: ['ok', '확정'] }[S.status];
-    let h = '<div class="h1row"><h1 style="font-size:20px;line-height:28px" id="vh-ttl" tabindex="-1">방문 정보</h1><span class="pill ' + pl[0] + '">' + pl[1] + '</span></div>';
+    let h = '<div class="h1row"><h1 style="font-size:18px;line-height:26px;letter-spacing:-.01em" id="vh-ttl" tabindex="-1">방문 시간과 휴게시간</h1><span class="pill ' + pl[0] + '">' + pl[1] + '</span></div>';
     if (S.locked) {
       const ok = S.status === 'confirmed';
       h += '<div class="lockbox" id="lockbox" tabindex="-1">' + IC.lock + '<div><p><strong>' + (ok ? 'Vively가 방문 정보를 확정했습니다' : 'Vively에 보냈습니다') + '</strong></p><p class="muted">' + esc(S.submitted) + '에 보냄 (한국 시간). ' +
@@ -2458,7 +2724,7 @@ async function load(tab) {
 }
 
 document.documentElement.lang = lang;
-if (location.hash && /^#(edit|overview|creators|visit|schedule|content)$/.test(location.hash)) current = location.hash.slice(1);
+if (location.hash && /^#(edit|overview|creators|profiles|visit|schedule|content)$/.test(location.hash)) current = location.hash.slice(1);
 load();
 </script>
 </body>
