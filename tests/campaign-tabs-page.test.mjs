@@ -35,7 +35,8 @@ test('TABS: one tab per campaign, the open one marked, a locked one with a lock 
   /* the three numbers: applied (the list), confirmed (the confirmed table), needed (headcount) */
   assert.match(t, /Creators to choose from<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>3</);
   assert.match(t, /Confirmed by Vively<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>1</);
-  assert.match(t, /Spots needed<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>4</);
+  /* Wave A1: the spots needed are the compare line under the Confirmed figure, not a card of their own */
+  assert.match(t, /Confirmed by Vively<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>1<\/dd><dd class="cmp">of 4 spots needed</);
   assert.deepEqual(r.fetches.map((f) => f.url), ['/api/client/' + TOKEN + '?tab=' + T1].slice(0, 0).concat(['/api/client/' + TOKEN, '/api/client/' + TOKEN + '/selection?tab=' + T1, '/api/client/' + TOKEN + '/visit-hours?tab=' + T1]));
   const ko = await page({ lang: 'ko-KR' });
   for (const w of ['선택 대상 크리에이터', 'Vively 확정', '필요 인원', '캠페인']) assert.ok(ko.out().includes(w), w);

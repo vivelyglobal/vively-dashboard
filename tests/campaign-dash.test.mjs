@@ -515,7 +515,7 @@ test('PAGE: states: bad link (404), busy (429), server error, and an old payload
 test('PAGE: empty campaign shows empty states, not blanks or NaN', async () => {
   const empty = { ok: true, campaign: { name: 'New', start: '', end: '', status: { key: 'preparing', en: 'Preparing', ko: '준비 중' }, headcount: 0, type: 'offline' }, counts: { confirmed: 0, waiting: 0, posted: 0, total: 0 }, rows: [], regions: [] };
   const t = (await runPage({ path: '/c/abcdefgh12345678', payload: empty })).out();
-  assert.ok(t.includes('No confirmed creators yet') && t.includes('Dates not set') && t.includes('Numbers not entered yet'));
+  assert.ok(t.includes('No confirmed creators yet') && t.includes('Dates not set') && t.includes('No videos are live yet'));
   assert.ok(!/NaN|undefined|Infinity/.test(t), 'a bad value reached the screen: ' + (t.match(/.{20}(NaN|undefined|Infinity).{20}/) || [''])[0]);
 });
 

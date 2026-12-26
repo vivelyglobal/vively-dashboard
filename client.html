@@ -23,7 +23,8 @@
  --s2:#5f6a88;--s3:#aeb6cc;--s4:#d0d7e8;--line2:#8a94b0;
  --warn:#14213d;--danger:#b3261e;--tip:#14213d;--tip-ink:#fff;
  --amber:#b7791f;--gray-bg:#e8edf8;--gray:#3a4666;--green-bg:#dbeddb;--green:#1c4a2c;--yellow-bg:#fbecc2;--yellow:#5c4400;--red-bg:#ffe2dd;--red:#7a1f16;--blue-bg:#d9ebf6;--blue:#14415e}
-@media (prefers-color-scheme:dark){:root{
+/* Dark tokens are written twice (the device setting, and the Dark theme button through data-theme) because one CSS block cannot serve a media query and an attribute. Keep both in step. */
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
  --bg:#0c111e;--surface:#151c2f;--surface-2:#1b2338;--track:#232d47;--hair:#243049;--edge:#6b7799;--edge-soft:#34426a;
  --text:#e9edf7;--text-2:#b6bfd6;--text-3:#919bb6;
  --accent:#ff7a6e;--accent-ink:#ffa49b;--on-accent:#151c2f;--fill:rgba(255,255,255,.08);--focus:#6aa6ff;
@@ -32,6 +33,16 @@
  --s2:#919bb6;--s3:#5f6a8c;--s4:#3a4768;--line2:#919bb6;
  --warn:#e9edf7;--danger:#ff9a91;--tip:#2a3659;--tip-ink:#fff;
  --amber:#c9972f;--gray-bg:#232d47;--gray:#cbd3e6;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;
+ --bg:#0c111e;--surface:#151c2f;--surface-2:#1b2338;--track:#232d47;--hair:#243049;--edge:#6b7799;--edge-soft:#34426a;
+ --text:#e9edf7;--text-2:#b6bfd6;--text-3:#919bb6;
+ --accent:#ff7a6e;--accent-ink:#ffa49b;--on-accent:#151c2f;--fill:rgba(255,255,255,.08);--focus:#6aa6ff;
+ --ink:#e9edf7;--ink-on:#151c2f;--acc-soft:rgba(255,122,110,.13);
+ --sh:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.28);--sh2:0 2px 4px rgba(0,0,0,.35),0 16px 36px rgba(0,0,0,.38);
+ --s2:#919bb6;--s3:#5f6a8c;--s4:#3a4768;--line2:#919bb6;
+ --warn:#e9edf7;--danger:#ff9a91;--tip:#2a3659;--tip-ink:#fff;
+ --amber:#c9972f;--gray-bg:#232d47;--gray:#cbd3e6;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
@@ -44,7 +55,7 @@ p{margin:0;text-wrap:pretty}
 .muted{color:var(--text-3);font-size:13px;line-height:20px}
 button,select,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-radius:3px}
-svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* controls: small and quiet; one primary per view */
@@ -561,7 +572,8 @@ h2,h3{letter-spacing:-.01em}
 /* ===== Round 2: prototype parity (feat/saas-parity). Quieter chrome, icon chips, pill controls, smooth charts. Later rules win on purpose.
    Inline SVG and CSS gradients only: the strict policy allows no images. Every animation here is off under prefers-reduced-motion (rule above). ===== */
 :root{--sh:0 1px 2px rgba(20,33,61,.03),0 8px 24px rgba(20,33,61,.04);--ease:cubic-bezier(.22,1,.36,1)}
-@media (prefers-color-scheme:dark){:root{--sh:0 0 0 1px rgba(255,255,255,.04)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--sh:0 0 0 1px rgba(255,255,255,.04)}}
+:root[data-theme=dark]{--sh:0 0 0 1px rgba(255,255,255,.04)}
 /* fewer boxes: panels keep one soft lift, inner rows use hairlines only */
 .card{padding:24px}
 .stats{gap:16px}
@@ -624,22 +636,11 @@ main :is(.usage-text.declined,.creator-status[data-status=reject],.creator-statu
 @keyframes vsDraw{from{clip-path:inset(-10% 100% -10% 0)}to{clip-path:inset(-10% -10% -10% 0)}}
 .in .dot{animation:vsPop 320ms var(--ease) 700ms backwards}
 @keyframes vsPop{from{opacity:0;transform:scale(.4)}}
-/* donut: rounded caps, centre number, legend rows with count and share */
-.donut{position:relative;width:176px;height:176px;margin:4px auto 20px}
-.donut svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
-.donut circle{fill:none;stroke-width:12;stroke-linecap:round}
-.donut .trk{stroke:var(--track)}
-.donut .c0{stroke:var(--accent)}.donut .c1{stroke:var(--ink)}.donut .c2{stroke:var(--s2)}.donut .c3{stroke:var(--s3)}
-.in .donut svg{animation:vsFade 600ms var(--ease) backwards}
+/* region radar and the share rows under it: see the Wave A1 block at the end */
 @keyframes vsFade{from{opacity:0}}
-.dc{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.dc strong{font-size:28px;line-height:32px;font-weight:700}
-.dc span{font-size:12px;line-height:16px;color:var(--text-3)}
 .rrows li{grid-template-columns:minmax(0,1fr) auto 52px;gap:12px;border-bottom:1px solid var(--hair)}
 .rrows li:last-child{border-bottom:0}
 .rrows .pc{text-align:right;color:var(--text-3)}
-.dsw{display:inline-block;width:10px;height:10px;margin-right:10px;border-radius:50%}
-.dsw.c0{background:var(--accent)}.dsw.c1{background:var(--ink)}.dsw.c2{background:var(--s2)}.dsw.c3{background:var(--s3)}
 /* profiles */
 .pgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .in .pgrid>*{animation:vsRise 380ms var(--ease) backwards}
@@ -651,6 +652,8 @@ main :is(.usage-text.declined,.creator-status[data-status=reject],.creator-statu
 .prof dl div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
 .prof dt{color:var(--text-3)}
 .prof dd{margin:0;font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.prof dt{white-space:nowrap}
+.prof dd{overflow-wrap:break-word}
 /* scheduler: break-time look (navy track = visits can be booked, hatched red = break) */
 .vh-wrap{margin-top:24px}
 .vh-wrap .vh{max-width:none;padding-bottom:24px}
@@ -683,7 +686,7 @@ button.month-cell{border-radius:0}
  html{scroll-padding-bottom:168px}
 }
 @media (pointer:coarse),(max-width:639px){.ib[data-tv]{height:44px}.seg .btn{min-height:44px}}
-@media (max-width:640px){.card{padding:18px}.stats dd{font-size:24px;line-height:32px}.donut{width:160px;height:160px}}
+@media (max-width:640px){.card{padding:18px}.stats dd{font-size:24px;line-height:32px}}
 /* round 2 verification: scheduler rows grouped by hairlines, change request as a quiet tinted note */
 /* ===== Round 2 fixes (design review 274): lighter, fewer boxes, one title block per tab ===== */
 .ptitle{margin:0 0 20px}
@@ -704,8 +707,8 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
 /* light nav pill */
 [role=tab][aria-selected=true]{background:#fdecec}
 @media (min-width:1024px){[role=tab][aria-selected=true]{background:#fdecec}}
-@media (prefers-color-scheme:dark){[role=tab][aria-selected=true],
- [role=tab][aria-selected=true]:hover{background:var(--acc-soft)}@media (min-width:1024px){[role=tab][aria-selected=true]{background:var(--acc-soft)}}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) [role=tab][aria-selected=true],:root:not([data-theme=light]) [role=tab][aria-selected=true]:hover{background:var(--acc-soft)}}
+:root[data-theme=dark] [role=tab][aria-selected=true],:root[data-theme=dark] [role=tab][aria-selected=true]:hover{background:var(--acc-soft)}
 /* progress: thin tiles, five-up legend that wraps cleanly */
 .places{height:12px;gap:4px;margin:16px 0 20px}
 .places.cont{height:12px;gap:3px}
@@ -741,28 +744,326 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
 /* PHONE SPEED: a tab change replayed a rise/grow/draw animation on every card, bar, dot and chart in the panel
    (about 300 ms of style work per tap at 4x slowdown). On a phone the panel just appears. */
 @media (max-width:820px){
-  .in,.in .ov>*,.in .stats>*,.in .pgrid>*,.in .bar i,.in .area svg,.in .dot,.in .donut svg,.stats>*{animation:none!important}
+  .in,.in .ov>*,.in .stats>*,.in .pgrid>*,.in .bar i,.in .area svg,.in .dot,.in .radar .poly,.in .radar .pt,.stats>*{animation:none!important}
   .btn.primary,.vh .btn.primary{box-shadow:none}
 }
-/* Message Vively: a floating contact pill (two plain links, no chat, no analytics). No animation at all. */
+/* Message Vively: a quiet pill in the header (two plain links, no chat, no analytics). It used to float over content; see the Wave A3 block. */
 .msgwrap[hidden]{display:none}
-.msgbtn{position:fixed;right:24px;bottom:24px;z-index:15;min-height:44px;padding:0 18px;border-radius:999px;gap:8px;font-size:14px;transition:none}
+.msgwrap{display:contents}
+
+/* ===== Wave A1: Overview and Creators follow the approved prototype (feat/saas-parity). Later rules win on purpose. =====
+   Only data the page already holds. Radii nest (dialog 20 > panel 12), hairlines stay quiet, one accent, named transitions only. */
+.hbtns{display:inline-flex;align-items:center;gap:8px;flex:none}
+.hbtns .btn{min-height:36px}
+.btn.icon{min-width:36px;padding:0}
+.btn.icon svg.i{width:18px;height:18px}
+@media (pointer:coarse),(max-width:639px){.hbtns .btn{min-height:44px}.btn.icon{min-width:44px}}
+/* stat cards: label, figure, what it is measured against (no change figure: the page keeps no history) */
+.stats{grid-template-columns:repeat(auto-fit,minmax(176px,1fr))}
+.stats.kp{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+.stats dd.cmp{margin:-8px 0 0;font-size:13px;line-height:20px;font-weight:400;letter-spacing:0;color:var(--text-3)}
+.perf>.ch{margin:8px 0 12px}
+@media (max-width:640px){.stats,.stats.kp{grid-template-columns:repeat(2,minmax(0,1fr))}.stats>:last-child:nth-child(odd){grid-column:1/-1}}
+@media (min-width:720px){.ov>.vbc,.ov>.perf{grid-column:span 12}}
+@media (min-width:1024px){.ov>.col{grid-template-rows:auto 1fr}}
+/* views by creator: a headline that states the finding, ranking bars (the leader in the accent), the latest posts beside them */
+.vbc-body{display:grid;gap:24px 40px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:1024px){.vbc-body{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.finding{margin:0 0 8px;font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em;max-width:44ch;text-wrap:balance}
+.vbars{list-style:none;margin:16px 0 0;padding:0}
+.vbars li{display:grid;grid-template-columns:minmax(0,132px) minmax(0,1fr) 72px;gap:12px;align-items:center;min-height:48px;border-bottom:1px solid var(--hair)}
+.vbars li:last-child{border-bottom:0}
+.vbars .v{text-align:right;font-weight:600}
+.bar.neutral i{background:var(--s3)}
+.vbc h3{margin-bottom:4px}
+.latest{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--hair)}
+.latest li{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--hair)}
+.latest li:last-child{border-bottom:0}
+.latest li>div:first-child{min-width:0}
+.latest p{font-size:13px;line-height:20px}
+.latest .fig{font-weight:600}
+.latest .side{flex-direction:column;align-items:flex-end;gap:0}
+.latest a.link{min-height:28px}
+/* region radar */
+.radar{display:block;width:100%;max-width:380px;height:auto;margin:0 auto 8px;overflow:visible}
+.radar .gr{fill:none;stroke:var(--edge-soft);stroke-dasharray:2 4}
+.radar .gr.out{fill:var(--surface-2);stroke-dasharray:none}
+.radar .ax{stroke:var(--edge-soft)}
+.radar .poly{fill:url(#vsRad);stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}
+.radar .pt{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+.radar .pt:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.radar text{fill:var(--text-2);font-size:12px}
+.radar .lab{fill:var(--text);font-weight:600}
+.radar .cnt{fill:var(--text);font-size:14px;font-weight:700}
+.in .radar .poly,.in .radar .pt{animation:vsFade 600ms var(--ease) backwards}
+.rrows .rbar{grid-column:1/-1;margin:-6px 0 10px}
+/* creators: quiet toolbar, pill status, rows that open the profile */
+.rtools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.rsearch{position:relative;flex:1 1 220px;max-width:320px;min-width:180px}
+.rsearch svg.i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
+.rsearch .input{width:100%;padding-left:36px;border-color:transparent;background-color:var(--surface-2)}
+.rsearch .input:hover{border-color:var(--edge-soft)}
+.rfil,.rright{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.rright{margin-left:auto}
+.rtools select.input{border-color:transparent;background-color:transparent;font-weight:600;color:var(--text-2);cursor:pointer;transition-property:background-color,color;transition-duration:150ms;transition-timing-function:var(--ease)}
+.rtools select.input:hover{background-color:var(--fill);color:var(--text)}
+.rtools select.input{width:auto;max-width:100%}
+.roster>.ch{flex-wrap:wrap;gap:12px}
+.roster>.ch .hd{flex:1 1 240px;min-width:0}
+.rtools select.input option{color:var(--text);background:var(--surface)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.chips:empty{display:none}
+.chipx{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 8px 0 12px;border:0;border-radius:999px;background:var(--acc-soft);color:var(--text);font-size:13px;font-weight:600;cursor:pointer}
+.chipx::after{content:"";position:absolute;inset:-6px -2px}
+.chipx svg.i{width:14px;height:14px}
+.count{margin:4px 0 8px;font-size:13px;color:var(--text-3)}
+.selall{display:flex;align-items:center;gap:4px;margin-bottom:4px;font-size:13px;color:var(--text-2)}
+.cb{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;margin:-8px 0 -8px -10px;cursor:pointer}
+.cb input{width:18px;height:18px;cursor:pointer}
+.rwrap{max-height:none}
+.roster td{height:56px}
+.roster .who-cell{min-width:0}
+.roster td.n,.roster th.n{text-align:right}
+.roster th.n .creator-sort{justify-content:flex-end}
+.roster tbody tr[data-i]{cursor:pointer}
+.roster tbody tr.is-sel>*{background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.rowbtn{max-width:180px;min-height:32px;padding:0;border:0;background:none;color:var(--text);font-weight:600;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rowbtn:hover{color:var(--accent-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.rowbtn:focus-visible{outline-offset:2px}
+@media (pointer:coarse),(max-width:639px){.rowbtn{min-height:44px;max-width:100%}}
+.igl{position:relative;display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--text-3);transition-property:background-color,color;transition-duration:150ms;transition-timing-function:var(--ease)}
+.igl::after{content:"";position:absolute;inset:-8px}
+.igl:hover{color:var(--accent-ink);background:var(--fill)}
+.roster .status,.db .status{gap:6px;min-height:0;padding:4px 10px;border-radius:999px;background:var(--gray-bg);color:var(--gray);font-size:12px;line-height:16px;font-weight:600}
+.roster .status.up,.db .status.up{background:var(--green-bg);color:var(--green)}
+.roster .status.wait,.db .status.wait{background:var(--yellow-bg);color:var(--yellow)}
+.roster .status.before,.db .status.before{background:var(--blue-bg);color:var(--blue)}
+.rempty{padding:24px 0}
+.rempty .inset{display:block;padding:0 0 16px}
+.rempty .inset strong{display:block;margin:0 0 4px}
+.markbar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:8px 8px 8px 16px;border-radius:16px;background:var(--tip);color:var(--tip-ink);box-shadow:var(--sh2)}
+.markbar .btn{background:#fff;border-color:#fff;color:#14213d}
+.markbar .btn.ghost{background:transparent;border-color:rgba(255,255,255,.4);color:inherit}
+.mbn{font-weight:600;white-space:nowrap}
+@media (max-width:1023px){.markbar{bottom:calc(76px + env(safe-area-inset-bottom))}}
+@media (max-width:639px){
+ .rsearch{flex:1 1 100%;max-width:none}
+ .rright{margin-left:0;width:100%;justify-content:space-between}
+ .cards.sortable.rwrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);display:block}
+ .roster td{height:auto}
+ .roster tbody tr.is-sel{background:color-mix(in srgb,var(--accent) 8%,var(--surface));border-radius:12px}
+ .roster tbody tr.is-sel>*{background:transparent}
+ .cards .rowbtn{max-width:100%}
+}
+/* profile drawer and CSV dialog */
+dialog.drawer,dialog.dlg{color:var(--text);background:var(--surface);border:0;box-shadow:var(--sh2)}
+dialog::backdrop{background:rgba(20,33,61,.45)}
+dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(440px,100%);max-width:100%;height:100dvh;max-height:none;padding:0}
+dialog.drawer[open]{display:flex;flex-direction:column;animation:vsSlide 300ms var(--ease)}
+@keyframes vsSlide{from{opacity:0;transform:translateX(16px)}}
+dialog.dlg{width:min(460px,calc(100vw - 24px));padding:24px;border-radius:20px}
+dialog.dlg h2{margin-bottom:8px}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--hair)}
+.dh .ib{margin:0;width:44px;height:44px}
+.db{display:flex;flex-direction:column;gap:24px;padding:24px;overflow:auto}
+.db h3{margin-bottom:8px}
+.fl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.fl .l{display:block;font-size:13px;color:var(--text-3)}
+.fl .v{display:block;font-size:20px;line-height:28px;font-weight:700}
+.db .kv{margin:0}
+.db .kv div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--hair);font-size:13px}
+.db .kv dt{color:var(--text-3)}.db .kv dd{margin:0;font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.db .btn.primary{align-self:flex-start}
+.dlg .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:24px}
+.lockopt{display:flex;gap:12px;align-items:flex-start;margin-top:16px;padding:12px;border-radius:12px;background:var(--surface-2);color:var(--text-3)}
+.lockopt svg.i{margin-top:2px}
+.lockopt strong{display:block;color:var(--text-2);font-weight:600}
+
+/* ===== Wave A2: Profiles, Scheduler and Social follow the approved prototype (feat/saas-parity). Later rules win on purpose. =====
+   Only data the page already holds; no photos (the policy allows no images). Named transitions only, one easing, all off under reduced motion. */
+/* profiles: five across on a wide screen, the whole card is the Instagram link, the hint shows on hover and focus */
+.pgrid{grid-template-columns:repeat(auto-fill,minmax(208px,1fr))}
+.prof{position:relative;transition-property:transform,box-shadow;transition-duration:200ms;transition-timing-function:var(--ease)}
+.prof .av{width:40px;height:40px;font-size:15px}
+.prof .who-cell{align-items:flex-start}
+.prof .who-cell>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.prof .who-cell p{margin:0}
+.prof.lk a.link::after{content:"";position:absolute;inset:0;border-radius:20px}
+.prof.lk a.link:focus-visible{outline:0}
+.prof.lk:has(a.link:focus-visible){outline:2px solid var(--focus);outline-offset:3px}
+.igtxt{position:relative;z-index:1;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0;font-size:13px;font-weight:500;color:var(--text-3);text-decoration:none;text-underline-offset:3px;text-decoration-thickness:1px;transition-property:color;transition-duration:150ms;transition-timing-function:var(--ease)}
+.igtxt:hover{color:var(--accent-ink);text-decoration:underline}
+.igtxt:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+.igtxt svg.i{width:14px;height:14px}
+.prof .igtxt{margin-top:auto;margin-bottom:-12px}
+.ohint{margin-top:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:20px;font-weight:600;color:var(--accent-ink);opacity:0;transition-property:opacity;transition-duration:150ms;transition-timing-function:var(--ease)}
+.ohint svg.i{width:14px;height:14px}
+.prof.lk:hover .ohint,.prof.lk:has(a.link:focus-visible) .ohint{opacity:1}
+@media (hover:hover){.prof.lk:hover{transform:translateY(-2px);box-shadow:var(--sh2)}}
+@media (hover:none){.ohint{display:none}}
+@media (prefers-reduced-motion:reduce){.prof.lk:hover{transform:none}}
+/* social: three totals divided by hairlines, then the posts */
+.soc>.ch{margin-bottom:16px}
+.kp3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 8px;border-top:1px solid var(--hair)}
+.kp3>div{padding:20px 24px;border-left:1px solid var(--hair);min-width:0}
+.kp3>div:first-child{border-left:0;padding-left:0}
+.kp3 dt{font-size:13px;line-height:20px;font-weight:500;color:var(--text-2)}
+.kp3 dd{margin:4px 0 0}
+.kp3 dd.xl2{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.02em}
+.kp3 dd.na{color:var(--text-3)}
+.kp3 .cmp{font-size:13px;line-height:20px;font-weight:400;color:var(--text-3);overflow-wrap:anywhere}
+.soc-t{max-height:none}
+.soc-t td{height:64px}
+.soc-t .who-cell{min-width:0}
+.soc-t .wh{display:flex;flex-direction:column;min-width:0}
+.soc-t .wh strong{font-weight:600}
+.soc-t td.muted{font-size:13px}
+.soc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:16px}
+.steps{list-style:none;margin:8px 0 0;padding:0;counter-reset:st}
+.steps li{counter-increment:st;display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--hair);color:var(--text-2)}
+.steps li::before{content:counter(st);flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--acc-soft);color:var(--accent-ink);font-size:12px;font-weight:700}
+@media (max-width:640px){
+ .kp3{grid-template-columns:minmax(0,1fr)}
+ .kp3>div{border-left:0;border-top:1px solid var(--hair);padding:16px 0}
+ .kp3>div:first-child{border-top:0}
+ .soc-t td{height:auto}
+ .soc-foot .btn{width:100%}
+}
+/* scheduler: answers on top, then the settings form with the booked-visit calendar and the start-time preview beside it */
+.sch2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.sch2>*{min-width:0}
+.sch-ans .ans-card{margin-bottom:0}
+.sch2 .vh-wrap{margin-top:0}
+.sch-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.sch-pv{display:none}
+.sch-pv:empty{display:none}
+.sch2 .vh .fs+.fs{border-top:1px solid var(--hair);margin-top:24px}
+.vh .pv li{border-radius:999px;background:var(--fill);color:var(--text-2)}
+.vh .pv li.gap{background:none;color:var(--text-3)}
+.pvl{list-style:none;margin:12px 0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.pvl li{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border-radius:999px;background:var(--fill);color:var(--text-2);font-size:13px}
+.pvl li.gap{background:none;color:var(--text-3);padding:0 4px}
+.pvc .ch{margin-bottom:0}
+@media (min-width:1180px){
+ .sch2{grid-template-columns:minmax(0,1fr) 392px;gap:24px;align-items:start}
+ .sch-ans{grid-column:1/-1}
+ .sch-side{align-self:stretch}
+ .sch-pv{display:block;position:sticky;top:16px;max-height:calc(100vh - 104px);overflow-y:auto;overscroll-behavior:contain}
+ .sch-pv:empty{display:none}
+ .vh .pv-in{display:none}
+}
+/* the global .t (table text, 136px wide) caught the time-select wrappers and squeezed every start and end select */
+.vh .tp .t{display:block;max-width:none;overflow:visible;vertical-align:baseline}
+/* the calendar in the narrow column: a month of days, a dot on every day with a visit, today in navy */
+.sch-side .schedule-toolbar{gap:8px 12px}
+.sch-side .schedule-toolbar h2{font-size:16px}
+.sch-side .schedule-switch{display:flex;width:100%}
+.sch-side .schedule-switch .btn{flex:1}
+.sch-side .calendar-scroll{margin-top:12px;border-radius:0;background:none}
+.sch-side .month-grid{min-width:0;grid-template-rows:32px;grid-auto-rows:44px;gap:0;background:none}
+.sch-side .calendar-label{background:none;padding:0;color:var(--text-3)}
+.sch-side .month-cell,.sch-side .month-cell.outside{display:grid;place-items:center;position:relative;min-height:44px;padding:0;background:none;border-top:1px solid var(--hair);font-size:13px}
+.sch-side button.month-cell{border-radius:0;color:var(--text);transition-property:background-color;transition-duration:150ms;transition-timing-function:var(--ease)}
+.sch-side button.month-cell:hover{background:var(--surface-2)}
+.sch-side button.month-cell>span:first-child{font-weight:700}
+.sch-side button.month-cell::after{content:"";position:absolute;left:50%;bottom:6px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--accent)}
+.sch-side .month-count{display:none}
+.sch-side .calendar-today{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--ink-on);text-decoration:none}
+.sch-side .agenda-table{min-width:0;white-space:normal}
+.sch-side .agenda-table :is(th,td){padding:8px 6px}
+.sch-side .agenda-table th:first-child{width:auto}
+/* ===== Wave A3: fixes from the Wave A1 reviews (feat/saas-parity). Later rules win on purpose. =====
+   1 Message Vively sits in the header and never floats over content. 3 One accent per chart: red only on the leader or the current series,
+   everything else steps down a neutral ramp; links and icon chips are quiet. 4 The phone header puts the meta line under the title. 7 Profiles stay two across on a phone. */
+header{position:relative}
+.msgbtn{position:static;min-height:36px;padding:0 14px;gap:8px;font-size:14px;transition-property:background-color;transition-duration:150ms;transition-timing-function:var(--ease)}
 .msgbtn svg.i{width:18px;height:18px}
-.msgpanel{position:fixed;right:24px;bottom:80px;z-index:16;width:min(300px,calc(100vw - 24px));padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--hair);box-shadow:var(--sh2)}
+.msgpanel{position:absolute;right:0;top:calc(100% - 8px);z-index:30;width:min(300px,calc(100vw - 32px));padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--hair);box-shadow:var(--sh2);text-align:left}
 .msgpanel[hidden]{display:none}
 .msgpanel h2{font-size:15px;line-height:22px}
 .msgpanel .muted{margin-top:2px}
 .msgpanel .acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .msgpanel .acts a.btn{justify-content:flex-start;width:100%;min-height:44px;padding:8px 14px;white-space:normal;text-align:left;border-radius:12px}
-body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgbtn{bottom:92px}
-body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgpanel{bottom:148px}
-@media (max-width:1023px){
-  .msgbtn{right:12px;bottom:calc(76px + env(safe-area-inset-bottom));width:48px;min-height:48px;padding:0;border-radius:50%}
-  .msgbtn .mt{display:none}
-  .msgpanel{right:12px;bottom:calc(132px + env(safe-area-inset-bottom))}
-  body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgbtn{bottom:calc(144px + env(safe-area-inset-bottom))}
-  body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgpanel{bottom:calc(200px + env(safe-area-inset-bottom))}
+@media (pointer:coarse),(max-width:639px){.msgbtn{min-height:44px}}
+@media (max-width:639px){.msgbtn{width:44px;padding:0}.msgbtn .mt{display:none}}
+@media (max-width:640px){
+ header{flex-wrap:wrap;align-items:center;gap:4px 12px}
+ header>div{display:contents}
+ header .mobile-logo{order:0;flex:1 1 0;margin:0}
+ header .hbtns{order:1}
+ header h1{order:2;flex:1 0 100%;margin-top:8px}
+ header .meta{order:3;flex:1 0 100%;margin-top:0}
 }
+/* quiet chrome: chips, avatars, text buttons and links stay neutral; the accent is for the primary action, the selected tab and the leader */
+.chip,.av{background:var(--fill);color:var(--text-2)}
+.ib[data-tv],.ib[data-tv][aria-pressed=true]{color:var(--text-2)}
+.ib[data-tv]:hover{background:var(--fill);color:var(--text)}
+.ib[data-tv][aria-pressed=true]{background:var(--fill);color:var(--text)}
+.lnk{color:var(--text)}
+.lnk:hover{color:var(--text)}
+.vl a.link{color:var(--text-2);font-weight:500;text-decoration:underline;text-decoration-thickness:1px}
+.vl a.link:hover{color:var(--text)}
+.chipx,.steps li::before{background:var(--fill);color:var(--text)}
+.roster tbody tr.is-sel>*{background:color-mix(in srgb,var(--ink) 6%,var(--surface))}
+.roster tbody tr.is-sel{background:color-mix(in srgb,var(--ink) 6%,var(--surface))}
+/* bars: one flat neutral step; the leader (top views, highest engagement) carries the accent */
+.bar i,.meter i{background:var(--s3);animation-name:none}
+.in .bar i{animation:vsGrow 700ms var(--ease) backwards}
+.bar.lead i,.vbars li.lead .bar i{background:var(--accent)}
+.tl .bar i,.meter:not(.over) i{background:var(--ink)}
+.bar.neutral i{background:var(--s3)}
+/* the progress places: a navy to grey ramp (done is darkest), not red tiles */
+.k-up{background:var(--ink)}.k-wait{background:var(--s2)}.k-before{background:var(--s3)}
+/* gridlines are solid hairlines; the region radar is one neutral series with its largest region in the accent */
+.area line{stroke-dasharray:none}
+.radar .gr{stroke-dasharray:none;stroke:var(--hair)}
+.radar .gr.out{fill:var(--surface-2)}
+.radar .poly{fill:var(--fill);stroke:var(--s2);stroke-width:2}
+.radar .pt{fill:var(--s2)}
+.radar .pt.lead{fill:var(--accent)}
+.radar .lab.lead{fill:var(--accent-ink)}
+/* Next visit: the coming days listed, the link right under them (no stretched gap) */
+.ov>.col{grid-template-rows:auto auto;align-content:start}
+.col .foot{margin-top:0;padding-top:8px}
+.nextl{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--hair)}
+.nextl li{display:flex;justify-content:space-between;gap:12px;min-height:40px;align-items:center;border-bottom:1px solid var(--hair);font-size:13px}
+.nextl li:last-child{border-bottom:0}
+/* views by creator: one ranked list, name and date and engagement on the left, bar, figure and link on the right */
+.vbc-body{display:block}
+.vbars li{grid-template-columns:minmax(0,240px) minmax(0,1fr) 84px 88px;min-height:56px;padding:6px 0}
+.vbars .vi{display:flex;flex-direction:column;min-width:0}
+.vbars .vi .sm{font-size:13px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vbars .vl{text-align:right}
+.vbars .vl a.link{min-height:28px}
+@media (max-width:640px){.vbars li{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;padding:10px 0}.vbars .vi{grid-column:1/-1}.vbars .vl{grid-column:auto}}
+/* no live post yet: one empty card across the width, the region card under it */
+.ov.nl>.nolive,.ov.nl>.reg{grid-column:1/-1}
+.nolive .inset{display:block;padding:8px 0 0}
+.nolive .inset strong{display:block;margin-bottom:4px}
+/* profiles: two across on a phone, as in the prototype */
+@media (max-width:639px){
+ .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .prof{padding:14px}
+ .prof .who-cell{flex-direction:column;align-items:flex-start;gap:8px}
+ .prof dl div{flex-direction:column;align-items:flex-start;gap:0}
+}
+.vh .linkbtn,.ib[aria-pressed=true]{color:var(--text)}
+@media (max-width:640px){.msgpanel{top:64px}}
+/* ===== Wave A4: last small fixes (feat/saas-parity). One colour, one meaning: red = the primary action and the selected state only. ===== */
+/* 1 stat cards: always an even two across on a phone; an odd last card becomes a slim full-width row (label left, figure right) instead of a tall lone card */
+@media (max-width:640px){
+ .stats>:last-child:nth-child(odd){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 16px;grid-column:1/-1}
+ .stats>:last-child:nth-child(odd) dt{grid-column:1;grid-row:1}
+ .stats>:last-child:nth-child(odd) dd.xl2{grid-column:2;grid-row:1;margin:0}
+ .stats>:last-child:nth-child(odd) dd.cmp{grid-column:1/-1;grid-row:2;margin:0}
+}
+/* 2 the scheduler warning callout and the booked-day dots are neutral; the text label carries the meaning */
+.ans-card .note[data-change]{background:var(--surface-2);border-left:3px solid var(--s2)}
+.sch-side button.month-cell::after{background:var(--s2)}
+/* 4 the radar leader: the point is red, the label stays ink */
+.radar .lab.lead{fill:var(--text)}
+/* 5 reach is not reported: a quiet state, not a figure */
+.kp3 dd.na{font-size:15px;line-height:24px;font-weight:500;color:var(--text-3);margin-top:8px}
 </style>
 </head>
 <body>
@@ -770,7 +1071,20 @@ body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgpanel{bottom:148px}
 <div class="shell">
   <header>
     <div><svg class="logo mobile-logo" viewBox="88.2 73.67 248.8 64.61" role="img" aria-label="Vively"><use href="#vively-logo"/></svg><h1 id="title">Vively</h1><p class="meta" id="sub"></p></div>
-    <button class="btn" id="lang" type="button"></button>
+    <span class="hbtns">
+      <!-- Message Vively lives in the header (it used to float over content). Two fixed links, no chat, no analytics. -->
+      <span class="msgwrap" id="msgWrap" hidden>
+        <button type="button" class="btn msgbtn" id="msgBtn" aria-expanded="false" aria-controls="msgPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="mt" id="msgTxt">Message Vively</span></button>
+        <div class="msgpanel" id="msgPanel" role="group" aria-labelledby="msgTitle" hidden>
+          <h2 id="msgTitle">Contact the Vively team</h2>
+          <p class="muted" id="msgNote">These open outside this page. It is not a chat.</p>
+          <div class="acts">
+            <a class="btn" id="msgKakao" href="https://pf.kakao.com/_YnDxfX?from=qr" target="_blank" rel="noopener noreferrer">KakaoTalk</a>
+            <a class="btn" id="msgMail" href="mailto:brands@vivelyglobal.com">Email brands@vivelyglobal.com</a>
+          </div>
+        </div>
+      </span>
+      <button class="btn icon" id="theme" type="button"></button><button class="btn" id="lang" type="button"></button></span>
   </header>
   <nav class="ctabs" id="ctabs" aria-label="Campaigns" hidden></nav>
   <div class="nav">
@@ -778,6 +1092,7 @@ body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgpanel{bottom:148px}
     <div role="tablist" id="tabs" aria-label="Campaign sections"></div>
   </div>
   <main>
+    <div class="ptitle" id="ovhead" hidden></div>
     <dl class="stats" id="stats" hidden></dl>
     <div id="panels"></div>
     <div id="fail" hidden></div>
@@ -785,18 +1100,17 @@ body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgpanel{bottom:148px}
   </main>
   <p class="sr" role="status" id="live"></p>
 </div>
-<div class="msgwrap" id="msgWrap" hidden>
-  <button type="button" class="btn primary msgbtn" id="msgBtn" aria-expanded="false" aria-controls="msgPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="mt" id="msgTxt">Message Vively</span></button>
-  <div class="msgpanel" id="msgPanel" role="group" aria-labelledby="msgTitle" hidden>
-    <h2 id="msgTitle">Contact the Vively team</h2>
-    <p class="muted" id="msgNote">These open outside this page. It is not a chat.</p>
-    <div class="acts">
-      <a class="btn" id="msgKakao" href="https://pf.kakao.com/_YnDxfX?from=qr" target="_blank" rel="noopener noreferrer">KakaoTalk</a>
-      <a class="btn" id="msgMail" href="mailto:brands@vivelyglobal.com">Email brands@vivelyglobal.com</a>
-    </div>
-  </div>
-</div>
-
+<!-- Creator profile drawer and CSV dialog (brand Creators tab). Native dialogs: focus stays inside, Escape closes, focus goes back. Texts are set in render(). -->
+<dialog class="drawer" id="drawer" aria-labelledby="dTitle">
+  <div class="dh"><h2 id="dTitle"></h2><button type="button" class="ib" id="dClose"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="db" id="dBody"></div>
+</dialog>
+<dialog class="dlg" id="csvDlg" aria-labelledby="csvT">
+  <h2 id="csvT"></h2>
+  <p class="muted" id="csvInfo"></p>
+  <div class="lockopt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6ZM8 11V8a4 4 0 0 1 8 0v3"/></svg><div><strong id="csvLockT"></strong><span class="muted" id="csvLock"></span></div></div>
+  <div class="acts"><button type="button" class="btn" id="csvCancel"></button><button type="button" class="btn primary" id="csvGo"></button></div>
+</dialog>
 <script>
 /* One page, two doors.
      /c/<token>        the brand link: no login, handles only. Read only, except three
@@ -815,6 +1129,8 @@ const KEY = PATH[PATH.length - 1] || '';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Instagram only: https and the host www.instagram.com or instagram.com, no login part, no port. Anything else gives '' (no link drawn). */
+const igHref = (u) => { try { const x = new URL(String(u == null ? '' : u)); return x.protocol === 'https:' && (x.hostname === 'www.instagram.com' || x.hostname === 'instagram.com') && !x.username && !x.password && !x.port ? x.href : ''; } catch (e) { return ''; } };
 const safeUrl = (u) => { try { const x = new URL(String(u == null ? '' : u)); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; } };
 const isoOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : '';
 const whole = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -828,15 +1144,15 @@ const TODAY = todayKst();
 
 /* ---------- words ---------- */
 const COL_NAME = {
-  en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', ageRange: 'Age range', type: 'Type of content' },
-  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형' }
+  en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', ageRange: 'Age range', type: 'Type of content', views: 'Campaign post views', er: 'Post engagement' },
+  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형', views: '캠페인 게시물 조회수', er: '게시물 참여율' }
 };
 /* the brand sees these columns and no others: handles and public numbers only */
 const BRAND_COLS = ['status', 'ig', 'followers', 'ageRange', 'date', 'url', 'sns', 'type'];
 /* gender is a brand column only when the server says its switch is on (BRAND_SHOW_GENDER); the page never decides that alone */
 const BRAND_COLS_GENDER = ['status', 'ig', 'followers', 'ageRange', 'gender', 'date', 'url', 'sns', 'type'];
 const TEAM_COLS = ['submitted', 'url', 'status', 'fullName', 'nationality', 'date', 'ig', 'followers', 'sns', 'contact', 'email', 'gender', 'type'];
-const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', sns: 'text', contact: 'hash', email: 'text', gender: 'select', ageRange: 'select', type: 'select' };
+const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', sns: 'text', contact: 'hash', email: 'text', gender: 'select', ageRange: 'select', type: 'select', views: 'hash', er: 'hash' };
 const KEYS = ['views', 'likes', 'comments', 'shares'];
 
 const T = {
@@ -872,6 +1188,36 @@ const T = {
   m: { views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares' },
   erDef: 'Likes, comments and shares, divided by views.',
   posts: 'Posts', posted: 'Posted',
+  themeDark: 'Dark theme', themeLight: 'Light theme',
+  visitsDone: 'Visits done', folAll: 'Combined followers', postsLive: 'Posts live',
+  pickedOnly: (a) => 'Picked ' + a, ofNeeded: (n) => 'of ' + n + (n === 1 ? ' spot needed' : ' spots needed'),
+  visitsOf: (n) => 'of ' + n + ' with a visit date', visitsNone: 'No visit dates yet',
+  folKnown: (a, b) => a === b ? 'Across ' + b + (b === 1 ? ' creator' : ' creators') : 'Count known for ' + a + ' of ' + b, folNone: 'No counts yet',
+  postsOf: (n) => 'of ' + n + (n === 1 ? ' confirmed creator' : ' confirmed creators'), postsNone: 'No posts live yet',
+  vbc: 'Views by creator', vbcSub: 'Each creator\'s campaign post, top 5', latest: 'Latest post by creator',
+  leads: (h, v, p) => h + ' leads on views with ' + v + ', ' + p + '% of all views', lead1: (h, v) => h + ' has the only post with numbers so far, ' + v + ' views', level: (a, b, v) => a + ' and ' + b + ' are level on views at ' + v,
+  withEr: (p) => p + ' engagement', fromN: (a, b) => 'From ' + a + ' of ' + b + (b === 1 ? ' post' : ' posts'),
+  noLive: ['No videos are live yet', 'Views, likes and comments appear here once creators post'], openSocial: 'Open Social',
+  perf: 'Performance', perfSub: 'Totals across posts with numbers',
+  crSub: 'Open a creator to see their profile',
+  fSearch: 'Search handle', fSearchLabel: 'Search creators', fFind: 'Find creators', fStatusL: 'Status', fFolL: 'Followers', fStatusAll: 'All statuses', fFolAll: 'All follower sizes',
+  fol: { b1: 'Under 50,000', b2: '50,000 to 149,999', b3: '150,000 to 299,999', b4: '300,000 or more', unk: 'Count not known' },
+  sortBy: 'Sort by', sortDefault: 'Default order', hi: 'high to low', lo: 'low to high', newFirst: 'latest first', oldFirst: 'earliest first',
+  shownOf: (a, b) => a + ' of ' + b + (b === 1 ? ' creator' : ' creators'),
+  rmFilter: (l) => 'Remove filter: ' + l, clearAll: 'Clear all',
+  noMatch2: ['No creators match', 'Try a different search or clear the filters'], clearSF: 'Clear search and filters',
+  mark: 'Mark rows', markDone: 'Done', markAll: 'Mark all shown', markRow: (h) => 'Mark ' + h, marked: (n) => n + ' marked', clearM: 'Clear',
+  csvInfo: (n, m, c) => (m ? n + (n === 1 ? ' marked creator' : ' marked creators') : n + (n === 1 ? ' creator shown' : ' creators shown')) + '. Columns: ' + c,
+  csvLockT: 'Contact details', csvLock: 'Not included. Brands never receive creator contact details',
+  cancel: 'Cancel', download: 'Download',
+  profile: 'Creator profile', dClose: 'Close profile', dPost: 'Campaign post', dNoPost: 'No post yet. Numbers appear after the creator posts', dVisit: 'Visit', dPeople: 'People',
+  dPriv: 'Handles and public numbers only. Contact details are never shown to brands', igView: 'View on Instagram',
+  openProfile: (h) => 'Open profile: ' + h, viewIg: (h) => 'View on Instagram, ' + h,
+  folS: 'Followers', profSub: 'Each card opens the creator\'s Instagram profile',
+  socSub: 'Nothing to link, no login. Vively adds post numbers after each post is up',
+  socReach: 'Reach', notAvail: 'Not available', reachNote: 'Vively does not report reach here',
+  socShown: (a, b) => 'Showing the latest ' + a + ' of ' + b + ' posts', socAll: (n) => 'Show all ' + n + ' posts', socLatest: (n) => 'Show the latest ' + n,
+  socNoneT: 'No posts yet', socSteps: ['Creators post about your campaign', 'Vively adds the post link and numbers', 'They appear here'],
   noNum: ['Numbers not entered yet', 'Vively adds views and reactions after the post is up.'],
   caption: 'Post numbers', post: 'Post', creatorName: 'Creator',
   eCreators: ['No confirmed creators yet', 'Creators appear here once they are confirmed.'], eSchedule: ['No visits scheduled yet', 'Dates appear here once a visit time is agreed.'], eContent: ['No content yet', 'Links appear here after creators post.'],
@@ -947,6 +1293,36 @@ const T = {
   m: { views: '조회수', likes: '좋아요', comments: '댓글', shares: '공유' },
   erDef: '좋아요, 댓글, 공유의 합을 조회수로 나눈 값입니다.',
   posts: '게시물', posted: '게시일',
+  themeDark: '다크 모드', themeLight: '라이트 모드',
+  visitsDone: '완료된 방문', folAll: '합산 팔로워', postsLive: '게시된 콘텐츠',
+  pickedOnly: (a) => a + '명 선택', ofNeeded: (n) => '필요 인원 ' + n + '명 중',
+  visitsOf: (n) => '방문일이 있는 ' + n + '명 중', visitsNone: '아직 방문일이 없습니다',
+  folKnown: (a, b) => a === b ? b + '명 합산' : b + '명 중 ' + a + '명 수치 확인', folNone: '아직 수치가 없습니다',
+  postsOf: (n) => '확정 크리에이터 ' + n + '명 중', postsNone: '아직 게시된 콘텐츠가 없습니다',
+  vbc: '크리에이터별 조회수', vbcSub: '크리에이터별 캠페인 게시물, 상위 5명', latest: '크리에이터별 최신 게시물',
+  leads: (h, v, p) => '조회수 1위는 ' + h + ', ' + v + '회로 전체의 ' + p + '%입니다', lead1: (h, v) => '수치가 있는 게시물은 ' + h + '의 ' + v + '회 하나뿐입니다', level: (a, b, v) => '조회수 공동 1위: ' + a + ', ' + b + ' (' + v + '회)',
+  withEr: (p) => '참여율 ' + p, fromN: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준',
+  noLive: ['아직 게시된 영상이 없습니다', '크리에이터가 게시하면 조회수, 좋아요, 댓글이 여기에 표시됩니다'], openSocial: '게시물 탭 열기',
+  perf: '성과', perfSub: '수치가 있는 게시물 합계',
+  crSub: '크리에이터를 열면 프로필을 볼 수 있습니다',
+  fSearch: '핸들 검색', fSearchLabel: '크리에이터 검색', fFind: '크리에이터 찾기', fStatusL: '상태', fFolL: '팔로워', fStatusAll: '모든 상태', fFolAll: '모든 팔로워 규모',
+  fol: { b1: '50,000 미만', b2: '50,000~149,999', b3: '150,000~299,999', b4: '300,000 이상', unk: '수치 없음' },
+  sortBy: '정렬', sortDefault: '기본 순서', hi: '높은 순', lo: '낮은 순', newFirst: '최신순', oldFirst: '오래된 순',
+  shownOf: (a, b) => '크리에이터 ' + b + '명 중 ' + a + '명',
+  rmFilter: (l) => '필터 해제: ' + l, clearAll: '모두 지우기',
+  noMatch2: ['조건에 맞는 크리에이터가 없습니다', '검색어를 바꾸거나 필터를 지워 주세요'], clearSF: '검색과 필터 지우기',
+  mark: '행 선택', markDone: '완료', markAll: '표시된 행 모두 선택', markRow: (h) => h + ' 선택', marked: (n) => n + '개 선택됨', clearM: '지우기',
+  csvInfo: (n, m, c) => (m ? '선택한 크리에이터 ' + n + '명' : '표시된 크리에이터 ' + n + '명') + '. 열: ' + c,
+  csvLockT: '연락처', csvLock: '포함되지 않습니다. 브랜드에는 크리에이터 연락처가 제공되지 않습니다',
+  cancel: '취소', download: '내려받기',
+  profile: '크리에이터 프로필', dClose: '프로필 닫기', dPost: '캠페인 게시물', dNoPost: '아직 게시물이 없습니다. 게시 후 수치가 표시됩니다', dVisit: '방문', dPeople: '인원',
+  dPriv: '핸들과 공개 수치만 표시합니다. 연락처는 브랜드에 제공되지 않습니다', igView: '인스타그램 프로필 보기',
+  openProfile: (h) => '프로필 열기: ' + h, viewIg: (h) => '인스타그램 프로필 보기, ' + h,
+  folS: '팔로워', profSub: '인스타그램 프로필이 열립니다',
+  socSub: '연결하거나 로그인할 필요가 없습니다. 게시물이 올라오면 Vively가 수치를 기록합니다',
+  socReach: '도달 수', notAvail: '제공되지 않음', reachNote: '여기에서는 도달 수를 제공하지 않습니다',
+  socShown: (a, b) => '게시물 ' + b + '개 중 최신 ' + a + '개를 표시합니다', socAll: (n) => '게시물 ' + n + '개 모두 보기', socLatest: (n) => '최신 ' + n + '개만 보기',
+  socNoneT: '아직 게시물이 없습니다', socSteps: ['크리에이터가 캠페인 게시물을 올립니다', 'Vively가 게시물 링크와 수치를 입력합니다', '여기에 표시됩니다'],
   noNum: ['수치가 아직 입력되지 않았습니다', '게시 후 Vively에서 조회수와 반응 수치를 입력합니다.'],
   caption: '게시물 수치', post: '게시물', creatorName: '크리에이터',
   eCreators: ['아직 확정된 크리에이터가 없습니다', '확정되면 여기에 표시됩니다.'], eSchedule: ['아직 방문 일정이 없습니다', '방문 시간이 정해지면 여기에 표시됩니다.'], eContent: ['아직 게시물이 없습니다', '크리에이터가 게시하면 링크가 표시됩니다.'],
@@ -1002,7 +1378,7 @@ const PEND = new Map();
 /* brand door: one tab per campaign of the link. A locked campaign sends nothing but its name. */
 let TABS = [], TAB = '', LOCKED = false;
 const TAB_OK = /^[A-Za-z0-9_-]{4,16}$/;
-let scheduleDate = TODAY, scheduleMode = 'weekly', picked = null;
+let scheduleDate = TODAY, scheduleMode = TEAM ? 'weekly' : 'monthly', picked = null; /* the brand calendar opens on the month (it sits in a narrow column beside the form); the team keeps the week */
 const tv = new Set(); /* cards currently shown as tables */
 const creatorSort = { key: '', order: '' };
 const locale = () => lang === 'ko' ? 'ko-KR' : 'en-GB';
@@ -1014,8 +1390,8 @@ const campaign = () => {
   return { name: str(c.name, 120), brand: str(c.brand, 120), start: isoOk(c.start), end: isoOk(c.end), target: Math.max(0, Math.floor(whole(c.headcount))),
     type: c.type === 'delivery' ? 'delivery' : 'offline', status: c.status || null };
 };
-const rows = () => ((DATA && DATA.rows) || []).map((r) => ({
-  handle: str(r.handle, 80), ig: str(r.igUrl, 300), followers: Math.max(0, Math.floor(whole(r.followers))),
+const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
+  i, handle: str(r.handle, 80), ig: str(r.igUrl, 300), followers: Math.max(0, Math.floor(whole(r.followers))),
   date: isoOk(r.visitDate), time: /^\d{1,2}:\d{2}$/.test(String(r.visitTime || '')) ? String(r.visitTime) : '', people: Math.max(0, Math.floor(whole(r.people))),
   bucket: ['confirmed', 'waiting', 'posted'].indexOf(r.bucket) >= 0 ? r.bucket : 'confirmed',
   posted: isoOk(r.postedDate), url: str(r.contentUrl, 300),
@@ -1104,13 +1480,17 @@ const P = {
   warn: 'M12 4 2 20h20L12 4ZM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01',
   okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8 12l3 3 5-6', trend: 'm4 16 5-5 4 3 7-8M15 6h5v5', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   badge: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8 11h.01M6 16a2.5 2.5 0 0 1 4 0M13 10h5M13 14h3',
-  hourglass: 'M7 3h10M7 21h10M8 3v4l4 5-4 5v4M16 3v4l-4 5 4 5v4', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'
+  hourglass: 'M7 3h10M7 21h10M8 3v4l4 5-4 5v4M16 3v4l-4 5 4 5v4',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z', film: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM10 9v6l5-3-5-3Z',
+  chat: 'M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM21 21l-4.3-4.3', x: 'M18 6 6 18M6 6l12 12',
+  moon: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'
 };
 const TAB_ICON = { overview: 'grid', creators: 'person', profiles: 'badge', visit: 'info', schedule: 'cal', content: 'link', edit: 'pencil' };
 /* initial of a handle in a soft circle (handle only: no photos are held for brands) */
 const av = (s) => '<i class="av" aria-hidden="true">' + esc(String(s == null ? '' : s).replace(/^@/, '').charAt(0).toUpperCase()) + '</i>';
 const chip = (n) => '<i class="chip" aria-hidden="true">' + icon(n) + '</i>';
 const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
+const igLink = (url, who, t) => !igHref(url) ? '' : '<a class="igtxt" href="' + esc(igHref(url)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(t.igView + ', ' + who + ' ' + t.newTab) + '">' + esc(t.igView) + icon('ext') + '</a>';
 const link = (url, text, who) => !safeUrl(url) ? '<span class="muted">' + tt().noLink + '</span>'
   : '<a class="link" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener noreferrer" title="' + esc(text) + '" aria-label="' + esc(text + ', ' + who) + ' ' + tt().newTab + '"><span class="t">' + esc(text) + '</span>' + icon('ext') + '</a>';
 const empty = (e) => '<div class="card"><div class="inset"><strong>' + e[0] + '</strong><span class="muted">' + e[1] + '</span></div></div>';
@@ -1179,11 +1559,25 @@ function overview(t) {
     '<p class="kpi"><span class="xl" data-count="' + n + '">' + n + '</span><span>' + (target ? t.ofWanted(target) : t.confirmedN) + '</span></p>' +
     (n ? body('progress', places + legend + trend, heroTables) : places + inset(t.eCreators)) + '</section>';
 
-  const posted = list.filter(isPosted);
-  const withViews = list.filter((r) => isPosted(r) && r.m);
-  const views = '<section class="card" aria-labelledby="h-total-views">' + head('total-views', t.totalViews, '', false, 'eye') +
-    '<p class="xl2"' + (withViews.length ? ' data-count="' + withViews.reduce((s, r) => s + r.m.views, 0) + '"' : '') + '>' + (withViews.length ? num(withViews.reduce((s, r) => s + r.m.views, 0)) : '–') + '</p>' +
-    '<p class="muted">' + (withViews.length ? t.from(withViews.length, posted.length) : t.noNum[0]) + '</p></section>';
+  const posted = list.filter(isPosted), measured = posted.filter((r) => r.m);
+  const okEng = measured.length > 0, sum = okEng ? total(measured) : null;
+
+  /* 2. Views by creator: each creator's campaign post (not their other posts). Ranking bars, a headline that states the finding, and the latest posts. */
+  const ranked = measured.slice().sort((a, b) => b.m.views - a.m.views), top5 = ranked.slice(0, 5), vmax = Math.max(1, ...top5.map((r) => r.m.views));
+  const headline = !ranked.length || !ranked[0].m.views ? '' : ranked.length === 1 ? t.lead1(ranked[0].handle, num(ranked[0].m.views))
+    : ranked[1].m.views === ranked[0].m.views ? t.level(ranked[0].handle, ranked[1].handle, num(ranked[0].m.views))
+    : t.leads(ranked[0].handle, num(ranked[0].m.views), Math.round(ranked[0].m.views / Math.max(1, sum.views) * 100));
+  const vbcViz = (headline ? '<p class="finding">' + esc(headline) + '</p>' : '') +
+    '<ul class="vbars">' + top5.map((r, i) => '<li' + (i ? '' : ' class="lead"') + '><div class="vi"><strong class="who">' + esc(r.handle) + '</strong><span class="muted sm">' + esc([r.posted ? t.postN(day(r.posted)) : '', t.withEr(pct(engagement(r.m)))].filter(Boolean).join(' · ')) + '</span></div>' +
+      '<span class="bar" aria-hidden="true"><i style="width:' + Math.max(2, r.m.views / vmax * 100) + '%"></i></span><span class="v"><span class="sr">' + esc(t.m.views) + ': </span>' + num(r.m.views) + '</span><span class="vl">' + (safeUrl(r.url) ? link(r.url, t.view, r.handle) : '') + '</span></li>').join('') + '</ul>' +
+    '<p class="muted foot">' + t.from(measured.length, posted.length) + '</p>';
+  const vbcTable = tableHtml(t.vbc, [t.creatorName, t.posted, t.m.views, t.er], ranked.map((r) => [esc(r.handle), r.posted ? day(r.posted) : '–', num(r.m.views), pct(engagement(r.m))]));
+  const views = '<section class="card vbc" aria-labelledby="h-vbc">' + head('vbc', t.vbc, t.vbcSub, okEng, 'trend') +
+    (okEng ? body('vbc', vbcViz, vbcTable) : '<div class="inset"><strong>' + t.noLive[0] + '</strong><span class="muted">' + t.noLive[1] + '</span></div><div class="foot"><button type="button" class="lnk" data-go="content">' + t.openSocial + icon('right') + '</button></div>') + '</section>';
+
+  /* 3. Performance totals: three plain tiles, each says which posts it counts */
+  const perf = !okEng ? '' : '<section class="perf" aria-labelledby="h-perf"><div class="ch"><div class="hd"><div><h2 id="h-perf">' + t.perf + '</h2><p class="muted">' + t.perfSub + '</p></div></div></div><dl class="stats kp">' +
+    [['eye', t.m.views, sum.views], ['heart', t.m.likes, sum.likes], ['chat', t.m.comments, sum.comments]].map(([ic, l, v]) => '<div class="card"><dt>' + chip(ic) + '<span>' + l + '</span></dt><dd class="xl2"' + (v > 0 ? ' data-count="' + v + '"' : '') + '>' + num(v) + '</dd><dd class="cmp">' + esc(t.fromN(measured.length, posted.length)) + '</dd></div>').join('') + '</dl></section>';
 
   /* 2. Time left and next visit (supporting) */
   let time;
@@ -1193,43 +1587,49 @@ function overview(t) {
       '<div class="tl" aria-hidden="true"><span class="bar"><i style="width:' + (tot > 0 ? elapsed / tot * 100 : 100) + '%"></i></span><div class="tlx muted"><span>' + day(cp.start) + '</span><span>' + day(cp.end) + '</span></div></div></section>';
   } else time = '<section class="card" aria-labelledby="h-time">' + head('time', t.left, '', false, 'hourglass') + '<p class="muted">' + t.noDates + '</p></section>';
   const coming = visitRows().filter((r) => r.date >= TODAY).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const nextDay = coming.length ? coming[0].date : '', that = coming.filter((r) => r.date === nextDay);
+  const nextDay = coming.length ? coming[0].date : '', that = coming.filter((r) => r.date === nextDay), days = coming.map((r) => r.date).filter((d, i, a) => a.indexOf(d) === i);
   /* the brand sees how many; only the team sees who */
   const next = '<section class="card" aria-labelledby="h-next">' + head('next', t.next, '', false, 'cal') +
     (!nextDay ? '<p class="muted">' + t.noNext + '</p>' : '<p class="xl2">' + day(nextDay, { weekday: 'short' }) + '</p><p class="muted">' + t.visits(that.length) + ', ' + t.people(that.reduce((s, r) => s + r.people, 0)) + '</p>' +
-      (TEAM ? '<ul class="list">' + that.map((r) => visitRow(r, t)).join('') + '</ul>' : '')) +
+      (TEAM ? '<ul class="list">' + that.map((r) => visitRow(r, t)).join('') + '</ul>' : (days.length > 1 ? '<ul class="nextl">' + days.slice(1, 4).map((d) => { const v = coming.filter((r) => r.date === d); return '<li><span>' + esc(day(d, { weekday: 'short' })) + '</span><span class="muted">' + esc(t.visits(v.length) + ', ' + t.people(v.reduce((s, r) => s + r.people, 0))) + '</span></li>'; }).join('') + '</ul>' : ''))) +
     '<div class="foot"><button type="button" class="lnk" data-go="schedule">' + t.seeSchedule + icon('right') + '</button></div></section>';
 
   /* 3. Engagement by post: one row per post, with values printed */
-  const measured = list.filter((r) => isPosted(r) && r.m).sort((a, b) => (a.posted || '9999').localeCompare(b.posted || '9999'));
-  const okEng = measured.length > 0, sum = okEng ? total(measured) : null;
-  const emax = Math.max(0.0001, ...measured.map((r) => engagement(r.m) || 0));
-  const cell = (v, max, label) => '<span class="ec"><span class="bar" aria-hidden="true"><i style="width:' + (v == null ? 0 : v / max * 100) + '%"></i></span><span class="v"><span class="sr">' + esc(label) + ': </span>' + pct(v) + '</span></span>';
+  const byDate = measured.slice().sort((a, b) => (a.posted || '9999').localeCompare(b.posted || '9999'));
+  const emax = Math.max(0.0001, ...byDate.map((r) => engagement(r.m) || 0));
+  const cell = (v, max, label) => '<span class="ec"><span class="bar' + (v != null && v === emax ? ' lead' : '') + '" aria-hidden="true"><i style="width:' + (v == null ? 0 : v / max * 100) + '%"></i></span><span class="v"><span class="sr">' + esc(label) + ': </span>' + pct(v) + '</span></span>';
   const postLabel = (r, i) => r.posted ? t.postN(day(r.posted)) : t.postNo(i + 1);
   const eng = '<section class="card eng" aria-labelledby="h-eng">' + head('eng', t.eng, t.engSub, okEng, 'trend') +
     (!okEng ? inset(t.noNum) : body('eng', '<div class="kpis"><div><p class="xl2">' + pct(engagement(sum)) + '</p><p class="muted">' + t.erAll + '</p></div>' +
       '<div><p class="xl2">' + pct(virality(sum)) + '</p><p class="muted" title="' + esc(t.viralDef) + '">' + t.viralAll + '</p></div></div>' +
       '<div class="eng-row ehead" aria-hidden="true"><span>' + t.post + '</span><span>' + t.er + '</span></div>' +
-      '<ul class="erows">' + measured.map((r, i) => '<li class="eng-row"><span class="who">' + esc(postLabel(r, i)) + '</span>' + cell(engagement(r.m), emax, t.er) + '</li>').join('') + '</ul>',
-      tableHtml(t.eng, [t.post, t.er, t.viral], measured.map((r, i) => [esc(postLabel(r, i)), pct(engagement(r.m)), pct(virality(r.m))])))) + '</section>';
+      '<ul class="erows">' + byDate.map((r, i) => '<li class="eng-row"><span class="who">' + esc(postLabel(r, i)) + '</span>' + cell(engagement(r.m), emax, t.er) + '</li>').join('') + '</ul>',
+      tableHtml(t.eng, [t.post, t.er, t.viral], byDate.map((r, i) => [esc(postLabel(r, i)), pct(engagement(r.m)), pct(virality(r.m))])))) + '</section>';
 
-  /* 4. Regions: the server already combined groups under 3 for a brand */
+  /* 5. Regions: the server already combined groups under 3 for a brand. Radar from three groups up; fewer groups are shown as bars. */
   const gs = groups(), gsum = gs.reduce((s, g) => s + g[1], 0);
-  /* share chart: rounded segments on a ring; the legend rows carry the name, count and share, so colour is never the only cue */
-  const ring = (() => {
-    const C = 2 * Math.PI * 46, gap = gs.length > 1 ? 14 : 0;
-    let off = 0;
-    return '<div class="donut"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="46"/>' + gs.map(([, v], i) => {
-      const part = v / gsum * C, len = Math.max(0.1, part - gap), s = '<circle class="c' + (i % 4) + '" cx="60" cy="60" r="46" stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-(off + gap / 2)).toFixed(2) + '"/>';
-      off += part; return s;
-    }).join('') + '</svg><div class="dc"><strong>' + gsum + '</strong><span>' + t.count + '</span></div></div>';
+  const radar = (() => {
+    const N = gs.length, W = 380, H = 320, cx = 190, cy = 160, R = 104, mx = Math.max(3, Math.ceil(Math.max(...gs.map((g) => g[1])) / 3) * 3);
+    const ang = (i) => (-90 + 360 / N * i) * Math.PI / 180, pt = (i, r) => [cx + Math.cos(ang(i)) * r, cy + Math.sin(ang(i)) * r], f = (p) => p.map((v) => v.toFixed(1)).join(',');
+    const pts = gs.map((g, i) => pt(i, R * g[1] / mx)), top = gs.reduce((m, g, i) => g[1] > gs[m][1] ? i : m, 0);
+    return '<svg class="radar" viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(t.regions + ': ' + gs.map(([k, v]) => t.regionName[k] + ' ' + v).join(', ')) + '"><defs><radialGradient id="vsRad" cx="50%" cy="50%" r="50%"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.1"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:.34"/></radialGradient></defs>' +
+      [1, 2, 3].map((k) => '<polygon class="gr' + (k === 3 ? ' out' : '') + '" points="' + gs.map((_, i) => f(pt(i, R * k / 3))).join(' ') + '"/>').join('') +
+      gs.map((_, i) => '<line class="ax" x1="' + cx + '" y1="' + cy + '" x2="' + f(pt(i, R)).replace(',', '" y2="') + '"/>').join('') +
+      '<polygon class="poly" points="' + pts.map(f).join(' ') + '"/>' +
+      pts.map((p, i) => '<circle class="pt' + (i === top ? ' lead' : '') + '" tabindex="0" role="img" aria-label="' + esc(t.regionName[gs[i][0]] + ': ' + gs[i][1] + ' / ' + gsum) + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="5"><title>' + esc(t.regionName[gs[i][0]] + ': ' + gs[i][1] + ' / ' + gsum) + '</title></circle>').join('') +
+      gs.map((g, i) => { const p = pt(i, R + 18), c = Math.cos(ang(i)), sn = Math.sin(ang(i)), anc = c > .3 ? 'start' : c < -.3 ? 'end' : 'middle', ly = sn < -.95 ? p[1] - 16 : sn > .95 ? p[1] + 6 : p[1] - 2;
+        return '<text class="lab' + (i === top ? ' lead' : '') + '" x="' + p[0].toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '">' + esc(t.regionName[g[0]]) + '</text><text class="cnt" x="' + p[0].toFixed(1) + '" y="' + (ly + 16).toFixed(1) + '" text-anchor="' + anc + '">' + g[1] + '</text>'; }).join('') + '</svg>';
   })();
+  const regRows = '<ul class="rrows">' + gs.map(([k, v]) => '<li><span class="who">' + esc(t.regionName[k]) + '</span><span class="v">' + v + '</span><span class="pc">' + Math.round(v / gsum * 100) + '%</span>' + (gs.length < 3 ? '<span class="bar rbar" aria-hidden="true"><i style="width:' + v / Math.max(...gs.map((g) => g[1])) * 100 + '%"></i></span>' : '') + '</li>').join('') + '</ul>';
   const reg = '<section class="card reg" aria-labelledby="h-reg">' + head('reg', t.regions, t.regionsSub, gs.length > 0, 'globe') +
-    (!gs.length ? inset(t.tooFew) : body('reg', ring + '<ul class="rrows">' + gs.map(([k, v], i) => '<li><span class="who"><i class="dsw c' + (i % 4) + '" aria-hidden="true"></i>' + esc(t.regionName[k]) + '</span><span class="v">' + v + '</span><span class="pc">' + Math.round(v / gsum * 100) + '%</span></li>').join('') + '</ul>',
-      tableHtml(t.regions, [t.group, t.count], gs.map(([k, v]) => [esc(t.regionName[k]), v])))) +
+    (!gs.length ? inset(t.tooFew) : body('reg', (gs.length >= 3 ? radar : '') + regRows, tableHtml(t.regions, [t.group, t.count], gs.map(([k, v]) => [esc(t.regionName[k]), v])))) +
     (gs.length ? '<p class="muted foot"' + (TEAM ? ' lang="en"' : '') + '>' + (TEAM ? t.regionTeam : t.regionRule) + '</p>' : '') + '</section>';
 
-  return '<div class="ov">' + hero + '<div class="col">' + views + time + next + '</div>' + eng + reg + '</div>';
+  if (!okEng) {
+    const none = '<section class="card nolive" aria-labelledby="h-nolive"><div class="inset"><strong id="h-nolive">' + t.noLive[0] + '</strong><span class="muted">' + t.noLive[1] + '</span></div><div class="foot"><button type="button" class="lnk" data-go="content">' + t.openSocial + icon('right') + '</button></div></section>';
+    return '<div class="ov nl">' + hero + '<div class="col">' + time + next + '</div>' + none + reg + '</div>';
+  }
+  return '<div class="ov">' + hero + '<div class="col">' + time + next + '</div>' + views + eng + reg + perf + '</div>';
 }
 
 /* ---------- creators table and export ---------- */
@@ -1247,7 +1647,7 @@ function sortedRows(t) {
   const list = rows();
   if (!creatorSort.key) return list;
   const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
-  const val = (r) => creatorSort.key === 'followers' ? r.followers : plain(r, creatorSort.key, t);
+  const val = (r) => creatorSort.key === 'followers' ? r.followers : creatorSort.key === 'views' ? (r.m ? r.m.views : null) : creatorSort.key === 'er' ? engagement(r.m) : plain(r, creatorSort.key, t);
   return list.slice().sort((a, b) => {
     const x = val(a), y = val(b);
     if (x == null || x === '') return y == null || y === '' ? 0 : 1;
@@ -1500,10 +1900,139 @@ async function doAsk() {
   redo('#asked-p'); $('live').textContent = selMsg;
 }
 
+/* ---------- brand Creators roster: search, filters, sort, mark rows, profile drawer, CSV dialog ----------
+   Draws only what the brand answer already holds (handle, followers, status, visit, the campaign post and its numbers). The team door keeps its own table. */
+const roster = { q: '', st: '', fol: '', mark: false, picked: new Set() };
+const FOL = [['b1', 0, 5e4], ['b2', 5e4, 15e4], ['b3', 15e4, 3e5], ['b4', 3e5, Infinity]];
+const folKey = (n) => n <= 0 ? 'unk' : FOL.find((b) => n >= b[1] && n < b[2])[0];
+const ST_KEYS = ['up', 'wait', 'before', 'undated'], FOL_KEYS = ['b1', 'b2', 'b3', 'b4', 'unk'], SORT_KEYS = ['followers', 'views', 'er', 'date'];
+const rosterCols = () => ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status'].indexOf(k) < 0));
+function rosterList(t) {
+  const q = roster.q.trim().toLowerCase().replace(/^@/, '');
+  return sortedRows(t).filter((r) => (!q || r.handle.toLowerCase().replace(/^@/, '').indexOf(q) >= 0) && (!roster.st || statusKey(r) === roster.st) && (!roster.fol || folKey(r.followers) === roster.fol));
+}
+/* what Copy and Download CSV take: the marked rows if any are marked, otherwise the rows now shown */
+const exportList = (t) => roster.picked.size ? sortedRows(t).filter((r) => roster.picked.has(r.i)) : rosterList(t);
+const rosterHead = (t) => '<tr>' + rosterCols().map((k) => sortHeader(k, k === 'ig' ? t.creatorName : COL_NAME[lang][k], (k === 'followers' || k === 'views' || k === 'er' ? 'n ' : '') + (k === 'ig' ? 'pin' : '')).replace(/class=" ?"/, '')).join('') + '</tr>';
+function rosterCell(r, k, t) {
+  if (k === 'ig') return '<span class="who-cell">' + (roster.mark ? '<label class="cb"><input type="checkbox" data-mark="' + r.i + '"' + (roster.picked.has(r.i) ? ' checked' : '') + ' aria-label="' + esc(t.markRow(r.handle)) + '"></label>' : '') + av(r.handle) +
+    '<button type="button" class="rowbtn" data-open="' + r.i + '" aria-haspopup="dialog" title="' + esc(t.openProfile(r.handle)) + '"><span class="t">' + esc(r.handle) + '</span></button>' +
+    (igHref(r.ig) ? '<a class="igl" href="' + esc(igHref(r.ig)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(t.viewIg(r.handle) + ' ' + t.newTab) + '">' + icon('ext') + '</a>' : '') + '</span>';
+  if (k === 'followers') return followersText(r.followers);
+  if (k === 'views') return r.m ? num(r.m.views) : '–';
+  if (k === 'er') return pct(engagement(r.m));
+  if (k === 'status') return statusTag(r, t);
+  if (k === 'url') return r.url ? link(r.url, t.view, r.handle) : '–';
+  if (k === 'date') return r.date ? day(r.date) : '–';
+  return esc(plain(r, k, t) || '–');
+}
+function rosterBody(list, t) {
+  const names = COL_NAME[lang], ks = rosterCols();
+  return list.map((r) => '<tr data-i="' + r.i + '"' + (roster.picked.has(r.i) ? ' class="is-sel"' : '') + '>' + ks.map((k) => {
+    const v = rosterCell(r, k, t), cl = [(k === 'followers' || k === 'views' || k === 'er') ? 'n' : '', k === 'ig' ? 'pin first' : '', v === '–' ? 'nil' : ''].filter(Boolean).join(' ');
+    return '<td' + (cl ? ' class="' + cl + '"' : '') + (k === 'ig' ? '' : ' data-label="' + esc(names[k]) + '"') + '>' + v + '</td>';
+  }).join('') + '</tr>').join('');
+}
+const folLabel = (k, t) => t.fol[k];
+function rosterChips(t) {
+  const c = [];
+  if (roster.st) c.push(['st', t.fStatusL + ': ' + t[roster.st]]);
+  if (roster.fol) c.push(['fol', t.fFolL + ': ' + folLabel(roster.fol, t)]);
+  return c.map(([k, l]) => '<button type="button" class="chipx" data-rk="' + k + '" aria-label="' + esc(t.rmFilter(l)) + '">' + esc(l) + icon('x') + '</button>').join('') + (c.length ? '<button type="button" class="lnk" id="rclear">' + esc(t.clearAll) + '</button>' : '');
+}
+const markBarHtml = (t) => '<span class="mbn" role="status">' + esc(t.marked(roster.picked.size)) + '</span><button type="button" class="btn" id="mbcsv">' + icon('down') + esc(t.csv) + '</button><button type="button" class="btn ghost" id="mbclear">' + esc(t.clearM) + '</button>';
+function rosterBrand(t) {
+  const all = rows();
+  if (!all.length) return empty(t.eCreators);
+  const list = rosterList(t), names = COL_NAME[lang];
+  const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>';
+  const sortLabel = (k, o) => names[k] + ', ' + (k === 'date' ? (o === 'descending' ? t.newFirst : t.oldFirst) : (o === 'descending' ? t.hi : t.lo));
+  const curSort = creatorSort.key ? creatorSort.key + ':' + creatorSort.order : '';
+  const sortOpts = [['', t.sortDefault]].concat(...SORT_KEYS.map((k) => ['descending', 'ascending'].map((o) => [k + ':' + o, sortLabel(k, o)])));
+  if (curSort && !sortOpts.some((o) => o[0] === curSort)) sortOpts.push([curSort, sortLabel(creatorSort.key, creatorSort.order)]);
+  const stOpts = [['', t.fStatusAll]].concat(ST_KEYS.map((k) => [k, t[k]])), folOpts = [['', t.fFolAll]].concat(FOL_KEYS.map((k) => [k, folLabel(k, t)]));
+  const sel = (id, label, opts, cur) => '<label class="sr" for="' + id + '">' + esc(label) + '</label><select class="input" id="' + id + '">' + opts.map((o) => opt(o[0], o[1], cur)).join('') + '</select>';
+  return '<section class="card roster" aria-labelledby="h-roster"><div class="ch wrap"><div class="hd">' + chip('okc') + '<div><h2 id="h-roster">' + t.creators(all.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(rosterCols().length) + '</span></p></div></div>' +
+    '<div class="row"><button type="button" class="btn" id="copy">' + icon('copy') + t.copy + '</button><button type="button" class="btn" id="csv">' + icon('down') + t.csv + '</button></div></div>' +
+    '<div class="rtools" role="search" aria-label="' + esc(t.fFind) + '"><div class="rsearch"><label class="sr" for="rq">' + esc(t.fSearchLabel) + '</label>' + icon('search') + '<input class="input" id="rq" type="search" autocomplete="off" maxlength="80" placeholder="' + esc(t.fSearch) + '" value="' + esc(roster.q) + '"></div>' +
+    '<div class="rfil">' + sel('rfs', t.fStatusL, stOpts, roster.st) + sel('rff', t.fFolL, folOpts, roster.fol) + '</div>' +
+    '<div class="rright">' + sel('rsort', t.sortBy, sortOpts, curSort) + '<button type="button" class="btn" id="rmark" aria-pressed="' + roster.mark + '">' + esc(roster.mark ? t.markDone : t.mark) + '</button></div></div>' +
+    '<div class="chips" id="rchips">' + rosterChips(t) + '</div>' +
+    '<div class="selall" id="rall"' + (roster.mark ? '' : ' hidden') + '><label class="cb"><input type="checkbox" id="rmall" aria-label="' + esc(t.markAll) + '"' + (list.length && list.every((r) => roster.picked.has(r.i)) ? ' checked' : '') + '></label><span>' + esc(t.markAll) + '</span></div>' +
+    '<p class="count" id="rcount" role="status" aria-live="polite">' + esc(t.shownOf(list.length, all.length)) + '</p>' +
+    '<div class="scroll creator-grid cards sortable rwrap" id="rwrap" role="region" tabindex="0" aria-label="' + esc(t.creators(all.length)) + '"' + (list.length ? '' : ' hidden') + '><table><thead id="rhead">' + rosterHead(t) + '</thead><tbody id="rbody">' + rosterBody(list, t) + '</tbody></table></div>' +
+    '<div class="rempty" id="rempty"' + (list.length ? ' hidden' : '') + '>' + inset(t.noMatch2) + '<button type="button" class="btn" id="rempty-clear">' + esc(t.clearSF) + '</button></div>' +
+    '<div class="markbar" id="markbar"' + (roster.mark && roster.picked.size ? '' : ' hidden') + '>' + markBarHtml(t) + '</div></section>';
+}
+/* repaint only what a search, filter, sort or tick changes, so the search box keeps focus while typing */
+function paintRoster() {
+  const t = tt(), box = $('rbody');
+  if (!box) return;
+  const all = rows(), list = rosterList(t), set = (id, fn) => { const el = $(id); if (el) fn(el); };
+  box.innerHTML = rosterBody(list, t);
+  set('rhead', (el) => { el.innerHTML = rosterHead(t); });
+  set('rcount', (el) => { el.textContent = t.shownOf(list.length, all.length); });
+  set('rchips', (el) => { el.innerHTML = rosterChips(t); });
+  set('rwrap', (el) => { el.hidden = !list.length; });
+  set('rempty', (el) => { el.hidden = list.length > 0; });
+  set('rall', (el) => { el.hidden = !roster.mark; });
+  set('rmall', (el) => { el.checked = list.length > 0 && list.every((r) => roster.picked.has(r.i)); });
+  set('markbar', (el) => { el.hidden = !(roster.mark && roster.picked.size); el.innerHTML = markBarHtml(t); });
+  set('rsort', (el) => { el.value = creatorSort.key ? creatorSort.key + ':' + creatorSort.order : ''; });
+}
+/* the profile drawer: only fields the brand already holds. Opened from the handle or the row. */
+const dialogOpen = (d) => { if (typeof d.showModal === 'function') d.showModal(); else if (d.setAttribute) d.setAttribute('open', ''); };
+const dialogClose = (d) => { if (typeof d.close === 'function') d.close(); else if (d.removeAttribute) d.removeAttribute('open'); };
+let drawerFrom = -1, csvList = [];
+function profileHtml(r, t) {
+  const nm = COL_NAME[lang], kv = (l, v) => v ? '<div><dt>' + esc(l) + '</dt><dd>' + v + '</dd></div>' : '';
+  const stat = (l, v) => '<div><span class="l">' + esc(l) + '</span><span class="v">' + v + '</span></div>';
+  const offline = campaign().type === 'offline';
+  return '<p>' + statusTag(r, t) + '</p>' +
+    '<div class="fl">' + stat(nm.followers, esc(followersText(r.followers))) + stat(nm.views, r.m ? num(r.m.views) : '–') + stat(nm.er, pct(engagement(r.m))) + '</div>' +
+    '<div><h3>' + t.dPost + '</h3>' + (isPosted(r) ? '<dl class="kv">' + kv(t.posted, r.posted ? esc(day(r.posted)) : '') + (r.m ? KEYS.slice(1).map((k) => kv(t.m[k], num(r.m[k]))).join('') + kv(t.viral, pct(virality(r.m))) : '') + '</dl>' + (r.url ? '<p>' + link(r.url, t.view, r.handle) + '</p>' : '') : '<p class="muted">' + t.dNoPost + '</p>') + '</div>' +
+    (offline || r.date ? '<div><h3>' + t.dVisit + '</h3><dl class="kv">' + kv(nm.date, r.date ? esc(day(r.date, { weekday: 'short' }) + (r.time ? ' ' + r.time : '')) : '') + kv(t.dPeople, r.people ? esc(t.people(r.people)) : '') + '</dl></div>' : '') +
+    '<div><dl class="kv">' + kv(nm.ageRange, esc(plain(r, 'ageRange', t))) + (cols().indexOf('gender') >= 0 ? kv(nm.gender, esc(r.gender)) : '') + kv(nm.sns, esc(r.sns)) + kv(nm.type, esc(r.type)) + '</dl></div>' +
+    '<p class="muted">' + t.dPriv + '</p>' + igLink(r.ig, r.handle, t);
+}
+function openProfile(i, from) {
+  const t = tt(), r = rows()[i];
+  if (!r || TEAM) return;
+  drawerFrom = i;
+  $('dTitle').textContent = r.handle;
+  $('dBody').innerHTML = profileHtml(r, t);
+  dialogOpen($('drawer'));
+}
+function openCsv() {
+  const t = tt(), list = exportList(t);
+  csvList = list;
+  $('csvInfo').textContent = t.csvInfo(list.length, roster.picked.size > 0, cols().map((k) => COL_NAME[lang][k]).join(', '));
+  dialogOpen($('csvDlg'));
+}
+$('dClose').addEventListener('click', () => dialogClose($('drawer')));
+$('drawer').addEventListener('click', (e) => { if (e.target === $('drawer')) dialogClose($('drawer')); });
+$('drawer').addEventListener('close', () => { const el = drawerFrom >= 0 && document.querySelector('[data-open="' + drawerFrom + '"]'); const f = el || document.querySelector('#rq'); if (f && f.focus) f.focus(); });
+$('csvCancel').addEventListener('click', () => dialogClose($('csvDlg')));
+$('csvGo').addEventListener('click', () => { const l = csvList; dialogClose($('csvDlg')); downloadCsv(l); });
+$('csvDlg').addEventListener('click', (e) => { if (e.target === $('csvDlg')) dialogClose($('csvDlg')); });
+$('csvDlg').addEventListener('close', () => { const f = document.querySelector('#csv'); if (f && f.focus) f.focus(); });
+/* typing and choosing inside the roster */
+$('panels').addEventListener('input', (e) => { if (e.target && e.target.id === 'rq') { roster.q = String(e.target.value || '').slice(0, 80); paintRoster(); } });
+$('panels').addEventListener('change', (e) => {
+  const el = e.target, v = el ? String(el.value || '') : '';
+  if (!el) return;
+  if (el.id === 'rfs') { roster.st = ST_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
+  else if (el.id === 'rff') { roster.fol = FOL_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
+  else if (el.id === 'rsort') { const [k, o] = v.split(':'); if (SORT_KEYS.concat(Object.keys(COL_NAME.en)).indexOf(k) >= 0 && (o === 'ascending' || o === 'descending')) { creatorSort.key = k; creatorSort.order = o; } else { creatorSort.key = ''; creatorSort.order = ''; } paintRoster(); }
+  else if (el.id === 'rmall') { rosterList(tt()).forEach((r) => { if (el.checked) roster.picked.add(r.i); else roster.picked.delete(r.i); }); paintRoster(); }
+  else if (el.dataset && /^\d+$/.test(String(el.dataset.mark || ''))) { const i = Number(el.dataset.mark); if (el.checked) roster.picked.add(i); else roster.picked.delete(i); paintRoster(); }
+});
+
 /* ---------- creators tab ---------- */
 function creators(t) {
   const lead = TEAM ? (TEAMX && TEAMX.applicantsHtml ? TEAMX.applicantsHtml(editCtx()) : '') : selection(t);
-  return lead ? lead + '<div class="section">' + confirmedTable(t) + '</div>' : confirmedTable(t);
+  const roster_ = TEAM ? confirmedTable(t) : rosterBrand(t);
+  return lead ? lead + '<div class="section">' + roster_ + '</div>' : roster_;
 }
 
 /* ---------- profiles tab: one light card per confirmed creator, from the same rows as the table (handle only for a brand) ---------- */
@@ -1511,12 +2040,13 @@ function profiles(t) {
   const list = rows(), names = COL_NAME[lang];
   if (!list.length) return empty(t.eCreators);
   const line = (label, v) => v ? '<div><dt>' + esc(label) + '</dt><dd>' + v + '</dd></div>' : '';
-  return '<div class="pgrid">' + list.map((r) => '<article class="card prof" aria-label="' + esc(nameOf(r)) + '"><div class="who-cell">' + av(nameOf(r)) + '<div><strong>' + (!TEAM && safeUrl(r.ig) ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
-    (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '</div></div>' +
-    '<p>' + statusTag(r, t) + '</p><dl>' +
-    line(names.followers, r.followers > 0 ? esc(followersText(r.followers)) : '') + line(names.sns, esc(TEAM ? r.snsText : r.sns)) + line(names.type, esc(r.type)) +
+  /* brand door: the whole card is the link (one real link, stretched by CSS, so keyboard and screen readers see one control per card; same https-only rule and rel as every other link) */
+  return '<div class="pgrid">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig); return '<article class="card prof' + (open ? ' lk' : '') + '" aria-label="' + esc(nameOf(r)) + '"><div class="who-cell">' + av(nameOf(r)) + '<div><strong>' + (open ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
+    (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '<p>' + statusTag(r, t) + '</p></div></div><dl>' +
+    line(TEAM ? names.followers : t.folS, r.followers > 0 ? esc(followersText(r.followers)) : '') + line(names.sns, esc(TEAM ? r.snsText : r.sns)) + line(names.type, esc(r.type)) +
     line(names.date, r.date ? esc(day(r.date)) : '') + '</dl>' +
-    (TEAM && safeUrl(r.ig) ? '<p>' + link(r.ig, r.handle, 'Instagram') + '</p>' : '') + '</article>').join('') + '</div>';
+    (TEAM && safeUrl(r.ig) ? '<p>' + link(r.ig, r.handle, 'Instagram') + '</p>' : '') +
+    (open ? igLink(r.ig, nameOf(r), t) : '') + '</article>'; }).join('') + '</div>';
 }
 
 /* ---------- confirmed creators table and export ---------- */
@@ -1544,9 +2074,9 @@ function confirmedTable(t) {
 }
 /* A cell that starts with = + - @ can run as a formula when the file is opened. */
 const safeCell = (v) => { const s = String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim(); return /^[=+\-@]/.test(s) ? "'" + s : s; };
-function matrix() {
+function matrix(list) {
   const t = tt();
-  return [cols().map((k) => COL_NAME[lang][k])].concat(sortedRows(t).map((r) => cols().map((k) => plain(r, k, t)))).map((line) => line.map(safeCell));
+  return [cols().map((k) => COL_NAME[lang][k])].concat((list || sortedRows(t)).map((r) => cols().map((k) => plain(r, k, t)))).map((line) => line.map(safeCell));
 }
 const say = (msg) => { const el = $('copyMsg'); if (el) el.textContent = msg; $('live').textContent = msg; };
 /* a table that holds personal details is recorded by the server BEFORE it leaves */
@@ -1563,7 +2093,7 @@ async function allowExport(kind, n) {
   return false;
 }
 async function copyTable() {
-  const t = tt(), text = matrix().map((l) => l.join('\t')).join('\n'), n = rows().length;
+  const t = tt(), list = TEAM ? null : exportList(t), text = matrix(list).map((l) => l.join('\t')).join('\n'), n = list ? list.length : rows().length;
   if (!await allowExport('copy', n)) return;
   const done = () => say(t.copied(n));
   const fallback = () => {
@@ -1573,10 +2103,10 @@ async function copyTable() {
   };
   navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).then(done, fallback) : fallback();
 }
-async function downloadCsv() {
-  const n = rows().length;
+async function downloadCsv(list) {
+  const n = list ? list.length : rows().length;
   if (!await allowExport('csv', n)) return;
-  const text = '﻿' + matrix().map((l) => l.map((c) => '"' + c.replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const text = '﻿' + matrix(list).map((l) => l.map((c) => '"' + c.replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a'); a.href = url; a.download = 'creators-' + TODAY + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -1636,8 +2166,8 @@ const SLOT_WORD = {
     hint: '원하는 시간을 입력하고 보내기를 눌러 주세요. Vively 팀이 여기에서 답변합니다.', fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '지금부터 24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
 };
 let slotAsk = null, slotOut = {}, answerChain = Promise.resolve();
-const kstStamp = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(5, 16).replace('T', ' ') : ''; };
-const slotWhen = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? esc(String(v).replace('T', ' ')) + esc((SLOT_WORD[lang] || SLOT_WORD.en).zone) : '';
+const kstStamp = (iso, ko) => { const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return ''; const k = new Date(t + 9 * 3600000).toISOString(); return ko ? Number(k.slice(5, 7)) + '월 ' + Number(k.slice(8, 10)) + '일 ' + k.slice(11, 16) : k.slice(5, 16).replace('T', ' '); };
+const slotWhen = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? (lang === 'ko' ? esc(String(v).slice(0, 4) + '년 ' + Number(String(v).slice(5, 7)) + '월 ' + Number(String(v).slice(8, 10)) + '일 ' + String(v).slice(11) + ' (한국 시간)') : esc(String(v).replace('T', ' ')) + esc(SLOT_WORD.en.zone)) : '';
 function answerRow(key, handle, full) {
   const w = SLOT_WORD[lang] || SLOT_WORD.en, st = full.slotState, asking = !!(slotAsk && slotAsk.key === key);
   const noteHtml = st === 'awaiting_brand' ? esc(w.waiting) : esc(w.requested) + (full.slotProposed ? '<span class="slot-prop">' + esc(w.requestedTime) + ' <time>' + slotWhen(full.slotProposed) + '</time></span>' : '');
@@ -1702,10 +2232,10 @@ function brandScheduleForm() {
     const slot = full.slot || '';
     if (slot && full.slotBy === 'staff' && (full.slotState === 'awaiting_brand' || full.slotState === 'brand_requested')) return answerRow(a.key, a.handle, full) + changeBlock(a.key, full);
     const w = SLOT_WORD[lang] || SLOT_WORD.en;
-    const done = full.slotState === 'brand_accepted' ? w.setBy + ' · ' + w.accepted + (kstStamp(full.slotAnsweredAt) ? ' (' + kstStamp(full.slotAnsweredAt) + w.zone + ')' : '') : full.slotState === 'agreed' ? w.agreed : '';
+    const done = full.slotState === 'brand_accepted' ? w.setBy + ' · ' + w.accepted + (kstStamp(full.slotAnsweredAt) ? (lang === 'ko' ? ' · ' + kstStamp(full.slotAnsweredAt, true) : ' (' + kstStamp(full.slotAnsweredAt) + w.zone + ')') : '') : full.slotState === 'agreed' ? w.agreed : '';
     const by = done || (full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively 팀이 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '');
     return `<div class="row" data-visit="${esc(a.key)}"><label>${esc(a.handle)} · ${lang === 'ko' ? '한국 시간' : 'KST'}
-      <input type="datetime-local" required class="btn" value="${esc(slot)}"></label>
+      <input type="datetime-local" lang="${lang === 'ko' ? 'ko' : 'en'}" required class="btn" value="${esc(slot)}"></label>
       <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
   }).join('');
   if (!out) return '';
@@ -1727,7 +2257,7 @@ const CH_WORD = {
 function changeBlock(key, full) {
   const c = full.change;
   if (!c || !/^[a-f0-9]{16}$/.test(String(c.id))) return '';
-  const w = CH_WORD[lang] || CH_WORD.en, when = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? esc(String(v).replace('T', ' ')) + (lang === 'ko' ? ' 한국 시간' : ' KST') : '';
+  const w = CH_WORD[lang] || CH_WORD.en, when = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? (lang === 'ko' ? esc(String(v).slice(0, 4) + '년 ' + Number(String(v).slice(5, 7)) + '월 ' + Number(String(v).slice(8, 10)) + '일 ' + String(v).slice(11) + ' (한국 시간)') : esc(String(v).replace('T', ' ')) + ' KST') : '';
   const head = '<strong data-change-status="' + esc(c.status) + '">' + esc(w[c.status] || c.status) + '</strong> · ' + esc(w[c.source] || w.staff);
   const lines = (c.proposed ? '<p>' + esc(w.proposed) + ': ' + when(c.proposed) + '</p>' : '') +
     (c.status === 'countered' && c.counter ? '<p>' + esc(w.answer) + ': ' + when(c.counter) + '</p>' : '');
@@ -1736,7 +2266,7 @@ function changeBlock(key, full) {
     '<p class="muted">' + esc(w.now) + ': ' + when(full.slot) + '</p><div class="row">' +
     (c.proposed ? '<button type="button" class="btn primary" data-change-act="accept">' + esc(w.accept) + '</button>' : '') +
     '<button type="button" class="btn" data-change-act="decline">' + esc(w.decline) + '</button></div>' +
-    '<div class="row"><label>' + esc(w.counter) + ' · ' + (lang === 'ko' ? '한국 시간' : 'KST') + ' <input type="datetime-local" class="btn" data-change-counter></label>' +
+    '<div class="row"><label>' + esc(w.counter) + ' · ' + (lang === 'ko' ? '한국 시간' : 'KST') + ' <input type="datetime-local" lang="' + (lang === 'ko' ? 'ko' : 'en') + '" class="btn" data-change-counter></label>' +
     '<button type="button" class="btn" data-change-act="counter">' + esc(w.send) + '</button></div><output data-change-out></output></div>';
 }
 async function answerChange(box, decision) {
@@ -1781,7 +2311,8 @@ async function saveBrandVisit(form) {
   render();
   $('live').textContent = lang === 'ko' ? '방문 일정을 저장했습니다' : 'Visit saved';
 }
-function schedule(t) {
+/* the schedule is built in parts so the brand Scheduler tab can place them beside the visit-hours form; the team door still gets them in one column */
+function scheduleParts(t) {
   const list = visitRows(), by = {};
   list.filter((r) => r.date).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')).forEach((r) => (by[r.date] = by[r.date] || []).push(r));
   if (picked && !by[picked]) picked = null;
@@ -1808,28 +2339,44 @@ function schedule(t) {
     (picked ? '<button type="button" class="btn" id="all">' + t.all + '</button>' : '') + '</div>' + agendaTable +
     (!dates.length ? '<p class="muted agenda-empty">' + (list.length ? t.noMonthVisits : t.eSchedule[0]) + '</p>' : '') + '</section>';
   const crowded = TEAM ? crowdedSlots(list).map((s) => '<p class="warnline" role="status">' + icon('warn') + '<span>' + esc(t.crowded(s.count, day(s.date), s.time)) + '</span></p>').join('') : '';
-  return '<div class="schedule-layout">' + brandScheduleForm() + crowded + '<section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
+  const cal = '<section class="card"><div class="schedule-toolbar"><div><h2 id="schedule-period">' + period + '</h2><p class="muted">' + t.agendaZone + '</p></div>' +
     '<div class="schedule-controls"><button type="button" class="btn" data-move="-1" aria-label="' + t.previous + '">' + icon('left') + '</button><button type="button" class="btn" id="schedule-today">' + t.today + '</button>' +
     '<button type="button" class="btn" data-move="1" aria-label="' + t.following + '">' + icon('right') + '</button></div>' +
     '<div class="seg schedule-switch" role="group" aria-label="' + t.scheduleView + '">' + Object.entries(t.scheduleViews).map(([key, label]) => '<button type="button" class="btn" data-schedule-mode="' + key + '" aria-pressed="' + (scheduleMode === key) + '">' + label + '</button>').join('') + '</div></div>' +
-    (scheduleMode === 'weekly' ? weeklyCalendar(t, by, weekDates) : scheduleMode === 'monthly' ? monthlyCalendar(t, by, y, m) : '') + outsideList + scheduler + '</section>' + (scheduleMode === 'list' ? agenda : '') + '</div>';
+    (scheduleMode === 'weekly' ? weeklyCalendar(t, by, weekDates) : scheduleMode === 'monthly' ? monthlyCalendar(t, by, y, m) : '') + outsideList + scheduler + '</section>';
+  return { answers: brandScheduleForm(), crowded, cal, agenda: scheduleMode === 'list' ? agenda : '' };
+}
+function schedule(t) {
+  const p = scheduleParts(t);
+  return '<div class="schedule-layout">' + p.answers + p.crowded + p.cal + p.agenda + '</div>';
 }
 
-/* ---------- content report ---------- */
+/* ---------- content report (Social tab): totals, then the posts, latest first ---------- */
+/* the platform is read from the post link's own host for display only: nothing extra is stored or sent */
+const platformOf = (u) => { try { const h = new URL(String(u || '')).hostname.toLowerCase(); return h === 'instagram.com' || h.endsWith('.instagram.com') ? 'Instagram' : h === 'tiktok.com' || h.endsWith('.tiktok.com') ? 'TikTok' : h === 'youtube.com' || h.endsWith('.youtube.com') || h === 'youtu.be' ? 'YouTube' : ''; } catch (e) { return ''; } };
+let socialAll = false;
+const SOCIAL_N = 6;
 function content(t) {
   const posts = rows().filter(isPosted);
-  if (!posts.length) return empty(t.eContent);
-  const measured = posts.filter((r) => r.m);
-  const sum = total(measured);
-  const top = !sum ? empty(t.noNum) : '<section class="card"><div class="ch"><div><h2>' + t.totalViews + '</h2><p class="muted">' + t.from(measured.length, posts.length) + '</p></div></div><p class="xl">' + num(sum.views) + '</p>' +
-    '<dl class="nums">' + KEYS.slice(1).map((k) => '<div><dt>' + t.m[k] + '</dt><dd>' + num(sum[k]) + '</dd></div>').join('') +
-    '<div><dt title="' + esc(t.erDef) + '">' + t.er + '</dt><dd>' + pct(engagement(sum)) + '</dd></div>' +
-    '<div><dt title="' + esc(t.viralDef) + '">' + t.viral + '</dt><dd>' + pct(virality(sum)) + '</dd></div></dl></section>';
-  const table = '<div class="scroll" role="region" tabindex="0" aria-label="' + t.caption + '"><table><caption class="sr">' + t.caption + '</caption>' +
-    '<thead><tr><th scope="col" class="pin">' + t.creatorName + '</th><th scope="col">' + t.post + '</th><th scope="col">' + t.posted + '</th>' + KEYS.map((k) => '<th scope="col" class="n">' + t.m[k] + '</th>').join('') + '<th scope="col" class="n">' + t.er + '</th><th scope="col" class="n">' + t.viral + '</th></tr></thead>' +
-    '<tbody>' + posts.map((r) => '<tr><th scope="row" class="pin">' + esc(nameOf(r)) + '</th><td>' + (safeUrl(r.url) ? link(r.url, r.handle, t.view) : esc(r.handle)) + '</td><td>' + (r.posted ? day(r.posted) : '–') + '</td>' +
-      (r.m ? KEYS.map((k) => '<td class="n">' + num(r.m[k]) + '</td>').join('') + '<td class="n">' + pct(engagement(r.m)) + '</td><td class="n">' + pct(virality(r.m)) + '</td>' : '<td colspan="' + (KEYS.length + 2) + '">' + t.noNum[0] + '</td>') + '</tr>').join('') + '</tbody></table></div>';
-  return top + '<section class="card section" aria-labelledby="h-posts">' + head('posts', t.posts, t.caption, false, 'link') + table + '</section>';
+  if (!posts.length) return '<section class="card soc" aria-labelledby="h-posts">' + head('posts', t.posts, '', false, 'film') + '<div class="inset"><strong>' + t.socNoneT + '</strong></div><ol class="steps">' + t.socSteps.map((x) => '<li>' + x + '</li>').join('') + '</ol></section>';
+  const measured = posts.filter((r) => r.m), sum = total(measured);
+  const ordered = posts.slice().sort((a, b) => (b.posted || '').localeCompare(a.posted || '') || a.i - b.i);
+  const shown = socialAll ? ordered : ordered.slice(0, SOCIAL_N);
+  const kpis = !sum ? inset(t.noNum) : '<dl class="kp3"><div><dt>' + t.m.views + '</dt><dd class="xl2">' + num(sum.views) + '</dd><dd class="cmp">' + ['likes', 'comments', 'shares'].map((k) => esc(t.m[k]) + ' ' + num(sum[k])).join(' · ') + '</dd></div>' +
+    '<div><dt title="' + esc(t.erDef) + '">' + t.er + '</dt><dd class="xl2">' + pct(engagement(sum)) + '</dd><dd class="cmp" title="' + esc(t.viralDef) + '">' + t.viral + ' ' + pct(virality(sum)) + '</dd></div>' +
+    '<div><dt>' + t.socReach + '</dt><dd class="na">' + t.notAvail + '</dd><dd class="cmp">' + t.reachNote + '</dd></div></dl>';
+  const tr = (r) => {
+    const sub = [platformOf(r.url), r.posted ? day(r.posted) : ''].filter(Boolean).join(' · ');
+    return '<tr><td class="first"><span class="who-cell">' + av(r.handle) + '<span class="wh"><strong>' + esc(nameOf(r)) + '</strong>' + (sub ? '<span class="muted">' + esc(sub) + '</span>' : '') + '</span></span></td>' +
+      (r.m ? KEYS.map((k) => '<td class="n" data-label="' + esc(t.m[k]) + '">' + num(r.m[k]) + '</td>').join('') + '<td class="n" data-label="' + esc(t.er) + '">' + pct(engagement(r.m)) + '</td><td class="n" data-label="' + esc(t.viral) + '">' + pct(virality(r.m)) + '</td>'
+        : '<td colspan="' + (KEYS.length + 2) + '" class="muted">' + t.noNum[0] + '</td>') +
+      '<td class="n" data-label="' + esc(t.post) + '">' + (safeUrl(r.url) ? link(r.url, t.view, r.handle) : '–') + '</td></tr>';
+  };
+  const table = '<div class="scroll cards soc-t" role="region" tabindex="0" aria-label="' + esc(t.caption) + '"><table><caption class="sr">' + esc(t.caption) + '</caption>' +
+    '<thead><tr><th scope="col">' + t.creatorName + '</th>' + KEYS.map((k) => '<th scope="col" class="n">' + t.m[k] + '</th>').join('') + '<th scope="col" class="n">' + t.er + '</th><th scope="col" class="n">' + t.viral + '</th><th scope="col" class="n">' + t.post + '</th></tr></thead>' +
+    '<tbody>' + shown.map(tr).join('') + '</tbody></table></div>';
+  const foot = ordered.length > SOCIAL_N ? '<div class="soc-foot"><p class="muted" role="status">' + (socialAll ? '' : t.socShown(SOCIAL_N, ordered.length)) + '</p><button type="button" class="btn" id="socAll" aria-expanded="' + socialAll + '">' + (socialAll ? t.socLatest(SOCIAL_N) : t.socAll(ordered.length)) + '</button></div>' : '';
+  return '<section class="card soc" aria-labelledby="h-posts">' + head('posts', t.posts, sum ? t.fromN(measured.length, posts.length) : '', false, 'film') + kpis + table + foot + '</section>';
 }
 
 /* ---------- shell ---------- */
@@ -1841,13 +2388,19 @@ const visitTab = () => !!DATA && !problem && !LOCKED && visitElig() && (TEAM ? !
 /* Scheduler (brand door): the visit schedule with Accept / Request change, then the visit hours and break times form, one tab.
    The team door keeps its own Visit info tab. */
 const brandVisitInScheduler = () => !TEAM && visitTab();
-const scheduler = (t) => schedule(t) + (brandVisitInScheduler() ? '<div class="vh-wrap">' + VH.html() + '</div>' : '');
+/* brand door with the visit-hours form: answers on top (they need a reply), then the settings form with the booked-visit calendar and the start-time preview beside it (stacked on a phone) */
+const scheduler = (t) => {
+  if (!brandVisitInScheduler()) return schedule(t);
+  const p = scheduleParts(t);
+  return '<div class="sch2">' + (p.answers ? '<div class="sch-ans">' + p.answers + '</div>' : '') + '<div class="sch-form vh-wrap">' + VH.html() + '</div>' +
+    '<div class="sch-side">' + p.cal + p.agenda + '<div class="sch-pv" id="vh-pv"' + (lang === 'ko' ? ' lang="ko"' : ' lang="en"') + '></div></div></div>';
+};
 const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, profiles, visit: () => TEAM ? TEAMX.visitHtml(editCtx()) : VH.html(), schedule: scheduler, content };
 /* a title block for every tab except Overview (which has the three numbers) and the team Edit and Visit info tabs; only existing strings */
 function pageHead(id, t) {
   if (id === 'overview' || id === 'edit' || id === 'visit') return '';
   const n = rows().length, cn = String(campaign().name || '');
-  const sub = id === 'creators' ? (cn ? esc(cn) : esc(t.creators(n))) : id === 'profiles' ? esc(t.creators(n)) : id === 'schedule' ? t.agendaZone : t.caption;
+  const sub = id === 'creators' ? (TEAM ? (cn ? esc(cn) : esc(t.creators(n))) : esc(t.crSub)) : id === 'profiles' ? esc(t.creators(n)) + (TEAM ? '' : ' · ' + esc(t.profSub)) : id === 'schedule' ? t.agendaZone : TEAM ? t.caption : esc(t.socSub);
   return '<div class="ptitle"><h2 class="pt">' + t.tabs[id] + '</h2><p class="muted">' + sub + '</p></div>';
 }
 const ids = () => (hasEdit() ? ['edit', 'overview', 'creators'] : ['overview', 'creators']).concat(['profiles'], TEAM && visitTab() ? ['visit'] : [], ['schedule', 'content']);
@@ -1871,6 +2424,7 @@ function countUp(scope, key) {
 }
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width:1024px)') : { matches: false, addEventListener() {} };
 const orient = () => $('tabs').setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
+let FOOTTAB = null;
 function select(id, focus) {
   const changed = id !== current;
   current = id;
@@ -1879,7 +2433,9 @@ function select(id, focus) {
   drawStats();
   if (id === 'creators' && !TEAM && selRows().length) $('stats').hidden = true;
   /* the visit form is the one tab the brand writes in: the 'view only' footer would contradict it */
-  if (!TEAM && $('foot')) $('foot').hidden = id === 'visit' || (id === 'schedule' && brandVisitInScheduler());
+  /* the footer note shows once: on the tab the link opened on, not repeated on every tab (A4) */
+  if (FOOTTAB === null) FOOTTAB = id;
+  if (!TEAM && $('foot')) $('foot').hidden = id !== FOOTTAB || id === 'visit' || (id === 'schedule' && brandVisitInScheduler());
   const p = $('panel-' + id);
   if (changed && p) { void p.offsetWidth; p.classList.add('in'); }
   countUp($('stats'), 'stats');
@@ -1952,11 +2508,19 @@ function onPanelClick(e) {
     picked = null; redo('[data-move="' + by + '"]'); $('live').textContent = $('schedule-period').textContent;
   } else if (closest(e, '#schedule-today')) { scheduleDate = TODAY; picked = null; redo('#schedule-today'); }
   else if (closest(e, '#all')) { picked = null; redo('#visit-agenda-title'); }
+  else if (closest(e, '#socAll')) { socialAll = !socialAll; redo('#socAll'); }
   else if ((b = closest(e, '[data-sort-key]'))) {
     const key = b.dataset.sortKey;
     creatorSort.order = creatorSort.key === key && creatorSort.order === 'ascending' ? 'descending' : 'ascending'; creatorSort.key = key;
     redo('[data-sort-key="' + key + '"]');
-  } else if ((b = closest(e, '[data-filter]'))) { selFilter = b.dataset.filter; selUndo = null; redo('[data-filter="' + selFilter + '"]'); }
+  } else if ((b = closest(e, '[data-open]'))) { openProfile(Number(b.dataset.open), b); }
+  else if ((b = closest(e, '[data-rk]'))) { if (b.dataset.rk === 'st') roster.st = ''; else if (b.dataset.rk === 'fol') roster.fol = ''; redo('#' + (b.dataset.rk === 'st' ? 'rfs' : 'rff')); }
+  else if (closest(e, '#rclear') || closest(e, '#rempty-clear')) { roster.q = ''; roster.st = ''; roster.fol = ''; redo('#rq'); }
+  else if (closest(e, '#rmark')) { roster.mark = !roster.mark; if (!roster.mark) roster.picked.clear(); redo('#rmark'); }
+  else if (closest(e, '#mbclear')) { roster.picked.clear(); redo('#rmark'); }
+  else if (closest(e, '#mbcsv')) openCsv();
+  else if ((b = closest(e, 'tr[data-i]')) && !closest(e, 'a,input,label,button')) openProfile(Number(b.dataset.i), b.querySelector ? b.querySelector('[data-open]') : null);
+  else if ((b = closest(e, '[data-filter]'))) { selFilter = b.dataset.filter; selUndo = null; redo('[data-filter="' + selFilter + '"]'); }
   else if ((b = closest(e, '#send'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) { sendStep = true; redo('#cf-h'); } }
   else if (closest(e, '#cancelSend')) { sendStep = false; redo('#send'); }
   else if ((b = closest(e, '#sendNow'))) { if (!(b.getAttribute && b.getAttribute('aria-disabled') === 'true')) doSend(); }
@@ -1965,7 +2529,7 @@ function onPanelClick(e) {
   else if (closest(e, '[data-undo]')) doUndo();
   else if ((b = closest(e, '[data-pick]'))) { if (!TEAM && b.getAttribute('aria-disabled') !== 'true') doPick(String(b.dataset.pick || ''), b.getAttribute('aria-pressed') === 'true' ? 'none' : String(b.dataset.choice || '')); }
   else if (closest(e, '#copy')) copyTable();
-  else if (closest(e, '#csv')) downloadCsv();
+  else if (closest(e, '#csv')) { if (TEAM) downloadCsv(); else openCsv(); }
 }
 $('panels').addEventListener('click', onPanelClick);
 $('panels').addEventListener('keydown', chartKeys);
@@ -1995,6 +2559,11 @@ if (wide.addEventListener) wide.addEventListener('change', orient);
   document.addEventListener('click', (e) => { if (!p.hidden && !p.contains(e.target) && !b.contains(e.target)) set(false); });
 })();
 $('lang').addEventListener('click', () => { lang = lang === 'en' ? 'ko' : 'en'; render(); });
+/* Theme: follows the device until the button is pressed. Held in memory only: this page stores nothing in the browser except the visit draft. */
+let theme = '';
+const isDark = () => theme ? theme === 'dark' : typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme:dark)').matches;
+function drawTheme() { const t = tt(), b = $('theme'), d = isDark(); b.innerHTML = icon(d ? 'sun' : 'moon'); b.setAttribute('aria-label', d ? t.themeLight : t.themeDark); b.setAttribute('title', d ? t.themeLight : t.themeDark); }
+$('theme').addEventListener('click', () => { theme = isDark() ? 'light' : 'dark'; const r = document.documentElement; if (r && r.setAttribute) r.setAttribute('data-theme', theme); drawTheme(); });
 
 const sk = (w, h) => '<div class="sk" style="width:' + w + ';height:' + (h || 16) + 'px"></div>';
 const SKELETON = '<div class="ov" aria-hidden="true"><div class="card hero">' + sk('32%') + sk('48%', 48) + sk('100%', 32) + sk('100%', 160) + '</div><div class="col"><div class="card">' + sk('40%') + sk('56%', 36) + '</div><div class="card">' + sk('40%') + sk('56%', 36) + '</div></div></div>';
@@ -2006,12 +2575,25 @@ function confirmedCount() {
   const seen = new Set(list.map((r) => key(r.handle)));
   return list.length + selRows().filter((a) => a.confirmed && !seen.has(key(a.handle))).length;
 }
-/* the three numbers of an open campaign (brand door) */
+/* Overview title (both doors) and the stat cards of an open campaign (brand door). Every card is a label, a figure and what it is measured against.
+   Nothing is compared with an earlier month: the page keeps no history, so no change figure is drawn. */
 function drawStats() {
-  const t = tt(), show = !TEAM && !!DATA && !problem && !LOCKED && current === 'overview';
+  const t = tt(), ok = !!DATA && !problem && !LOCKED && current === 'overview', show = ok && !TEAM, hd = $('ovhead');
+  hd.hidden = !ok;
+  if (ok) hd.innerHTML = '<h2 class="pt">' + esc(t.tabs.overview) + '</h2>';
   $('stats').hidden = !show;
-  $('stats').innerHTML = show ? [['applied', SEL ? String(selRows().length) : '–'], ['confirmed', String(confirmedCount())], ['needed', campaign().target ? String(campaign().target) : '–']]
-    .map((s) => '<div class="card"><dt>' + chip({ applied: 'person', confirmed: 'okc', needed: 'target' }[s[0]]) + '<span>' + t.sel.stat[s[0]] + '</span></dt><dd class="xl2"' + (/^\d+$/.test(s[1]) && Number(s[1]) > 0 ? ' data-count="' + s[1] + '"' : '') + '>' + esc(s[1]) + '</dd></div>').join('') : '';
+  if (!show) { $('stats').innerHTML = ''; return; }
+  const list = rows(), cp = campaign(), s = t.sel, need = cp.target, conf = confirmedCount();
+  const dated = list.filter((r) => r.date), done = dated.filter((r) => r.date < TODAY).length;
+  const known = list.filter((r) => r.followers > 0), fol = known.reduce((a, r) => a + r.followers, 0), posted = list.filter(isPosted).length;
+  const card = (ic, label, fig, cmp, raw) => '<div class="card"><dt>' + chip(ic) + '<span>' + label + '</span></dt><dd class="xl2"' + (raw > 0 ? ' data-count="' + raw + '"' : '') + '>' + esc(fig) + '</dd>' + (cmp ? '<dd class="cmp">' + esc(cmp) + '</dd>' : '') + '</div>';
+  const cards = [];
+  if (SEL) cards.push(card('person', s.stat.applied, String(selRows().length), t.pickedOnly(selCounts(selRows()).accept), selRows().length));
+  cards.push(card('okc', s.stat.confirmed, String(conf), need ? t.ofNeeded(need) : '', conf));
+  if (cp.type === 'offline') cards.push(card('cal', t.visitsDone, String(done), dated.length ? t.visitsOf(dated.length) : t.visitsNone, done));
+  cards.push(card('heart', t.folAll, known.length ? num(fol) : '–', known.length ? t.folKnown(known.length, list.length) : t.folNone, fol));
+  cards.push(card('film', t.postsLive, String(posted), posted ? t.postsOf(list.length) : t.postsNone, posted));
+  $('stats').innerHTML = cards.join('');
 }
 
 function render() {
@@ -2035,6 +2617,8 @@ function render() {
   $('msgTxt').textContent = mt.btn; $('msgBtn').setAttribute('aria-label', mt.btn); $('msgTitle').textContent = mt.title; $('msgNote').textContent = mt.note;
   $('msgKakao').textContent = mt.kakao; $('msgMail').textContent = mt.mail + ' brands@vivelyglobal.com';
   $('lang').innerHTML = icon('globe') + t.other; $('lang').setAttribute('aria-label', t.otherLabel);
+  drawTheme();
+  $('dClose').setAttribute('aria-label', t.dClose); $('csvT').textContent = t.csv; $('csvLockT').textContent = t.csvLockT; $('csvLock').textContent = t.csvLock; $('csvCancel').textContent = t.cancel; $('csvGo').textContent = t.download;
   $('foot').textContent = TEAM ? t.footTeam : !LOCKED && selRows().length ? t.footPick : t.foot;
   $('tabs').hidden = $('panels').hidden = !!problem;
   $('fail').hidden = !problem;
@@ -2116,6 +2700,158 @@ const VH = (() => {
       f.forEach((x) => { o[x.type] = x.value; });
       return o.year + '년 ' + (+o.month) + '월 ' + (+o.day) + '일 ' + pad(+o.hour) + ':' + pad(+o.minute);
     } catch (e) { return ''; }
+  }
+
+  /* ---- English ------------------------------------------------------------------------------------------------
+     The form is written in Korean. With the page in English every draw swaps the words after the markup is built
+     (text nodes and aria-label / placeholder / title only). Typed values (inputs, textareas) are never touched, and
+     a phrase that is not listed stays Korean rather than being guessed. Needs a Korean-language review. */
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const WDE = { '일': 'Sun', '월': 'Mon', '화': 'Tue', '수': 'Wed', '목': 'Thu', '금': 'Fri', '토': 'Sat' };
+  const WKE = { '첫째': 'first', '둘째': 'second', '셋째': 'third', '넷째': 'fourth', '마지막': 'last' };
+  const lead = (p) => (p ? p.trim() + ': ' : '');
+  /* text typed by the brand or written by Vively staff: shown as it is, never swapped */
+  const kp = (v) => '<span data-keep>' + esc(v) + '</span>';
+  const plur = (n, one, many) => n + ' ' + (+n === 1 ? one : many);
+  const mday = (m, d) => MON[(+m || 1) - 1] + ' ' + (+d);
+  /* whole-text matches (short words that must not be replaced inside longer sentences) */
+  const EXACT = {
+    '월요일': 'Monday', '화요일': 'Tuesday', '수요일': 'Wednesday', '목요일': 'Thursday', '금요일': 'Friday', '토요일': 'Saturday', '일요일': 'Sunday',
+    '첫째 주': 'First week', '둘째 주': 'Second week', '셋째 주': 'Third week', '넷째 주': 'Fourth week', '마지막 주': 'Last week', '몇째 주': 'Which week', '요일 선택': 'Choose a day',
+    '설날': 'Seollal (Lunar New Year)', '삼일절': 'Independence Movement Day', '어린이날': 'Children\'s Day', '부처님오신날': 'Buddha\'s Birthday', '현충일': 'Memorial Day', '광복절': 'Liberation Day',
+    '추석': 'Chuseok', '개천절': 'National Foundation Day', '한글날': 'Hangul Day', '성탄절': 'Christmas Day', '새해 첫날': 'New Year\'s Day', '임시공휴일': 'Temporary public holiday',
+    '매주': 'Weekly', '매월': 'Monthly', '매달': 'Monthly', '매년': 'Yearly', '한번만': 'Once', '반복': 'Repeat', '모든 요일': 'Every day',
+    '선택': 'Choose', '시작': 'Start', '종료': 'End', '확인': 'OK', '취소': 'Cancel', '보내기': 'Send', '돌아가기': 'Go back', '날짜': 'Date', '삭제': 'Remove',
+    '장소': 'Place', '방문 장소': 'Place', '예약': 'Reservation', '휴무일': 'Closed days', '정기 휴무': 'Regular closures', '브레이크타임': 'Break time', '휴게시간': 'Break time',
+    '예: 매주 일요일, 매월 첫째 월요일': 'Example: every Sunday, the first Monday of every month', '확정': 'Confirmed', '검토 중': 'Under review', '수정 요청됨': 'Changes requested', '변경 요청 중': 'Change requested'
+  };
+  /* patterns with numbers, dates or a label in front (specific first) */
+  const RX = [
+    [/^브레이크타임 (\d\d:\d\d.*)$/, (m, t) => 'Break time ' + t.replace(/~/g, ' to ')],
+    [/^(.+) 기준, (\d+)개 시간대$/, (m, p, n) => 'Based on ' + en(p) + ', ' + plur(n, 'time slot', 'time slots')],
+    [/^(.+) 기준$/, (m, p) => 'Based on ' + en(p)],
+    [/(\d{4})년 (\d{1,2})월 (\d{1,2})일 (\d\d:\d\d)에 보냄 \(한국 시간\)\./g, (m, y, mo, d, t) => 'Sent ' + d + ' ' + MON[mo - 1] + ' ' + y + ', ' + t + ' (Korea time).'],
+    [/(\d{4})년 (\d{1,2})월 (\d{1,2})일 \((.)\)/g, (m, y, mo, d, w) => (WDE[w] || w) + ', ' + MON[mo - 1] + ' ' + (+d) + ', ' + y],
+    [/(\d{4})년 (\d{1,2})월 (\d{1,2})일 (\d\d:\d\d)/g, (m, y, mo, d, t) => (+d) + ' ' + MON[mo - 1] + ' ' + y + ' ' + t],
+    [/매달 (\d+)일/g, (m, d) => 'Monthly, day ' + d],
+    [/매년 (\d+)월 (\d+)일/g, (m, mo, d) => 'Yearly, ' + mday(mo, d)],
+    [/매월 (첫째|둘째|셋째|넷째|마지막) 주 (\S+)/g, (m, n, d) => 'Monthly, ' + WKE[n] + ' week, ' + d],
+    [/매주 (\S+요일)/g, (m, d) => 'Weekly, ' + d],
+    [/^(.*?)브레이크타임 (\d+) 삭제$/, (m, p, n) => 'Remove ' + p + 'break ' + n],
+    [/정기 휴무(\d+) 반복/g, 'Regular closure $1 repeat'], [/정기 휴무(\d+) 주/g, 'Regular closure $1 week'], [/정기 휴무(\d+) 요일/g, 'Regular closure $1 day'], [/정기 휴무(\d+) 삭제/g, 'Remove regular closure $1'],
+    [/정기 휴무 (\d+): 요일을 선택해 주세요\./g, 'Regular closure $1: choose a day of the week.'],
+    [/정기 휴무 (\d+): 몇째 주인지 선택해 주세요\./g, 'Regular closure $1: choose which week.'],
+    [/^(.+ )?마지막 시작 시간을 선택해 주세요\.$/, (m, p) => lead(p) + 'Choose a last start time.'],
+    [/^(.+ )?마지막 시작 시간은 시작 시간과 같거나 이후여야 합니다\.$/, (m, p) => lead(p) + 'The last start time must be the same as or later than the start time.'],
+    [/^(.+ )?시작 시간을 선택해 주세요\.$/, (m, p) => lead(p) + 'Choose a start time.'],
+    [/^(.+ )?브레이크타임 시작과 종료 시간을 선택해 주세요\.$/, (m, p) => lead(p) + 'Choose a start and end time for the break.'],
+    [/^(.+ )?브레이크타임 종료는 시작보다 늦어야 합니다\.$/, (m, p) => lead(p) + 'The break must end after it starts.'],
+    [/^(.+ )?브레이크타임은 방문 가능 시간\((\d\d:\d\d)~(\d\d:\d\d)\) 안에 있어야 합니다\.$/, (m, p, a, b) => lead(p) + 'The break must be within the visit hours (' + a + ' to ' + b + ').'],
+    [/^(.+ )?브레이크타임끼리 시간이 겹치지 않아야 합니다\.$/, (m, p) => lead(p) + 'Breaks must not overlap.'],
+    [/^(?:(.+)은 )?방문 가능 시간 안에 (\d+)분 방문이 들어갈 자리가 없습니다\. 시간을 늘리거나 1회 방문 소요 시간을 줄여 주세요\.$/, (m, p, n) => lead(p) + 'There is no room for a ' + n + '-minute visit within the visit hours. Extend the hours or shorten the visit length.'],
+    [/브레이크타임 (\d+)/g, 'Break $1'],
+    [/확인이 필요한 항목 (\d+)개/g, (m, n) => plur(n, 'item needs', 'items need') + ' checking'],
+    [/(\d+)개 시간대/g, (m, n) => plur(n, 'time slot', 'time slots')],
+    [/^(\d+)명까지$/, (m, n) => 'Up to ' + plur(n, 'companion', 'companions')], [/^동반 (\d+)명까지$/, (m, n) => 'Up to ' + plur(n, 'companion', 'companions')],
+    [/^(\d+)명$/, (m, n) => plur(n, 'creator', 'creators')], [/^(\d+)분$/, (m, n) => plur(n, 'minute', 'minutes')],
+    [/^총 (\d+)명이 한 번에 방문할 수 있습니다\.$/, (m, n) => 'Up to ' + plur(n, 'creator', 'creators') + ' can visit at once.'],
+    [/^동반 인원까지 합하면 최대 (\d+)명이 한 번에 방문할 수 있습니다\.$/, (m, n) => 'Counting companions, up to ' + plur(n, 'person', 'people') + ' can visit at once.'],
+    [/매주 쉬는 요일\((.*)\)에는 방문을 받지 않습니다\./g, 'No visits on the days you are closed every week ($1).'],
+    [/(\d\d:\d\d)~(\d\d:\d\d)에 시작 가능/g, 'Can start $1 to $2'],
+    [/이 브라우저에 임시 저장됨 (\S+)/g, 'Draft saved in this browser at $1'],
+    [/^요청 내용: /, 'Your request: '],
+    [/^(.+) 삭제$/, 'Remove $1'],
+    [/ \(자정\)/g, ' (midnight)']
+  ];
+  /* longer phrases and sentences (replaced longest first, so a short word never cuts a long phrase) */
+  const SUB = [
+    ['방문 시간과 휴게시간', 'Visit times and break time'], ['작성 중 · 아직 보내지 않음', 'Drafting, not sent yet'],
+    ['크리에이터가 방문할 수 있는 요일과 시간을 알려 주세요. 이 내용은 Vively에 보내는 제안이며, Vively가 확인하기 전에는 크리에이터에게 보이지 않습니다.', 'Tell us the days and times creators can visit. This is a proposal to Vively, and creators cannot see it until Vively has checked it.'],
+    ['Vively가 방문 정보를 확정했습니다', 'Vively has confirmed your visit information'], ['Vively에 보냈습니다', 'Sent to Vively'],
+    ['이제 크리에이터가 이 방문 가능 시간 안에서 방문을 예약할 수 있습니다. 바꾸려면 변경 요청을 보내 주세요.', 'Creators can now book visits within these visit hours. To change them, send a change request.'],
+    ['Vively가 검토하는 동안에는 수정할 수 없습니다. 바꿀 내용이 있으면 변경 요청을 보내 주세요. 확인 전에는 크리에이터에게 보이지 않습니다.', 'You cannot edit while Vively reviews it. If something needs to change, send a change request. Creators cannot see it before Vively has checked it.'],
+    ['Vively의 수정 요청', 'Changes requested by Vively'], ['보낸 내용', 'What you sent'],
+    ['방문 장소 이름을 입력해 주세요.', 'Enter the place name.'], ['방문 장소 이름', 'Place name'],
+    ['예약 필요 여부를 선택해 주세요.', 'Choose whether a reservation is needed.'], ['예약 필요 여부', 'Is a reservation needed?'],
+    ['예약이 필요합니다', 'A reservation is needed'], ['예약 없이 방문할 수 있습니다', 'Creators can walk in'],
+    ['크리에이터에게 보여 줄 매장 이름입니다.', 'The shop name creators will see.'],
+    ['주소 (선택)', 'Address (optional)'], ['캠페인에 주소가 이미 있으면 비워 두셔도 됩니다.', 'Leave this empty if the campaign already has an address.'],
+    ['찾아오는 길·주차 (선택)', 'How to find you and parking (optional)'], ['찾아오는 길·주차', 'How to find you and parking'],
+    ['출구, 도보 시간, 주차 가능 여부를 적어 주세요.', 'Add the exit, the walking time and whether parking is available.'],
+    ['휴무일이 있는지 선택해 주세요.', 'Choose whether you have closed days.'], ['휴무일이 있나요?', 'Do you have closed days?'],
+    ['휴무일이 있어요', 'Yes, we have closed days'], ['휴무일이 없어요', 'No closed days'], ['휴무일 없음', 'No closed days'],
+    ['휴무일을 하나 이상 추가하거나 \'휴무일이 없어요\'를 선택해 주세요.', 'Add at least one closed day, or choose \'No closed days\'.'],
+    ['휴무일로 정한 날에는 아래 방문 가능 시간이 있어도 방문을 받지 않습니다.', 'No visits are taken on closed days, even if visit hours are set below.'],
+    ['예: 매주 일요일, 매월 첫째 월요일', 'Example: every Sunday, the first Monday of every month'],
+    ['정기 휴무 추가', 'Add a regular closure'], ['정기 휴무는 5개까지 추가할 수 있습니다.', 'You can add up to 5 regular closures.'],
+    ['공휴일 중 휴무일이 있나요?', 'Do you close on any public holidays?'],
+    ['설날·추석은 연휴(전날·당일·다음날) 모두 휴무로 처리합니다. 당일만 쉬신다면 \'설날·추석 당일만 휴무\'를 선택해 주세요.', 'Seollal and Chuseok count as the whole holiday (the day before, the day itself and the day after). If you close only on the day itself, choose \'Closed on the day of Seollal and Chuseok only\'.'],
+    ['설날·추석 당일만 휴무', 'Closed on the day of Seollal and Chuseok only'], ['(설날·추석은 당일만)', '(Seollal and Chuseok: the day itself only)'],
+    ['공휴일 전체 휴무', 'All public holidays closed'], ['전체 휴무', 'All public holidays closed'], ['임시공휴일 휴무', 'Temporary public holidays closed'], ['공휴일: ', 'Public holidays: '], ['(당일만)', ' (day only)'],
+    ['그 외 휴무일', 'Other closed days'], ['격주 휴무는 \'날짜로 추가\'에서 날짜를 직접 추가해 주세요.', 'For closures every other week, add the dates yourself with \'Add by date\'.'],
+    ['추가한 날짜가 없습니다.', 'No dates added yet.'], ['날짜로 휴무일 추가', 'Add a closed day by date'], ['날짜로 추가', 'Add by date'],
+    ['날짜 선택 (매달 같은 날짜에 쉽니다. 월은 무시됩니다)', 'Pick a date (closed on the same day every month; the month is ignored)'],
+    ['날짜 선택 (매년 같은 월·일에 쉽니다)', 'Pick a date (closed on the same month and day every year)'],
+    ['사유 (선택)', 'Reason (optional)'], ['예: 설비 점검', 'Example: equipment maintenance'],
+    ['휴무일을 하나 이상 추가하거나', 'Add at least one closed day or'],
+    ['모든 요일이 휴무일로 설정되어 있습니다. 방문 가능한 요일을 하나 이상 남겨 주세요.', 'Every day is set as a closed day. Leave at least one day open for visits.'],
+    ['모든 요일이 휴무일로 설정되어 있습니다. 위의 정기 휴무를 확인해 주세요.', 'Every day is set as a closed day. Check the regular closures above.'],
+    ['매장 영업시간이 아니라, 크리에이터가 방문해도 되는 시간을 입력해 주세요.', 'Enter the times creators may visit, not your shop\'s opening hours.'],
+    ['방문 가능 시간을 알려 주세요', 'Tell us when creators can visit'], ['방문 가능 시간', 'Visit hours'], ['방문 가능한 모든 요일', 'every visit day'],
+    ['모든 요일 같아요', 'Same every day'], ['평일·주말 달라요', 'Weekdays and weekends differ'], ['요일별로 달라요', 'Differs by day'],
+    ['평일(월~금)', 'Weekdays (Mon to Fri)'], ['주말(토·일)', 'Weekend (Sat and Sun)'],
+    ['\'마지막 시작 시간\'은 크리에이터가 방문을 시작할 수 있는 가장 늦은 시간입니다. 방문은 이 시간 이후에 끝나도 괜찮습니다.', '\'Last start time\' is the latest time a creator can begin a visit. The visit may end after this time.'],
+    ['마지막 시작 시간', 'Last start time'], ['시작 시간', 'Start time'], ['휴게시간 설정하기', 'Set a break time'], ['브레이크타임 추가', 'Add a break'], ['브레이크타임 구간', 'Break time gap'],
+    ['방문을 시작할 수 있는 시간', 'Times a visit can start'], ['막대는 오전 6시부터 자정까지', 'The bar covers 06:00 to 24:00'],
+    ['자정 이후에도 방문을 받는다면 아래 \'미리 알릴 내용\'에 적어 주세요.', 'If you take visits after midnight, note it in \'Notes for creators\' below.'],
+    ['방문 시작 간격', 'Gap between visit start times'], ['30분 단위면 10:00, 10:30, 11:00 순서로 방문을 시작할 수 있습니다.', 'With 30-minute steps, visits can start at 10:00, 10:30, 11:00 and so on.'],
+    ['30분 단위', '30-minute steps'], ['1시간 단위', 'Hourly steps'],
+    ['방문 시작 시간 미리보기', 'Start times preview'],
+    ['방문 가능 시간과 1회 방문 소요 시간을 입력하면 방문 시작 시간이 여기에 표시됩니다', 'Enter the visit hours and the length of one visit to see the start times here'],
+    ['예시입니다. Vively가 확인하기 전에는 크리에이터에게 보이지 않으며, 실제 시간은 달라질 수 있습니다.', 'This is an example. It is not shown to creators until Vively has checked it, and the real times may differ.'],
+    ['방문 인원과 소요 시간', 'Number of creators and visit length'], ['한 번에 방문 가능한 크리에이터 수를 선택해 주세요.', 'Choose how many creators can visit at once.'],
+    ['한 번에 방문 가능한 크리에이터 수', 'Creators who can visit at once'], ['같은 시간에 함께 방문할 수 있는 크리에이터 수입니다.', 'How many creators can visit together at the same time.'],
+    ['1회 방문 소요 시간을 선택해 주세요.', 'Choose how long one visit takes.'], ['1회 방문 소요 시간', 'Length of one visit'],
+    ['도착부터 촬영을 마치고 나갈 때까지 걸리는 시간입니다.', 'The time from arrival until the creator finishes filming and leaves.'],
+    ['더 설정하기', 'More settings'], ['동반 불가', 'No companions'], ['동반 인원', 'Companions'],
+    ['크리에이터 1명이 본인 외에 함께 올 수 있는 인원입니다.', 'How many people a creator may bring besides themselves.'],
+    ['미리 알릴 내용', 'Notes for creators'], ['크리에이터에게 미리 알릴 내용 (선택)', 'Notes for creators (optional)'],
+    ['메뉴, 준비해 둘 것, 촬영 가능한 곳을 적어 주세요.', 'Add the menu, what to prepare and where filming is allowed.'],
+    ['모든 요일 같은 시간', 'Same hours every day'], ['평일·주말 다른 시간', 'Different hours on weekdays and weekends'], ['요일별 다른 시간', 'Different hours by day'],
+    ['변경을 요청했습니다.', 'Change requested.'], ['Vively가 확인한 뒤 수정할 수 있습니다.', 'Vively will check it and tell you when you can edit.'],
+    ['어떤 부분을 바꾸고 싶으신가요?', 'What would you like to change?'], ['바꾸고 싶은 요일, 시간, 내용을 적어 주세요.', 'Write the days, times or details you want to change.'],
+    ['바꾸고 싶은 내용을 적어 주세요.', 'Describe what you want to change.'], ['요청 보내기', 'Send request'], ['변경 요청', 'Request a change'],
+    ['이 브라우저에서는 임시 저장이 되지 않습니다. 창을 닫으면 입력한 내용이 사라집니다.', 'Drafts cannot be saved in this browser. What you entered is lost when you close the window.'],
+    ['입력하면 이 브라우저에 임시 저장됩니다.', 'What you enter is saved as a draft in this browser.'],
+    ['수정해서 다시 보내기', 'Update and send again'], ['Vively에 보내기', 'Send to Vively'], ['Vively에 제안을 보낼까요?', 'Send this proposal to Vively?'],
+    ['Vively가 확인하기 전에는 크리에이터에게 보이지 않습니다. 보낸 뒤에는 직접 수정할 수 없고, 바꿀 내용은 변경 요청으로 알려 주세요.', 'Creators cannot see it until Vively has checked it. After you send it you cannot edit it yourself; ask for changes with a change request.'],
+    ['보내지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.', 'It was not sent. Check your internet connection and try again.'],
+    ['입력한 내용에 확인이 필요한 부분이 있습니다. 페이지를 새로고침한 뒤 다시 보내 주세요.', 'Something you entered needs checking. Reload the page and send again.'],
+    ['그사이 내용이 바뀌었습니다. 페이지를 새로고침한 뒤 다시 확인해 주세요.', 'The content changed in the meantime. Reload the page and check again.'],
+    ['Vively가 확인하는 중이라 지금은 보낼 수 없습니다. 페이지를 새로고침해 주세요.', 'Vively is reviewing it, so it cannot be sent now. Reload the page.'],
+    ['요청이 몰려 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'Too many requests. Try again in a moment.'],
+    ['보내지 못했습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 Vively에 문의해 주세요.', 'It was not sent. Try again in a moment. If it keeps failing, contact Vively.'],
+    ['화면을 표시하지 못했습니다. 페이지를 새로고침해 주세요.', 'The form could not be shown. Reload the page.'], ['문제가 발생했습니다. 페이지를 새로고침해 주세요.', 'Something went wrong. Reload the page.'],
+    ['날짜를 선택해 주세요.', 'Choose a date.'], ['지난 날짜는 추가할 수 없습니다.', 'You cannot add a past date.'], ['휴무 날짜는 30개까지 추가할 수 있습니다.', 'You can add up to 30 closed dates.'], ['이미 추가한 날짜입니다.', 'This date is already added.'],
+    ['월요일', 'Monday'], ['화요일', 'Tuesday'], ['수요일', 'Wednesday'], ['목요일', 'Thursday'], ['금요일', 'Friday'], ['토요일', 'Saturday'], ['일요일', 'Sunday'],
+    ['설날', 'Seollal'], ['추석', 'Chuseok'], ['브레이크타임', 'Break time'], ['휴게시간', 'Break time'], ['한국 시간', 'Korea time']
+  ].sort((a, b) => b[0].length - a[0].length);
+  function en(s) {
+    const t = String(s).trim();
+    if (!t) return s;
+    if (Object.prototype.hasOwnProperty.call(EXACT, t)) return String(s).replace(t, () => EXACT[t]);
+    let o = String(s);
+    RX.forEach((r) => { o = o.replace(r[0], r[1]); });
+    SUB.forEach((r) => { o = o.split(r[0]).join(r[1]); });
+    return o;
+  }
+  const HANGUL = /[\uAC00-\uD7A3]/;
+  function tx(el) {
+    if (!el || typeof document.createTreeWalker !== 'function') return;
+    const w = document.createTreeWalker(el, 4), nodes = [];
+    while (w.nextNode()) nodes.push(w.currentNode);
+    nodes.forEach((n) => { const p = n.parentNode; if (p && (/^(TEXTAREA|SCRIPT|STYLE)$/.test(p.nodeName) || (p.closest && p.closest('[data-keep]')))) return; if (HANGUL.test(n.nodeValue)) n.nodeValue = en(n.nodeValue); });
+    el.querySelectorAll('[aria-label],[placeholder],[title]').forEach((x) => ['aria-label', 'placeholder', 'title'].forEach((a) => { const v = x.getAttribute(a); if (v && HANGUL.test(v)) x.setAttribute(a, en(v)); }));
   }
 
   /* ---- data model (minutes are numbers; '' means not chosen) ---- */
@@ -2308,9 +3044,9 @@ const VH = (() => {
 
   /* ---- sections ---- */
   function placeHtml() {
-    const sum = [S.place.trim(), S.addr.trim(), S.reserve === 'need' ? '예약이 필요합니다' : S.reserve === 'walk' ? '예약 없이 방문할 수 있습니다' : ''].filter(Boolean).join(' · ');
+    const sum = [S.place.trim() && kp(S.place.trim()), S.addr.trim() && kp(S.addr.trim()), S.reserve === 'need' ? '예약이 필요합니다' : S.reserve === 'walk' ? '예약 없이 방문할 수 있습니다' : ''].filter(Boolean).join(' · ');
     if (!S.placeOpen) {
-      return '<section class="fs" aria-labelledby="s-place"><button type="button" class="mbtn" id="place-btn" data-act="place" aria-expanded="false" aria-controls="place-body"><span><span id="s-place">장소</span> <span class="muted" style="font-weight:400">' + esc(sum) + '</span></span>' + IC.chev + '</button></section>';
+      return '<section class="fs" aria-labelledby="s-place"><button type="button" class="mbtn" id="place-btn" data-act="place" aria-expanded="false" aria-controls="place-body"><span><span id="s-place">장소</span> <span class="muted" style="font-weight:400">' + sum + '</span></span>' + IC.chev + '</button></section>';
     }
     return '<section class="fs" aria-labelledby="s-place"><h2 id="s-place">장소</h2><div id="place-body">' +
       '<div class="f"><label class="l" for="f-place">방문 장소 이름</label><p class="h" id="f-place-h">크리에이터에게 보여 줄 매장 이름입니다.</p><input class="c" id="f-place" type="text" maxlength="60" autocomplete="off" value="' + esc(S.place) + '" data-t="place"' + ar('f-place', 'f-place-h') + ' />' + errHtml('f-place') + '</div>' +
@@ -2354,7 +3090,7 @@ const VH = (() => {
       h += '</div></fieldset><h3 class="gh">그 외 휴무일</h3><p class="h">격주 휴무는 \'날짜로 추가\'에서 날짜를 직접 추가해 주세요.</p>';
       if (S.dates.length) {
         h += '<ul class="cdl">';
-        S.dates.forEach((x, i) => { h += '<li><span>' + dateText(x) + (x.l ? ' <span class="muted">' + esc(x.l) + '</span>' : '') + '</span><button type="button" class="ib" data-act="deldate" data-i="' + i + '" aria-label="' + dateText(x) + ' 삭제">' + IC.x + '</button></li>'; });
+        S.dates.forEach((x, i) => { h += '<li><span>' + dateText(x) + (x.l ? ' <span class="muted" data-keep>' + esc(x.l) + '</span>' : '') + '</span><button type="button" class="ib" data-act="deldate" data-i="' + i + '" aria-label="' + dateText(x) + ' 삭제">' + IC.x + '</button></li>'; });
         h += '</ul>';
       } else h += '<p class="muted">추가한 날짜가 없습니다.</p>';
       h += '<div><button type="button" class="linkbtn" id="cd-open" data-act="adddate" aria-expanded="' + S.addOpen + '">' + IC.plus + ' 날짜로 추가</button></div>';
@@ -2372,21 +3108,35 @@ const VH = (() => {
     return h + '</section>';
   }
 
-  function preview() {
+  /* the start times the settings produce (first group that has any), as plain data for the two places that show it */
+  function pvData() {
     const list = gids();
-    if (!list.length || !isN(S.dur)) return '';
+    if (!list.length || !isN(S.dur)) return null;
     let pick = null;
     for (let i = 0; i < list.length; i++) { if (slotsG(getG(list[i][0])).length) { pick = list[i]; break; } }
-    if (!pick) return '';
+    if (!pick) return null;
     const g = getG(pick[0]), L = slotsG(g);
     let li = '', prev = null;
     L.forEach((s) => {
       if (prev !== null && s - prev > S.step) li += '<li class="gap" aria-label="브레이크타임 구간">브레이크타임</li>';
       li += '<li>' + fmt(s) + '</li>'; prev = s;
     });
-    const label = S.mode === 'all' ? '방문 가능한 모든 요일 기준' : pick[1] + ' 기준';
-    return '<div class="pv"><h3>방문 시작 시간 미리보기 <span class="muted">' + label + ', ' + L.length + '개 시간대</span></h3><ul>' + li + '</ul>' +
-      '<p class="h" style="margin-top:8px">예시입니다. Vively가 확인하기 전에는 크리에이터에게 공개되지 않으며, 실제 시간은 달라질 수 있습니다.</p></div>';
+    return { label: S.mode === 'all' ? '방문 가능한 모든 요일 기준' : pick[1] + ' 기준', n: L.length, li };
+  }
+  const PV_NOTE = '예시입니다. Vively가 확인하기 전에는 크리에이터에게 보이지 않으며, 실제 시간은 달라질 수 있습니다.';
+  /* inside the form (phones and tablets: the side column is hidden there) */
+  function preview() {
+    const d = pvData();
+    if (!d) return '';
+    return '<div class="pv pv-in"><h3>방문 시작 시간 미리보기 <span class="muted">' + d.label + ', ' + d.n + '개 시간대</span></h3><ul>' + d.li + '</ul>' +
+      '<p class="h" style="margin-top:8px">' + PV_NOTE + '</p></div>';
+  }
+  /* beside the form on wide screens: the same times in their own panel that stays in view while the form scrolls */
+  function pvSide() {
+    const d = pvData();
+    return '<section class="card pvc" aria-labelledby="pvc-t"><div class="ch"><div class="hd">' + chip('clock') + '<div><h2 id="pvc-t">방문 시작 시간 미리보기</h2>' +
+      '<p class="muted">' + (d ? d.label + ', ' + d.n + '개 시간대' : '방문 가능 시간과 1회 방문 소요 시간을 입력하면 방문 시작 시간이 여기에 표시됩니다') + '</p></div></div></div>' +
+      (d ? '<ul class="pvl">' + d.li + '</ul><p class="muted">' + PV_NOTE + '</p>' : '') + '</section>';
   }
   function hoursHtml() {
     let h = '<section class="fs" aria-labelledby="s-hours"><h2 id="s-hours">방문 가능 시간</h2>' +
@@ -2406,7 +3156,7 @@ const VH = (() => {
       if (c[i]) h += '<div class="grp closedrow"><h3>' + DAYF[i] + '</h3><span class="muted">휴무일</span></div>';
       else h += groupHtml('d' + i, DAYF[i], true);
     }
-    h += '<div class="rkey" aria-hidden="true"><span><i class="o"></i>방문을 시작할 수 있는 시간</span><span><i class="b"></i>브레이크타임</span><span>막대는 06:00~24:00</span></div>' +
+    h += '<div class="rkey" aria-hidden="true"><span><i class="o"></i>방문을 시작할 수 있는 시간</span><span><i class="b"></i>브레이크타임</span><span>막대는 오전 6시부터 자정까지</span></div>' +
       '<p class="h" style="margin-top:8px">자정 이후에도 방문을 받는다면 아래 \'미리 알릴 내용\'에 적어 주세요.</p>';
     h += '<fieldset><legend>방문 시작 간격</legend><div class="segs two sm">' + seg('step', 'sp-30', '30', '30분 단위', S.step === 30, 'step') + seg('step', 'sp-60', '60', '1시간 단위', S.step === 60, 'step') + '</div>' +
       '<p class="h" style="margin-top:8px">30분 단위면 10:00, 10:30, 11:00 순서로 방문을 시작할 수 있습니다.</p></fieldset>';
@@ -2434,9 +3184,9 @@ const VH = (() => {
   function lockedHtml() {
     let h = '<h2 class="sumhead" id="s-sum">보낸 내용</h2><dl class="kv">';
     const row = (k, v) => { h += '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>'; };
-    row('방문 장소', esc(S.place) + (S.addr ? '<br><span class="muted">' + esc(S.addr) + '</span>' : ''));
+    row('방문 장소', kp(S.place) + (S.addr ? '<br><span class="muted">' + kp(S.addr) + '</span>' : ''));
     row('예약', S.reserve === 'need' ? '예약이 필요합니다' : '예약 없이 방문할 수 있습니다');
-    if (S.dir) row('찾아오는 길·주차', esc(S.dir));
+    if (S.dir) row('찾아오는 길·주차', kp(S.dir));
     const cl = [];
     if (S.hasClosed !== 'yes') cl.push('휴무일 없음');
     else {
@@ -2444,7 +3194,7 @@ const VH = (() => {
       if (S.hol.all) cl.push('공휴일 전체 휴무' + (S.hol.only ? ' (설날·추석은 당일만)' : ''));
       else { const pk = HOLS.filter((n) => S.hol.picks[n]); if (pk.length) cl.push('공휴일: ' + pk.map((n) => (S.hol.only && (n === '설날' || n === '추석') ? n + '(당일만)' : n)).join(', ')); }
       if (S.hol.temp) cl.push('임시공휴일 휴무');
-      S.dates.forEach((x) => { cl.push(dateText(x) + (x.l ? ' ' + esc(x.l) : '')); });
+      S.dates.forEach((x) => { cl.push(dateText(x) + (x.l ? ' ' + kp(x.l) : '')); });
     }
     row('휴무일', cl.join('<br>'));
     let gl = '<p class="muted">' + ({ all: '모든 요일 같은 시간', wk: '평일·주말 다른 시간', day: '요일별 다른 시간' }[S.mode]) + ', ' + S.step + '분 단위</p><ul class="sdays">';
@@ -2457,9 +3207,9 @@ const VH = (() => {
     row('한 번에 방문 가능한 크리에이터 수', S.cap + '명');
     row('1회 방문 소요 시간', S.dur + '분');
     row('동반 인원', S.comp ? S.comp + '명까지' : '동반 불가');
-    if (S.info) row('미리 알릴 내용', esc(S.info));
+    if (S.info) row('미리 알릴 내용', kp(S.info));
     h += '</dl><div style="margin-top:24px">';
-    if (S.asked) h += '<p role="status" id="askmsg" tabindex="-1"><strong>변경을 요청했습니다.</strong> Vively가 확인한 뒤 수정할 수 있게 안내드립니다.</p>' + (S.askText ? '<p class="muted" style="margin-top:4px">요청 내용: ' + esc(S.askText) + '</p>' : '');
+    if (S.asked) h += '<p role="status" id="askmsg" tabindex="-1"><strong>변경을 요청했습니다.</strong> Vively가 확인한 뒤 수정할 수 있습니다.</p>' + (S.askText ? '<p class="muted" style="margin-top:4px">요청 내용: ' + kp(S.askText) + '</p>' : '');
     else if (S.askOpen) {
       h += '<div class="f" style="margin-top:0"><label class="l" for="f-ask">어떤 부분을 바꾸고 싶으신가요?</label><p class="h" id="f-ask-h">바꾸고 싶은 요일, 시간, 내용을 적어 주세요.</p>' +
         '<textarea class="c" id="f-ask" maxlength="200" data-t="askText" aria-describedby="f-ask-h' + (S.askErr ? ' f-ask-err' : '') + '"' + (S.askErr ? ' aria-invalid="true"' : '') + '>' + esc(S.askText) + '</textarea>' +
@@ -2480,7 +3230,7 @@ const VH = (() => {
       const c = {}; SAVED.forEach((k) => { c[k] = S[k]; });
       localStorage.setItem(draftName(), JSON.stringify(c));
     } catch (x) { S.noStore = true; }
-    const el = root && root.querySelector('#savedat'); if (el) el.textContent = draftText();
+    const el = root && root.querySelector('#savedat'); if (el) el.textContent = lang === 'en' ? en(draftText()) : draftText();
   }
   function forgetDraft() { try { localStorage.removeItem(draftName()); } catch (x) { /* storage blocked: nothing kept */ } }
   /* a saved draft is applied field by field and only when the shape fits; anything else is ignored */
@@ -2512,29 +3262,36 @@ const VH = (() => {
     return '<div class="ovl"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-b"><h2 id="dlg-t">' + d.title + '</h2><p id="dlg-b">' + d.body + '</p>' +
       '<div class="acts"><button type="button" class="btn" id="dlg-cancel" data-act="dlgno">돌아가기</button><button type="button" class="btn primary" id="dlg-ok" data-act="dlgok"' + (S.busy ? ' disabled' : '') + '>' + d.ok + '</button></div></div></div>';
   };
+  /* every draw goes through here: the form, then the side preview, then (page in English) the word swap */
+  function setRoot(h) { root.innerHTML = h; if (lang === 'en') tx(root); }
+  function commit(h) {
+    setRoot(h);
+    const side = document.getElementById('vh-pv');
+    if (side) { side.innerHTML = S && !S.locked ? pvSide() : ''; if (lang === 'en') tx(side); }
+  }
   function render() {
     const pl = S.asked ? ['wait', '변경 요청 중'] : { draft: ['', '작성 중 · 아직 보내지 않음'], review: ['wait', '검토 중'], returned: ['wait', '수정 요청됨'], confirmed: ['ok', '확정'] }[S.status];
-    let h = '<div class="h1row"><h1 style="font-size:18px;line-height:26px;letter-spacing:-.01em" id="vh-ttl" tabindex="-1">방문 시간과 휴게시간</h1><span class="pill ' + pl[0] + '">' + pl[1] + '</span></div>';
+    let h = '<div class="h1row"><h2 style="font-size:18px;line-height:26px;letter-spacing:-.01em" id="vh-ttl" tabindex="-1">방문 시간과 휴게시간</h2><span class="pill ' + pl[0] + '">' + pl[1] + '</span></div>';
     if (S.locked) {
       const ok = S.status === 'confirmed';
       h += '<div class="lockbox" id="lockbox" tabindex="-1">' + IC.lock + '<div><p><strong>' + (ok ? 'Vively가 방문 정보를 확정했습니다' : 'Vively에 보냈습니다') + '</strong></p><p class="muted">' + esc(S.submitted) + '에 보냄 (한국 시간). ' +
         (ok ? '이제 크리에이터가 이 방문 가능 시간 안에서 방문을 예약할 수 있습니다. 바꾸려면 변경 요청을 보내 주세요.' : 'Vively가 검토하는 동안에는 수정할 수 없습니다. 바꿀 내용이 있으면 변경 요청을 보내 주세요. 확인 전에는 크리에이터에게 보이지 않습니다.') + '</p></div></div>';
       if (S.sendErr) h += '<p class="err" role="alert">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>';
-      root.innerHTML = h + lockedHtml() + dlgHtml(); return;
+      commit(h + lockedHtml() + dlgHtml()); return;
     }
-    if (S.status === 'returned') h += '<div class="vnote" role="note"><strong>Vively의 수정 요청</strong><p>' + esc(S.vnote) + '</p></div>';
-    h += '<p class="lead">크리에이터가 방문할 수 있는 요일과 시간을 알려 주세요. 이 내용은 Vively에 보내는 제안이며, Vively가 확인하기 전에는 크리에이터에게 공개되지 않습니다.</p>';
+    if (S.status === 'returned') h += '<div class="vnote" role="note"><strong>Vively의 수정 요청</strong><p>' + kp(S.vnote) + '</p></div>';
+    h += '<p class="lead">크리에이터가 방문할 수 있는 요일과 시간을 알려 주세요. 이 내용은 Vively에 보내는 제안이며, Vively가 확인하기 전에는 크리에이터에게 보이지 않습니다.</p>';
     if (S.errList.length) {
       h += '<div class="errsum" id="errsum" role="alert" tabindex="-1"><h2>' + IC.alert + '확인이 필요한 항목 ' + S.errList.length + '개</h2><ul>' +
         S.errList.map((x) => '<li><a href="#' + x.id + '" data-act="goto" data-i="' + x.id + '">' + esc(x.msg) + '</a></li>').join('') + '</ul></div>';
     }
-    h += placeHtml() + closedHtml() + hoursHtml() + methodHtml() + moreHtml() + infoHtml();
+    h += hoursHtml() + closedHtml() + methodHtml() + moreHtml() + placeHtml() + infoHtml();
     h += '<div class="submit"><span class="muted" id="savedat">' + draftText() + '</span><button type="button" class="btn primary" id="vh-submit" data-act="submit">' + (S.status === 'returned' ? '수정해서 다시 보내기' : 'Vively에 보내기') + '</button></div>';
     if (S.sendErr) h += '<p class="err" role="alert" id="send-err">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>';
-    root.innerHTML = h + dlgHtml();
+    commit(h + dlgHtml());
   }
   function draw(fid) {
-    try { render(); } catch (e) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>화면을 표시하지 못했습니다. 페이지를 새로고침해 주세요.</span></p>'; return; }
+    try { render(); } catch (e) { setRoot('<p class="err" role="alert">' + IC.alert + '<span>화면을 표시하지 못했습니다. 페이지를 새로고침해 주세요.</span></p>'); return; }
     const el = fid && root.querySelector('#' + fid);
     if (el) el.focus();
   }
@@ -2592,7 +3349,7 @@ const VH = (() => {
     if (!src) return;
     gids().forEach((x) => { const g = S.g[x[0]]; if (g && empty(g)) S.g[x[0]] = clone(src); });
   }
-  const guard = (fn) => (e) => { try { fn(e); } catch (err) { root.innerHTML = '<p class="err" role="alert">' + IC.alert + '<span>문제가 발생했습니다. 페이지를 새로고침해 주세요.</span></p>'; } };
+  const guard = (fn) => (e) => { try { fn(e); } catch (err) { setRoot('<p class="err" role="alert">' + IC.alert + '<span>문제가 발생했습니다. 페이지를 새로고침해 주세요.</span></p>'); } };
   const dateKey = (x) => (x.kind === 'once' ? x.d : x.kind === 'monthly' ? x.d.slice(8) : x.d.slice(5));
   function onChange(e) {
     const t = e.target, k = t.getAttribute('data-k');
@@ -2705,7 +3462,7 @@ const VH = (() => {
     /* the server's yes or no for this campaign; null when it did not say */
     eligible: () => (srv && typeof srv.eligible === 'boolean' ? srv.eligible : null),
     failed: () => failed,
-    html: () => '<div class="vh" id="vh-root" lang="ko"></div>',
+    html: () => '<div class="vh" id="vh-root" lang="' + (lang === 'ko' ? 'ko' : 'en') + '"></div>',
     mount() {
       root = document.getElementById('vh-root');
       if (!root) return;
@@ -2739,7 +3496,9 @@ function loadTeamScript() {
 
 async function load(tab) {
   if (typeof tab === 'string' && TAB_OK.test(tab)) TAB = tab;
-  problem = ''; DATA = null; SEL = null; selFail = false; LOCKED = false; VH.reset(); render();
+  problem = ''; DATA = null; SEL = null; selFail = false; LOCKED = false; VH.reset();
+  roster.q = ''; roster.st = ''; roster.fol = ''; roster.mark = false; roster.picked.clear();
+  render();
   /* the team door needs its script next: fetch it beside the data, not after it (the brand door never does) */
   const teamNow = TEAM ? loadTeamScript() : null;
   try {
