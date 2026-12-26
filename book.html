@@ -153,6 +153,11 @@ const dayLabel = (iso) => { const q = dparts(iso); return q ? q.dowLabel + ', ' 
 
 /* ---- talking to the server ------------------------------------------ */
 
+/* Language: the page has no switch; Korean text is used when the browser language is Korean (same test as before). */
+const KO = /^ko/i.test(navigator.language || '');
+/* a server error body may carry errorKo; show it to a Korean browser, else the English one */
+const errTxt = (b, dflt) => (KO && b && b.errorKo) ? b.errorKo : ((b && b.error) || dflt);
+
 async function api(path, body) {
   const res = await fetch(path, {
     method: body ? 'POST' : 'GET',
@@ -167,9 +172,8 @@ async function api(path, body) {
 async function load() {
   const r = await api(IS_MANAGE ? '/api/book/manage/' + TOKEN : '/api/book/' + TOKEN);
   if (!r.ok) {
-    /* an expired invite answers in both languages; show the creator's own */
-    const ko = /^ko/i.test(navigator.language || '');
-    S.error = (r.body.code === 'expired' && ko && r.body.errorKo) ? r.body.errorKo : (r.body.error || 'This link cannot be opened.');
+    /* expired and invalid-link answers come in both languages; show the creator's own */
+    S.error = errTxt(r.body, 'This link cannot be opened.');
     return render();
   }
   adopt(r.body);
@@ -210,7 +214,7 @@ function render() {
     : (S.done ? 'Your booking is confirmed' : 'Choose a date and time for your visit');
 
   if (v.paused) {
-    main.innerHTML = '<div class="note warn">Bookings are paused for now. Please contact your coordinator.</div>';
+    main.innerHTML = '<div class="note warn">Bookings are paused for now. Please contact Vively.</div>';
     return;
   }
   if (S.done && !S.changing) return renderDone(main, bar, barIn, v);
@@ -222,7 +226,7 @@ function render() {
 function renderPicker(main, bar, barIn, v) {
   const dates = v.dates || [];
   if (!dates.length) {
-    main.innerHTML = '<div class="note">No dates are available yet. Please contact your coordinator.</div>';
+    main.innerHTML = '<div class="note">No dates are available yet. Please contact Vively.</div>';
     return;
   }
   const day = dates.find((d) => d.date === S.date) || dates[0];
@@ -334,17 +338,17 @@ async function confirm() {
   if (r.status === 409 && r.body.code === 'slot_taken') {
     S.slotId = null;
     adopt(Object.assign({}, S.view, r.body, { booking: S.done }));
-    S.error = r.body.error;
+    S.error = errTxt(r.body);
     return render();
   }
   if (r.status === 409 && r.body.code === 'locked' && S.changing) {
     /* staff lock changed under us: back to the read-only booking */
     S.changing = false;
     S.view = Object.assign({}, S.view, { locked: true, unlocked: false });
-    S.error = r.body.error;
+    S.error = errTxt(r.body);
     return render();
   }
-  S.error = r.body.error || 'We could not complete your booking. Please try again in a moment.';
+  S.error = errTxt(r.body, 'We could not complete your booking. Please try again in a moment.');
   render();
 }
 
@@ -371,8 +375,8 @@ function renderDone(main, bar, barIn, v) {
     '<h2>Your booking is confirmed</h2>' +
     '<p class="muted">Please visit at the time below.</p>' +
     (open
-      ? '<div class="note" role="note" style="margin-top:14px"><strong>Change allowed</strong> · Your coordinator has allowed a change. You can change your time one time only.</div></section>'
-      : '<div class="note" role="note" style="margin-top:14px"><strong>Changes locked</strong> · Your booking is confirmed. If you need a change, please contact your coordinator.</div></section>') +
+      ? '<div class="note" role="note" style="margin-top:14px"><strong>Change allowed</strong> · Vively has allowed a change. You can change your time one time only.</div></section>'
+      : '<div class="note" role="note" style="margin-top:14px"><strong>Changes locked</strong> · Your booking is confirmed. If you need a change, please contact Vively.</div></section>') +
 
     '<section><div class="card"><dl class="kv" style="display:block">' +
     (v.venueName ? '<div class="kv"><dt>Place</dt><dd>' + esc(v.venueName) + '</dd></div>' : '') +
@@ -406,7 +410,10 @@ function renderDone(main, bar, barIn, v) {
   /* locked: no change or cancel controls for the creator */
   if (needsManage) {
     bar.hidden = false;
-    barIn.innerHTML = '<button class="alt" id="openManage">Manage my booking</button>';
+    /* what the manage page really offers: the booking details, the saved link, the post-link form after the visit; change/cancel only when staff unlocked it */
+    barIn.innerHTML = '<div style="width:100%"><p class="muted" id="manageHint" style="margin:0 0 8px;font-size:13px">' +
+      (KO ? '예약을 확인하거나 게시물 링크를 보내려면 아래 버튼을 눌러 주세요.' : 'To check your booking or send your post link after the visit, press the button below.') +
+      '</p><button class="alt" id="openManage" style="width:100%">' + (KO ? '예약 관리하기' : 'Manage my booking') + '</button></div>';
   } else if (open) {
     bar.hidden = false;
     barIn.innerHTML =
@@ -426,7 +433,7 @@ function renderDone(main, bar, barIn, v) {
     if (!url) return;
     send.disabled = true; send.textContent = 'Sending…';
     const r = await api('/api/book/manage/' + postTok + '/post', { url });
-    if (!r.ok) { S.error = r.body.error || 'We could not send your link.'; send.disabled = false; return render(); }
+    if (!r.ok) { S.error = errTxt(r.body, 'We could not send your link.'); send.disabled = false; return render(); }
     S.error = null;
     S.view = Object.assign({}, S.view, { posts: (S.view.posts || []).concat(r.body.reused ? [] : [{ url }]) });
     render();
@@ -437,8 +444,7 @@ function renderDone(main, bar, barIn, v) {
     openManage.disabled = true;
     const r = await api('/api/book/' + TOKEN + '/manage-link', {});
     if (r.ok && r.body.manageToken) { location.href = location.origin + '/book/manage/' + r.body.manageToken; return; }
-    const ko = /^ko/i.test(navigator.language || '');
-    S.error = (r.body.code === 'expired' && ko && r.body.errorKo) ? r.body.errorKo : (r.body.error || 'We could not open your booking.');
+    S.error = errTxt(r.body, 'We could not open your booking.');
     render();
   });
 
@@ -464,7 +470,7 @@ function renderDone(main, bar, barIn, v) {
       if (r.status === 409 && r.body.code === 'locked') {
         S.view = Object.assign({}, S.view, { locked: true, unlocked: false });
       }
-      S.error = r.body.error || 'We could not cancel your booking.';
+      S.error = errTxt(r.body, 'We could not cancel your booking.');
       return render();
     }
     S.done = null; S.changing = false; S.slotId = null; S.error = null;

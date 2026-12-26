@@ -95,7 +95,7 @@ test('the staff invite route still answers as before (same bodies and statuses)'
   const server = await new Promise((r) => { const s = h.app.listen(0, '127.0.0.1', () => r(s)); });
   try {
     const port = server.address().port;
-    const post = (body) => fetch('http://127.0.0.1:' + port + '/api/booking/invite', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
+    const post = (body) => fetch('http://127.0.0.1:' + port + '/api/booking/invite', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:' + port }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
     const a = await post({ campaignId: 'cp1', participantId: 'p1', creatorId: 'c1', name: 'Alpha Fake', handle: '@alpha_fake' });
     assert.equal(a.status, 200); assert.equal(a.json.ok, true); assert.equal(a.json.reused, undefined); assert.match(a.json.invite._id, /^[A-Za-z0-9_-]{32}$/);
     const b = await post({ campaignId: 'cp1', participantId: 'p1' });

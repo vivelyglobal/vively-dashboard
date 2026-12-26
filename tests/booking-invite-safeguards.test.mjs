@@ -41,7 +41,7 @@ class Col {
   async deleteOne(f) { this.docs = this.docs.filter((d) => !match(d, f)); }
 }
 
-function harness({ accepted = true } = {}) {
+function harness({ accepted = true, wired = true } = {}) {
   const cols = { booking_schedules: new Col(), booking_invites: new Col(), booking_slots: new Col(), campaign_bookings: new Col(), booking_submissions: new Col() };
   const now = Date.now();
   cols.booking_schedules.docs.push({ _id: 'sch1', campaignId: 'cp1', status: 'open', timezone: 'Asia/Seoul', venueName: 'Fake Venue', maxPartySize: 2, deadlineHours: 0 });
@@ -52,14 +52,14 @@ function harness({ accepted = true } = {}) {
   booking.mountBookingRoutes(app, {
     getMongoClient: async () => client, MONGODB_DB: 'test', MONGODB_URI: 'fake://', loadWorkspaceDoc: async () => ({ db: {} }),
     requireStaff: (fn) => async (req, res) => { req.session = { email: 'staff@example.test' }; return fn(req, res); },
-    isBrandAccepted: async () => accepted
+    ...(wired ? { isBrandAccepted: async () => accepted } : {})
   });
   return { cols, app, now };
 }
 async function serve(h, fn) {
   const server = await new Promise((r) => { const s = h.app.listen(0, '127.0.0.1', () => r(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
-  const call = (method, path, body) => fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: await r.json() }));
+  const call = (method, path, body, hdrs) => fetch(base + path, { method, headers: Object.assign({ 'content-type': 'application/json', origin: base }, hdrs || {}), body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, json: await r.json() }));
   try { return await fn(call); } finally { server.close(); }
 }
 const mk = (call, extra) => call('POST', '/api/booking/invite', Object.assign({ campaignId: 'cp1', participantId: 'p1', creatorId: 'c1', name: 'Alpha Fake', handle: '@alpha_fake' }, extra));
@@ -87,7 +87,9 @@ test('expired invite is refused on GET, confirm and manage-link with the friendl
     for (const [m, p, b] of [['GET', '/api/book/' + tok], ['POST', '/api/book/' + tok + '/confirm', { slotId: 'slt1' }], ['POST', '/api/book/' + tok + '/manage-link', {}]]) {
       const r = await call(m, p, b);
       assert.equal(r.status, 410, p); assert.equal(r.json.code, 'expired');
-      assert.match(r.json.error, /expired/); assert.match(r.json.errorKo, /만료/);
+      assert.equal(r.json.error, 'This link is no longer active. Please contact Vively to get a new one. Email brands@vivelyglobal.com or KakaoTalk https://pf.kakao.com/_YnDxfX?from=qr');
+      assert.equal(r.json.errorKo, '예약 링크 기간이 지나 열리지 않아요. 담당자에게 새 링크를 요청해 주세요. 이메일 brands@vivelyglobal.com 또는 카카오톡 https://pf.kakao.com/_YnDxfX?from=qr');
+      assert.ok(!/coordinator/i.test(JSON.stringify(r.json)));
     }
     assert.equal(h.cols.campaign_bookings.docs.length, 0, 'nothing booked');
     assert.equal(h.cols.booking_slots.docs[0].booked, 0, 'no seat taken');
@@ -103,6 +105,8 @@ test('revoked invite is refused on every route, and looks like any unknown link'
     assert.equal(rv.json.revoked, 1);
     for (const [m, p, b] of [['GET', '/api/book/' + tok], ['POST', '/api/book/' + tok + '/confirm', { slotId: 'slt1' }], ['POST', '/api/book/' + tok + '/manage-link', {}]]) {
       const r = await call(m, p, b); assert.equal(r.status, 404, p);
+      assert.equal(r.json.code, 'invalid'); assert.equal(r.json.error, 'This link is not valid.');
+      assert.equal(r.json.errorKo, '이 링크는 사용할 수 없어요. 담당자에게 확인해 주세요.');
     }
     assert.equal((await call('POST', '/api/booking/invite/revoke', { campaignId: 'cp1' })).status, 400);
   });
@@ -191,4 +195,86 @@ test('creator can still book and manage: token comes with the booking, not the r
     const tok = (await mk(call)).json.invite._id;
     assert.equal((await call('POST', '/api/book/' + tok + '/manage-link', {})).status, 404, 'no booking yet, no token');
   });
+});
+
+/* ---- review fixes (288) ---- */
+
+test('F2: staff create, revoke and reissue refuse a cross-site or non-JSON request, and accept a same-origin one', async () => {
+  const h = harness();
+  await serve(h, async (call) => {
+    const body = { campaignId: 'cp1', participantId: 'p1', creatorId: 'c1', name: 'Alpha Fake', handle: '@alpha_fake' };
+    for (const path of ['/api/booking/invite', '/api/booking/invite/revoke', '/api/booking/invite/reissue']) {
+      assert.equal((await call('POST', path, body, { origin: 'https://evil.example.test' })).status, 403, path + ' cross-origin');
+    }
+    assert.equal(h.cols.booking_invites.docs.length, 0, 'nothing created by the refused calls');
+    assert.equal((await call('POST', '/api/booking/invite', body)).status, 200, 'same-origin works');
+  });
+});
+
+test('F3: with no brand-accept check wired, invite creation and reissue refuse (fail closed)', async () => {
+  const h = harness({ wired: false });
+  await serve(h, async (call) => {
+    assert.equal((await mk(call)).status, 503);
+    assert.equal((await call('POST', '/api/booking/invite/reissue', { campaignId: 'cp1', participantId: 'p1' })).status, 503);
+    assert.equal(h.cols.booking_invites.docs.length, 0);
+  });
+});
+
+test('F5: a failed reissue never leaves the creator without a link (new link first, old one retired after)', async () => {
+  const h = harness();
+  await serve(h, async (call) => {
+    const old = (await mk(call)).json.invite._id;
+    const ins = h.cols.booking_invites.insertOne.bind(h.cols.booking_invites);
+    h.cols.booking_invites.insertOne = async () => { throw new Error('db down'); };
+    assert.equal((await call('POST', '/api/booking/invite/reissue', { campaignId: 'cp1', participantId: 'p1' })).status, 502);
+    assert.equal((await call('GET', '/api/book/' + old)).status, 200, 'old link still works');
+    h.cols.booking_invites.insertOne = ins;
+    const r = await call('POST', '/api/booking/invite/reissue', { campaignId: 'cp1', participantId: 'p1' });
+    assert.equal(r.json.revoked, 1);
+    assert.equal((await call('GET', '/api/book/' + old)).status, 404);
+    assert.equal((await call('GET', '/api/book/' + r.json.invite._id)).status, 200);
+  });
+});
+
+test('F4: a spoofed first x-forwarded-for entry does not buy a fresh rate-limit bucket', async () => {
+  const h = harness();
+  await serve(h, async (call) => {
+    const tok = 'z'.repeat(32); let last = 0;
+    for (let i = 0; i < 45; i++) last = (await call('POST', '/api/book/' + tok + '/manage-link', {}, { 'x-forwarded-for': 'spoof' + i + ', 203.0.113.7' })).status;
+    assert.equal(last, 429);
+  });
+});
+
+test('F1: reissue with rotateManage replaces the manage link; without it the manage link is kept', async () => {
+  const h = harness();
+  await serve(h, async (call) => {
+    const tok = (await mk(call)).json.invite._id;
+    const mt = (await call('POST', '/api/book/' + tok + '/confirm', { slotId: 'slt1', partySize: 1 })).json.booking.manageToken;
+    const a = await call('POST', '/api/booking/invite/reissue', { campaignId: 'cp1', participantId: 'p1' });
+    assert.equal(a.json.manageRotated, 0); assert.equal((await call('GET', '/api/book/manage/' + mt)).status, 200);
+    const b = await call('POST', '/api/booking/invite/reissue', { campaignId: 'cp1', participantId: 'p1', rotateManage: true });
+    assert.equal(b.json.manageRotated, 1);
+    assert.equal((await call('GET', '/api/book/manage/' + mt)).status, 404, 'old manage link is dead');
+    const ml = await call('POST', '/api/book/' + b.json.invite._id + '/manage-link', {});
+    assert.equal((await call('GET', '/api/book/manage/' + ml.json.manageToken)).status, 200, 'creator gets a working new one');
+  });
+});
+
+test('copy: the contact strings live in one place; creator-facing text has no "coordinator"; page shows Korean button and hint', async () => {
+  const fs = await import('node:fs');
+  const routes = fs.readFileSync(new URL('../server/booking-routes.js', import.meta.url), 'utf8');
+  const page = fs.readFileSync(new URL('../book.html', import.meta.url), 'utf8');
+  assert.equal(routes.split('brands@vivelyglobal.com').length - 1, 1, 'email written once');
+  assert.equal(routes.split('https://pf.kakao.com/_YnDxfX?from=qr').length - 1, 1, 'kakao link written once');
+  assert.ok(!/coordinator/i.test(page) && !/coordinator/i.test(routes.replace(/\/\*[\s\S]*?\*\//g, '')), 'no "coordinator" in creator-facing text');
+  assert.ok(page.includes('예약 관리하기') && page.includes('예약을 확인하거나 게시물 링크를 보내려면 아래 버튼을 눌러 주세요.'));
+  assert.ok(page.includes('To check your booking or send your post link after the visit, press the button below.'));
+  assert.match(page, /const KO = \/\^ko\/i\.test\(navigator\.language/);
+  /* the only outside email/address allowed in these two files are the two founder-given strings, and nowhere in the page */
+  const allow = (t) => t.split('brands@vivelyglobal.com').join('').split('https://pf.kakao.com/_YnDxfX?from=qr').join('');
+  assert.doesNotMatch(allow(page), /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|https?:\/\/(?!www\.w3\.org|www\.instagram\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, 'book.html has no outside email or address');
+  assert.doesNotMatch(allow(routes), /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, 'booking-routes.js has no other email');
+  /* negative: a different contact is still caught */
+  assert.match(allow('x other@vivelyglobal.com y https://pf.kakao.com/_Other'), /@[a-z]+\.com/);
+  assert.match(allow('https://pf.kakao.com/_Other'), /https?:\/\//);
 });
