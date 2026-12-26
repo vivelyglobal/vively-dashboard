@@ -857,7 +857,8 @@ const campaignUI = (() => {
         <section class="cv-availability"><div><h4>When creators can come</h4><p>Enter the hours creators are allowed to visit (not regular store business hours).</p></div><div class="cv-segments" role="group" aria-label="Scheduling mode">${modes.map(([v,l])=>`<button type="button" data-mode="${v}" class="${config.mode===v?'active':''}">${l}</button>`).join('')}</div>${groupNames.map((label,i)=>rangeMarkup(rangeKey(i),label)).join('')}<p class="cv-hour-note">'Last start time' is the latest time a creator can begin their visit. The visit may finish after this time.</p></section>
         <section class="cv-slot-settings"><h4>Visit start interval</h4><div class="cv-segments cv-interval">${[['30','Every 30 min'],['60','Every 1 hour']].map(([v,l])=>`<button type="button" data-interval="${v}" class="${config.interval===v?'active':''}">${l}</button>`).join('')}</div><p>${config.interval==='30'?'With 30-min intervals, visits can start at 10:00, 10:30, 11:00, etc.':'Visits can start once every hour.'}</p><h4>Number of creators & visit duration</h4><div class="cv-capacity-grid"><label>Max creators per slot<select data-capacity><option value="1">1 creator</option><option value="2">2 creators</option><option value="3">3 creators</option><option value="4">4 creators</option><option value="5">5 creators</option><option value="6">6 creators</option></select><small>Number of creators who can visit together at the same time slot.</small></label><label>Visit duration<select data-duration><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1 hour 30 minutes</option><option value="120">2 hours</option></select><small>Estimated time from arrival until filming is finished and they leave.</small></label></div></section>
         <div class="cv-visit-actions"><label class="cv-visit-set"><input type="checkbox" data-visit-set ${local.submitted?'checked':''}/> Mark schedule as set</label><button class="btn primary sm" data-visit-save>Save visit info</button></div></div>`}
-    </section><div id="cvBookingBoard"></div>`;
+    </section><div id="cvSheetSync"></div><div id="cvBookingBoard"></div>`;
+    if(window.sheetSyncUI)sheetSyncUI.mount(el.querySelector('#cvSheetSync'),cp,extra.sheetSync||{ready:false,why:'loading'});
     if(website){el.querySelector('[data-schedule-brand-link]').onclick=()=>copyBrandLink(cp.id);return;}
     el.querySelector('[data-capacity]').value=config.maxPerSlot||'1';el.querySelector('[data-duration]').value=config.duration||'60';
     const redraw=()=>{local.venueAddress=el.querySelector('[data-visit-address]').value;const d=el.querySelector('[data-visit-dates]').value.trim();local.visitSlots=d?d.split(/\n+/).map(x=>x.trim()).filter(Boolean):[];local.availability=config;scheduleInfo(el,cp,extra);bookingTab(el.querySelector('#cvBookingBoard'),cp);};
@@ -906,6 +907,9 @@ const campaignUI = (() => {
         });
         BOOKING.brandVisits=[...synced.values()];
         BOOKING.brandAccepted=acceptedCreators;
+        /* the sheet sync card needs a sent brand list with at least one brand-accepted creator (the server checks again) */
+        const listState=snap.selection?.state,listSent=['sent','change_requested'].includes(listState);
+        extra.sheetSync={ready:listSent&&acceptedCreators.length>0,why:!snap.selection?'loading':!listSent?'notsent':'none',onChange:()=>{const started=beginRead(cp.id);api(base(cp)+'/summary').then(data=>{if(mount.isConnected&&acceptSummary(cp.id,data,started)){cards.delete(cp.id);update();}}).catch(()=>{});}};
         scheduleInfo(area,cp,extra);
         bookingTab(area.querySelector('#cvBookingBoard'),cp);
       }

@@ -29,6 +29,7 @@ const MAX_APPLY = 50, MAX_CONFLICTS = 50;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 const MIN_LEAD_MS = 24 * 3600 * 1000, MAX_AHEAD_MS = 366 * 24 * 3600 * 1000;
 const RUN_TTL_DAYS = 30;
+const HEADER_ROWS_SHOWN = 12, HEADER_CELL_SHOW = 60;
 const ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
 const SLOT_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 const CTL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
@@ -297,6 +298,8 @@ function parseVisit(cells, todayKst, opts) {
 
 /* ================= 3. column mapping ================= */
 const FIELDS = ["name", "handle", "date", "time"];
+/* shown in the preview only, never stored and never used to match or write */
+const OPT = ["end", "people"], ALL = FIELDS.concat(OPT);
 const normHeader = (s) => norm(s).toLowerCase();
 
 function cleanSpec(v) {
@@ -313,15 +316,15 @@ function cleanSpec(v) {
 function validateMapping(input) {
   const m = isObj(input) ? input : null;
   const bad = (code) => ({ ok: false, code, message: msg(code) });
-  if (!m || Object.keys(m).some((k) => ["headerRow", "combined", ...FIELDS].indexOf(k) === -1)) return bad("mapping-missing");
+  if (!m || Object.keys(m).some((k) => ["headerRow", "combined", ...ALL].indexOf(k) === -1)) return bad("mapping-missing");
   const headerRow = m.headerRow === undefined ? 1 : m.headerRow;
   if (!Number.isInteger(headerRow) || headerRow < 1 || headerRow > 10) return bad("header-row");
   const out = { headerRow, combined: m.combined === true };
-  for (const f of FIELDS) { const c = cleanSpec(m[f]); if (!c.ok) return bad("mapping-missing"); out[f] = c.spec; }
+  for (const f of ALL) { const c = cleanSpec(m[f]); if (!c.ok) return bad("mapping-missing"); out[f] = c.spec; }
   if (out.combined) out.time = null;
   if (!out.date || (!out.name && !out.handle)) return bad("mapping-missing");
   const seenIdx = new Set(), seenHead = new Set();
-  for (const f of FIELDS) {
+  for (const f of ALL) {
     const s = out[f]; if (!s) continue;
     if (s.index !== undefined) { if (seenIdx.has(s.index)) return bad("duplicate-column"); seenIdx.add(s.index); }
     if (s.header !== undefined) { const h = normHeader(s.header); if (seenHead.has(h)) return bad("duplicate-column"); seenHead.add(h); }
@@ -336,7 +339,7 @@ function resolveMapping(headerCells, mapping) {
   const heads = (headerCells || []).map(normHeader);
   if (!heads.some((h) => h)) return fail("header-row");
   const cols = {}, moved = [];
-  for (const f of FIELDS) {
+  for (const f of ALL) {
     const s = mapping[f]; if (!s) continue;
     if (s.header === undefined) { cols[f] = s.index; continue; }
     const want = normHeader(s.header);
@@ -347,7 +350,7 @@ function resolveMapping(headerCells, mapping) {
     else return fail("header-changed", f);
   }
   const used = new Set();
-  for (const f of FIELDS) if (cols[f] !== undefined) { if (used.has(cols[f])) return fail("duplicate-column", f); used.add(cols[f]); }
+  for (const f of ALL) if (cols[f] !== undefined) { if (used.has(cols[f])) return fail("duplicate-column", f); used.add(cols[f]); }
   return { ok: true, cols, moved };
 }
 
@@ -357,7 +360,7 @@ function extractRows(records, headerRow, cols) {
   for (let i = headerRow; i < records.length; i++) {
     const rec = records[i];
     const get = (f) => (cols[f] === undefined ? "" : String(rec[cols[f]] == null ? "" : rec[cols[f]]));
-    const row = { rowNo: i + 1, name: get("name"), handle: get("handle"), date: get("date"), time: get("time") };
+    const row = { rowNo: i + 1, name: get("name"), handle: get("handle"), date: get("date"), time: get("time"), end: get("end"), people: get("people") };
     if (FIELDS.some((f) => row[f].trim())) out.push(row);
   }
   return out;
@@ -389,7 +392,7 @@ function buildRows(args) {
     const row = {
       key: "r" + c.rowNo, rowNo: c.rowNo, status: "", code: "", message: "", handle: "", name: "", slot: "", end: "", old: "", oldState: "", expectProposed: "",
       yearAssumed: false, assigned: false, warnings: [], replaceable: false,
-      raw: { name: cleanText(c.name, RAW_SHOW), handle: cleanText(c.handle, RAW_SHOW), date: cleanText(c.date, RAW_SHOW), time: cleanText(c.time, RAW_SHOW) }
+      raw: { name: cleanText(c.name, RAW_SHOW), handle: cleanText(c.handle, RAW_SHOW), date: cleanText(c.date, RAW_SHOW), time: cleanText(c.time, RAW_SHOW), end: cleanText(c.end, 12), people: cleanText(c.people, 4) }
     };
     const finish = (status, code) => { row.status = status; row.code = code || ""; row.message = code ? (ERR_TEXT[code] || "") : ""; rows.push(row); };
     const v = parseVisit(c, todayK, opts);
@@ -463,6 +466,27 @@ function rosterFromSummary(summary, nameOf) {
   return { ok: true, items };
 }
 
+/* The soft "outside visit hours" warning. `doc` is the saved visit details of the campaign (proposal, state). Returns a
+   function slot -> true (inside) or false (a closed day, no hours that day, before the first or after the last start, or inside a break),
+   or null when there is nothing usable to compare with. Never blocks anything. */
+function windowFromProposal(doc) {
+  const p = doc && isObj(doc.proposal) ? doc.proposal : null;
+  if (!p || ["sent", "change_requested", "confirmed"].indexOf(doc.state) === -1 || !isObj(p.hours) || !isObj(p.hours.groups)) return null;
+  const S = require("./visit-slots.js"), V = require("./visit-hours.js");
+  return (slot) => {
+    if (!SLOT_RE.test(slot)) return true;
+    const day = slot.slice(0, 10);
+    try {
+      if (S.closedWhy(p, day)) return false;
+      const g = S.groupFor(p, day);
+      if (!g) return false;
+      const m = V.toMin(slot.slice(11)), s = V.toMin(g.start), l = V.toMin(g.last), dur = Number(p.visitMin) || 60;
+      if (m < s || m > l) return false;
+      return !(g.breaks || []).some((b) => !(m + dur <= V.toMin(b.start) || m >= V.toMin(b.end)));
+    } catch (e) { return true; }
+  };
+}
+
 /* ================= 5. signed preview token ================= */
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
 function signKey(secret) { return crypto.createHmac("sha256", String(secret)).update("sheet-sync|v1").digest(); }
@@ -489,6 +513,7 @@ function createSheetSync(deps) {
   const fetchImpl = deps.fetchImpl || ((u, o) => fetch(u, o));
   const limiter = deps.rateLimiter || require("./booking-routes.js").rateLimiter;
   const lPreview = limiter({ windowMs: 60000, max: 5 }), lApply = limiter({ windowMs: 60000, max: 3 }), lUndo = limiter({ windowMs: 60000, max: 3 }), lSettings = limiter({ windowMs: 60000, max: 10 });
+  const lHeader = limiter({ windowMs: 60000, max: 8 });
   const applying = new Set();
   let indexed = false;
 
@@ -525,7 +550,11 @@ function createSheetSync(deps) {
     const res = resolveMapping(hdr, m);
     if (!res.ok) throw new SyncError(res.code, res.message, 409);
     const cells = extractRows(records, m.headerRow, res.cols);
-    const win = deps.visitWindow ? (slot) => deps.visitWindow(campaignId, slot) : null;
+    let win = deps.visitWindow ? (slot) => deps.visitWindow(campaignId, slot) : null;
+    if (deps.visitDetails) {
+      /* the brand's saved visit hours, when there are any; a read that fails only means no warning */
+      try { const w = windowFromProposal(await deps.visitDetails(campaignId)); if (w) win = w; } catch (e) { /* no warning */ }
+    }
     const built = buildRows({ cells, roster: roster.items, assign, nowMs: now(), opts: { combined: !!m.combined }, visitWindow: win });
     return Object.assign(built, { moved: res.moved });
   }
@@ -581,6 +610,20 @@ function createSheetSync(deps) {
       await c.settings.deleteOne({ _id: id });
       res.json({ ok: true, settings: settingsView(null) });
     }, { limit: lSettings }));
+
+    /* The first rows of the tab as plain text, for choosing the header row and the columns. Nothing is stored; the answer is
+       for the staff member's screen only. Same read as preview (hardened fetch, row and column caps), same gate. */
+    app.post(base + "/header-rows", route(async (req, res, id, c) => {
+      const b = isObj(req.body) ? req.body : {};
+      if (Object.keys(b).some((k) => k !== "link")) return fail(res, 400, "bad-request", "That request was not understood.");
+      let ref;
+      if (b.link !== undefined) { const p = parseLink(b.link); if (!p.ok) return fail(res, 400, p.code, p.message); ref = { sheetId: p.id, published: p.published, gid: p.gid }; }
+      else { const set = await c.settings.findOne({ _id: id }); if (!set) return fail(res, 409, "no-settings"); ref = { sheetId: set.sheetId, published: !!set.published, gid: set.gid }; }
+      const records = await readSheet(fetchImpl, ref);
+      const rows = records.slice(0, HEADER_ROWS_SHOWN).map((r) => r.map((x) => cleanText(x, HEADER_CELL_SHOW)));
+      const used = rows.reduce((n, r) => Math.max(n, r.length), 0);
+      res.json({ ok: true, rows, columns: used, tail: ref.sheetId.slice(-4), gid: ref.gid, shown: rows.length, total: records.length });
+    }, { limit: lHeader }));
 
     app.post(base + "/preview", route(async (req, res, id, c) => {
       const secret = secretOf();
@@ -694,6 +737,6 @@ function bodyParser(express) {
 }
 
 module.exports = {
-  createSheetSync, bodyParser, parseLink, readSheet, parseCsv, parseDate, parseTime, splitDateTime, parseVisit, validateMapping, resolveMapping, extractRows,
+  createSheetSync, bodyParser, windowFromProposal, parseLink, readSheet, parseCsv, parseDate, parseTime, splitDateTime, parseVisit, validateMapping, resolveMapping, extractRows,
   buildRows, rosterFromSummary, signToken, verifyToken, ciHandle, SyncError, MAX_ROWS, MAX_COLS, MAX_APPLY, TOKEN_TTL_MS
 };

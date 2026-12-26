@@ -213,7 +213,7 @@ test('mapping: a column given by number only needs no header; duplicates and mis
 test('extract keeps only the mapped columns and only rows with content', () => {
   const rec = [['Name', 'IG', 'Phone', 'Date'], ['A', '@a', 'SECRET-PHONE', '1/5'], [], ['', '', 'SECRET-PHONE-2', ''], ['B', '', '', '']];
   const rows = SS.extractRows(rec, 1, { name: 0, handle: 1, date: 3 });
-  assert.deepEqual(rows, [{ rowNo: 2, name: 'A', handle: '@a', date: '1/5', time: '' }, { rowNo: 5, name: 'B', handle: '', date: '', time: '' }]);
+  assert.deepEqual(rows, [{ rowNo: 2, name: 'A', handle: '@a', date: '1/5', time: '', end: '', people: '' }, { rowNo: 5, name: 'B', handle: '', date: '', time: '', end: '', people: '' }]);
   assert.ok(!JSON.stringify(rows).includes('SECRET'));
 });
 

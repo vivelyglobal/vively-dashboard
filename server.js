@@ -2189,6 +2189,13 @@ sheetSyncLib.createSheetSync({
     return sheetSyncLib.rosterFromSummary(await campaignSelect.summary(campaignId), (h) => names.get(String(h).toLowerCase()) || "");
   },
   schedule: (...a) => campaignSelect.adminSchedule(...a),
+  /* the brand's saved visit hours for the soft "outside visit hours" warning: the confirmed proposal first, else a sent one */
+  visitDetails: async (campaignId) => {
+    const client = await getMongoClient();
+    if (!client) return null;
+    const docs = await client.db(MONGODB_DB).collection("campaign_visit_details").find({ campaignId, proposal: { $ne: null } }).toArray();
+    return docs.find((d) => d.state === "confirmed") || docs.find((d) => d.state === "sent" || d.state === "change_requested") || null;
+  },
   campaignExists: async (id) => {
     const doc = await loadWorkspaceDocRead();
     return !!(doc && doc.db && Array.isArray(doc.db.campaigns) && doc.db.campaigns.some((c) => c && c.id === id));
