@@ -477,3 +477,105 @@ html body .cp-outline-action:hover,html body #cpDelete:hover,html body .cv-card 
 /* schedule form on a phone: the single column may shrink below its widest child, so the hour pills scroll inside the card */
 @media(max-width:760px){.cv-visit-form,.cv-visit-fields{grid-template-columns:minmax(0,1fr)}.cv-visit-form>*,.cv-visit-fields>*,.cv-availability{min-width:0}}
 .cv-trend~.tbl-wrap{display:none}
+
+/* ===== SHEET SYNC card (Schedule tab): soft 20px card, icon chip, pill buttons; the same finish as the other campaign cards ===== */
+.ss-card.card{border:0;border-radius:20px;padding:20px 22px;margin-bottom:14px;background:var(--surface);box-shadow:var(--shadow-1);display:grid;gap:12px;color:var(--text-2);font-size:13px;min-width:0}
+.ss-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 16px;flex-wrap:wrap}
+.ss-title{display:flex;align-items:flex-start;gap:12px;min-width:0;flex:1 1 320px}
+.ss-title h3{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em;color:var(--text);overflow-wrap:anywhere}
+.ss-title .card-sub{margin:3px 0 0;color:var(--text-2);line-height:1.45}
+.ss-head-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ss-lang.cv-segments{margin:0;padding:3px}
+.ss-lang.cv-segments button{min-height:28px;padding:3px 10px}
+.ss-live{margin:0;min-height:0;font-size:13px;line-height:1.45}
+.ss-live:empty{display:none}
+.ss-live.ss-err{color:var(--red);font-weight:600}.ss-live.ss-ok{color:var(--green,var(--text))}.ss-live.ss-info{color:var(--text-2)}
+.ss-body{display:grid;gap:14px;min-width:0}
+.ss-body[hidden]{display:none}
+.ss-h{margin:0;font-size:13px;font-weight:650;color:var(--text);letter-spacing:0}
+.ss-help,.ss-meta{margin:0;color:var(--text-3);font-size:12px;line-height:1.5}
+.ss-meta{color:var(--text-2)}
+.ss-notes{display:grid;gap:6px;padding:12px 14px;border-radius:14px;background:var(--surface-2)}
+.ss-notes p{margin:0;line-height:1.5}
+.ss-privacy{display:flex;gap:8px;align-items:flex-start;color:var(--text)}
+.ss-mini{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;color:var(--text-2)}
+.ss-mini svg{width:16px;height:16px}
+.ss-disabled{display:flex;align-items:center;gap:10px;margin:0;padding:14px 16px;border-radius:14px;background:var(--surface-2);color:var(--text)}
+.ss-setup,.ss-conn,.ss-map,.ss-prev,.ss-res{display:grid;gap:12px;min-width:0}
+.ss-linkrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px;align-items:center}
+.ss-input{min-height:40px;width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;min-width:0}
+.ss-input:focus-visible,.ss-rn:focus-visible,.ss-ghead:focus-visible,.ss-card .btn:focus-visible,.ss-lang button:focus-visible,.ss-check input:focus-visible,.ss-pick input:focus-visible,.ss-scroll:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.ss-num{width:96px}
+.ss-field{display:grid;gap:5px;min-width:0}
+.ss-field.ss-off{display:none}
+.ss-lab,.ss-hr>span{font-size:12px;color:var(--text-2);font-weight:600}
+.ss-hr{max-width:200px}
+.ss-or{font-size:11px;color:var(--text-3)}
+.ss-card .ss-type{width:120px;justify-self:start}
+.ss-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px}
+.ss-check{display:flex;align-items:center;gap:8px;min-height:32px;color:var(--text)}
+.ss-check input,.ss-pick input{width:18px;height:18px;accent-color:var(--blue);flex:none}
+.ss-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ss-card .btn{border:0;border-radius:999px;background:var(--surface-2);color:var(--text);box-shadow:0 0 0 1px var(--line);padding:8px 16px;min-height:36px;font-size:13px;font-weight:600;cursor:pointer;transition-property:background-color,box-shadow,transform,opacity;transition-duration:150ms}
+.ss-card .btn:hover:not(:disabled){background:var(--surface)}
+.ss-card .btn:active:not(:disabled){transform:scale(.98)}
+.ss-card .btn.primary{background:var(--ink);color:var(--ink-on);box-shadow:none}
+.ss-card .btn.primary:hover:not(:disabled){background:var(--ink);opacity:.92}
+.ss-card .btn:disabled{opacity:.5;cursor:not-allowed}
+.ss-danger{color:var(--red)!important}
+.ss-cols{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ss-cols li{padding:4px 10px;border-radius:999px;background:var(--surface-2);color:var(--text);font-size:12px;overflow-wrap:anywhere}
+.ss-sum{display:grid;gap:8px}
+/* sample rows */
+.ss-scroll,.ss-scroll-x{overflow-x:auto;max-width:100%;border-radius:14px;background:var(--surface-2)}
+.ss-sample{border-collapse:collapse;width:max-content;min-width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.ss-sample th,.ss-sample td{padding:6px 10px;text-align:left;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.ss-sample thead th{color:var(--text-3);font-weight:600;position:static}
+.ss-sample tbody tr+tr th,.ss-sample tbody tr+tr td{box-shadow:inset 0 1px 0 var(--line)}
+.ss-sample .ss-is-head td,.ss-sample .ss-is-head th{background:var(--blue-soft);font-weight:650}
+.ss-rn{min-width:32px;min-height:28px;border:0;border-radius:999px;background:transparent;color:var(--text-2);font:inherit;font-size:12px;cursor:pointer}
+.ss-rn[aria-pressed=true]{background:var(--ink);color:var(--ink-on)}
+/* preview */
+.ss-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ss-chip{padding:4px 12px;border-radius:999px;background:var(--surface-2);color:var(--text);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.ss-group{border-radius:16px;background:var(--surface-2);padding:6px 8px 10px;min-width:0}
+.ss-ghead{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 8px;border:0;border-radius:12px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:650;text-align:left;cursor:pointer}
+.ss-ghead::after{content:'';margin-left:auto;width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform 150ms}
+.ss-ghead[aria-expanded=true]::after{transform:rotate(225deg)}
+.ss-gi.ci{width:28px;height:28px;border-radius:9px}.ss-gi svg{width:16px;height:16px}
+.ss-gcount{padding:1px 9px;border-radius:999px;background:var(--surface);font-variant-numeric:tabular-nums;font-weight:600;color:var(--text-2)}
+.ss-gbody{display:grid;gap:8px;padding:0 6px}
+.ss-gbody[hidden]{display:none}
+.ss-g-attention .ss-gi.ci,.ss-g-conflict .ss-gi.ci{background:rgba(234,161,0,.16);color:var(--warn-ink,var(--text))}
+.ss-scroll-x{background:var(--surface)}
+.ss-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.ss-table th{padding:8px 10px;text-align:left;font-weight:600;color:var(--text-3);font-size:12px;white-space:nowrap}
+.ss-table td{padding:9px 10px;vertical-align:top;color:var(--text);box-shadow:inset 0 1px 0 var(--line);overflow-wrap:anywhere}
+.ss-who{display:grid;gap:2px}.ss-who span,.ss-raw small{color:var(--text-3);font-size:12px}
+.ss-raw{display:grid;gap:2px}
+.ss-t{white-space:nowrap}
+.ss-note{display:grid;gap:4px}
+.ss-bad{color:var(--red);font-weight:600}
+.ss-warn{display:flex;gap:6px;align-items:flex-start;color:var(--warn-ink,var(--text))}
+.ss-pick{width:44px}
+.ss-more{justify-self:start}
+.ss-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-top:4px}
+.ss-bar .ss-help{flex:1 1 220px}
+@media(max-width:820px){
+  .ss-linkrow{grid-template-columns:minmax(0,1fr)}
+  .ss-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:720px){
+  .ss-card.card{padding:16px}
+  .ss-grid{grid-template-columns:minmax(0,1fr)}
+  .ss-head-tools{width:100%}
+  .ss-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .ss-table,.ss-table tbody,.ss-table tr,.ss-table td{display:block;width:100%;box-sizing:border-box}
+  .ss-table tr{padding:10px 12px;border-radius:14px;margin:0 0 8px;background:var(--surface-2);box-shadow:none}
+  .ss-table td{padding:4px 0;box-shadow:none;display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px}
+  .ss-table td::before{content:attr(data-label);color:var(--text-3);font-size:12px}
+  .ss-table td.ss-empty{display:none}
+  .ss-scroll-x{background:transparent}
+  .ss-bar .btn{width:100%}
+}
+@media(prefers-reduced-motion:reduce){.ss-card .btn,.ss-ghead::after{transition:none}.ss-card .btn:active:not(:disabled){transform:none}}

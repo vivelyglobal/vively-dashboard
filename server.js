@@ -125,6 +125,7 @@ const creatorAgeLib = require("./server/creator-age.js");
 const campaignDashLib = require("./server/campaign-dash.js");
 const campaignSelectLib = require("./server/campaign-select.js");
 const campaignVisitLib = require("./server/campaign-visit.js");
+const sheetSyncLib = require("./server/sheet-sync.js");
 
 /* ------------------------------------------------------------------
    Who is allowed into the workspace.
@@ -737,6 +738,9 @@ app.use("/api/client/:token/selection", (req, res, next) => {
 
 /* The brand's visit-information writes are unauthenticated too: 8 KB, own parser, before the global one. */
 app.use("/api/client/:token/visit-hours", campaignVisitLib.bodyParser(express));
+
+/* Sheet sync (staff only): a small body cap of its own, before the global one. See server/sheet-sync.js. */
+app.use("/api/campaign-dash/:id/sheet-sync", sheetSyncLib.bodyParser(express));
 
 app.use(express.json({ limit: "10mb" }));
 
@@ -2161,6 +2165,42 @@ campaignDashLib.createCampaignDash({
   getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, loadWorkspaceDocRead, saveWorkspaceDoc, requireStaff,
   helpers: { statusOf: partnerStatusOf, visitSlot: partnerVisitSlot, contentUrl: partnerContentUrl, safeUrl: partnerSafeUrl },
   pageFile: path.join(__dirname, "client.html")
+}).mount(app);
+
+/* Sheet sync for visit times (phase 1, server only): staff link one Google Sheet tab per campaign, preview, then apply
+   through the same staff-set visit path as the Schedule tab. Its own collections. The signing key is derived from the
+   existing link key (twoFactorConfig.key); with none set, preview and apply answer 503. See server/sheet-sync.js. */
+sheetSyncLib.createSheetSync({
+  requireStaff, MONGODB_URI,
+  collections: async () => {
+    const client = await getMongoClient();
+    if (!client) return null;
+    const d = client.db(MONGODB_DB);
+    return { settings: d.collection("sheet_sync_settings"), runs: d.collection("sheet_sync_runs"), events: d.collection("selection_events") };
+  },
+  secret: () => (twoFactorConfig && twoFactorConfig.key) || null,
+  roster: async (campaignId) => {
+    const doc = await loadWorkspaceDocRead();
+    const names = new Map();
+    for (const cr of (doc && doc.db && Array.isArray(doc.db.creators) ? doc.db.creators : [])) {
+      const h = clientViewsLib.igHandle(cr && cr.handle);
+      if (h && cr.name && !names.has(String(h).toLowerCase())) names.set(String(h).toLowerCase(), String(cr.name));
+    }
+    return sheetSyncLib.rosterFromSummary(await campaignSelect.summary(campaignId), (h) => names.get(String(h).toLowerCase()) || "");
+  },
+  schedule: (...a) => campaignSelect.adminSchedule(...a),
+  /* the brand's saved visit hours for the soft "outside visit hours" warning: the confirmed proposal first, else a sent one */
+  visitDetails: async (campaignId) => {
+    const client = await getMongoClient();
+    if (!client) return null;
+    const docs = await client.db(MONGODB_DB).collection("campaign_visit_details").find({ campaignId, proposal: { $ne: null } }).toArray();
+    return docs.find((d) => d.state === "confirmed") || docs.find((d) => d.state === "sent" || d.state === "change_requested") || null;
+  },
+  campaignExists: async (id) => {
+    const doc = await loadWorkspaceDocRead();
+    return !!(doc && doc.db && Array.isArray(doc.db.campaigns) && doc.db.campaigns.some((c) => c && c.id === id));
+  },
+  rateLimiter: bookingRoutes.rateLimiter
 }).mount(app);
 
 /* The creator's booking page. Three shapes, one file — the page reads
