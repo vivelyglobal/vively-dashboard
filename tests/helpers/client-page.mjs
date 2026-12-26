@@ -30,7 +30,7 @@ export async function runPage(opts) {
   const window = {};
   const fetches = opts.fetches || [];
   const doc = {
-    getElementById: el, documentElement: {}, title: '', body: { appendChild() {} },
+    getElementById: el, addEventListener() {}, documentElement: {}, title: '', body: { appendChild() {} },
     head: { appendChild(s) { setTimeout(() => { if (opts.teamScript) { vm.runInContext(teamScript(), ctx); s.onload && s.onload(); } else s.onerror && s.onerror(); }, 0); } },
     createElement: () => ({ remove() {}, select() {}, click() {} }), querySelectorAll: () => [], querySelector: () => null
   };

@@ -487,7 +487,9 @@ test('PAGE (brand door): the Creators table has the brand columns only, and the 
   const ko = await runPage({ path: '/c/abcdefgh12345678', payload: brandPayload(), lang: 'ko-KR' });
   const k = ko.out();
   for (const w of ['확정 크리에이터', '인스타그램 팔로워', '캠페인 진행 현황', '방문 일정', '콘텐츠']) assert.ok(k.includes(w), w);
-  assert.ok(!k.includes('이름') && !k.includes('국적') && !k.includes('이메일'), 'no personal column in Korean either');
+  /* the contact panel's Korean label for its mail link is not a column: remove that one exact phrase only */
+  const kc = k.split('이메일 brands@vivelyglobal.com').join('');
+  assert.ok(!kc.includes('이름') && !kc.includes('국적') && !kc.includes('이메일'), 'no personal column in Korean either');
 });
 
 test('PAGE (brand door): regions come only from the server list; a small group is never recomputed or added on the page', async () => {
@@ -635,9 +637,17 @@ test('PAGE (brand door): an export is recorded on the server first (kind and row
 });
 
 /* ================= the files themselves ================= */
+/* only the two founder-given contact strings are removed before the scan; any other email or address still fails */
+const allowContact = (t) => t.split('brands@vivelyglobal.com').join('').split('https://pf.kakao.com/_YnDxfX?from=qr').join('');
+test('FILES: the contact allowance is exact (a different email or link is still caught)', () => {
+  const bad = allowContact('mailto:other@vivelyglobal.com https://pf.kakao.com/_Other https://example.com');
+  assert.match(bad, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  assert.match(bad, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i);
+  assert.equal(allowContact('brands@vivelyglobal.com https://pf.kakao.com/_YnDxfX?from=qr').trim(), '');
+});
 test('FILES: the public pages and new server files hold no email address and no hard-coded site address', () => {
   for (const f of ['client.html', 'campaign-team.js', 'server/campaign-dash.js', 'server/campaign-fields.js']) {
-    const t = fs.readFileSync(ROOT + f, 'utf8');
+    const t = allowContact(fs.readFileSync(ROOT + f, 'utf8'));
     assert.doesNotMatch(t, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, f + ' has an email-like string');
     assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, f + ' has a hard-coded address');
   }

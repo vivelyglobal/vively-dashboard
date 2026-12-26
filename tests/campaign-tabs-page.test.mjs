@@ -154,7 +154,11 @@ test('LOGO: the new logo is inline SVG (no image request, so no policy change is
   assert.match(html, /<svg width="0" height="0"[^>]*><defs><g id="vively-logo"><path d="M101\.364 112\.296/);
   assert.equal((html.match(/<use href="#vively-logo"\/>/g) || []).length, 2, 'once for the phone header, once for the side bar');
   assert.doesNotMatch(html, /<img\b|url\((?!#|\/fonts\/plus-jakarta-sans-latin-wght-normal\.woff2\))|data:image|<image\b|class="wordmark"/);
-  assert.doesNotMatch(html.replace(/<path d="[^"]*"/g, ''), /https?:\/\/(?!www\.instagram\.com)/);
+  /* only the founder-given KakaoTalk link is allowed; any other address still fails */
+  const KAKAO = 'https://pf.kakao.com/_YnDxfX?from=qr';
+  const noKakao = (t) => t.split(KAKAO).join('');
+  assert.doesNotMatch(noKakao(html.replace(/<path d="[^"]*"/g, '')), /https?:\/\/(?!www\.instagram\.com)/);
+  assert.match(noKakao('<a href="https://pf.kakao.com/_Other">x</a>'), /https?:\/\/(?!www\.instagram\.com)/, 'a different outside link is still caught');
   /* the logo paths match the committed lockup of the website (symbol + wordmark), nothing hand-drawn */
   const paths = [...html.matchAll(/<g id="vively-logo">([\s\S]*?)<\/g>/g)][0][1].match(/<path /g);
   assert.equal(paths.length, 2);
