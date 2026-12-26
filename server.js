@@ -102,6 +102,7 @@ const auth = require("./server/auth.js");
 const twoFactorLib = require("./server/two-factor.js");
 const bookingStore = require("./server/booking-store.js");
 const bookingRoutes = require("./server/booking-routes.js");
+const approvalInvite = require("./server/approval-invite.js");
 const sheetProxy = require("./server/sheet-proxy.js");
 const websiteApi = require("./server/website-api.js");
 const notionAutocreate = require("./server/notion-autocreate.js");
@@ -2940,6 +2941,15 @@ websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff,
   onDecision: (applicationId, status) => campaignSelect.onDecision(applicationId, status),
   /* the creator's own visit time, put in the approval email (research/pm-next/236) */
   visitFor: (applicationId) => campaignSelect.visitFor(applicationId),
+  /* the creator's personal booking invite (/book/i/<token>), put in the approval email (research/pm-next/284). Empty when the
+     brand has not accepted the creator, the campaign has no schedule, or the creator is not on the roster. */
+  bookTokenFor: async (applicationId) => {
+    if (!bookingApi || !bookingApi.inviteFor) return "";
+    const target = await campaignSelect.inviteTarget(applicationId);
+    if (!target) return "";
+    const doc = await loadWorkspaceDocRead();
+    return approvalInvite.resolveBookToken({ target, db: doc && doc.db, inviteFor: bookingApi.inviteFor });
+  },
   /* an answered change request, sent to the creator's application by an approver's click */
   syncFor: (applicationId) => campaignSelect.syncFor(applicationId),
   onVisitSynced: (applicationId, changeId, actor) => campaignSelect.markSynced(applicationId, changeId, actor),

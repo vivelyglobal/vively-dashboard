@@ -634,3 +634,23 @@ test('team summary: held times appear (reopened / not accepted) with handle, tim
     assert.deepEqual(Object.keys(sum.held[0]).sort(), ['handle', 'heldState', 'slot']);
   } finally { h.close(); }
 });
+
+/* ================= inviteTarget (the approval email's booking invite, research/pm-next/284) ================= */
+test('inviteTarget: nothing while the list is open or for a creator the brand did not accept; the campaign and handle once accepted and sent', async () => {
+  const h = await harness();
+  try {
+    const { token, list } = await h.ready();
+    const [a, b] = list.applicants.map((x) => x.key);
+    assert.equal(await h.select.inviteTarget(hex(1)), null, 'open list');
+    await h.put(token, '', { version: 0, changes: [{ key: a, choice: 'accept' }, { key: b, choice: 'reject' }] });
+    assert.equal(await h.select.inviteTarget(hex(1)), null, 'not sent yet');
+    await h.put(token, '/send', { version: 1 });
+    const salt = [...h.m.cols.client_links.docs.values()][0].keySalt;
+    const idOf = (key) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map(hex).find((id) => SEL.applicantKey(salt, id) === key);
+    const t = await h.select.inviteTarget(idOf(a));
+    assert.ok(t && t.campaignId === CAMP && /^@/.test(t.handle), JSON.stringify(t));
+    assert.equal(await h.select.inviteTarget(idOf(b)), null, 'rejected by the brand: no invite target');
+    assert.equal(await h.select.inviteTarget('not-an-id'), null);
+    assert.equal(await h.select.inviteTarget(hex(99)), null, 'on no list');
+  } finally { h.close(); }
+});
