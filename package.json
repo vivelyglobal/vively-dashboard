@@ -38,7 +38,8 @@
     "check:staffedits": "node tools/seed.mjs > tmp/seed.json && node tools/staff-edits-page.mjs",
     "check:crflags": "node tools/seed.mjs > tmp/seed.json && node tools/creator-flags-page.mjs",
     "check:planner": "node tools/seed.mjs > tmp/seed.json && node tools/planner-page.mjs",
-    "check:desk": "node tools/seed.mjs > tmp/seed.json && node tools/desk-page.mjs"
+    "check:desk": "node tools/seed.mjs > tmp/seed.json && node tools/desk-page.mjs",
+    "check:boardbulk": "node tools/seed.mjs > tmp/seed.json && node tools/board-bulk-page.mjs"
   },
   "engines": {
     "node": ">=18"
