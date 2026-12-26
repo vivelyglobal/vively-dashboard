@@ -744,6 +744,25 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
   .in,.in .ov>*,.in .stats>*,.in .pgrid>*,.in .bar i,.in .area svg,.in .dot,.in .donut svg,.stats>*{animation:none!important}
   .btn.primary,.vh .btn.primary{box-shadow:none}
 }
+/* Message Vively: a floating contact pill (two plain links, no chat, no analytics). No animation at all. */
+.msgwrap[hidden]{display:none}
+.msgbtn{position:fixed;right:24px;bottom:24px;z-index:15;min-height:44px;padding:0 18px;border-radius:999px;gap:8px;font-size:14px;transition:none}
+.msgbtn svg.i{width:18px;height:18px}
+.msgpanel{position:fixed;right:24px;bottom:80px;z-index:16;width:min(300px,calc(100vw - 24px));padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--hair);box-shadow:var(--sh2)}
+.msgpanel[hidden]{display:none}
+.msgpanel h2{font-size:15px;line-height:22px}
+.msgpanel .muted{margin-top:2px}
+.msgpanel .acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.msgpanel .acts a.btn{justify-content:flex-start;width:100%;min-height:44px;padding:8px 14px;white-space:normal;text-align:left;border-radius:12px}
+body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgbtn{bottom:92px}
+body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgpanel{bottom:148px}
+@media (max-width:1023px){
+  .msgbtn{right:12px;bottom:calc(76px + env(safe-area-inset-bottom));width:48px;min-height:48px;padding:0;border-radius:50%}
+  .msgbtn .mt{display:none}
+  .msgpanel{right:12px;bottom:calc(132px + env(safe-area-inset-bottom))}
+  body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgbtn{bottom:calc(144px + env(safe-area-inset-bottom))}
+  body:has([role=tabpanel]:not([hidden]) .vh .submit) .msgpanel{bottom:calc(200px + env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
@@ -765,6 +784,17 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
     <footer id="foot"></footer>
   </main>
   <p class="sr" role="status" id="live"></p>
+</div>
+<div class="msgwrap" id="msgWrap" hidden>
+  <button type="button" class="btn primary msgbtn" id="msgBtn" aria-expanded="false" aria-controls="msgPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="mt" id="msgTxt">Message Vively</span></button>
+  <div class="msgpanel" id="msgPanel" role="group" aria-labelledby="msgTitle" hidden>
+    <h2 id="msgTitle">Contact the Vively team</h2>
+    <p class="muted" id="msgNote">These open outside this page. It is not a chat.</p>
+    <div class="acts">
+      <a class="btn" id="msgKakao" href="https://pf.kakao.com/_YnDxfX?from=qr" target="_blank" rel="noopener noreferrer">KakaoTalk</a>
+      <a class="btn" id="msgMail" href="mailto:brands@vivelyglobal.com">Email brands@vivelyglobal.com</a>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -812,6 +842,7 @@ const KEYS = ['views', 'likes', 'comments', 'shares'];
 const T = {
  en: {
   other: '한국어', otherLabel: 'Switch to Korean', wm: 'Campaign dashboard',
+  msg: { btn: 'Message Vively', title: 'Contact the Vively team', note: 'Reach us through the links below. This is not a chat window on this page.', kakao: 'KakaoTalk', mail: 'Email' },
   tabs: { edit: 'Edit', overview: 'Overview', creators: 'Creators', profiles: 'Profiles', visit: 'Visit info', schedule: 'Scheduler', content: 'Social' },
   progress: 'Campaign progress', progressSub: 'Where each place stands today', ofWanted: (n) => 'of ' + n + ' creators confirmed', confirmedN: 'creators confirmed',
   openP: 'Open places', status: 'Status',
@@ -886,6 +917,7 @@ const T = {
  },
  ko: {
   other: 'English', otherLabel: '영어로 보기', wm: '캠페인 대시보드',
+  msg: { btn: 'Vively에 문의하기', title: 'Vively 팀에 문의하기', note: '아래 연락처로 문의해 주세요. 이 페이지 안에서 대화하는 채팅 창이 아닙니다.', kakao: '카카오톡 채널', mail: '이메일' },
   tabs: { edit: '편집', overview: '개요', creators: '크리에이터', profiles: '프로필', visit: '방문 정보', schedule: '방문 일정', content: '게시물' },
   progress: '캠페인 진행 현황', progressSub: '오늘 기준 자리별 상태', ofWanted: (n) => '/ 모집 ' + n + '명 확정', confirmedN: '명 확정',
   openP: '남은 자리', status: '상태',
@@ -1954,6 +1986,14 @@ $('ctabs').addEventListener('click', (e) => {
   flushAll().then(() => { sendStep = false; selFilter = 'all'; selMsg = ''; selUndo = null; load(go); });
 });
 if (wide.addEventListener) wide.addEventListener('change', orient);
+/* Message Vively: open and close only; Escape or a tap outside closes it and gives focus back to the button */
+(function () {
+  const b = $('msgBtn'), p = $('msgPanel');
+  const set = (open) => { p.hidden = !open; b.setAttribute('aria-expanded', String(open)); };
+  b.addEventListener('click', () => set(p.hidden));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !p.hidden) { set(false); b.focus(); } });
+  document.addEventListener('click', (e) => { if (!p.hidden && !p.contains(e.target) && !b.contains(e.target)) set(false); });
+})();
 $('lang').addEventListener('click', () => { lang = lang === 'en' ? 'ko' : 'en'; render(); });
 
 const sk = (w, h) => '<div class="sk" style="width:' + w + ';height:' + (h || 16) + 'px"></div>';
@@ -1990,6 +2030,10 @@ function render() {
   const sub = ready ? [TEAM && cp.brand ? cp.name : '', str(st, 40), cp.start ? day(cp.start) + (cp.end ? ' – ' + day(cp.end) : '') : '', updTxt ? t.updated + ' ' + updTxt : ''].filter(Boolean).join(' · ') : '';
   $('sub').innerHTML = sub ? '<span>' + esc(sub) + '</span>' + (TEAM ? '<span class="pill" lang="en">' + t.teamPill + '</span>' : '') : '';
   $('wm').textContent = t.wm;
+  /* Message Vively: texts only; the two hrefs are fixed in the markup and never built from page data */
+  const mt = t.msg; $('msgWrap').hidden = TEAM || !!problem;
+  $('msgTxt').textContent = mt.btn; $('msgBtn').setAttribute('aria-label', mt.btn); $('msgTitle').textContent = mt.title; $('msgNote').textContent = mt.note;
+  $('msgKakao').textContent = mt.kakao; $('msgMail').textContent = mt.mail + ' brands@vivelyglobal.com';
   $('lang').innerHTML = icon('globe') + t.other; $('lang').setAttribute('aria-label', t.otherLabel);
   $('foot').textContent = TEAM ? t.footTeam : !LOCKED && selRows().length ? t.footPick : t.foot;
   $('tabs').hidden = $('panels').hidden = !!problem;
