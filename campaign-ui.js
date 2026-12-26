@@ -727,6 +727,116 @@ const campaignUI = (() => {
     };
     draw();
   }
+  /* ---- Creator status board: columns, one move, many moves (research/pm-next/289) ---- */
+  const BOARD_COLUMNS=[['applied','Applied'],['vively','Vively accepted'],['brand','Brand accepted'],['rejected','Rejected']];
+  const BOARD_NAMES=Object.fromEntries(BOARD_COLUMNS);
+  const BULK_MAX=50;   /* one bulk move: at most this many creators */
+  const boardStatus=r=>r.group==='rejected'||/rejected|dropped/i.test(r.label)?'rejected':r.acceptanceStep==='vively'?'vively':r.acceptanceStep==='brand'?'brand':'applied';
+  const boardKey=(r,i)=>normHandle(r.h)||('row-'+i);
+  /* The ticked creators. cap is the most that may be ticked at once. */
+  function boardSelection(cap){
+    const keys=new Set();
+    return {
+      has:k=>keys.has(k),
+      size:()=>keys.size,
+      list:()=>[...keys],
+      toggle(k,on){
+        if(!on){keys.delete(k);return true;}
+        if(keys.has(k))return true;
+        if(keys.size>=cap)return false;
+        keys.add(k);return true;
+      },
+      /* tick or untick a whole column; ticking stops at the cap and says so */
+      column(colKeys,on){
+        let capped=false;
+        colKeys.forEach(k=>{
+          if(!on){keys.delete(k);return;}
+          if(keys.has(k))return;
+          if(keys.size>=cap){capped=true;return;}
+          keys.add(k);
+        });
+        return {capped};
+      },
+      state(colKeys){const n=colKeys.filter(k=>keys.has(k)).length;return n===0?'none':n===colKeys.length?'all':'some';},
+      keep(live){[...keys].forEach(k=>{if(!live.has(k))keys.delete(k);});},
+      clear(){keys.clear();}
+    };
+  }
+  /* The one place a card's status is written. A single move and a bulk move both come through here, so a bulk move does
+     exactly what the same number of single moves would do to the record. Returns the participant, or null when the
+     creator has no record. It does not save, draw, or call anything outside the browser. */
+  function applyBoardMove(cp,r,next){
+    const cr=DB.creators.find(c=>normHandle(c.handle)===normHandle(r.h));
+    if(!cr)return null;
+    let p=r.p||campaignParts(cp).find(x=>creatorFor(x)?.id===cr.id);
+    if(!p){p={id:newId('p'),campaignId:cp.id,creatorId:cr.id,source:'Admin board',fee:0,content:null};DB.participants.push(p);}
+    p.adminDecision=next;
+    if(next==='brand'){
+      p.adminDecision='brand-accepted';p.importedStatus='Brand accepted';p.stage='confirmed';p.dropReason=null;
+      if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
+      else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
+    }else if(next==='vively'){
+      p.adminDecision='vively-accepted';p.importedStatus='Vively confirmed';p.stage='confirmed';p.dropReason=null;
+      if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
+    }else if(next==='accepted'){
+      p.importedStatus='Accepted';p.stage='confirmed';p.dropReason=null;
+      if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
+      else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
+    }else if(next==='rejected'){
+      p.importedStatus='Rejected';p.stage='dropped';p.dropReason='Rejected';
+    }else{
+      p.importedStatus='Applied';p.stage='sourced';p.dropReason=null;
+    }
+    return p;
+  }
+  /* A move writes the status back to the creator's Notion row for a Notion campaign (syncStageToNotion). Count those so the
+     confirmation can say so. "Up to": the write is skipped when write-back is off or the status already matches. */
+  function notionLinked(cp,r){
+    if(sourceOf(cp)!=='notion'||(typeof WRITEBACK!=='undefined'&&WRITEBACK&&WRITEBACK.on===false))return false;
+    const cr=DB.creators.find(c=>normHandle(c.handle)===normHandle(r.h));
+    const p=r.p||(cr&&campaignParts(cp).find(x=>creatorFor(x)?.id===cr.id));
+    return !!(p&&p.notionPageId);
+  }
+  /* What a bulk move would do, worked out before anything is changed. entries: [{r,key}]. */
+  function planBulkMove(cp,entries,picked,next){
+    const chosen=entries.filter(e=>picked.has(e.key));
+    const moving=chosen.filter(e=>boardStatus(e.r)!==next);
+    const from={};moving.forEach(e=>{const k=boardStatus(e.r);from[k]=(from[k]||0)+1;});
+    return {chosen,moving,already:chosen.length-moving.length,from,notion:moving.filter(e=>notionLinked(cp,e.r)).length,next};
+  }
+  const plural=(n,one,many)=>n+' '+(n===1?one:many);
+  /* Plain text pieces are escaped by the caller, the markup (strong) is added here from fixed strings and numbers only. */
+  function bulkConfirmLines(plan){
+    const n=plan.moving.length,to=BOARD_NAMES[plan.next];
+    const body=[`Move <strong>${plural(n,'creator','creators')}</strong> to <strong>${to}</strong>?`];
+    const parts=BOARD_COLUMNS.filter(([k])=>plan.from[k]).map(([k,l])=>l+' ('+plan.from[k]+')');
+    if(parts.length)body.push('From '+parts.join(', ')+'.');
+    if(plan.already)body.push(plural(plan.already,'selected creator is','selected creators are')+' already in '+to+' and will not change.');
+    if(plan.notion)body.push('This also updates the status in Notion for up to '+plural(plan.notion,'creator','creators')+'.');
+    return {title:'Move '+plural(n,'creator','creators')+'?',body,yes:'Yes, move '+plural(n,'creator','creators')};
+  }
+  /* The bulk move. One change to every record, then ONE save to this browser, ONE draw of the page and ONE save to the server.
+     Notion rows are written one after another, as the same number of single moves would, but without a draw and a save each.
+     A second server save follows only if Notion actually changed a row. */
+  async function runBulkMove(cp,plan,next){
+    const moved=[],missing=[];
+    plan.moving.forEach(e=>{const p=applyBoardMove(cp,e.r,next);if(p)moved.push({e,p});else missing.push(e);});
+    if(!moved.length){toast('No creator records found, nothing moved.');return {moved:0,missing:missing.length};}
+    persist(true);render();
+    const first=serverSave({silent:true}).then(result=>toastAfterSave(plural(moved.length,'creator','creators')+' moved to '+BOARD_NAMES[next]+(missing.length?'. '+plural(missing.length,'creator','creators')+' skipped, no record':''),result));
+    let wrote=0,failed=0;
+    if(sourceOf(cp)==='notion'&&typeof pushStageToNotion==='function'){
+      for(const {p} of moved){
+        if(!p.notionPageId)continue;
+        try{const why=await pushStageToNotion(p,p.stage);if(why===null){p.notionStatusError=null;wrote++;}}
+        catch(err){failed++;}
+      }
+      if(wrote){serverSave({silent:true});toast('Notion updated for '+plural(wrote,'creator','creators')+(failed?'. Notion did not accept '+failed:''));}
+      else if(failed)toast('Notion did not accept the change for '+plural(failed,'creator','creators'));
+    }
+    await first;
+    return {moved:moved.length,missing:missing.length,wrote,failed};
+  }
   function workflow(el,cp,extra){
     let rows=applicants(cp,extra);
     const allRows=rows;
@@ -744,12 +854,15 @@ const campaignUI = (() => {
     const snap=snapshots.get(cp.id),sel=snap?.selection;
     const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.slot?esc(r.slot.replace('T',' ').trim()):r.brandAccepted?'<span class="pill amber">Not scheduled</span>':'<span class="pill grey" title="A visit date is available after acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
     const boardRows=allRows;
-    const boardStatus=r=>r.group==='rejected'||/rejected|dropped/i.test(r.label)?'rejected':r.acceptanceStep==='vively'?'vively':r.acceptanceStep==='brand'?'brand':'applied';
-    const boardColumns=[['applied','Applied'],['vively','Vively accepted'],['brand','Brand accepted'],['rejected','Rejected']];
-    const boardHtml=`<section class="cv-status-board-wrap"><div class="cv-status-board-head"><div><h3>Creator status board</h3><p>Drag a creator to another status, or use the menu on their card.</p></div></div><div class="cv-status-board">${boardColumns.map(([key,label])=>{
+    /* Multi-select (research/pm-next/289). The picked set lives in `extra`, which is made per Creators tab mount, so it never
+       outlives the board. Keys are the creator's handle, not the row number, so a late applicants answer cannot move a tick. */
+    const keyOf=boardRows.map(boardKey);
+    const pickedSet=extra.boardPick||(extra.boardPick=boardSelection(BULK_MAX));
+    pickedSet.keep(new Set(keyOf));
+    const boardHtml=`<section class="cv-status-board-wrap"><div class="cv-status-board-head"><div><h3>Creator status board</h3><p>Drag a creator to another status, or use the menu on their card. Tick several cards to move them together, up to ${BULK_MAX} at a time.</p></div></div><div class="cv-status-board">${BOARD_COLUMNS.map(([key,label])=>{
       const items=boardRows.map((r,i)=>({r,i})).filter(x=>boardStatus(x.r)===key);
-      return `<section class="cv-status-column" data-board-status="${key}"><header><strong>${label}</strong><span>${items.length}</span></header><div class="cv-status-list">${items.map(({r,i})=>`<article class="cv-status-card" draggable="true" data-board-row="${i}"><strong>${esc(r.name||'—')}</strong>${ig(r.h)}<small>${r.followers==null?'—':num(r.followers)} followers${r.slot?' · '+esc(r.slot.replace('T',' ')):''}</small><label>Move to<select data-board-move="${i}">${boardColumns.map(([v,l])=>`<option value="${v}" ${v===key?'selected':''}>${l}</option>`).join('')}</select></label></article>`).join('')||'<div class="cv-status-empty">No creators</div>'}</div></section>`;
-    }).join('')}</div></section>`;
+      return `<section class="cv-status-column" data-board-status="${key}"><header><label class="cv-pick"><input type="checkbox" data-board-all="${key}" aria-label="Select all in ${esc(label)} (${items.length})" ${items.length?'':'disabled'}></label><strong>${label}</strong><span>${items.length}</span></header><div class="cv-status-list">${items.map(({r,i})=>`<article class="cv-status-card${pickedSet.has(keyOf[i])?' is-selected':''}" draggable="true" data-board-row="${i}" data-board-key="${esc(keyOf[i])}"><label class="cv-pick"><input type="checkbox" data-board-pick="${esc(keyOf[i])}" aria-label="Select ${esc(r.name||r.h||'this creator')}" ${pickedSet.has(keyOf[i])?'checked':''}></label><strong>${esc(r.name||'—')}</strong>${ig(r.h)}<small>${r.followers==null?'—':num(r.followers)} followers${r.slot?' · '+esc(r.slot.replace('T',' ')):''}</small><label>Move to<select data-board-move="${i}">${BOARD_COLUMNS.map(([v,l])=>`<option value="${v}" ${v===key?'selected':''}>${l}</option>`).join('')}</select></label></article>`).join('')||'<div class="cv-status-empty">No creators</div>'}</div></section>`;
+    }).join('')}</div><div class="cv-bulk-bar" data-bulk-bar role="region" aria-label="Move selected creators" hidden><span class="cv-bulk-count" data-bulk-count>0 selected</span><span class="cv-bulk-hint">Up to ${BULK_MAX} at a time</span><label class="cv-bulk-to">Move to<select data-bulk-status><option value="">Choose status</option>${BOARD_COLUMNS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><button type="button" class="btn primary sm" data-bulk-go disabled>Move</button><button type="button" class="btn ghost sm" data-bulk-clear>Clear</button></div><div class="cv-bulk-live" role="status" aria-live="polite" data-bulk-live></div></section>`;
     el.innerHTML=`<div class="card cv-work"><div class="cv-flex cv-brand-review-head"><h3>Brand review · ${sel?esc(sel.state.replace('_',' ')):'Unavailable'}</h3>
       <div class="cv-brand-actions"><a class="btn sm" href="/campaign/${encodeURIComponent(cp.id)}#creators" target="_blank" rel="noopener">Manage applicants & brand access ↗</a>
       <button class="btn sm" data-copy>Copy brand link</button>
@@ -764,37 +877,79 @@ const campaignUI = (() => {
     const currentBoardStatus=r=>boardStatus(r);
     const moveStatus=(r,next)=>{
       const previous=currentBoardStatus(r);if(!r||next===previous)return;
-      const names={applied:'Applied',vively:'Vively accepted',brand:'Brand accepted',rejected:'Rejected'};
+      const names=BOARD_NAMES;
       const dlg=document.createElement('dialog');dlg.className='cv-status-confirm';
       dlg.innerHTML=`<form method="dialog"><h3>Move creator?</h3><p>Move <strong>${esc(r.name||r.h||'this creator')}</strong> from <strong>${names[previous]}</strong> to <strong>${names[next]}</strong>?</p><div class="cv-status-confirm-actions"><button class="btn" value="no">No</button><button class="btn primary" value="yes">Yes, move creator</button></div></form>`;
       document.body.append(dlg);dlg.showModal();
       dlg.addEventListener('close',()=>{
         const accepted=dlg.returnValue==='yes';dlg.remove();if(!accepted){if(el.isConnected)workflow(el,cp,extra);return;}
         if(!el.isConnected)return;
-        const cr=DB.creators.find(c=>normHandle(c.handle)===normHandle(r.h));
-        if(!cr)return toast('Creator record not found.');
-        let p=r.p||campaignParts(cp).find(x=>creatorFor(x)?.id===cr.id);
-        if(!p){p={id:newId('p'),campaignId:cp.id,creatorId:cr.id,source:'Admin board',fee:0,content:null};DB.participants.push(p);}
-        p.adminDecision=next;
-        if(next==='brand'){
-          p.adminDecision='brand-accepted';p.importedStatus='Brand accepted';p.stage='confirmed';p.dropReason=null;
-          if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
-          else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
-        }else if(next==='vively'){
-          p.adminDecision='vively-accepted';p.importedStatus='Vively confirmed';p.stage='confirmed';p.dropReason=null;
-          if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
-        }else if(next==='accepted'){
-          p.importedStatus='Accepted';p.stage='confirmed';p.dropReason=null;
-          if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
-          else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
-        }else if(next==='rejected'){
-          p.importedStatus='Rejected';p.stage='dropped';p.dropReason='Rejected';
-        }else{
-          p.importedStatus='Applied';p.stage='sourced';p.dropReason=null;
-        }
+        const p=applyBoardMove(cp,r,next);
+        if(!p)return toast('Creator record not found.');
         persist(true);render();
         if(sourceOf(cp)==='notion'&&p.notionPageId)syncStageToNotion(p,p.stage);
         serverSave({silent:true}).then(result=>toastAfterSave(`${r.name||r.h} moved to ${next}`,result));
+      });
+    };
+    /* Bulk move. Selecting only toggles classes, checkbox state and the action bar: the board is not drawn again. */
+    const bar=el.querySelector('[data-bulk-bar]'),live=el.querySelector('[data-bulk-live]');
+    const goBtn=el.querySelector('[data-bulk-go]'),toSel=el.querySelector('[data-bulk-status]');
+    const say=text=>{live.textContent='';live.textContent=text;};
+    const colKeys=key=>boardRows.map((r,i)=>boardStatus(r)===key?keyOf[i]:null).filter(k=>k!==null);
+    const paintPicks=()=>{
+      const n=pickedSet.size();
+      el.querySelectorAll('[data-board-key]').forEach(card=>{
+        const on=pickedSet.has(card.dataset.boardKey);
+        card.classList.toggle('is-selected',on);
+        const box=card.querySelector('[data-board-pick]');if(box&&box.checked!==on)box.checked=on;
+      });
+      el.querySelectorAll('[data-board-all]').forEach(box=>{
+        const st=pickedSet.state(colKeys(box.dataset.boardAll));
+        box.checked=st==='all';box.indeterminate=st==='some';
+      });
+      bar.hidden=n===0;
+      el.querySelector('[data-bulk-count]').textContent=n+' selected';
+      goBtn.disabled=!n||!toSel.value;
+    };
+    paintPicks();
+    el.querySelectorAll('[data-board-pick]').forEach(box=>box.onchange=()=>{
+      const ok=pickedSet.toggle(box.dataset.boardPick,box.checked);
+      paintPicks();
+      say(ok?pickedSet.size()+' selected':'Limit reached: up to '+BULK_MAX+' creators in one move. '+pickedSet.size()+' selected');
+    });
+    el.querySelectorAll('[data-board-all]').forEach(box=>box.onchange=()=>{
+      const keys=colKeys(box.dataset.boardAll),st=pickedSet.state(keys);
+      const on=st!=='all'&&pickedSet.size()<BULK_MAX;
+      const r=pickedSet.column(keys,on);
+      paintPicks();
+      say(!on&&st==='none'?'Limit reached: up to '+BULK_MAX+' creators in one move. '+pickedSet.size()+' selected':
+        pickedSet.size()+' selected'+(r.capped?'. Limit reached: up to '+BULK_MAX+' creators in one move':''));
+    });
+    toSel.onchange=paintPicks;
+    el.querySelector('[data-bulk-clear]').onclick=()=>extra.boardClear();
+    /* the Escape listener is added once per Creators tab mount and always calls the newest draw of the board */
+    extra.boardClear=()=>{pickedSet.clear();toSel.value='';paintPicks();say('Selection cleared');};
+    if(!extra.boardEsc){
+      extra.boardEsc=e=>{
+        if(!el.isConnected){document.removeEventListener('keydown',extra.boardEsc);return;}
+        if(e.key!=='Escape'||!pickedSet.size()||document.querySelector('dialog[open]'))return;
+        extra.boardClear();
+      };
+      document.addEventListener('keydown',extra.boardEsc);
+    }
+    goBtn.onclick=()=>{
+      const next=toSel.value;if(!next||!pickedSet.size())return;
+      const plan=planBulkMove(cp,boardRows.map((r,i)=>({r,key:keyOf[i]})),pickedSet,next);
+      if(!plan.moving.length){toast('Everyone selected is already in '+BOARD_NAMES[next]+'.');return;}
+      const lines=bulkConfirmLines(plan);
+      const dlg=document.createElement('dialog');dlg.className='cv-status-confirm';
+      dlg.innerHTML=`<form method="dialog"><h3>${esc(lines.title)}</h3>${lines.body.map(t=>`<p>${t}</p>`).join('')}<div class="cv-status-confirm-actions"><button class="btn" value="no">No</button><button class="btn primary" value="yes">${esc(lines.yes)}</button></div></form>`;
+      document.body.append(dlg);dlg.showModal();
+      dlg.addEventListener('close',()=>{
+        const accepted=dlg.returnValue==='yes';dlg.remove();
+        if(!accepted||!el.isConnected)return;
+        pickedSet.clear();
+        runBulkMove(cp,plan,next);
       });
     };
     el.querySelectorAll('[data-board-move]').forEach(select=>select.onchange=()=>moveStatus(boardRows[Number(select.dataset.boardMove)],select.value));
@@ -857,7 +1012,8 @@ const campaignUI = (() => {
         <section class="cv-availability"><div><h4>When creators can come</h4><p>Enter the hours creators are allowed to visit (not regular store business hours).</p></div><div class="cv-segments" role="group" aria-label="Scheduling mode">${modes.map(([v,l])=>`<button type="button" data-mode="${v}" class="${config.mode===v?'active':''}">${l}</button>`).join('')}</div>${groupNames.map((label,i)=>rangeMarkup(rangeKey(i),label)).join('')}<p class="cv-hour-note">'Last start time' is the latest time a creator can begin their visit. The visit may finish after this time.</p></section>
         <section class="cv-slot-settings"><h4>Visit start interval</h4><div class="cv-segments cv-interval">${[['30','Every 30 min'],['60','Every 1 hour']].map(([v,l])=>`<button type="button" data-interval="${v}" class="${config.interval===v?'active':''}">${l}</button>`).join('')}</div><p>${config.interval==='30'?'With 30-min intervals, visits can start at 10:00, 10:30, 11:00, etc.':'Visits can start once every hour.'}</p><h4>Number of creators & visit duration</h4><div class="cv-capacity-grid"><label>Max creators per slot<select data-capacity><option value="1">1 creator</option><option value="2">2 creators</option><option value="3">3 creators</option><option value="4">4 creators</option><option value="5">5 creators</option><option value="6">6 creators</option></select><small>Number of creators who can visit together at the same time slot.</small></label><label>Visit duration<select data-duration><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1 hour 30 minutes</option><option value="120">2 hours</option></select><small>Estimated time from arrival until filming is finished and they leave.</small></label></div></section>
         <div class="cv-visit-actions"><label class="cv-visit-set"><input type="checkbox" data-visit-set ${local.submitted?'checked':''}/> Mark schedule as set</label><button class="btn primary sm" data-visit-save>Save visit info</button></div></div>`}
-    </section><div id="cvBookingBoard"></div>`;
+    </section><div id="cvSheetSync"></div><div id="cvBookingBoard"></div>`;
+    if(window.sheetSyncUI)sheetSyncUI.mount(el.querySelector('#cvSheetSync'),cp,extra.sheetSync||{ready:false,why:'loading'});
     if(website){el.querySelector('[data-schedule-brand-link]').onclick=()=>copyBrandLink(cp.id);return;}
     el.querySelector('[data-capacity]').value=config.maxPerSlot||'1';el.querySelector('[data-duration]').value=config.duration||'60';
     const redraw=()=>{local.venueAddress=el.querySelector('[data-visit-address]').value;const d=el.querySelector('[data-visit-dates]').value.trim();local.visitSlots=d?d.split(/\n+/).map(x=>x.trim()).filter(Boolean):[];local.availability=config;scheduleInfo(el,cp,extra);bookingTab(el.querySelector('#cvBookingBoard'),cp);};
@@ -906,6 +1062,9 @@ const campaignUI = (() => {
         });
         BOOKING.brandVisits=[...synced.values()];
         BOOKING.brandAccepted=acceptedCreators;
+        /* the sheet sync card needs a sent brand list with at least one brand-accepted creator (the server checks again) */
+        const listState=snap.selection?.state,listSent=['sent','change_requested'].includes(listState);
+        extra.sheetSync={ready:listSent&&acceptedCreators.length>0,why:!snap.selection?'loading':!listSent?'notsent':'none',onChange:()=>{const started=beginRead(cp.id);api(base(cp)+'/summary').then(data=>{if(mount.isConnected&&acceptSummary(cp.id,data,started)){cards.delete(cp.id);update();}}).catch(()=>{});}};
         scheduleInfo(area,cp,extra);
         bookingTab(area.querySelector('#cvBookingBoard'),cp);
       }
@@ -962,5 +1121,7 @@ const campaignUI = (() => {
     if(linked(cp))loadListings().then(()=>{if(mount.isConnected)update();}).catch(()=>{});
     refresh();
   }
+  /* the status board helpers, reached by tests/board-bulk-move.test.mjs as campaignUI.attach.board (the older tests rebuild the return line by text, so it stays as it was) */
+  attach.board={boardSelection,boardStatus,boardKey,applyBoardMove,planBulkMove,bulkConfirmLines,runBulkMove,BULK_MAX,BOARD_NAMES};
   return {messageText,applicants,people,grid,linked,options,setStage,stage,sourceOf,filterCampaigns,content,report,attach,accepted,pending,isAccepted,totals,loadListings,refreshWebsiteCampaigns,home,openReminder,beginRead,noteSaved,acceptSummary};
 })();

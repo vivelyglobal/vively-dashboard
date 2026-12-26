@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+/* The status board's multi-select and bulk move (research/pm-next/289), logic only. campaign-ui.js is run in a vm with
+   stubs for the browser pieces it calls (persist, render, serverSave, Notion). What the page DOES (ticks, bar, dialog,
+   Escape, 44px boxes, one draw) is checked in a real browser by tools/board-bulk-page.mjs. Fake data only. */
+const SOURCE = fs.readFileSync(new URL('../campaign-ui.js', import.meta.url), 'utf8');
+
+function world({ notion = false, writeback = true, n = 12 } = {}) {
+  const creators = [], participants = [];
+  for (let i = 0; i < n; i++) {
+    creators.push({ id: 'c' + i, handle: '@fake_' + i, name: 'Fake ' + i });
+    participants.push({ id: 'p' + i, campaignId: 'x', creatorId: 'c' + i, stage: 'shortlisted', importedStatus: 'Waiting Approval',
+      notionPageId: notion && i % 2 === 0 ? 'page-' + i : undefined });
+  }
+  const calls = { persist: [], render: 0, save: 0, notion: [], toasts: [] };
+  const ctx = vm.createContext({
+    DB: { participants, creators, campaigns: [{ id: 'x' }] },
+    attendanceOf: (p) => p.attendance || '', visitSlotOf: () => '', partsOf: () => participants,
+    byCreator: Object.fromEntries(creators.map((c) => [c.id, c])), byCampaign: { x: { id: 'x' } },
+    normHandle: (h) => String(h || '').replace(/^@/, '').toLowerCase(),
+    STAGE_IDX: { sourced: 0, contacted: 1, replied: 2, shortlisted: 3, confirmed: 4, shipped: 5, submitted: 6, review: 7, live: 8, dropped: 9 },
+    newId: (k) => k + '-new', esc: (s) => String(s),
+    WRITEBACK: { on: writeback },
+    persist: (now) => calls.persist.push(now), render: () => { calls.render++; },
+    serverSave: () => { calls.save++; return Promise.resolve({ ok: true }); },
+    toast: (m) => calls.toasts.push(m), toastAfterSave: (m) => calls.toasts.push(m),
+    pushStageToNotion: async (p, stage) => { calls.notion.push(p.id + ':' + stage); p.importedStatus = 'Confirmed'; return null; }
+  });
+  const ui = vm.runInContext(SOURCE + '\n;campaignUI', ctx).attach.board;
+  const cp = { id: 'x', start: '2026-12-01', source: notion ? 'notion' : 'excel' };
+  /* board rows as workflow() builds them: the label and acceptanceStep decide the column */
+  const rows = participants.map((p, i) => ({ h: creators[i].handle, name: creators[i].name, label: 'Applied', group: '', acceptanceStep: '', p }));
+  const entries = rows.map((r, i) => ({ r, key: ui.boardKey(r, i) }));
+  return { ui, cp, rows, entries, participants, calls, ctx };
+}
+const pick = (ui, keys) => { const s = ui.boardSelection(ui.BULK_MAX); keys.forEach((k) => s.toggle(k, true)); return s; };
+
+test('selection: ticking, unticking, the cap of 50, and Clear', () => {
+  const { ui } = world();
+  assert.equal(ui.BULK_MAX, 50);
+  const s = ui.boardSelection(3);
+  assert.equal(s.toggle('a', true), true); assert.equal(s.toggle('b', true), true); assert.equal(s.toggle('c', true), true);
+  assert.equal(s.toggle('d', true), false, 'a fourth tick past the cap is refused');
+  assert.equal(s.size(), 3);
+  assert.equal(s.toggle('a', true), true, 'ticking one already ticked is fine');
+  assert.equal(s.toggle('a', false), true); assert.equal(s.size(), 2);
+  s.clear(); assert.equal(s.size(), 0);
+});
+
+test('selection: select all in a column, partial (indeterminate), cap, and untick', () => {
+  const { ui } = world();
+  const s = ui.boardSelection(5), col = ['k1', 'k2', 'k3', 'k4'], other = ['m1', 'm2', 'm3'];
+  assert.equal(s.state(col), 'none');
+  s.toggle('k2', true);
+  assert.equal(s.state(col), 'some', 'part ticked is the indeterminate state');
+  assert.equal(s.column(col, true).capped, false);
+  assert.equal(s.state(col), 'all');
+  assert.equal(s.state(other), 'none', 'another column is untouched');
+  const r = s.column(other, true);
+  assert.equal(r.capped, true, 'ticking a column stops at the cap and says so');
+  assert.equal(s.size(), 5);
+  assert.equal(s.state(other), 'some');
+  s.column(col, false);
+  assert.equal(s.state(col), 'none'); assert.equal(s.size(), 1);
+  s.keep(new Set(['zzz'])); assert.equal(s.size(), 0, 'keep() drops ticks for cards no longer on the board');
+});
+
+test('the column of a card and its key', () => {
+  const { ui } = world();
+  assert.equal(ui.boardStatus({ label: 'Applied', acceptanceStep: '' }), 'applied');
+  assert.equal(ui.boardStatus({ label: 'Awaiting brand', acceptanceStep: '' }), 'applied');
+  assert.equal(ui.boardStatus({ label: 'Vively accepted', acceptanceStep: 'vively' }), 'vively');
+  assert.equal(ui.boardStatus({ label: 'Brand accepted', acceptanceStep: 'brand' }), 'brand');
+  assert.equal(ui.boardStatus({ label: 'Vively rejected', group: 'rejected', acceptanceStep: '' }), 'rejected');
+  assert.equal(ui.boardKey({ h: '@Fake_1' }, 4), 'fake_1', 'the key is the handle, not the row number');
+  assert.equal(ui.boardKey({ h: '' }, 4), 'row-4');
+});
+
+test('one record write for single and bulk: each target sets exactly what the single move always set', () => {
+  const { ui, cp, rows, participants } = world();
+  const expect = {
+    brand: { adminDecision: 'brand-accepted', importedStatus: 'Brand accepted', stage: 'confirmed', dropReason: null },
+    vively: { adminDecision: 'vively-accepted', importedStatus: 'Vively confirmed', stage: 'confirmed', dropReason: null },
+    rejected: { adminDecision: 'rejected', importedStatus: 'Rejected', stage: 'dropped', dropReason: 'Rejected' },
+    applied: { adminDecision: 'applied', importedStatus: 'Applied', stage: 'sourced', dropReason: null }
+  };
+  for (const [next, want] of Object.entries(expect)) {
+    const p = ui.applyBoardMove(cp, rows[0], next);
+    assert.strictEqual(p, participants[0]);
+    for (const [k, v] of Object.entries(want)) assert.equal(p[k], v, next + ' ' + k);
+  }
+  assert.ok(participants[0].confirmedAt, 'a move to an accepted status stamps confirmedAt');
+  assert.equal(ui.applyBoardMove(cp, { h: '@nobody', p: null }, 'brand'), null, 'no creator record: nothing is written');
+  /* single moves go through the same function (the page wiring) */
+  assert.match(SOURCE, /const p=applyBoardMove\(cp,r,next\);\s*if\(!p\)return toast\('Creator record not found\.'\);/);
+  assert.match(SOURCE, /<h3>Move creator\?<\/h3>/);
+  assert.match(SOURCE, /ondrop=e=>\{[^}]*moveStatus\(boardRows\[draggedRow\],column\.dataset\.boardStatus\)/, 'drag and drop still makes a single move with its own confirmation');
+});
+
+test('plan: moves exactly the ticked creators, skips those already there, counts where from, counts Notion rows', () => {
+  const w = world({ notion: true });
+  w.rows[1].label = 'Brand accepted'; w.rows[1].acceptanceStep = 'brand';
+  const s = pick(w.ui, [0, 1, 2, 3, 4, 5].map((i) => w.entries[i].key));
+  const plan = w.ui.planBulkMove(w.cp, w.entries, s, 'brand');
+  assert.equal(plan.chosen.length, 6);
+  assert.equal(plan.moving.length, 5, 'the one already Brand accepted is not moved');
+  assert.equal(plan.already, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(plan.from)), { applied: 5 });
+  assert.equal(plan.notion, 3, 'rows 0, 2 and 4 are linked to Notion pages and are among the five that move');
+});
+
+test('plan: Notion count follows the campaign source and the write-back switch', () => {
+  const on = world({ notion: true });
+  const keys = on.entries.map((e) => e.key);
+  assert.equal(on.ui.planBulkMove(on.cp, on.entries, pick(on.ui, keys), 'vively').notion, 6, '12 rows, every even one linked');
+  const off = world({ notion: true, writeback: false });
+  assert.equal(off.ui.planBulkMove(off.cp, off.entries, pick(off.ui, off.entries.map((e) => e.key)), 'vively').notion, 0);
+  const plain = world({ notion: false });
+  assert.equal(plain.ui.planBulkMove(plain.cp, plain.entries, pick(plain.ui, plain.entries.map((e) => e.key)), 'vively').notion, 0);
+});
+
+test('confirmation text: the count, the target, where from, the already-there note, and the Notion warning only when it applies', () => {
+  const w = world({ notion: true });
+  w.rows[0].label = 'Brand accepted'; w.rows[0].acceptanceStep = 'brand';
+  w.rows[1].label = 'Vively rejected'; w.rows[1].group = 'rejected';
+  const plan = w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, w.entries.map((e) => e.key)), 'brand');
+  const t = w.ui.bulkConfirmLines(plan);
+  assert.equal(t.title, 'Move 11 creators?');
+  assert.equal(t.yes, 'Yes, move 11 creators');
+  const body = t.body.join(' | ');
+  assert.match(body, /Move <strong>11 creators<\/strong> to <strong>Brand accepted<\/strong>\?/);
+  assert.match(body, /From Applied \(10\), Rejected \(1\)\./);
+  assert.match(body, /1 selected creator is already in Brand accepted and will not change\./);
+  assert.match(body, /This also updates the status in Notion for up to 5 creators\./, 'rows 2,4,6,8,10 are linked and moving; row 0 is linked but already there');
+  const one = w.ui.bulkConfirmLines(w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, [w.entries[2].key]), 'rejected'));
+  assert.equal(one.title, 'Move 1 creator?');
+  const plain = world({ notion: false });
+  const none = plain.ui.bulkConfirmLines(plain.ui.planBulkMove(plain.cp, plain.entries, pick(plain.ui, plain.entries.map((e) => e.key)), 'rejected'));
+  assert.ok(!none.body.join(' ').includes('Notion'), 'no Notion line when no row is linked');
+  assert.match(none.body[0], /to <strong>Rejected<\/strong>/);
+});
+
+test('bulk move: one persist, one render, one server save; only the ticked 7 change; nothing else is called', async () => {
+  const w = world({ notion: false, n: 12 });
+  const chosen = [0, 2, 3, 5, 7, 8, 11];
+  const plan = w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, chosen.map((i) => w.entries[i].key)), 'brand');
+  const before = JSON.stringify(w.participants);
+  const out = await w.ui.runBulkMove(w.cp, plan, 'brand');
+  assert.deepEqual(w.calls.persist, [true], 'one persist, immediate');
+  assert.equal(w.calls.render, 1);
+  assert.equal(w.calls.save, 1);
+  assert.deepEqual(w.calls.notion, [], 'a campaign that is not from Notion makes no Notion call');
+  assert.equal(out.moved, 7);
+  const was = JSON.parse(before);
+  w.participants.forEach((p, i) => {
+    if (chosen.includes(i)) { assert.equal(p.adminDecision, 'brand-accepted'); assert.equal(p.stage, 'confirmed'); }
+    else assert.equal(JSON.stringify(p), JSON.stringify(was[i]), 'an unticked creator is untouched: ' + i);
+  });
+  assert.match(w.calls.toasts.at(-1), /^7 creators moved to Brand accepted/);
+});
+
+test('bulk move on a Notion campaign: one persist and render, one Notion write per linked row, a second save only because Notion changed rows', async () => {
+  const w = world({ notion: true, n: 12 });
+  const plan = w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, w.entries.map((e) => e.key)), 'brand');
+  const out = await w.ui.runBulkMove(w.cp, plan, 'brand');
+  assert.deepEqual(w.calls.persist, [true]);
+  assert.equal(w.calls.render, 1);
+  assert.equal(w.calls.notion.length, 6, 'rows 0,2,4,6,8,10 are linked: 6 writes, the same as 6 single moves');
+  assert.ok(w.calls.notion.every((x) => x.endsWith(':confirmed')));
+  assert.equal(w.calls.save, 2);
+  assert.equal(out.wrote, 6);
+  assert.equal(out.failed, 0);
+});
+
+test('bulk move: a Notion refusal is counted, not thrown; creators without a record are skipped and said so', async () => {
+  const w = world({ notion: true, n: 4 });
+  w.ctx.pushStageToNotion = async () => { throw new Error('refused'); };
+  w.entries.push({ r: { h: '@ghost', name: 'Ghost', label: 'Applied', group: '', acceptanceStep: '', p: null }, key: 'ghost' });
+  const plan = w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, w.entries.map((e) => e.key)), 'vively');
+  const out = await w.ui.runBulkMove(w.cp, plan, 'vively');
+  assert.equal(out.moved, 4); assert.equal(out.missing, 1); assert.equal(out.failed, 2); assert.equal(out.wrote, 0);
+  assert.equal(w.calls.render, 1);
+  assert.equal(w.calls.save, 1, 'nothing changed in Notion, so no second save');
+  assert.ok(w.calls.toasts.some((t) => /Notion did not accept the change for 2 creators/.test(t)));
+  assert.ok(w.calls.toasts.some((t) => /1 creator skipped, no record/.test(t)));
+});
+
+test('moving many to Rejected, and back to Applied, goes through the same path with a count', async () => {
+  const w = world({ n: 6 });
+  const keys = w.entries.map((e) => e.key);
+  const plan = w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, keys), 'rejected');
+  assert.equal(w.ui.bulkConfirmLines(plan).title, 'Move 6 creators?');
+  await w.ui.runBulkMove(w.cp, plan, 'rejected');
+  assert.ok(w.participants.every((p) => p.stage === 'dropped' && p.dropReason === 'Rejected'));
+  w.rows.forEach((r) => { r.label = 'Vively rejected'; r.group = 'rejected'; });
+  const back = w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, keys), 'applied');
+  assert.equal(back.moving.length, 6);
+  await w.ui.runBulkMove(w.cp, back, 'applied');
+  assert.ok(w.participants.every((p) => p.stage === 'sourced' && p.dropReason === null && p.importedStatus === 'Applied'));
+});
+
+test('page wiring: select state is never kept past the tab, Escape is bound once and removes itself, nothing is drawn on a tick', () => {
+  assert.match(SOURCE, /const pickedSet=extra\.boardPick\|\|\(extra\.boardPick=boardSelection\(BULK_MAX\)\)/, 'the ticks live in the per-mount extra');
+  assert.match(SOURCE, /if\(!el\.isConnected\)\{document\.removeEventListener\('keydown',extra\.boardEsc\);return;\}/);
+  assert.match(SOURCE, /role="status" aria-live="polite" data-bulk-live/);
+  const tickHandler = SOURCE.slice(SOURCE.indexOf("querySelectorAll('[data-board-pick]')"), SOURCE.indexOf("querySelectorAll('[data-board-all]')"));
+  assert.ok(!/workflow\(|render\(|persist\(|serverSave\(/.test(tickHandler), 'a tick only repaints classes and the bar');
+});

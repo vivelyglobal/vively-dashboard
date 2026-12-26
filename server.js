@@ -102,6 +102,7 @@ const auth = require("./server/auth.js");
 const twoFactorLib = require("./server/two-factor.js");
 const bookingStore = require("./server/booking-store.js");
 const bookingRoutes = require("./server/booking-routes.js");
+const approvalInvite = require("./server/approval-invite.js");
 const sheetProxy = require("./server/sheet-proxy.js");
 const websiteApi = require("./server/website-api.js");
 const notionAutocreate = require("./server/notion-autocreate.js");
@@ -125,6 +126,7 @@ const creatorAgeLib = require("./server/creator-age.js");
 const campaignDashLib = require("./server/campaign-dash.js");
 const campaignSelectLib = require("./server/campaign-select.js");
 const campaignVisitLib = require("./server/campaign-visit.js");
+const sheetSyncLib = require("./server/sheet-sync.js");
 
 /* ------------------------------------------------------------------
    Who is allowed into the workspace.
@@ -737,6 +739,9 @@ app.use("/api/client/:token/selection", (req, res, next) => {
 
 /* The brand's visit-information writes are unauthenticated too: 8 KB, own parser, before the global one. */
 app.use("/api/client/:token/visit-hours", campaignVisitLib.bodyParser(express));
+
+/* Sheet sync (staff only): a small body cap of its own, before the global one. See server/sheet-sync.js. */
+app.use("/api/campaign-dash/:id/sheet-sync", sheetSyncLib.bodyParser(express));
 
 app.use(express.json({ limit: "10mb" }));
 
@@ -2163,6 +2168,42 @@ campaignDashLib.createCampaignDash({
   pageFile: path.join(__dirname, "client.html")
 }).mount(app);
 
+/* Sheet sync for visit times (phase 1, server only): staff link one Google Sheet tab per campaign, preview, then apply
+   through the same staff-set visit path as the Schedule tab. Its own collections. The signing key is derived from the
+   existing link key (twoFactorConfig.key); with none set, preview and apply answer 503. See server/sheet-sync.js. */
+sheetSyncLib.createSheetSync({
+  requireStaff, MONGODB_URI,
+  collections: async () => {
+    const client = await getMongoClient();
+    if (!client) return null;
+    const d = client.db(MONGODB_DB);
+    return { settings: d.collection("sheet_sync_settings"), runs: d.collection("sheet_sync_runs"), events: d.collection("selection_events") };
+  },
+  secret: () => (twoFactorConfig && twoFactorConfig.key) || null,
+  roster: async (campaignId) => {
+    const doc = await loadWorkspaceDocRead();
+    const names = new Map();
+    for (const cr of (doc && doc.db && Array.isArray(doc.db.creators) ? doc.db.creators : [])) {
+      const h = clientViewsLib.igHandle(cr && cr.handle);
+      if (h && cr.name && !names.has(String(h).toLowerCase())) names.set(String(h).toLowerCase(), String(cr.name));
+    }
+    return sheetSyncLib.rosterFromSummary(await campaignSelect.summary(campaignId), (h) => names.get(String(h).toLowerCase()) || "");
+  },
+  schedule: (...a) => campaignSelect.adminSchedule(...a),
+  /* the brand's saved visit hours for the soft "outside visit hours" warning: the confirmed proposal first, else a sent one */
+  visitDetails: async (campaignId) => {
+    const client = await getMongoClient();
+    if (!client) return null;
+    const docs = await client.db(MONGODB_DB).collection("campaign_visit_details").find({ campaignId, proposal: { $ne: null } }).toArray();
+    return docs.find((d) => d.state === "confirmed") || docs.find((d) => d.state === "sent" || d.state === "change_requested") || null;
+  },
+  campaignExists: async (id) => {
+    const doc = await loadWorkspaceDocRead();
+    return !!(doc && doc.db && Array.isArray(doc.db.campaigns) && doc.db.campaigns.some((c) => c && c.id === id));
+  },
+  rateLimiter: bookingRoutes.rateLimiter
+}).mount(app);
+
 /* The creator's booking page. Three shapes, one file — the page reads
    the token off the last path segment and the API resolves which kind it
    is, so the difference never has to be encoded twice.
@@ -2900,6 +2941,15 @@ websiteRelay = websiteApi.mountWebsiteApi(app, { requireStaff,
   onDecision: (applicationId, status) => campaignSelect.onDecision(applicationId, status),
   /* the creator's own visit time, put in the approval email (research/pm-next/236) */
   visitFor: (applicationId) => campaignSelect.visitFor(applicationId),
+  /* the creator's personal booking invite (/book/i/<token>), put in the approval email (research/pm-next/284). Empty when the
+     brand has not accepted the creator, the campaign has no schedule, or the creator is not on the roster. */
+  bookTokenFor: async (applicationId) => {
+    if (!bookingApi || !bookingApi.inviteFor) return "";
+    const target = await campaignSelect.inviteTarget(applicationId);
+    if (!target) return "";
+    const doc = await loadWorkspaceDocRead();
+    return approvalInvite.resolveBookToken({ target, db: doc && doc.db, inviteFor: bookingApi.inviteFor });
+  },
   /* an answered change request, sent to the creator's application by an approver's click */
   syncFor: (applicationId) => campaignSelect.syncFor(applicationId),
   onVisitSynced: (applicationId, changeId, actor) => campaignSelect.markSynced(applicationId, changeId, actor),

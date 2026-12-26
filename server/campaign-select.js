@@ -882,6 +882,18 @@ function createCampaignSelect(deps) {
     return { slot, by };
   }
 
+  /* Which campaign and which Instagram handle an application belongs to, but only while the brand has accepted that creator
+     (the list is sent and the choice is accept). Used to look up the creator's personal booking invite for the approval email.
+     { campaignId, handle } or null. Reads only; nothing here is shown to a browser. */
+  async function inviteTarget(applicationId) {
+    const c = await cols();
+    const at = c && await locate(c, applicationId);
+    if (!at) return null;
+    const entry = at.doc.entries.find((e) => e.id === applicationId);
+    const handle = entry && entry.item && typeof entry.item.handle === "string" ? entry.item.handle : "";
+    return handle ? { campaignId: at.doc._id, handle } : null;
+  }
+
   /* An answered change request (accepted, or the brand chose another time) that has not yet been put on the creator's
      website application. { slot, from, changeId } or null. The website compares "from" with what the creator holds. */
   async function syncFor(applicationId) {
@@ -1160,7 +1172,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, picks, bookedVisits, cardSelections, visitsOverview, visitsScan, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, syncFor, markSynced, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, picks, bookedVisits, cardSelections, visitsOverview, visitsScan, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, inviteTarget, syncFor, markSynced, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {

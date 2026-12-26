@@ -433,6 +433,16 @@ function mount(app, deps) {
         if (v && typeof v.slot === "string" && (v.by === "brand" || v.by === "staff")) outBody = Object.assign({}, outBody, { visit: { slot: v.slot, by: v.by } });
       } catch (e) { console.error("Visit time not looked up for an approval."); }
     }
+    /* The creator's personal booking link (research/pm-next/284): their EXISTING invite token (made now if the brand accepted them
+       and the campaign has a schedule). Added here on the server, never taken from the browser (parsePerson allows no "bookToken").
+       The signature covers it (bodyHash). Nothing is added when the brand has not accepted, there is no schedule, or anything fails:
+       the approval then goes out as before. The token is not logged and not kept anywhere by this code. */
+    if (action === "decide" && outBody.decision === "approved" && deps.bookTokenFor) {
+      try {
+        const t = await deps.bookTokenFor(outBody.applicationId);
+        if (typeof t === "string" && /^[A-Za-z0-9_-]{32}$/.test(t)) outBody = Object.assign({}, outBody, { bookToken: t });
+      } catch (e) { console.error("Booking link not looked up for an approval."); }
+    }
     let syncId = "";
     /* "Update the creator": the time and the time the creator should hold now come from the brand selection on this server. */
     if (action === "set-visit") {
