@@ -848,34 +848,43 @@ function mountBookingRoutes(app, deps) {
 
   /* ---- staff: invites ------------------------------------------------ */
 
+  /* The one place an invite is made: the staff route below and the approval email (inviteFor, returned from this mount)
+     both come through here, so the same rules apply: the campaign has a schedule, the brand accepted the creator, and an
+     existing live invite is reused. Returns { ok, invite, reused } or { ok: false, status, error }. */
+  async function ensureInvite(input) {
+    const campaignId = String(input.campaignId || "").trim();
+    const participantId = String(input.participantId || "").trim();
+    if (!campaignId || !participantId) return { ok: false, status: 400, error: "A campaign and a roster row are both required." };
+    const s = await schedules();
+    const schedule = await s.findOne({ campaignId });
+    if (!schedule) return { ok: false, status: 404, error: "Set up booking for this campaign first." };
+    if (isBrandAccepted && !await isBrandAccepted(campaignId, participantId)) {
+      return { ok: false, status: 403, error: "Only creators accepted by the brand can receive a booking link." };
+    }
+
+    const i = await invites();
+    const existing = await i.findOne({ campaignId, participantId, revokedAt: null });
+    if (existing) return { ok: true, invite: existing, reused: true };
+
+    const doc = {
+      _id: token(24), campaignId, scheduleId: schedule._id, participantId,
+      creatorId: String(input.creatorId || "") || null,
+      name: String(input.name || "").slice(0, 120),
+      handle: String(input.handle || "").slice(0, 120),
+      createdAt: new Date(), usedAt: null, revokedAt: null
+    };
+    await i.insertOne(doc);
+    return { ok: true, invite: doc };
+  }
+
   app.post("/api/booking/invite", requireStaff(async (req, res) => {
     if (needsDb(res)) return;
     const body = req.body || {};
-    const campaignId = String(body.campaignId || "").trim();
-    const participantId = String(body.participantId || "").trim();
-    if (!campaignId || !participantId) return res.status(400).json({ error: "A campaign and a roster row are both required." });
 
     try {
-      const s = await schedules();
-      const schedule = await s.findOne({ campaignId });
-      if (!schedule) return res.status(404).json({ error: "Set up booking for this campaign first." });
-      if (isBrandAccepted && !await isBrandAccepted(campaignId, participantId)) {
-        return res.status(403).json({ error: "Only creators accepted by the brand can receive a booking link." });
-      }
-
-      const i = await invites();
-      const existing = await i.findOne({ campaignId, participantId, revokedAt: null });
-      if (existing) return res.json({ ok: true, invite: existing, reused: true });
-
-      const doc = {
-        _id: token(24), campaignId, scheduleId: schedule._id, participantId,
-        creatorId: String(body.creatorId || "") || null,
-        name: String(body.name || "").slice(0, 120),
-        handle: String(body.handle || "").slice(0, 120),
-        createdAt: new Date(), usedAt: null, revokedAt: null
-      };
-      await i.insertOne(doc);
-      return res.json({ ok: true, invite: doc });
+      const r = await ensureInvite(body);
+      if (!r.ok) return res.status(r.status).json({ error: r.error });
+      return res.json(r.reused ? { ok: true, invite: r.invite, reused: true } : { ok: true, invite: r.invite });
     } catch (err) {
       console.error("POST /api/booking/invite failed:", err.message);
       return res.status(502).json({ error: "Could not reach the database." });
@@ -1499,7 +1508,7 @@ function mountBookingRoutes(app, deps) {
       .toArray();
   }
 
-  return { liveBookings };
+  return { liveBookings, inviteFor: ensureInvite };
 }
 
 /* ---- indexes --------------------------------------------------------
