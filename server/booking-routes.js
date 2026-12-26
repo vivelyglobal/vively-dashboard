@@ -151,12 +151,59 @@ function mountBookingRoutes(app, deps) {
     return s ? s.findOne({ publicToken: tok, status: { $ne: "closed" } }) : null;
   }
 
-  async function inviteByToken(tok) {
+  /* ---- invite lifetime ------------------------------------------------
+     An invite is a bearer link that now travels by email, so it expires.
+     Default: the end of the campaign's bookable window (its last slot) plus
+     7 days, because the link has no use after the visit dates are over and
+     the 7 days let a creator still read or change the booking. With no slots
+     yet there is no window to follow, so a fixed 45 days. An invite made
+     before this change has no expiresAt; it gets the same rule worked out
+     when it is read (last slot + 7 days, else made-at + 45 days), so old
+     links stop on their own and nothing needs a data migration. */
+  const DAY_MS = 86400000;
+  const INVITE_GRACE_DAYS = 7;
+  const INVITE_FALLBACK_DAYS = 45;
+  const EXPIRED_EN = "This booking link has expired. Please ask your Vively coordinator to send you a new one.";
+  const EXPIRED_KO = "예약 링크가 만료되었습니다. 담당 코디네이터에게 새 링크를 요청해 주세요.";
+  const expiredBody = () => ({ error: EXPIRED_EN, errorKo: EXPIRED_KO, code: "expired" });
+
+  async function windowEnd(scheduleId) {
+    try {
+      const last = await (await slots()).findOne({ scheduleId }, { sort: { startsAt: -1 }, projection: { startsAt: 1 } });
+      const t = last && last.startsAt ? new Date(last.startsAt).getTime() : NaN;
+      return Number.isFinite(t) ? t : null;
+    } catch (e) { return null; }
+  }
+
+  /* for a NEW invite: never already in the past */
+  async function newInviteExpiry(scheduleId, nowMs) {
+    const end = await windowEnd(scheduleId);
+    if (end !== null && end + INVITE_GRACE_DAYS * DAY_MS > nowMs) return new Date(end + INVITE_GRACE_DAYS * DAY_MS);
+    return new Date(nowMs + INVITE_FALLBACK_DAYS * DAY_MS);
+  }
+
+  async function inviteExpiresAt(inv) {
+    if (inv.expiresAt) return new Date(inv.expiresAt);
+    const end = await windowEnd(inv.scheduleId);
+    if (end !== null) return new Date(end + INVITE_GRACE_DAYS * DAY_MS);
+    const made = inv.createdAt ? new Date(inv.createdAt).getTime() : 0;
+    return new Date(made + INVITE_FALLBACK_DAYS * DAY_MS);
+  }
+
+  async function isExpired(inv, nowMs) {
+    const t = (await inviteExpiresAt(inv)).getTime();
+    return !(t > (nowMs || Date.now()));
+  }
+
+  /* { inv, expired }. A revoked or unknown token gives { inv: null }, which
+     callers treat as "not an invite" exactly as before. */
+  async function resolveInvite(tok) {
     const i = await invites();
-    if (!i) return null;
+    if (!i) return { inv: null, expired: false };
     const inv = await i.findOne({ _id: tok });
-    if (!inv || inv.revokedAt) return null;
-    return inv;
+    if (!inv || inv.revokedAt) return { inv: null, expired: false };
+    if (await isExpired(inv)) return { inv: null, expired: true };
+    return { inv, expired: false };
   }
 
   /* What a creator's page is allowed to know. Never capacity, never
@@ -375,7 +422,7 @@ function mountBookingRoutes(app, deps) {
         .forEach((x) => out.invites.push({
           _id: x._id, scheduleId: x.scheduleId, campaignId: x.campaignId,
           participantId: x.participantId || null, creatorId: x.creatorId || null,
-          handle: x.handle || "", name: x.name || "", createdAt: x.createdAt || null
+          handle: x.handle || "", name: x.name || "", createdAt: x.createdAt || null, expiresAt: x.expiresAt || null
         }));
     }
     return out;
@@ -864,14 +911,18 @@ function mountBookingRoutes(app, deps) {
 
     const i = await invites();
     const existing = await i.findOne({ campaignId, participantId, revokedAt: null });
-    if (existing) return { ok: true, invite: existing, reused: true };
+    if (existing) {
+      if (!await isExpired(existing)) return { ok: true, invite: existing, reused: true };
+      /* an expired link is never handed out again: retire it and make a fresh one */
+      await i.updateOne({ _id: existing._id }, { $set: { revokedAt: new Date(), revokedBy: "expired" } });
+    }
 
     const doc = {
       _id: token(24), campaignId, scheduleId: schedule._id, participantId,
       creatorId: String(input.creatorId || "") || null,
       name: String(input.name || "").slice(0, 120),
       handle: String(input.handle || "").slice(0, 120),
-      createdAt: new Date(), usedAt: null, revokedAt: null
+      createdAt: new Date(), expiresAt: await newInviteExpiry(schedule._id, Date.now()), usedAt: null, revokedAt: null
     };
     await i.insertOne(doc);
     return { ok: true, invite: doc };
@@ -887,6 +938,59 @@ function mountBookingRoutes(app, deps) {
       return res.json(r.reused ? { ok: true, invite: r.invite, reused: true } : { ok: true, invite: r.invite });
     } catch (err) {
       console.error("POST /api/booking/invite failed:", err.message);
+      return res.status(502).json({ error: "Could not reach the database." });
+    }
+  }));
+
+  /* Revoke: the live link for this creator stops working at once.
+     Reissue: revoke, then make a new one with a fresh expiry, same rules as
+     any invite (schedule exists, brand accepted). The creator's booking and
+     its manage link are left alone. */
+  async function revokeLive(campaignId, participantId, by) {
+    const i = await invites();
+    const live = await i.find({ campaignId, participantId, revokedAt: null }).toArray();
+    for (const row of live) {
+      await i.updateOne({ _id: row._id }, { $set: { revokedAt: new Date(), revokedBy: by } });
+    }
+    return live;
+  }
+
+  app.post("/api/booking/invite/revoke", requireStaff(async (req, res) => {
+    if (needsDb(res)) return;
+    const campaignId = String((req.body || {}).campaignId || "").trim();
+    const participantId = String((req.body || {}).participantId || "").trim();
+    if (!campaignId || !participantId) return res.status(400).json({ error: "A campaign and a roster row are both required." });
+    try {
+      const live = await revokeLive(campaignId, participantId, String((req.session || {}).email || "staff"));
+      return res.json({ ok: true, revoked: live.length });
+    } catch (err) {
+      console.error("POST /api/booking/invite/revoke failed:", err.message);
+      return res.status(502).json({ error: "Could not reach the database." });
+    }
+  }));
+
+  app.post("/api/booking/invite/reissue", requireStaff(async (req, res) => {
+    if (needsDb(res)) return;
+    const body = req.body || {};
+    const campaignId = String(body.campaignId || "").trim();
+    const participantId = String(body.participantId || "").trim();
+    if (!campaignId || !participantId) return res.status(400).json({ error: "A campaign and a roster row are both required." });
+    try {
+      /* refuse first, so a failed reissue never leaves the creator without a link */
+      const s = await schedules();
+      if (!await s.findOne({ campaignId })) return res.status(404).json({ error: "Set up booking for this campaign first." });
+      if (isBrandAccepted && !await isBrandAccepted(campaignId, participantId)) {
+        return res.status(403).json({ error: "Only creators accepted by the brand can receive a booking link." });
+      }
+      const old = await revokeLive(campaignId, participantId, String((req.session || {}).email || "staff"));
+      const prev = old[old.length - 1] || {};
+      const r = await ensureInvite(Object.assign({}, body, {
+        creatorId: body.creatorId || prev.creatorId, name: body.name || prev.name, handle: body.handle || prev.handle
+      }));
+      if (!r.ok) return res.status(r.status).json({ error: r.error });
+      return res.json({ ok: true, invite: r.invite, revoked: old.length });
+    } catch (err) {
+      console.error("POST /api/booking/invite/reissue failed:", err.message);
       return res.status(502).json({ error: "Could not reach the database." });
     }
   }));
@@ -1051,12 +1155,16 @@ function mountBookingRoutes(app, deps) {
     if (limited(req, res, readLimit, req.params.token)) return;
     res.set("X-Robots-Tag", "noindex, nofollow");
     try {
-      const inv = await inviteByToken(req.params.token);
+      const { inv, expired } = await resolveInvite(req.params.token);
+      if (expired) return res.status(410).json(expiredBody());
       let schedule = null, prefill = null;
 
       if (inv) {
         schedule = await (await schedules()).findOne({ _id: inv.scheduleId });
-        prefill = { name: inv.name, handle: inv.handle, locked: true };
+        /* first name only: the page needs to greet the creator, not to
+           hand a full name and Instagram handle to whoever holds the link.
+           The booking itself still takes both from the invite on the server. */
+        prefill = { name: String(inv.name || "").trim().split(/\s+/)[0] || "", locked: true };
       } else {
         schedule = await scheduleByToken(req.params.token);
       }
@@ -1075,9 +1183,10 @@ function mountBookingRoutes(app, deps) {
           campaignId: inv.campaignId, participantId: inv.participantId, status: "confirmed"
         });
         if (mine) {
+          /* no manageToken here: it is given out in the answer to the
+             booking itself, or on request through POST .../manage-link */
           view.booking = {
-            date: mine.date, time: mine.time, partySize: mine.partySize,
-            manageToken: mine.manageToken
+            date: mine.date, time: mine.time, partySize: mine.partySize
           };
           Object.assign(view, lockFlags(mine));
         }
@@ -1109,7 +1218,8 @@ function mountBookingRoutes(app, deps) {
     if (!slotId) return res.status(400).json({ error: "Please choose a time first." });
 
     try {
-      const inv = await inviteByToken(req.params.token);
+      const { inv, expired } = await resolveInvite(req.params.token);
+      if (expired) return res.status(410).json(expiredBody());
       const schedule = inv
         ? await (await schedules()).findOne({ _id: inv.scheduleId })
         : await scheduleByToken(req.params.token);
@@ -1206,6 +1316,30 @@ function mountBookingRoutes(app, deps) {
     } catch (err) {
       console.error("POST /api/book confirm failed:", err.message);
       return res.status(502).json({ error: "We could not complete your booking." });
+    }
+  });
+
+  /* The creator who comes back through the invite link and wants to change,
+     cancel or send a post link needs the manage link. It is handed over on
+     request (a POST, which a mail scanner or link preview never makes),
+     only for a valid, unexpired invite with a confirmed booking of its own. */
+  app.post("/api/book/:token/manage-link", async (req, res) => {
+    if (needsDb(res, true)) return;
+    if (limited(req, res, writeLimit, req.params.token)) return;
+    res.set("X-Robots-Tag", "noindex, nofollow");
+    res.set("Cache-Control", "no-store");
+    try {
+      const { inv, expired } = await resolveInvite(req.params.token);
+      if (expired) return res.status(410).json(expiredBody());
+      if (!inv) return res.status(404).json({ error: "This link is not valid." });
+      const mine = await (await bookings()).findOne({
+        campaignId: inv.campaignId, participantId: inv.participantId, status: "confirmed"
+      });
+      if (!mine) return res.status(404).json({ error: "You have no booking yet." });
+      return res.json({ ok: true, manageToken: mine.manageToken });
+    } catch (err) {
+      console.error("POST /api/book manage-link failed:", err.message);
+      return res.status(502).json({ error: GENERIC_ERROR });
     }
   });
 

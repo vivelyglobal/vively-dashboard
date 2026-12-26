@@ -167,7 +167,9 @@ async function api(path, body) {
 async function load() {
   const r = await api(IS_MANAGE ? '/api/book/manage/' + TOKEN : '/api/book/' + TOKEN);
   if (!r.ok) {
-    S.error = r.body.error || 'This link cannot be opened.';
+    /* an expired invite answers in both languages; show the creator's own */
+    const ko = /^ko/i.test(navigator.language || '');
+    S.error = (r.body.code === 'expired' && ko && r.body.errorKo) ? r.body.errorKo : (r.body.error || 'This link cannot be opened.');
     return render();
   }
   adopt(r.body);
@@ -260,9 +262,10 @@ function renderPicker(main, bar, barIn, v) {
     '<div class="field"><label for="f_name">Name</label>' +
       '<input id="f_name" type="text" autocomplete="name" value="' + esc(pre.name || '') + '"' +
       (pre.locked ? ' readonly' : '') + ' /></div>' +
-    '<div class="field"><label for="f_handle">Instagram</label>' +
+    /* an invite already knows the handle; the page is not told it */
+    (pre.locked ? '' : '<div class="field"><label for="f_handle">Instagram</label>' +
       '<input id="f_handle" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" ' +
-      'placeholder="@yourhandle" value="' + esc(pre.handle || '') + '"' + (pre.locked ? ' readonly' : '') + ' /></div>' +
+      'placeholder="@yourhandle" value="" /></div>') +
     (maxParty > 1
       ? '<div class="field"><label for="f_party">How many are coming</label><select id="f_party">' +
         Array.from({ length: maxParty }, (_, i) =>
@@ -356,6 +359,9 @@ function renderDone(main, bar, barIn, v) {
     ? location.origin + '/book/manage/' + b.manageToken
     : (IS_MANAGE ? location.href : '');
   const postTok = IS_MANAGE ? TOKEN : b.manageToken;
+  /* back through an invite link: the server does not send the manage link
+     until it is asked for, so offer one button that asks */
+  const needsManage = !IS_MANAGE && !b.manageToken;
   const posts = (v.posts || []).filter((x) => x.outcome !== 'rejected');
   /* the server decides: controls appear only when staff have unlocked */
   const open = v.unlocked === true;
@@ -398,7 +404,10 @@ function renderDone(main, bar, barIn, v) {
     (S.error ? '<div class="note bad">' + esc(S.error) + '</div>' : '');
 
   /* locked: no change or cancel controls for the creator */
-  if (open) {
+  if (needsManage) {
+    bar.hidden = false;
+    barIn.innerHTML = '<button class="alt" id="openManage">Manage my booking</button>';
+  } else if (open) {
     bar.hidden = false;
     barIn.innerHTML =
       '<button class="alt" id="change">Change time (one change left)</button>' +
@@ -420,6 +429,16 @@ function renderDone(main, bar, barIn, v) {
     if (!r.ok) { S.error = r.body.error || 'We could not send your link.'; send.disabled = false; return render(); }
     S.error = null;
     S.view = Object.assign({}, S.view, { posts: (S.view.posts || []).concat(r.body.reused ? [] : [{ url }]) });
+    render();
+  });
+
+  const openManage = $('#openManage');
+  if (openManage) openManage.addEventListener('click', async () => {
+    openManage.disabled = true;
+    const r = await api('/api/book/' + TOKEN + '/manage-link', {});
+    if (r.ok && r.body.manageToken) { location.href = location.origin + '/book/manage/' + r.body.manageToken; return; }
+    const ko = /^ko/i.test(navigator.language || '');
+    S.error = (r.body.code === 'expired' && ko && r.body.errorKo) ? r.body.errorKo : (r.body.error || 'We could not open your booking.');
     render();
   });
 
