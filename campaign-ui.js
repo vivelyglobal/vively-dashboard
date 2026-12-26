@@ -207,9 +207,48 @@ const campaignUI = (() => {
       return [esc(p.fullName||cr.name||cr.fullName||cr.handle),ig(cr.handle),postLink(c),...['views','likes','comments','saves'].map(k=>c[k]==null?'—':num(c[k])),rate(c)==null?'—':pct(rate(c),2)];
     }));
   }
+  /* Quiet the shared report (campaign-report.js is also the brand page, so it is tidied here, not there):
+     drop the tracked "01 / OVERVIEW" kickers, give the totals an icon chip, and draw the Trends panel as a chart. */
+  function polishReport(el) {
+    const KEYS=['film','eye','heart','list','trend','check'];
+    const run=()=>{
+      const r=el.querySelector('.cv-report');
+      if(!r)return;
+      r.querySelectorAll(':scope > small, .cv-kpis small').forEach(n=>{if(/^\d\d \/ /.test(n.textContent.trim()))n.remove();});
+      const tiles=[...r.querySelectorAll('.cv-kpis > div')].filter(d=>d.querySelector(':scope > b'));
+      tiles.forEach((d,i)=>{
+        if(d.querySelector('.ci'))return;
+        const node=[...d.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
+        if(!node)return;
+        const label=document.createElement('span');
+        label.className='cv-kl';
+        label.textContent=node.textContent.trim();
+        node.replaceWith(label);
+        const k=tiles.length===6?KEYS[i]:null;
+        const chip=typeof chipByKey==='function'&&k?chipByKey(k):typeof chipIcon==='function'?chipIcon(label.textContent):'';
+        d.insertAdjacentHTML('afterbegin',chip);
+      });
+      const pressed=[...r.querySelectorAll('nav button')].findIndex(b=>b.getAttribute('aria-pressed')==='true');
+      if(pressed===2&&!r.querySelector('.cv-trend')){
+        const wrap=r.querySelector('.tbl-wrap');
+        const pts=wrap?[...wrap.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(c=>c.textContent.trim())).map(c=>({d:c[0],v:Number(String(c[1]).replace(/,/g,''))})).filter(p=>/^\d{4}-\d\d-\d\d$/.test(p.d)&&Number.isFinite(p.v)):[];
+        const box=document.createElement('div');
+        box.className='cv-trend card';
+        if(wrap)wrap.before(box);else r.appendChild(box);
+        if(pts.length>=2&&typeof lineChart==='function'){
+          const h=document.createElement('h3');h.textContent='Views by post date';box.appendChild(h);
+          lineChart(box,{labels:pts.map(p=>p.d),series:[{name:'Views',values:pts.map(p=>p.v)}],title:'Views by post date',fit:true,height:200});
+        }else{
+          box.innerHTML='<p class="cv-trend-empty">A trend needs posts on at least two dates. It fills in as posts go live.</p>';
+        }
+      }
+    };
+    new MutationObserver(run).observe(el,{childList:true});
+    run();
+  }
   function report(el,cp) {
     const entries=totals(cp).posts.map(p=>{
-      const c=p.content||{};
+      const c=p.content||p;
       return {...c,handle:byCreator[p.creatorId]?.handle || c.username,url:c.postUrl||c.url,date:String(c.postedAt||c.publishedAt||'').slice(0,10)};
     });
     campaignReport(el,cp.name||cp.brand,entries,{
@@ -228,6 +267,7 @@ const campaignUI = (() => {
       printed(){if(confirm('Was the report generated successfully?')){cp.reportGeneratedAt=new Date().toISOString();render();}},
       sent(){if(confirm('Have you already sent the report to the brand?')){cp.reportSentAt=new Date().toISOString();setStage(cp,'wrapped');render();}}
     });
+    polishReport(el);
   }
 
   // Keep applicant contact data scoped to this tab. The brand portal receives only the shortlist.
