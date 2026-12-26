@@ -477,7 +477,8 @@ test('the old imported-numbers page stays underneath, and the placeholder is gon
   assert.ok(!HTML.includes('Content momentum') && !src.includes('Content momentum'));
   assert.ok(!/class="so-mk"><div class="n">—<\/div>/.test(HTML), 'no tile that is only a dash');
   /* the imported band and the Home tile carry the small chip */
-  assert.ok(HTML.includes('<div class="so-lab">Total views ${perfLegacyChipHtml()}</div>'));
+  /* round 2: the label is an h4 (it takes the icon chip), the chip still sits right under it */
+  assert.ok(HTML.includes('<h4>Total views</h4>${perfLegacyChipHtml()}'));
   assert.ok(HTML.includes(`perfLegacyChipHtml() + '<div class="s hm-src">Source: imported numbers (Setup)</div>', 'hmViewsSat')`));
 });
 test('routes: Performance is the Social tab, the old links still land', () => {

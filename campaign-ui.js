@@ -209,7 +209,7 @@ const campaignUI = (() => {
   }
   function report(el,cp) {
     const entries=totals(cp).posts.map(p=>{
-      const c=p.content;
+      const c=p.content||{};
       return {...c,handle:byCreator[p.creatorId]?.handle || c.username,url:c.postUrl||c.url,date:String(c.postedAt||c.publishedAt||'').slice(0,10)};
     });
     campaignReport(el,cp.name||cp.brand,entries,{
@@ -565,23 +565,24 @@ const campaignUI = (() => {
         dlg.addEventListener('click',e=>{const b=e.target.closest('[data-home-more]');if(b){const key=b.dataset.homeMore;dlg.addEventListener('close',()=>openAttention(key),{once:true});dlg.close();return;}if(e.target===dlg||e.target.closest('[data-more-close]'))dlg.close();});
         dlg.addEventListener('close',()=>dlg.remove(),{once:true});
       }
+      const chip=(k)=>typeof window.chipByKey==='function'?window.chipByKey(k):'',chipL=(l)=>typeof window.chipIcon==='function'?window.chipIcon(l):'';
       const anchor=weekAnchor||today,start=shift(anchor,-new Date(anchor).getUTCDay());
       const days=Array.from({length:7},(_,i)=>shift(start,i));
       const hr=(new Date().getUTCHours()+9)%24,account=(typeof authState!=='undefined'&&authState.user?.name)||window.session?.user?.name||document.querySelector('#acctWho b')?.textContent?.trim()||'there';
       const greeting=hr<12?'Good morning':hr<18?'Good afternoon':'Good night';
       const yearNow=Number(today.slice(0,4)),years=[...new Set([...months].map(m=>m.slice(0,4)))];
       root.innerHTML=`<div class="cv-flex hm-header"><h2>${greeting}, ${esc(account)}</h2><div class="hm-filters"><select aria-label="Filter by month" id="homeMonth"><option value="">All months</option>${Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(m=>`<option value="${m}" ${m===homeMonth?'selected':''}>${new Date('2026-'+m+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})}</option>`).join('')}</select><select aria-label="Filter by year" id="homeYear"><option value="">All years</option>${[...new Set([...years,...Array.from({length:5},(_,i)=>String(yearNow+i))])].sort().reverse().map(y=>`<option value="${y}" ${y===homeYear?'selected':''}>${y}</option>`).join('')}</select></div></div>
-        <div class="hm-stats card">${stats.map(([k,v])=>`<div>${k}<strong>${num(v)}</strong></div>`).join('')}</div>
-        <div class="hm-middle"><div class="card"><h3><span aria-hidden="true" style="color:#b77900">⚠</span> Needs your attention</h3>${visibleNeeds.map(([label,n,url,key])=>key
+        <div class="hm-stats card">${stats.map(([k,v])=>`<div><span class="hm-sl">${chipL(k)}<span>${k}</span></span><strong>${num(v)}</strong></div>`).join('')}</div>
+        <div class="hm-middle"><div class="card"><h3>${chip('warn')}Needs your attention</h3>${visibleNeeds.map(([label,n,url,key])=>key
           ? `<button class="cv-flex hm-attn-action" type="button" data-home-modal="${key}"><span>${label}</span><b>${num(n)}　›</b></button>`
           : `<a class="cv-flex" href="${url}"><span>${label}</span><b>${num(n)}　›</b></a>`).join('')}${needs.length>5?`<button class="hm-needs-toggle" type="button" data-needs-toggle>See more</button>`:''}</div>
-        <div class="card hm-perf"><div class="hm-perf-head"><h3>Performance highlights</h3><a class="btn sm" href="#/social">Check details →</a></div><div class="hm-perf-grid">
-          <div class="hm-perf-cell views"><span>Total views</span><strong>${num(views)}</strong></div>
-          <div class="hm-perf-cell"><span>Total likes</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.likes)||0),0))}</strong></div>
-          <div class="hm-perf-cell"><span>Total comments</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.comments)||0),0))}</strong></div>
-          <div class="hm-perf-cell"><span>Total saved</span><strong>${num(posts.reduce((n,c)=>n+(Number(c.saves)||0),0))}</strong></div>
+        <div class="card hm-perf"><div class="hm-perf-head"><h3>${chip('trend')}Performance highlights</h3><a class="btn sm" href="#/social">Check details →</a></div><div class="hm-perf-grid">
+          <div class="hm-perf-cell views"><span class="hm-sl">${chip('eye')}<span>Total views</span></span><strong>${num(views)}</strong></div>
+          <div class="hm-perf-cell"><span class="hm-sl">${chip('heart')}<span>Total likes</span></span><strong>${num(posts.reduce((n,c)=>n+(Number(c.likes)||0),0))}</strong></div>
+          <div class="hm-perf-cell"><span class="hm-sl">${chip('users')}<span>Total comments</span></span><strong>${num(posts.reduce((n,c)=>n+(Number(c.comments)||0),0))}</strong></div>
+          <div class="hm-perf-cell"><span class="hm-sl">${chip('check')}<span>Total saved</span></span><strong>${num(posts.reduce((n,c)=>n+(Number(c.saves)||0),0))}</strong></div>
         </div></div></div>
-        <div class="card"><div class="cv-flex"><h3>Weekly calendar · KST</h3><div class="cv-flex">${fmt(start)} – ${fmt(days[6])}<button class="btn xs" data-week="-7" aria-label="Previous week">‹</button><button class="btn xs" data-week="0">Today</button><button class="btn xs" data-week="7" aria-label="Next week">›</button></div></div>
+        <div class="card"><div class="cv-flex"><h3>${chip('cal')}Weekly calendar · KST</h3><div class="cv-flex">${fmt(start)} – ${fmt(days[6])}<button class="btn xs" data-week="-7" aria-label="Previous week">‹</button><button class="btn xs" data-week="0">Today</button><button class="btn xs" data-week="7" aria-label="Next week">›</button></div></div>
         <div class="hm-week">${days.map((d,i)=>`<div class="${d===today?'is-today':''}"><b>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][i]} ${fmt(d)}</b>${events(d).map(({cr,cp,p})=>`<button class="hm-week-event source-${sourceOf(cp)}" data-visit="${esc(p.id)}">${esc(visitSlotOf(p).slice(11,16))} ${esc(cr.handle)}<small>${esc(cp.brand)}</small></button>`).join('')||'—'}</div>`).join('')}</div></div>`;
       $('#homeMonth').onchange=e=>{homeMonth=e.target.value;weekAnchor=homeMonth?(homeYear||today.slice(0,4))+'-'+homeMonth+'-01':today;home(view);};
       $('#homeYear').onchange=e=>{homeYear=e.target.value;weekAnchor=homeYear?(homeYear+'-'+(homeMonth||'01')+'-01'):today;home(view);};

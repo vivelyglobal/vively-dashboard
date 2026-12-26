@@ -395,3 +395,46 @@ body .btn:not(.ghost):hover:not(:disabled),body .icon-btn:not(#panelToggle):hove
 .cv-report .cv-kpis>div,.cp-home .card{border-radius:var(--r-lg,20px)}
 .cp-picker{border-radius:20px;box-shadow:var(--shadow-2,0 12px 52px #0002)}
 @media(max-width:760px){.cp-home,.cv-report,.hm-week>div{min-width:0}.cp-home strong{font-size:clamp(18px,5.6vw,24px)}}
+
+/* ===== SAAS-PARITY-R2 (round 2): lighter buttons. Only .primary stays a filled navy pill; every other button is a quiet hairline pill, as in the prototype ===== */
+body .btn:not(.ghost):not(.primary),body .icon-btn:not(#panelToggle):not(.primary){background:transparent;border:1px solid var(--line);color:var(--text);box-shadow:none}
+body .btn:not(.ghost):not(.primary):hover:not(:disabled),body .icon-btn:not(#panelToggle):not(.primary):hover{background:var(--hov,var(--surface-2));border-color:var(--line-strong);color:var(--text);opacity:1}
+body .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--ink-on)}
+body .btn,body .icon-btn{transition-property:transform,background-color,border-color,color,box-shadow,opacity;transition-duration:150ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
+body .btn:active:not(:disabled),body .icon-btn:active:not(:disabled){transform:scale(.98)}
+.cv-card,.cp-home .card,.cv-kpis>div{border-color:transparent;box-shadow:var(--shadow-1)}
+.cv-card:hover{border-color:var(--line)}
+@media(prefers-reduced-motion:reduce){body .btn:active:not(:disabled),body .icon-btn:active:not(:disabled){transform:none}}
+
+/* ===== SAAS-PARITY-R2 (verified pass): Home in the prototype's card language: chips, open tiles, no boxes inside boxes ===== */
+.hm-sl{display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px;color:var(--text-2)}
+.hm-stats.card{border:0;border-radius:20px;padding:20px 22px;gap:16px}
+.hm-stats>div{border-right:0;padding-right:0;gap:14px}
+.hm-stats>div strong{font-size:30px;font-weight:700;letter-spacing:-.02em;color:var(--text);font-variant-numeric:tabular-nums}
+.hm-stats .ci{width:28px;height:28px;border-radius:9px}.hm-stats .ci svg{width:16px;height:16px}
+.hm-middle>.card,.hm-header+.hm-stats+.hm-middle+.card,#view>.card{border:0;border-radius:20px;box-shadow:var(--shadow-1)}
+.hm-middle .card h3,.hm-perf-head h3,.hm-week-head h3,.card>.cv-flex>h3{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:650;letter-spacing:-.01em;margin:0}
+.hm-middle .card h3:first-letter{color:inherit}
+.hm-middle .card h3 .ci,.card>.cv-flex>h3 .ci{width:32px;height:32px}
+.hm-attn-action{padding:13px 4px;border-bottom:0;border-radius:12px;transition-property:background-color;transition-duration:120ms}
+.hm-attn-action+.hm-attn-action{box-shadow:none}
+.hm-middle a.cv-flex{border-bottom:0;padding:13px 4px;border-radius:12px}
+.hm-perf-grid{gap:12px;margin:4px 0 0}
+.hm-perf-cell{border:0;background:var(--surface-2);border-radius:16px;padding:16px;gap:12px}
+.hm-perf-cell:nth-child(odd){border-right:0}
+.hm-perf-cell .ci{width:28px;height:28px;border-radius:9px}.hm-perf-cell .ci svg{width:16px;height:16px}
+.hm-perf-cell strong{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.hm-perf-cell.views strong{color:var(--text)!important}
+.hm-week{gap:12px}
+.hm-week>div{border:0;background:var(--surface-2);border-radius:16px;min-height:104px;padding:14px}
+.hm-week .is-today{background:var(--blue-soft);box-shadow:inset 0 0 0 1.5px var(--blue)}
+.hm-week b{font-weight:600;color:var(--text-2)}
+.hm-week button{border:0;background:var(--surface);border-radius:10px}
+.hm-needs-toggle{border:1px solid var(--line);background:transparent;border-radius:999px;padding:8px 18px;color:var(--text-2);cursor:pointer;font:inherit;font-size:13px;margin-top:8px}
+.hm-header h2{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.hm-header{margin:4px 0 20px}
+.cv-kpis>div,.cv-kpis>div:is(:nth-child(2),:nth-child(6)){background:var(--surface);border:0;border-radius:16px;box-shadow:var(--shadow-1)}
+.cv-kpis>div:is(:nth-child(2),:nth-child(6)) b{color:var(--text)}
+.cv-kpis b{font-weight:700;letter-spacing:-.02em}
+
+#cpStatus{width:auto!important;min-width:145px;max-width:100%}
