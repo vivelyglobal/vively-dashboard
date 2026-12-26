@@ -515,7 +515,11 @@ const campaignUI = (() => {
         const origin=String(p.applicationSource||p.submissionSource||p.source||'').trim().toLowerCase();
         return !/notion|excel|sheet|import|manual|admin board/.test(origin);
       };
-      const active=rows.filter(p=>stage(byCampaign[p.campaignId])!=='wrapped' && PLANNER_CONFIRMED.includes(p.stage) && attendanceOf(p)!=='cancelled');
+      /* stage() reads every participant of a campaign, so asking it once per participant made this page a few thousand
+         times slower than it needs to be (26 s at 4x slowdown with 1,400 participants). Once per campaign gives the same answer. */
+      const wrappedMemo=new Map();
+      const isWrapped=cp=>{let v=wrappedMemo.get(cp);if(v===undefined){v=stage(cp)==='wrapped';wrappedMemo.set(cp,v);}return v;};
+      const active=rows.filter(p=>PLANNER_CONFIRMED.includes(p.stage) && attendanceOf(p)!=='cancelled' && !isWrapped(byCampaign[p.campaignId]));
       const creators=new Set(DB.creators.filter(c=>!c.directoryRemoved&&(!homeMonth&&!homeYear||c.campaignIds?.some(id=>ids.has(id)))).map(c=>c.id));
       rows.forEach(p=>{if(p.creatorId)creators.add(p.creatorId);});
       const posts=DB.socialContent.filter(c=>matches(postDate(c)) && (c.url||c.postUrl||postDate(c)));

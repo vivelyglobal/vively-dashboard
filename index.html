@@ -2140,13 +2140,22 @@ function storageAvailable() {
   catch (e) { return false; }
 }
 
+let lastStoredJson = '';
 function persist(now) {
   clearTimeout(persistTimer);
   const write = () => {
+    let json = '';
     if (persistState.on) {
       try {
-        const json = JSON.stringify({ savedAt: new Date().toISOString(), db: dbPayload(), settings: SETTINGS });
-        localStorage.setItem(localDemoMode ? DEMO_STORE_KEY : STORE_KEY, json);
+        json = JSON.stringify({ savedAt: new Date().toISOString(), db: dbPayload(), settings: SETTINGS });
+        /* the stamp changes every call, so compare the data part only: a
+           page visit that changed nothing must not rewrite megabytes of
+           local storage (a synchronous write that stalls taps on a phone) */
+        const body = json.slice(json.indexOf('"db":'));
+        if (body !== lastStoredJson) {
+          localStorage.setItem(localDemoMode ? DEMO_STORE_KEY : STORE_KEY, json);
+          lastStoredJson = body;
+        }
         persistState.at = new Date();
         persistState.bytes = json.length;
         persistState.error = null;
@@ -2157,12 +2166,19 @@ function persist(now) {
       }
     }
     /* these two run even if this browser blocks local storage — the server
-       save in particular does not depend on it at all */
-    if (typeof scheduleSheetPush === 'function') scheduleSheetPush(JSON.stringify(DB));
+       save in particular does not depend on it at all. The Sheet push only
+       needs the whole workspace as text when a Sheet is connected. */
+    if (typeof scheduleSheetPush === 'function') scheduleSheetPush(SYNC && SYNC.url && SYNC.auto ? JSON.stringify(DB) : '');
     if (typeof scheduleServerSave === 'function') scheduleServerSave();
     updateSaveBadge();
   };
-  if (now) write(); else persistTimer = setTimeout(write, 600);
+  /* A routine redraw saves on the browser's idle time, not in the middle
+     of the next tap or keystroke. persist(true) still writes at once. */
+  const later = () => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(write, { timeout: 2500 });
+    else write();
+  };
+  if (now) write(); else persistTimer = setTimeout(later, 600);
 }
 
 /* ------------------------------------------------------------------
@@ -3599,8 +3615,15 @@ function creatorUse() {
   return by;
 }
 /* the Creators page's "Never in a campaign" segment uses this per creator */
+/* one pass over the participants per redraw instead of one pass per creator
+   (1,000 creators x 1,000 participants was a million checks per segment) */
+let bicCache = null, bicLen = -1;
 function hasBeenInCampaign(creatorId) {
-  return DB.participants.some((p) => p.creatorId === creatorId && PLANNER_CONFIRMED.includes(p.stage) && byCampaign[p.campaignId]);
+  if (!bicCache || bicLen !== DB.participants.length) {
+    bicCache = new Set(); bicLen = DB.participants.length;
+    DB.participants.forEach((p) => { if (PLANNER_CONFIRMED.includes(p.stage) && byCampaign[p.campaignId]) bicCache.add(p.creatorId); });
+  }
+  return bicCache.has(creatorId);
 }
 const creatorTier = (c) => c.tier || tierOf(c.followers || 0).id;
 
@@ -7699,6 +7722,7 @@ let creatorSort = { key: 'followers', dir: -1 };
 const CREATOR_SEARCH_DEBOUNCE_MS = 140;
 let creatorSearchCaret = null;
 let creatorSearchTimer = null;
+let creatorRedraw = null;
 
 /* Called right after the filter card is rebuilt. preventScroll matters
    on a phone: without it the browser scrolls the refocused input back
@@ -7818,7 +7842,9 @@ async function refreshDirectoryFollowers(){
     if(changed && db===DB){persist();if(location.hash.startsWith('#/creators') && !document.querySelector('#drawer.open') && document.activeElement!==$('#crQ')) render();}
   }
 }
-let directoryPanel='',directoryLimit=200;
+/* a phone lays out and paints 200 table rows slowly (about a second at 4x throttle): 50 at a time there */
+const directoryStep=(window.matchMedia&&matchMedia('(max-width: 760px)').matches)?50:200;
+let directoryPanel='',directoryLimit=directoryStep;
 const directoryColumns=[
   ['name','Name'],['handle','Instagram handle'],['tier','Tier'],['country','Country'],
   ['followers','Followers',1],['avgViews','Avg views',1],['campaignsDone','Campaign',1],
@@ -7827,15 +7853,16 @@ const directoryColumns=[
 const hiddenColumns=new Set();
 try{for(const key of JSON.parse(localStorage.getItem('directory-hidden')||'[]'))hiddenColumns.add(key);}catch{}
 function renderCreators(view, item, tab) {
-  const segId=item||'all', list=tab==='blacklisted'?filteredCreators('all').filter(isBlocked):filteredCreators(segId);
+  const segId=item||'all'; let list=tab==='blacklisted'?filteredCreators('all').filter(isBlocked):filteredCreators(segId);
   if(tab==='insights')return creatorInsights(view,list,segId);
   refreshDirectoryFollowers();
   const f=state.creatorFilters;
-  const filters=[['Tier','tier',['nano','micro','mid','macro']],['Category','cat',[...new Set([...CATEGORIES,...DB.creators.flatMap(c=>c.categories||[])])]],['Country','country',allCountries()],['Platform','platform',[...new Set([...PLATFORMS,...DB.creators.map(c=>c.platform).filter(Boolean)])]]];
-  const count=filters.filter(([,k])=>f[k]).length;
+  /* the option lists scan every creator, so they are only built when the filter panel is open */
+  const filters=directoryPanel==='filters'?[['Tier','tier',['nano','micro','mid','macro']],['Category','cat',[...new Set([...CATEGORIES,...DB.creators.flatMap(c=>c.categories||[])])]],['Country','country',allCountries()],['Platform','platform',[...new Set([...PLATFORMS,...DB.creators.map(c=>c.platform).filter(Boolean)])]]]:[];
+  const count=['tier','cat','country','platform'].filter(k=>f[k]).length;
   const cols=directoryColumns.filter(([key])=>!hiddenColumns.has(key));
   const value=(c,k)=>k==='country'?directoryCountry(c):k==='tier'?creatorTier(c):k==='handle' && c.platform && c.platform!=='Instagram'?null:c[k];
-  const sorted=sortTable(list,c=>value(c,creatorSort.key),creatorSort.dir);
+  let sorted=sortTable(list,c=>value(c,creatorSort.key),creatorSort.dir);
   const icon=path=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
   view.innerHTML=`<div class="dir-tools">
     <span>${num(list.length)} creators</span>
@@ -7846,12 +7873,25 @@ function renderCreators(view, item, tab) {
   ${directoryPanel?`<div class="dir-panel">${directoryPanel==='filters'?filters.map(([label,key,values])=>`<label>${label}<select data-filter-dir="${key}">${optList(values.filter(Boolean),f[key],'Any '+label.toLowerCase())}</select></label>`).join(''):directoryColumns.map(([k,l])=>`<label><input type="checkbox" data-col-dir="${k}" ${hiddenColumns.has(k)?'':'checked'} ${cols.length===1&&!hiddenColumns.has(k)?'disabled':''}> ${l}</label>`).join('')}</div>`:''}
   <div class="card" style="padding:0"><div class="tbl-wrap" style="max-height:64vh;overflow:auto"><table class="tbl"><thead><tr>${cols.map(([k,l,n])=>th(l,k,n)).join('')}<th>View</th></tr></thead><tbody id="crBody"></tbody></table></div></div>
   <div class="dir-footer">${sorted.length>directoryLimit?'<button class="btn sm" id="dirMore">Show more</button>':''}<button class="btn sm" id="crExport">Export Excel ↓</button></div>`;
+  const drawRows=()=>{
   $('#crBody').innerHTML=sorted.slice(0,directoryLimit).map((c,i)=>`<tr class="${isBlocked(c)?'blocked-row':''}">${cols.map(([k,,n])=>{
     const v=value(c,k);
     const text=k==='handle' && v?'@'+normHandle(v):k==='tier'?v[0].toUpperCase()+v.slice(1):n&&Number.isFinite(v)?num(v):v||'—';
     return `<td class="${n?'num':''}">${esc(String(text))}${k==='name'&&isBlocked(c)?' · Blocked':''}</td>`;
   }).join('')}<td><button class="btn xs dir-view-btn" data-dir-view="${i}">View</button></td></tr>`).join('')||`<tr><td colspan="${cols.length+1}" class="empty">No matching creators.</td></tr>`;
   $$('[data-dir-view]').forEach(b=>b.onclick=()=>showCreator(sorted[b.dataset.dirView].id));
+  };
+  drawRows();
+  /* typing redraws only the rows, the count and the Show more button, not the whole app */
+  creatorRedraw=()=>{
+    list=tab==='blacklisted'?filteredCreators('all').filter(isBlocked):filteredCreators(segId);
+    sorted=sortTable(list,c=>value(c,creatorSort.key),creatorSort.dir);
+    const n=$('.dir-tools span'); if(n)n.textContent=num(list.length)+' creators';
+    drawRows();
+    const foot=$('.dir-footer'), more=$('#dirMore');
+    if(sorted.length>directoryLimit&&!more&&foot){const b=document.createElement('button');b.className='btn sm';b.id='dirMore';b.textContent='Show more';b.onclick=()=>{directoryLimit+=directoryStep;render();};foot.insertBefore(b,foot.firstChild);}
+    else if(sorted.length<=directoryLimit&&more)more.style.display='none';
+  };
   $$('[data-panel-dir]').forEach(b=>b.onclick=()=>{directoryPanel=directoryPanel===b.dataset.panelDir?'':b.dataset.panelDir;render();});
   $$('[data-filter-dir]').forEach(s=>s.onchange=()=>{f[s.dataset.filterDir]=s.value;render();});
   $$('[data-col-dir]').forEach(s=>s.onchange=()=>{
@@ -7859,7 +7899,7 @@ function renderCreators(view, item, tab) {
     try{localStorage.setItem('directory-hidden',JSON.stringify([...hiddenColumns]));}catch{}
     render();
   });
-  if($('#dirMore'))$('#dirMore').onclick=()=>{directoryLimit+=200;render();};
+  if($('#dirMore'))$('#dirMore').onclick=()=>{directoryLimit+=directoryStep;render();};
   $('#crExport').onclick=()=>downloadXlsx('Creators',[cols.map(([,l])=>l),...sorted.map(c=>cols.map(([k])=>value(c,k)))],'vively-creators.xlsx');
   restoreCreatorSearchCaret();
   /* the text box fires per keystroke: record where the caret is, write
@@ -7871,7 +7911,11 @@ function renderCreators(view, item, tab) {
     state.creatorFilters.q = el.value;
     creatorSearchCaret = { start: el.selectionStart, end: el.selectionEnd };
     clearTimeout(creatorSearchTimer);
-    creatorSearchTimer = setTimeout(() => render(), CREATOR_SEARCH_DEBOUNCE_MS);
+    creatorSearchTimer = setTimeout(() => {
+      creatorSearchCaret = null;
+      const draw = creatorRedraw;
+      if (draw && $('#crBody')) draw(); else render();
+    }, CREATOR_SEARCH_DEBOUNCE_MS);
   });
 
   $$('th.sortable').forEach((h) => h.addEventListener('click', () => {
@@ -8595,11 +8639,24 @@ function postedState(p, today, dueDays) {
    cr.campaignsDone, which only counts campaigns where a post was
    recorded — a creator who came to three dinners and whose posts were
    never logged is still somebody we have worked with three times. */
+/* Built once per run of code (cleared in a microtask, so a later edit is never
+   read from a stale copy): the old version scanned every participant for every
+   row, which on a roster of a thousand made each page draw a million checks. */
+let pcwCache = null;
 function pastCampaignsWith(p) {
   if (!p) return 0;
-  return new Set(DB.participants
-    .filter((q) => q.creatorId === p.creatorId && q.campaignId !== p.campaignId && PLANNER_CONFIRMED.includes(q.stage))
-    .map((q) => q.campaignId)).size;
+  if (!pcwCache) {
+    pcwCache = new Map();
+    DB.participants.forEach((q) => {
+      if (!PLANNER_CONFIRMED.includes(q.stage)) return;
+      let set = pcwCache.get(q.creatorId);
+      if (!set) pcwCache.set(q.creatorId, (set = new Set()));
+      set.add(q.campaignId);
+    });
+    queueMicrotask(() => { pcwCache = null; });
+  }
+  const set = pcwCache.get(p.creatorId);
+  return set ? set.size - (set.has(p.campaignId) ? 1 : 0) : 0;
 }
 
 /* ---- what a planner row is ---- */
@@ -9232,9 +9289,12 @@ function plannerConfirmed(cp, b) {
 
 /* "Tue 13 Oct" — the ISO date is kept in the tooltip, because a column
    this narrow breaks 2026-10-13 across two lines. */
+/* toLocaleDateString builds a new formatter on every call (slow in a loop); one shared formatter gives the same text */
+const PLANNER_DAY_SHORT_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const PLANNER_DAY_LONG_FMT = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
 function plannerDayShort(k) {
   const d = parseVisitSlot(k);
-  return d ? d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : k;
+  return d ? PLANNER_DAY_SHORT_FMT.format(d) : k;
 }
 
 function plannerDayLabel(k) {
@@ -9242,7 +9302,7 @@ function plannerDayLabel(k) {
   if (!d) return k;
   const days = Math.round((d - TODAY) / DAY);
   const rel = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days > 0 ? `in ${days} days` : `${-days} days ago`;
-  return `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })} · ${rel}`;
+  return `${PLANNER_DAY_LONG_FMT.format(d)} · ${rel}`;
 }
 
 /* ---- wiring ---- */
@@ -21228,7 +21288,8 @@ function renderDesk(view, item) {
   DESK.only = item && item !== 'today' ? item : '';
   if (!DESK.from) { DESK.from = kstToday(); DESK.day = DESK.from; }
 
-  if (!DESK.data) {
+  /* a failed read must stop here: retrying from render() looped forever (fetch, render, fetch...) and kept the phone busy */
+  if (!DESK.data && !DESK.error) {
     view.innerHTML = `<div class="empty">Reading every campaign's bookings…</div>`;
     loadDesk().then(() => render());
     return;
@@ -22820,6 +22881,7 @@ function motionPass(view, arriving) {
 }
 
 function render() {
+  bicCache = null;
   recomputeCreatorStats();
   /* Where the page is sitting right now, read before anything clears it.
      A redraw is not a navigation: expanding a date, ticking a box,

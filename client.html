@@ -738,6 +738,12 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
 .ans-card .note[data-change] label{font-size:13px;color:var(--text-2)}
 .ans-card .note[data-change] .row .btn{margin-left:0}
 @media (max-width:639px){.ans-card .slot-acts,.ans-card [data-save-visit]{margin-left:0}}
+/* PHONE SPEED: a tab change replayed a rise/grow/draw animation on every card, bar, dot and chart in the panel
+   (about 300 ms of style work per tap at 4x slowdown). On a phone the panel just appears. */
+@media (max-width:820px){
+  .in,.in .ov>*,.in .stats>*,.in .pgrid>*,.in .bar i,.in .area svg,.in .dot,.in .donut svg,.stats>*{animation:none!important}
+  .btn.primary,.vh .btn.primary{box-shadow:none}
+}
 </style>
 </head>
 <body>
