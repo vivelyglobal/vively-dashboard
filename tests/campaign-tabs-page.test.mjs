@@ -33,9 +33,9 @@ test('TABS: one tab per campaign, the open one marked, a locked one with a lock 
   assert.ok(t.includes('Shop &lt;b&gt;Beta&lt;/b&gt;') && !/<b>Beta/.test(t), 'a tab name is text');
   assert.ok(/\(Locked\)/.test(t));
   /* the three numbers: applied (the list), confirmed (the confirmed table), needed (headcount) */
-  assert.match(t, /Creators to choose from<\/dt><dd class="xl2">3</);
-  assert.match(t, /Confirmed by Vively<\/dt><dd class="xl2">1</);
-  assert.match(t, /Spots needed<\/dt><dd class="xl2">4</);
+  assert.match(t, /Creators to choose from<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>3</);
+  assert.match(t, /Confirmed by Vively<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>1</);
+  assert.match(t, /Spots needed<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>4</);
   assert.deepEqual(r.fetches.map((f) => f.url), ['/api/client/' + TOKEN + '?tab=' + T1].slice(0, 0).concat(['/api/client/' + TOKEN, '/api/client/' + TOKEN + '/selection?tab=' + T1, '/api/client/' + TOKEN + '/visit-hours?tab=' + T1]));
   const ko = await page({ lang: 'ko-KR' });
   for (const w of ['선택 대상 크리에이터', 'Vively 확정', '필요 인원', '캠페인']) assert.ok(ko.out().includes(w), w);
@@ -153,8 +153,12 @@ test('LOGO: the new logo is inline SVG (no image request, so no policy change is
   const html = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.match(html, /<svg width="0" height="0"[^>]*><defs><g id="vively-logo"><path d="M101\.364 112\.296/);
   assert.equal((html.match(/<use href="#vively-logo"\/>/g) || []).length, 2, 'once for the phone header, once for the side bar');
-  assert.doesNotMatch(html, /<img\b|url\((?!\/fonts\/plus-jakarta-sans-latin-wght-normal\.woff2\))|data:image|<image\b|class="wordmark"/);
-  assert.doesNotMatch(html.replace(/<path d="[^"]*"/g, ''), /https?:\/\/(?!www\.instagram\.com)/);
+  assert.doesNotMatch(html, /<img\b|url\((?!#|\/fonts\/plus-jakarta-sans-latin-wght-normal\.woff2\))|data:image|<image\b|class="wordmark"/);
+  /* only the founder-given KakaoTalk link is allowed; any other address still fails */
+  const KAKAO = 'https://pf.kakao.com/_YnDxfX?from=qr';
+  const noKakao = (t) => t.split(KAKAO).join('');
+  assert.doesNotMatch(noKakao(html.replace(/<path d="[^"]*"/g, '')), /https?:\/\/(?!www\.instagram\.com)/);
+  assert.match(noKakao('<a href="https://pf.kakao.com/_Other">x</a>'), /https?:\/\/(?!www\.instagram\.com)/, 'a different outside link is still caught');
   /* the logo paths match the committed lockup of the website (symbol + wordmark), nothing hand-drawn */
   const paths = [...html.matchAll(/<g id="vively-logo">([\s\S]*?)<\/g>/g)][0][1].match(/<path /g);
   assert.equal(paths.length, 2);
@@ -253,7 +257,7 @@ test('TEAM: Copy brand link only copies; it never regenerates, not even for an o
 
 test('COUNT: the top "Confirmed by Vively" number counts the rows marked confirmed, and a creator in both tables once', async () => {
   const marked = (handles) => sel({ applicants: [K1, K2, K3].map((k, i) => ap(k, ['@sample_one', '@sample_two', '@sample_three'][i], { vivelyConfirmed: handles.includes(i) })) });
-  const top = (r) => /Confirmed by Vively<\/dt><dd class="xl2">(\d+)</.exec(r.out())[1];
+  const top = (r) => /Confirmed by Vively<\/span><\/dt><dd class="xl2"(?: data-count="\d+")?>(\d+)</.exec(r.out())[1];
   const none = open1({ rows: [] });
   const two = await page({ payload: none, selection: marked([0, 1]) });
   assert.equal(top(two), '2');
