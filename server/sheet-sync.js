@@ -61,6 +61,7 @@ const msg = (code) => MSG[code] || "The sheet could not be read.";
 /* ================= small helpers ================= */
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const pad = (n) => String(n).padStart(2, "0");
+const safeTab = (s) => { const t = cleanText(s, 60); return /^[=+\-@\t\r]/.test(t) ? "'" + t : t; };
 const cleanText = (s, n) => String(s == null ? "" : s).replace(CTL, "").replace(/[<>]/g, "").trim().slice(0, n);
 const norm = (s) => String(s == null ? "" : s).normalize("NFC").replace(CTL, "").replace(/\s+/g, " ").trim();
 const normName = (s) => norm(s).toLowerCase();
@@ -640,7 +641,7 @@ function createSheetSync(deps) {
       const built = await compute(id, set, assign);
       const runId = crypto.randomBytes(12).toString("hex"), exp = now() + TOKEN_TTL_MS;
       const rows = tokenRows(built.rows);
-      const token = signToken(secret, { v: 1, c: id, a: actorOf(req), exp, run: runId, tab: cleanText(set.tabName, 60), rows });
+      const token = signToken(secret, { v: 1, c: id, a: actorOf(req), exp, run: runId, tab: safeTab(set.tabName), sid: String(set.sheetId || ""), gid: String(set.gid || ""), rows });
       res.json({ ok: true, token, expiresAt: new Date(exp).toISOString(), tabName: cleanText(set.tabName, 60), rows: built.rows, counts: built.counts, moved: built.moved, cap: MAX_APPLY });
     }, { limit: lPreview }));
 
@@ -661,6 +662,7 @@ function createSheetSync(deps) {
       try {
         const set = await c.settings.findOne({ _id: id });
         if (!set) return fail(res, 409, "no-settings");
+        if (tok.sid !== String(set.sheetId || "") || tok.gid !== String(set.gid || "")) return fail(res, 400, "bad-token", "That preview has expired or is not valid. Preview again.");
         const startedAt = new Date(now()).toISOString();
         try { await c.runs.insertOne({ _id: tok.run, campaignId: id, by: actorOf(req), at: startedAt, status: "running", rows: [], expiresAt: new Date(now() + RUN_TTL_DAYS * 86400000) }); }
         catch (err) { if (err && err.code === 11000) return fail(res, 409, "already", "This preview was already applied. Preview again."); throw err; }
@@ -688,7 +690,7 @@ function createSheetSync(deps) {
         const counts = {}; results.forEach((x) => { counts[x.result] = (counts[x.result] || 0) + 1; });
         await c.runs.updateOne({ _id: tok.run }, { $set: { status: "done", rows: done, counts, doneAt: new Date(now()).toISOString() } });
         /* one batch audit row: counts and a run id, no names, no times, no cell text */
-        try { await c.events.insertOne({ at: new Date(now()).toISOString(), campaignId: id, by: actorOf(req), action: "sheet_sync_apply", counts, tabName: cleanText(tok.tab, 60), runId: tok.run, outcome: "done" }); }
+        try { await c.events.insertOne({ at: new Date(now()).toISOString(), campaignId: id, by: actorOf(req), action: "sheet_sync_apply", counts, tabName: safeTab(tok.tab), runId: tok.run, outcome: "done" }); }
         catch (err) { log.error("sheet sync audit write failed"); }
         await c.settings.updateOne({ _id: id }, { $set: { lastRun: { at: startedAt, counts, runId: tok.run } } });
         return res.json({ ok: true, runId: tok.run, counts, results });
@@ -701,8 +703,7 @@ function createSheetSync(deps) {
       const run = await c.runs.findOne({ _id: b.runId });
       if (!run || run.campaignId !== id || run.status !== "done") return fail(res, 404, "no-run", "No such sync run, or it is older than " + RUN_TTL_DAYS + " days.");
       if (applying.has(id)) return fail(res, 409, "busy", "A sync is already running for this campaign.");
-      const claim = await c.runs.updateOne({ _id: run._id, undoneAt: { $exists: false } }, { $set: { undoneAt: new Date(now()).toISOString(), undoneBy: actorOf(req) } });
-      if (!claim || claim.matchedCount !== 1) return fail(res, 409, "already", "This sync was already undone.");
+      if (run.undoneAt) return fail(res, 409, "already", "This sync was already undone.");
       applying.add(id);
       try {
         const roster = await deps.roster(id);
@@ -717,6 +718,9 @@ function createSheetSync(deps) {
           results.push(out);
         }
         const counts = {}; results.forEach((x) => { counts[x.result] = (counts[x.result] || 0) + 1; });
+        /* claim the run only after the work is done, so a failure part-way can be retried */
+        const claim = await c.runs.updateOne({ _id: run._id, undoneAt: { $exists: false } }, { $set: { undoneAt: new Date(now()).toISOString(), undoneBy: actorOf(req) } });
+        if (!claim || claim.matchedCount !== 1) return fail(res, 409, "already", "This sync was already undone.");
         try { await c.events.insertOne({ at: new Date(now()).toISOString(), campaignId: id, by: actorOf(req), action: "sheet_sync_undo", counts, runId: run._id, outcome: "done" }); }
         catch (err) { log.error("sheet sync audit write failed"); }
         return res.json({ ok: true, counts, results });

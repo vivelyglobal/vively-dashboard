@@ -341,7 +341,7 @@ test('apply: a creator who is not brand-accepted is refused by adminSchedule eve
   const h = await harness();
   try {
     await h.connect();
-    const forged = SS.signToken(SECRET, { v: 1, c: CAMP, a: 'staff@example.test', exp: NOW0 + 60000, run: 'f'.repeat(24), tab: '', rows: [{ k: 'r2', r: 2, h: '@sample_four', s: '2027-02-01T14:00', e: '', ep: '', cf: 0, as: 1 }] });
+    const forged = SS.signToken(SECRET, { v: 1, c: CAMP, a: 'staff@example.test', exp: NOW0 + 60000, run: 'f'.repeat(24), tab: '', sid: FAKE_ID, gid: '123456', rows: [{ k: 'r2', r: 2, h: '@sample_four', s: '2027-02-01T14:00', e: '', ep: '', cf: 0, as: 1 }] });
     h.sheet.text = 'Name,IG,Date,Time\nx,@sample_four,2027-02-01,14:00\n';
     const a = await h.call('POST', 'apply', { token: forged });
     assert.equal(a.status, 200);
@@ -363,7 +363,7 @@ test('apply: at most 50 rows, even with a validly signed token', async () => {
   try {
     await h.connect();
     const rows = Array.from({ length: 51 }, (_, i) => ({ k: 'r' + (i + 2), r: i + 2, h: '@sample_one', s: '2027-02-01T14:00', e: '', ep: '', cf: 0, as: 0 }));
-    const t = SS.signToken(SECRET, { v: 1, c: CAMP, a: 'staff@example.test', exp: NOW0 + 60000, run: 'e'.repeat(24), tab: '', rows });
+    const t = SS.signToken(SECRET, { v: 1, c: CAMP, a: 'staff@example.test', exp: NOW0 + 60000, run: 'e'.repeat(24), tab: '', sid: FAKE_ID, gid: '123456', rows });
     const a = await h.call('POST', 'apply', { token: t });
     assert.deepEqual([a.status, a.json.code], [400, 'over-cap']);
     assert.equal(h.col('sheet_sync_runs').docs.size, 0);
@@ -407,6 +407,52 @@ test('undo: a time the brand has since answered is not undone silently; a change
     assert.deepEqual(u.json.results.map((x) => [x.handle, x.result]), [['@sample_two', 'undone'], ['@sample_one', 'answered_not_undone']]);
     assert.equal(slotOf(h, 'app2'), '2027-01-05T10:00', 'restored to the time before the sync');
     assert.equal(slotOf(h, 'app1'), '2027-02-01T14:00');
+  } finally { h.close(); }
+});
+
+test('apply: the preview token is bound to the sheet and tab it was made for', async () => {
+  const h = await harness();
+  try {
+    await h.connect();
+    const p = await h.call('POST', 'preview', {});
+    h.col('sheet_sync_settings').docs.get(CAMP).gid = '999';
+    const a = await h.call('POST', 'apply', { token: p.json.token });
+    assert.deepEqual([a.status, a.json.code], [400, 'bad-token']);
+    assert.equal(h.col('sheet_sync_runs').docs.size, 0, 'nothing was claimed');
+    h.col('sheet_sync_settings').docs.get(CAMP).gid = '123456';
+    h.col('sheet_sync_settings').docs.get(CAMP).sheetId = 'other-sheet-id-0000000000000000000000';
+    assert.equal((await h.call('POST', 'apply', { token: p.json.token })).status, 400);
+  } finally { h.close(); }
+});
+
+test('undo: a failure part-way leaves the run open so it can be retried', async () => {
+  const h = await harness();
+  try {
+    await h.connect();
+    const p = await h.call('POST', 'preview', {});
+    const a = await h.call('POST', 'apply', { token: p.json.token });
+    const real = h.select.summary;
+    h.select.summary = async () => { throw new Error('boom'); };
+    const bad = await h.call('POST', 'undo', { runId: a.json.runId });
+    assert.ok(bad.status >= 500, 'the failed undo reports an error');
+    assert.equal(h.col('sheet_sync_runs').docs.get(a.json.runId).undoneAt, undefined, 'run not claimed');
+    h.select.summary = real;
+    const u = await h.call('POST', 'undo', { runId: a.json.runId });
+    assert.equal(u.status, 200, u.text);
+    assert.equal(slotOf(h, 'app1'), undefined);
+    assert.equal((await h.call('POST', 'undo', { runId: a.json.runId })).status, 409);
+  } finally { h.close(); }
+});
+
+test('audit: a tab name that looks like a formula is neutralised before it is stored', async () => {
+  const h = await harness();
+  try {
+    await h.call('PUT', 'settings', { link: LINK, tabName: '=HYPERLINK("x")', mapping: { headerRow: 1, name: { header: 'Name', index: 0 }, handle: { header: 'IG', index: 1 }, date: { header: 'Date', index: 2 }, time: { header: 'Time', index: 3 } } });
+    const p = await h.call('POST', 'preview', {});
+    const a = await h.call('POST', 'apply', { token: p.json.token });
+    assert.equal(a.status, 200, a.text);
+    const ev = [...h.col('selection_events').docs.values()].filter((e) => e.action === 'sheet_sync_apply');
+    assert.equal(ev[0].tabName[0], "'");
   } finally { h.close(); }
 });
 
