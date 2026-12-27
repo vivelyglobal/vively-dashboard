@@ -944,6 +944,54 @@ dialog.dlg h2{margin-bottom:8px}
 .pvl li{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border-radius:999px;background:var(--fill);color:var(--text-2);font-size:13px}
 .pvl li.gap{background:none;color:var(--text-3);padding:0 4px}
 .pvc .ch{margin-bottom:0}
+/* offline bar, day chips, weekend switch, steppers, month of start times, the answer card */
+.vh-off:empty{display:none}
+.vh-off{margin-bottom:24px}
+.offbar{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.offbar .offbtn{gap:8px}
+.offbar .offbtn svg.i{flex:none}
+.offbar .offbtn[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--bg)}
+.offbar p{margin:0;max-width:60ch}
+.vh-paused{opacity:.5}
+.vh .dchip{min-width:56px;padding:0 10px;justify-content:center}
+.vh .hch[disabled]{opacity:.45;cursor:not-allowed}
+.vh .switch{display:flex;align-items:center;gap:12px;min-height:44px;background:none;border:0;padding:0;cursor:pointer;color:var(--text);font:inherit;text-align:left}
+.vh .switch .tk{width:40px;height:24px;border-radius:12px;background:var(--edge);position:relative;flex:none;transition:background-color .15s ease-out}
+.vh .switch .tk::after{content:"";position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:var(--surface);transition:transform .15s ease-out}
+.vh .switch[aria-checked=true] .tk{background:var(--accent)}
+.vh .switch[aria-checked=true] .tk::after{transform:translateX(16px)}
+.vh .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 16px}
+@media (min-width:520px){.vh .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.vh .step{display:inline-flex;align-items:center;border:1px solid var(--edge);border-radius:10px;width:max-content;background:var(--surface)}
+.vh .step button{width:44px;height:44px;background:none;border:0;cursor:pointer;font-size:18px;border-radius:10px;color:var(--text)}
+.vh .step button:hover:not([disabled]){background:var(--fill)}
+.vh .step button[disabled]{opacity:.35;cursor:not-allowed}
+.vh .step output{min-width:40px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.vh .vi-h{border-top:1px solid var(--hair);margin-top:24px;padding-top:20px}
+.vh .vi-h h2{margin:0 0 4px}
+.vh .vi-h+.fs{border-top:0;margin-top:0;padding-top:0}
+.vh .lockbox.wfa{border-color:var(--accent)}
+.mcal{padding:16px}
+.mcal .mc-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.mcal .mc-h h2{font-size:16px;line-height:24px;margin:0}
+.mcal .mc-h .ib svg.rot-l{transform:rotate(90deg)} .mcal .mc-h .ib svg.rot-r{transform:rotate(-90deg)}
+.mcal .mc-h .ib[disabled]{opacity:.35;cursor:not-allowed}
+.mcal table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.mcal th{font-weight:400;color:var(--text-3);font-size:13px;padding:8px 0;text-align:center}
+.mcal td{padding:0;border-top:1px solid var(--hair);text-align:center}
+.mcal .mc-d{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:100%;min-height:48px;padding:2px 0;border:0;background:none;color:var(--text);font:inherit;line-height:16px;position:relative}
+.mcal button.mc-d{cursor:pointer;transition:background-color .15s ease-out}
+.mcal button.mc-d:hover{background:var(--surface-2)}
+.mcal button.mc-d[aria-pressed=true]{background:var(--fill);box-shadow:inset 0 0 0 2px var(--accent)}
+.mcal .mc-d b{font-weight:600;font-size:14px}
+.mcal .mc-d span{font-size:11px;color:var(--text-3)}
+.mcal .mc-d.off{color:var(--text-3)} .mcal .mc-d.off b{font-weight:400}
+.mcal button.mc-d::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--accent);margin-top:1px}
+.mcal .mc-s{margin-top:16px}
+.mcal .mc-s h3{font-size:15px;margin:0 0 4px}
+.mcal p.muted{font-size:13px;line-height:20px;margin:8px 0 0}
+@media (min-width:1180px){.vh .mcal-in{display:none}}
+@media (max-width:1179px){.vh .mcal-in{margin-top:16px}}
 @media (min-width:1180px){
  .sch2{grid-template-columns:minmax(0,1fr) 392px;gap:24px;align-items:start}
  .sch-ans{grid-column:1/-1}
@@ -2392,7 +2440,7 @@ const brandVisitInScheduler = () => !TEAM && visitTab();
 const scheduler = (t) => {
   if (!brandVisitInScheduler()) return schedule(t);
   const p = scheduleParts(t);
-  return '<div class="sch2">' + (p.answers ? '<div class="sch-ans">' + p.answers + '</div>' : '') + '<div class="sch-form vh-wrap">' + VH.html() + '</div>' +
+  return '<div id="vh-off" class="vh-off"></div><div class="sch2">' + (p.answers ? '<div class="sch-ans">' + p.answers + '</div>' : '') + '<div class="sch-form vh-wrap">' + VH.html() + '</div>' +
     '<div class="sch-side">' + p.cal + p.agenda + '<div class="sch-pv" id="vh-pv"' + (lang === 'ko' ? ' lang="ko"' : ' lang="en"') + '></div></div></div>';
 };
 const VIEWS = { edit: () => hasEdit() ? TEAMX.editHtml(editCtx()) : '', overview, creators, profiles, visit: () => TEAM ? TEAMX.visitHtml(editCtx()) : VH.html(), schedule: scheduler, content };
@@ -2670,10 +2718,13 @@ const VH = (() => {
     x: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     plus: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     chev: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    ban: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>',
     lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>'
   };
   const DRAFT_KEY = 'vively-visit-draft-v1:';
-  const SAVED = ['place', 'addr', 'reserve', 'dir', 'hasClosed', 'rules', 'hol', 'dates', 'mode', 'g', 'step', 'cap', 'dur', 'comp', 'info'];
+  const MAXR = 7; /* regular closures; the server allows 7 so the day chips can close up to six weekdays */
+  const GAPS = [0, 10, 15, 30];
+  const SAVED = ['place', 'addr', 'reserve', 'dir', 'hasClosed', 'rules', 'hol', 'dates', 'mode', 'g', 'step', 'gap', 'cap', 'dur', 'comp', 'info'];
   /* the server's side of the story: null until loaded; { version, state, proposal, staffNote, sentAt, ... } */
   let srv = null, failed = false;
   let S = null, root = null, keyName = '', drawn = false;
@@ -2721,12 +2772,16 @@ const VH = (() => {
     '설날': 'Seollal (Lunar New Year)', '삼일절': 'Independence Movement Day', '어린이날': 'Children\'s Day', '부처님오신날': 'Buddha\'s Birthday', '현충일': 'Memorial Day', '광복절': 'Liberation Day',
     '추석': 'Chuseok', '개천절': 'National Foundation Day', '한글날': 'Hangul Day', '성탄절': 'Christmas Day', '새해 첫날': 'New Year\'s Day', '임시공휴일': 'Temporary public holiday',
     '매주': 'Weekly', '매월': 'Monthly', '매달': 'Monthly', '매년': 'Yearly', '한번만': 'Once', '반복': 'Repeat', '모든 요일': 'Every day',
+    '켜짐': 'On', '꺼짐': 'Off', '수락': 'Accept', '방문 정보': 'Visit info', '이전 달': 'Previous month', '다음 달': 'Next month',
     '선택': 'Choose', '시작': 'Start', '종료': 'End', '확인': 'OK', '취소': 'Cancel', '보내기': 'Send', '돌아가기': 'Go back', '날짜': 'Date', '삭제': 'Remove',
     '장소': 'Place', '방문 장소': 'Place', '예약': 'Reservation', '휴무일': 'Closed days', '정기 휴무': 'Regular closures', '브레이크타임': 'Break time', '휴게시간': 'Break time',
     '예: 매주 일요일, 매월 첫째 월요일': 'Example: every Sunday, the first Monday of every month', '확정': 'Confirmed', '검토 중': 'Under review', '수정 요청됨': 'Changes requested', '변경 요청 중': 'Change requested'
   };
   /* patterns with numbers, dates or a label in front (specific first) */
   const RX = [
+    [/^기존 설정 \((\d+)분 간격\)$/, 'Current setting (every $1 minutes)'],
+    [/^(.+) 줄이기$/, 'Fewer: $1'], [/^(.+) 늘리기$/, 'More: $1'],
+    [/방문 사이 (\d+)분/g, 'Rest between visits: $1 min'],
     [/^브레이크타임 (\d\d:\d\d.*)$/, (m, t) => 'Break time ' + t.replace(/~/g, ' to ')],
     [/^(.+) 기준, (\d+)개 시간대$/, (m, p, n) => 'Based on ' + en(p) + ', ' + plur(n, 'time slot', 'time slots')],
     [/^(.+) 기준$/, (m, p) => 'Based on ' + en(p)],
@@ -2783,7 +2838,7 @@ const VH = (() => {
     ['휴무일을 하나 이상 추가하거나 \'휴무일이 없어요\'를 선택해 주세요.', 'Add at least one closed day, or choose \'No closed days\'.'],
     ['휴무일로 정한 날에는 아래 방문 가능 시간이 있어도 방문을 받지 않습니다.', 'No visits are taken on closed days, even if visit hours are set below.'],
     ['예: 매주 일요일, 매월 첫째 월요일', 'Example: every Sunday, the first Monday of every month'],
-    ['정기 휴무 추가', 'Add a regular closure'], ['정기 휴무는 5개까지 추가할 수 있습니다.', 'You can add up to 5 regular closures.'],
+    ['정기 휴무 추가', 'Add a regular closure'], ['정기 휴무는 7개까지 추가할 수 있습니다.', 'You can add up to 7 regular closures.'],
     ['공휴일 중 휴무일이 있나요?', 'Do you close on any public holidays?'],
     ['설날·추석은 연휴(전날·당일·다음날) 모두 휴무로 처리합니다. 당일만 쉬신다면 \'설날·추석 당일만 휴무\'를 선택해 주세요.', 'Seollal and Chuseok count as the whole holiday (the day before, the day itself and the day after). If you close only on the day itself, choose \'Closed on the day of Seollal and Chuseok only\'.'],
     ['설날·추석 당일만 휴무', 'Closed on the day of Seollal and Chuseok only'], ['(설날·추석은 당일만)', '(Seollal and Chuseok: the day itself only)'],
@@ -2834,7 +2889,18 @@ const VH = (() => {
     ['화면을 표시하지 못했습니다. 페이지를 새로고침해 주세요.', 'The form could not be shown. Reload the page.'], ['문제가 발생했습니다. 페이지를 새로고침해 주세요.', 'Something went wrong. Reload the page.'],
     ['날짜를 선택해 주세요.', 'Choose a date.'], ['지난 날짜는 추가할 수 없습니다.', 'You cannot add a past date.'], ['휴무 날짜는 30개까지 추가할 수 있습니다.', 'You can add up to 30 closed dates.'], ['이미 추가한 날짜입니다.', 'This date is already added.'],
     ['월요일', 'Monday'], ['화요일', 'Tuesday'], ['수요일', 'Wednesday'], ['목요일', 'Thursday'], ['금요일', 'Friday'], ['토요일', 'Saturday'], ['일요일', 'Sunday'],
-    ['설날', 'Seollal'], ['추석', 'Chuseok'], ['브레이크타임', 'Break time'], ['휴게시간', 'Break time'], ['한국 시간', 'Korea time']
+    ['설날', 'Seollal'], ['추석', 'Chuseok'], ['브레이크타임', 'Break time'], ['휴게시간', 'Break time'], ['한국 시간', 'Korea time'],
+    ['방문 가능 요일과 시간', 'Visit days and hours'], ['방문 가능 요일', 'Visit days'], ['주말 포함', 'Include weekends'],
+    ['토·일은 주말 포함을 켰을 때만 고를 수 있습니다.', 'Saturday and Sunday can be picked only when this is on.'],
+    ['방문 사이 휴식', 'Break between visits'], ['방문이 끝난 뒤 다음 방문까지 비우는 시간입니다. 휴게시간과는 다릅니다.', 'A gap after every visit. Different from break time.'],
+    ['오프라인 방문 필요 없음', 'No offline visit needed'],
+    ['Vively 팀에는 이 캠페인이 방문이 필요 없는 캠페인으로 보이며, 방문 시간은 만들어지지 않습니다. 입력한 방문 설정은 그대로 남습니다.', 'The Vively team sees this campaign as not needing a visit, and no visit times are set up. Your visit settings are kept.'],
+    ['브랜드가 크리에이터의 방문을 받지 않는다면 켜 주세요. Vively 팀에는 방문이 필요 없는 캠페인으로 보입니다.', 'Turn this on if your brand does not need creators to visit in person. The Vively team will see this campaign as not needing a visit.'],
+    ['답변을 기다리고 있어요', 'Waiting for your answer'], ['답변 대기 중', 'Waiting for your answer'],
+    ['Vively가 방문 설정을 바꿨습니다. 수락하거나 다른 설정을 요청해 주세요.', 'Vively changed your visit settings. Accept, or ask for a different setting.'],
+    ['크리에이터에게 알려 줄 장소와 준비할 내용을 적어 주세요.', 'Tell creators where to go and what to prepare.'],
+    ['시간이 있는 날짜를 누르면 방문 시작 시간이 보입니다.', 'Select a day with times to see the start times.'],
+    ['시간은 한국 시간(KST)입니다. 선택한 공휴일은 여기에 표시되지 않으며 Vively가 확인합니다.', 'Times are Korea time (KST). Public holidays you picked are not marked here; Vively checks them.']
   ].sort((a, b) => b[0].length - a[0].length);
   function en(s) {
     const t = String(s).trim();
@@ -2863,7 +2929,7 @@ const VH = (() => {
       place: '', addr: '', reserve: '', dir: '', placeOpen: true,
       hasClosed: '', rules: [], hol: { all: false, only: false, temp: false, picks: {} }, dates: [],
       addOpen: false, addKind: 'once', cdd: '', cdl: '', cdErr: '',
-      mode: 'all', g, step: 30, more: false, cap: '', dur: '', comp: 0, info: '',
+      mode: 'all', g, step: 30, gap: 0, mon: TODAY.slice(0, 7), pick: '', cap: '', dur: '', comp: 0, info: '',
       errors: {}, errList: [], locked: false, asked: false, submitted: '', status: 'draft', vnote: '', dlg: null,
       askOpen: false, askText: '', askErr: '', savedAt: '', noStore: false, sendErr: '', busy: false
     };
@@ -2875,11 +2941,13 @@ const VH = (() => {
     const pl = p.place || {}, c = p.closed || {}, h = p.hours || {}, hol = c.holidays || {};
     s.place = text(pl.name, 60); s.addr = text(pl.address, 120); s.reserve = pl.reserve === 'need' || pl.reserve === 'walk' ? pl.reserve : ''; s.dir = text(pl.directions, 200);
     s.hasClosed = c.has === 'yes' || c.has === 'no' ? c.has : '';
-    s.rules = (Array.isArray(c.rules) ? c.rules : []).slice(0, 5).map((r) => ({ freq: r.freq === 'monthly' ? 'monthly' : 'weekly', nth: isN(r.nth) ? r.nth : '', dow: isN(r.dow) ? r.dow : '' }));
+    s.rules = (Array.isArray(c.rules) ? c.rules : []).slice(0, MAXR).map((r) => ({ freq: r.freq === 'monthly' ? 'monthly' : 'weekly', nth: isN(r.nth) ? r.nth : '', dow: isN(r.dow) ? r.dow : '' }));
     s.hol = { all: hol.all === true, only: hol.onlyDay === true, temp: hol.provisional === true, picks: {} };
     (Array.isArray(hol.picks) ? hol.picks : []).forEach((n) => { if (HOLS.indexOf(n) >= 0) s.hol.picks[n] = true; });
     s.dates = (Array.isArray(c.dates) ? c.dates : []).slice(0, 30).filter((x) => dayOk(x.date)).map((x) => ({ kind: ['once', 'monthly', 'yearly'].indexOf(x.kind) >= 0 ? x.kind : 'once', d: x.date, l: text(x.label, 20) }));
     s.mode = ['all', 'wk', 'day'].indexOf(h.mode) >= 0 ? h.mode : 'all'; s.step = h.stepMin === 60 ? 60 : 30;
+    /* a proposal written before the rest field keeps its old interval: gap '' means "as it was" */
+    s.gap = isN(p.gapMin) && p.gapMin >= 0 && p.gapMin <= 30 ? p.gapMin : '';
     Object.keys(h.groups || {}).forEach((id) => {
       const g = h.groups[id];
       if (!s.g[id] || !g) return;
@@ -2898,7 +2966,7 @@ const VH = (() => {
       const g = S.g[x[0]];
       groups[x[0]] = { start: t(g.start), last: t(g.last), breaks: g.breaks.map((b) => ({ start: t(b.s), end: t(b.e) })) };
     });
-    return {
+    const out = {
       place: { name: S.place.trim(), address: S.addr.trim(), reserve: S.reserve, directions: S.dir.trim() },
       closed: {
         has: S.hasClosed,
@@ -2909,6 +2977,8 @@ const VH = (() => {
       hours: { mode: S.mode, stepMin: S.step, groups },
       capacity: S.cap, visitMin: S.dur, companions: S.comp, notes: S.info.trim()
     };
+    if (isN(S.gap)) out.gapMin = S.gap; /* sent only when chosen: an old proposal is re-sent exactly as it was */
+    return out;
   }
 
   /* ---- rules ---- */
@@ -2926,13 +2996,14 @@ const VH = (() => {
     } else for (let i = 0; i < 7; i++) if (!c[i]) out.push(['d' + i, DAYF[i]]);
     return out;
   }
+  const stepNow = () => (isN(S.gap) && isN(S.dur) ? S.dur + S.gap : S.step);
   const getG = (id) => S.g[id];
   const validG = (g) => isN(g.start) && isN(g.last) && g.last >= g.start;
   function slotsG(g) {
     const out = [];
     if (!validG(g) || !isN(S.dur)) return out;
     const br = g.breaks.filter((b) => isN(b.s) && isN(b.e) && b.e > b.s);
-    for (let s = g.start; s <= g.last; s += S.step) {
+    for (let s = g.start; s <= g.last; s += stepNow()) {
       let hit = false;
       for (let k = 0; k < br.length; k++) if (!(s + S.dur <= br[k].s || s >= br[k].e)) hit = true;
       if (!hit) out.push(s);
@@ -3081,7 +3152,7 @@ const VH = (() => {
       h += '<p class="h" style="margin-top:12px">휴무일로 정한 날에는 아래 방문 가능 시간이 있어도 방문을 받지 않습니다.</p>';
       h += '<h3 class="gh">정기 휴무</h3><p class="h" id="rl-h">예: 매주 일요일, 매월 첫째 월요일</p>';
       if (S.rules.length) { h += '<ul class="rules">'; S.rules.forEach((r, i) => { h += ruleRow(r, i); }); h += '</ul>'; }
-      h += '<div><button type="button" class="linkbtn" id="rl-add" data-act="addrule"' + (S.rules.length >= 5 ? ' disabled' : '') + '>' + IC.plus + ' 정기 휴무 추가</button>' + (S.rules.length >= 5 ? '<span class="muted lim">정기 휴무는 5개까지 추가할 수 있습니다.</span>' : '') + '</div>' + errHtml('rl-add');
+      h += '<div><button type="button" class="linkbtn" id="rl-add" data-act="addrule"' + (S.rules.length >= MAXR ? ' disabled' : '') + '>' + IC.plus + ' 정기 휴무 추가</button>' + (S.rules.length >= MAXR ? '<span class="muted lim">정기 휴무는 7개까지 추가할 수 있습니다.</span>' : '') + '</div>' + errHtml('rl-add');
       h += '<fieldset><legend>공휴일 중 휴무일이 있나요?</legend><p class="h" id="hol-h">설날·추석은 연휴(전날·당일·다음날) 모두 휴무로 처리합니다. 당일만 쉬신다면 \'설날·추석 당일만 휴무\'를 선택해 주세요.</p><div class="hchips">' +
         '<button type="button" class="hch" id="hol-all" aria-pressed="' + S.hol.all + '" data-act="hol" data-i="@all">전체 휴무</button>' +
         '<button type="button" class="hch" id="hol-only" aria-pressed="' + S.hol.only + '" data-act="hol" data-i="@only">설날·추석 당일만 휴무</button>' +
@@ -3108,47 +3179,92 @@ const VH = (() => {
     return h + '</section>';
   }
 
-  /* the start times the settings produce (first group that has any), as plain data for the two places that show it */
-  function pvData() {
-    const list = gids();
-    if (!list.length || !isN(S.dur)) return null;
-    let pick = null;
-    for (let i = 0; i < list.length; i++) { if (slotsG(getG(list[i][0])).length) { pick = list[i]; break; } }
-    if (!pick) return null;
-    const g = getG(pick[0]), L = slotsG(g);
-    let li = '', prev = null;
-    L.forEach((s) => {
-      if (prev !== null && s - prev > S.step) li += '<li class="gap" aria-label="브레이크타임 구간">브레이크타임</li>';
-      li += '<li>' + fmt(s) + '</li>'; prev = s;
-    });
-    return { label: S.mode === 'all' ? '방문 가능한 모든 요일 기준' : pick[1] + ' 기준', n: L.length, li };
-  }
   const PV_NOTE = '예시입니다. Vively가 확인하기 전에는 크리에이터에게 보이지 않으며, 실제 시간은 달라질 수 있습니다.';
-  /* inside the form (phones and tablets: the side column is hidden there) */
-  function preview() {
-    const d = pvData();
-    if (!d) return '';
-    return '<div class="pv pv-in"><h3>방문 시작 시간 미리보기 <span class="muted">' + d.label + ', ' + d.n + '개 시간대</span></h3><ul>' + d.li + '</ul>' +
-      '<p class="h" style="margin-top:8px">' + PV_NOTE + '</p></div>';
+  const KST_NOTE = '시간은 한국 시간(KST)입니다. 선택한 공휴일은 여기에 표시되지 않으며 Vively가 확인합니다.';
+  const DAYE = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const dayLab = (i) => (lang === 'ko' ? DAY[i] : DAYE[i]);
+
+  /* ---- the month of start times the settings produce (computed here, in Korea time; nothing is sent) ---- */
+  const dowOfDay = (d) => (new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7; /* Monday = 0 */
+  const dim = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  function closedOn(d) {
+    if (S.hasClosed !== 'yes') return false;
+    const dow = dowOfDay(d), dd = +d.slice(8), y = +d.slice(0, 4), m = +d.slice(5, 7);
+    for (let i = 0; i < S.rules.length; i++) {
+      const r = S.rules[i];
+      if (r.dow !== dow) continue;
+      if (r.freq === 'weekly') return true;
+      if (r.nth === 5 ? dd + 7 > dim(y, m) : Math.ceil(dd / 7) === r.nth) return true;
+    }
+    return S.dates.some((x) => (x.kind === 'once' ? x.d === d : x.kind === 'monthly' ? x.d.slice(8) === d.slice(8) : x.d.slice(5) === d.slice(5)));
   }
-  /* beside the form on wide screens: the same times in their own panel that stays in view while the form scrolls */
-  function pvSide() {
-    const d = pvData();
-    return '<section class="card pvc" aria-labelledby="pvc-t"><div class="ch"><div class="hd">' + chip('clock') + '<div><h2 id="pvc-t">방문 시작 시간 미리보기</h2>' +
-      '<p class="muted">' + (d ? d.label + ', ' + d.n + '개 시간대' : '방문 가능 시간과 1회 방문 소요 시간을 입력하면 방문 시작 시간이 여기에 표시됩니다') + '</p></div></div></div>' +
-      (d ? '<ul class="pvl">' + d.li + '</ul><p class="muted">' + PV_NOTE + '</p>' : '') + '</section>';
+  /* the start times (minutes) of one day: none when closed, past, or the settings are not complete */
+  function timesOn(d) {
+    if (d < TODAY || closedOn(d)) return [];
+    const dow = dowOfDay(d), id = S.mode === 'all' ? 'a' : S.mode === 'wk' ? (dow < 5 ? 'wd' : 'we') : 'd' + dow;
+    return S.g[id] ? slotsG(S.g[id]) : [];
+  }
+  const monthLabel = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1)).toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const shiftMon = (ym, n) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  function monthHtml(where) {
+    const ym = /^\d{4}-\d{2}$/.test(S.mon) ? S.mon : TODAY.slice(0, 7), y = +ym.slice(0, 4), m = +ym.slice(5, 7);
+    const first = dowOfDay(ym + '-01'), n = dim(y, m), ready = isN(S.dur) && gids().some((x) => slotsG(getG(x[0])).length);
+    const canPrev = ym > TODAY.slice(0, 7), canNext = ym < shiftMon(TODAY.slice(0, 7), 12);
+    let h = '<section class="card mcal ' + (where === 'in' ? 'mcal-in' : 'mcal-side') + '" aria-labelledby="mc-t-' + where + '"><div class="mc-h"><h2 id="mc-t-' + where + '" aria-live="polite">' + esc(monthLabel(ym)) + '</h2><div>' +
+      '<button type="button" class="ib" data-act="mprev"' + (canPrev ? '' : ' disabled') + ' aria-label="이전 달">' + IC.chev.replace('<svg class="i"', '<svg class="i rot-l"') + '</button>' +
+      '<button type="button" class="ib" data-act="mnext"' + (canNext ? '' : ' disabled') + ' aria-label="다음 달">' + IC.chev.replace('<svg class="i"', '<svg class="i rot-r"') + '</button></div></div>';
+    if (!ready) return h + '<p class="muted">방문 가능 시간과 1회 방문 소요 시간을 입력하면 방문 시작 시간이 여기에 표시됩니다</p></section>';
+    h += '<table class="mc-t"><thead><tr>' + [0, 1, 2, 3, 4, 5, 6].map((i) => '<th scope="col">' + dayLab(i) + '</th>').join('') + '</tr></thead><tbody>';
+    let cell = 0;
+    h += '<tr>';
+    for (let i = 0; i < first; i++, cell++) h += '<td></td>';
+    for (let d = 1; d <= n; d++, cell++) {
+      if (cell && cell % 7 === 0) h += '</tr><tr>';
+      const day = ym + '-' + pad(d), c = timesOn(day).length, sel = S.pick === day;
+      const num = lang === 'ko' ? c + '개' : c + (c === 1 ? ' time' : ' times');
+      h += '<td>' + (c ? '<button type="button" class="mc-d" data-act="mday" data-i="' + day + '" aria-pressed="' + sel + '"><b>' + d + '</b><span>' + num + '</span></button>' : '<span class="mc-d off"><b>' + d + '</b></span>') + '</td>';
+    }
+    for (; cell % 7; cell++) h += '<td></td>';
+    h += '</tr></tbody></table>';
+    const pk = S.pick && S.pick.slice(0, 7) === ym ? timesOn(S.pick) : [];
+    if (pk.length) h += '<div class="mc-s" aria-live="polite"><h3>' + dateLabel(S.pick) + ' <span class="muted">' + pk.length + '개 시간대</span></h3><ul class="pvl">' + pk.map((t) => '<li>' + fmt(t) + '</li>').join('') + '</ul></div>';
+    else h += '<p class="muted mc-s" aria-live="polite">시간이 있는 날짜를 누르면 방문 시작 시간이 보입니다.</p>';
+    return h + '<p class="muted">' + KST_NOTE + '</p><p class="muted">' + PV_NOTE + '</p></section>';
+  }
+  const preview = () => monthHtml('in');
+  const pvSide = () => monthHtml('side');
+
+  /* ---- Mon to Sun chips and the weekend switch are a view of the weekly closed days: unselected = closed every week ---- */
+  const openDay = (i) => !wc()[i];
+  const openCount = () => [0, 1, 2, 3, 4, 5, 6].filter(openDay).length;
+  const wkndOn = () => openDay(5) || openDay(6);
+  function setDay(i, open) {
+    const was = openDay(i);
+    if (open === was) return;
+    if (open) S.rules = S.rules.filter((r) => !(r.freq === 'weekly' && r.dow === i));
+    else {
+      if (openCount() <= 1 || S.rules.length >= MAXR) return;
+      S.rules.push({ freq: 'weekly', nth: '', dow: i });
+      S.hasClosed = 'yes';
+    }
+    if (S.hasClosed === 'yes' && !S.rules.length && !S.dates.length && !hasAnyHol()) S.hasClosed = 'no';
+  }
+  function daysHtml() {
+    const wk = wkndOn();
+    let h = '<div class="f"><span class="l" id="lbl-days">방문 가능 요일</span><div class="hchips" role="group" aria-labelledby="lbl-days">';
+    for (let i = 0; i < 7; i++) h += '<button type="button" class="hch dchip" id="day-' + i + '" data-act="day" data-i="' + i + '" aria-pressed="' + openDay(i) + '" aria-label="' + DAYF[i] + '"' + (i > 4 && !wk ? ' disabled' : '') + '>' + dayLab(i) + '</button>';
+    h += '</div></div><div class="f"><button type="button" class="switch" id="wk-sw" data-act="wknd" role="switch" aria-checked="' + wk + '"><span class="tk" aria-hidden="true"></span><span>주말 포함</span></button>' +
+      '<p class="h" style="margin:0">토·일은 주말 포함을 켰을 때만 고를 수 있습니다.</p></div>';
+    return h;
   }
   function hoursHtml() {
-    let h = '<section class="fs" aria-labelledby="s-hours"><h2 id="s-hours">방문 가능 시간</h2>' +
-      '<p class="nb" id="hrs-note">매장 영업시간이 아니라, 크리에이터가 방문해도 되는 시간을 입력해 주세요.</p>' +
+    let h = '<section class="fs" aria-labelledby="s-hours"><h2 id="s-hours">방문 가능 요일과 시간</h2>' +
+      '<p class="nb" id="hrs-note">매장 영업시간이 아니라, 크리에이터가 방문해도 되는 시간을 입력해 주세요.</p>' + daysHtml() +
       '<fieldset><legend>방문 가능 시간을 알려 주세요</legend><div class="segs">' +
       seg('mode', 'md-all', 'all', '모든 요일 같아요', S.mode === 'all', 'mode') + seg('mode', 'md-wk', 'wk', '평일·주말 달라요', S.mode === 'wk', 'mode') + seg('mode', 'md-day', 'day', '요일별로 달라요', S.mode === 'day', 'mode') +
       '</div></fieldset>';
     h += '<p class="h" id="hrs-h" style="margin-top:12px">\'마지막 시작 시간\'은 크리에이터가 방문을 시작할 수 있는 가장 늦은 시간입니다. 방문은 이 시간 이후에 끝나도 괜찮습니다.</p>';
-    const c = wc(), names = [];
-    for (let q = 0; q < 7; q++) if (c[q]) names.push(DAYF[q]);
-    if (names.length && S.mode !== 'day') h += '<p class="h">매주 쉬는 요일(' + names.join(', ') + ')에는 방문을 받지 않습니다.</p>';
-    const list = gids();
+    const c = wc(), list = gids();
     if (S.hasClosed === 'yes' && !list.length) h += '<p class="muted">모든 요일이 휴무일로 설정되어 있습니다. 위의 정기 휴무를 확인해 주세요.</p>';
     if (S.mode === 'all') list.forEach((x) => { h += groupHtml(x[0], '', false); });
     else if (S.mode === 'wk') list.forEach((x) => { h += groupHtml(x[0], x[1], true); });
@@ -3158,25 +3274,25 @@ const VH = (() => {
     }
     h += '<div class="rkey" aria-hidden="true"><span><i class="o"></i>방문을 시작할 수 있는 시간</span><span><i class="b"></i>브레이크타임</span><span>막대는 오전 6시부터 자정까지</span></div>' +
       '<p class="h" style="margin-top:8px">자정 이후에도 방문을 받는다면 아래 \'미리 알릴 내용\'에 적어 주세요.</p>';
-    h += '<fieldset><legend>방문 시작 간격</legend><div class="segs two sm">' + seg('step', 'sp-30', '30', '30분 단위', S.step === 30, 'step') + seg('step', 'sp-60', '60', '1시간 단위', S.step === 60, 'step') + '</div>' +
-      '<p class="h" style="margin-top:8px">30분 단위면 10:00, 10:30, 11:00 순서로 방문을 시작할 수 있습니다.</p></fieldset>';
-    return h + preview() + '</section>';
+    return h + methodHtml() + preview() + '</section>';
+  }
+  function stepper(key, val, min, max, label, help) {
+    const v = isN(val) ? val : '–';
+    return '<div class="f"><span class="l" id="lbl-' + key + '">' + label + '</span>' + (help ? '<p class="h" id="f-' + key + '-h">' + help + '</p>' : '') +
+      '<div class="step" role="group" aria-labelledby="lbl-' + key + '"><button type="button" data-act="step" data-i="' + key + '|-1|' + min + '|' + max + '" aria-label="' + label + ' 줄이기"' + (isN(val) && val <= min ? ' disabled' : '') + '>&minus;</button>' +
+      '<output id="f-' + key + '" tabindex="-1" aria-live="polite"' + (S.errors['f-' + key] ? ' aria-invalid="true"' : '') + '>' + v + '</output>' +
+      '<button type="button" data-act="step" data-i="' + key + '|1|' + min + '|' + max + '" aria-label="' + label + ' 늘리기"' + (isN(val) && val >= max ? ' disabled' : '') + '>+</button></div>' + errHtml('f-' + key) + '</div>';
   }
   function methodHtml() {
     let tot = '';
-    if (isN(S.cap)) tot = '<p class="h" style="margin-top:8px">' + (S.comp ? '동반 인원까지 합하면 최대 ' + (S.cap * (1 + S.comp)) + '명이 한 번에 방문할 수 있습니다.' : '총 ' + S.cap + '명이 한 번에 방문할 수 있습니다.') + '</p>';
-    return '<section class="fs" aria-labelledby="s-m"><h2 id="s-m">방문 인원과 소요 시간</h2>' +
-      '<div class="f"><label class="l" for="f-cap">한 번에 방문 가능한 크리에이터 수</label><p class="h" id="f-cap-h">같은 시간에 함께 방문할 수 있는 크리에이터 수입니다.</p><select class="c" id="f-cap" data-k="cap"' + ar('f-cap', 'f-cap-h') + '>' + numOpts([1, 2, 3, 4, 5], S.cap, '선택', '명') + '</select>' + errHtml('f-cap') + tot + '</div>' +
-      '<div class="f"><label class="l" for="f-dur">1회 방문 소요 시간</label><p class="h" id="f-dur-h">도착부터 촬영을 마치고 나갈 때까지 걸리는 시간입니다.</p><select class="c" id="f-dur" data-k="dur"' + ar('f-dur', 'f-dur-h') + '>' + numOpts([30, 60, 90, 120, 150, 180], S.dur, '선택', '분') + '</select>' + errHtml('f-dur') + '</div></section>';
-  }
-  function moreHtml() {
-    const sum = S.comp ? '동반 ' + S.comp + '명까지' : '동반 불가';
-    let h = '<section class="fs" aria-label="더 설정하기"><button type="button" class="mbtn" id="more-btn" data-act="more" aria-expanded="' + S.more + '" aria-controls="more-body"><span>더 설정하기 <span class="muted" style="font-weight:400">' + sum + '</span></span>' + IC.chev + '</button>';
-    if (S.more) {
-      h += '<div id="more-body"><div class="f"><label class="l" for="f-comp">동반 인원</label><p class="h" id="f-comp-h">크리에이터 1명이 본인 외에 함께 올 수 있는 인원입니다.</p><select class="c" id="f-comp" data-k="comp" aria-describedby="f-comp-h">' +
-        [0, 1, 2, 3].map((n) => '<option value="' + n + '"' + (S.comp === n ? ' selected' : '') + '>' + (n ? n + '명까지' : '동반 불가') + '</option>').join('') + '</select></div></div>';
-    }
-    return h + '</section>';
+    if (isN(S.cap)) tot = '<p class="h">' + (S.comp ? '동반 인원까지 합하면 최대 ' + (S.cap * (1 + S.comp)) + '명이 한 번에 방문할 수 있습니다.' : '총 ' + S.cap + '명이 한 번에 방문할 수 있습니다.') + '</p>';
+    const gaps = GAPS.concat(isN(S.gap) && GAPS.indexOf(S.gap) < 0 ? [S.gap] : []).sort((a, b) => a - b);
+    const gapSel = '<select class="c" id="f-gap" data-k="gap" aria-describedby="f-gap-h">' + (S.gap === '' ? '<option value="" selected>기존 설정 (' + S.step + '분 간격)</option>' : '') + numOpts(gaps, S.gap, '', '분') + '</select>';
+    return '<div class="pair">' +
+      '<div class="f"><label class="l" for="f-dur">1회 방문 소요 시간</label><p class="h" id="f-dur-h">도착부터 촬영을 마치고 나갈 때까지 걸리는 시간입니다.</p><select class="c" id="f-dur" data-k="dur"' + ar('f-dur', 'f-dur-h') + '>' + numOpts([30, 60, 90, 120, 150, 180], S.dur, '선택', '분') + '</select>' + errHtml('f-dur') + '</div>' +
+      '<div class="f"><label class="l" for="f-gap">방문 사이 휴식</label><p class="h" id="f-gap-h">방문이 끝난 뒤 다음 방문까지 비우는 시간입니다. 휴게시간과는 다릅니다.</p>' + gapSel + '</div></div>' +
+      '<div class="pair">' + stepper('cap', S.cap, 1, 5, '한 번에 방문 가능한 크리에이터 수', '같은 시간에 함께 방문할 수 있는 크리에이터 수입니다.') +
+      stepper('comp', S.comp, 0, 3, '동반 인원', '크리에이터 1명이 본인 외에 함께 올 수 있는 인원입니다.') + '</div>' + tot;
   }
   const infoHtml = () => '<section class="fs" aria-labelledby="s-i"><h2 id="s-i">미리 알릴 내용</h2><div class="f"><label class="l" for="f-info">크리에이터에게 미리 알릴 내용 (선택)</label><p class="h" id="f-info-h">메뉴, 준비해 둘 것, 촬영 가능한 곳을 적어 주세요.</p><textarea class="c" id="f-info" maxlength="300" data-t="info" aria-describedby="f-info-h">' + esc(S.info) + '</textarea><span class="cnt" id="info-n">' + S.info.length + ' / 300</span></div></section>';
 
@@ -3197,7 +3313,7 @@ const VH = (() => {
       S.dates.forEach((x) => { cl.push(dateText(x) + (x.l ? ' ' + kp(x.l) : '')); });
     }
     row('휴무일', cl.join('<br>'));
-    let gl = '<p class="muted">' + ({ all: '모든 요일 같은 시간', wk: '평일·주말 다른 시간', day: '요일별 다른 시간' }[S.mode]) + ', ' + S.step + '분 단위</p><ul class="sdays">';
+    let gl = '<p class="muted">' + ({ all: '모든 요일 같은 시간', wk: '평일·주말 다른 시간', day: '요일별 다른 시간' }[S.mode]) + ', ' + (isN(S.gap) ? '방문 사이 ' + S.gap + '분' : S.step + '분 단위') + '</p><ul class="sdays">';
     const c = wc(), lst = gids();
     const sg = (label, g) => '<li><div class="row"><span>' + label + '</span><span>' + fmt(g.start) + '~' + fmt(g.last) + '에 시작 가능</span></div>' +
       (g.breaks.length ? '<p class="muted">브레이크타임 ' + g.breaks.map((b) => fmt(b.s) + '~' + fmt(b.e)).join(', ') + '</p>' : '') + railG(g) + '</li>';
@@ -3215,7 +3331,8 @@ const VH = (() => {
         '<textarea class="c" id="f-ask" maxlength="200" data-t="askText" aria-describedby="f-ask-h' + (S.askErr ? ' f-ask-err' : '') + '"' + (S.askErr ? ' aria-invalid="true"' : '') + '>' + esc(S.askText) + '</textarea>' +
         (S.askErr ? '<p class="err" id="f-ask-err">' + IC.alert + '<span>' + esc(S.askErr) + '</span></p>' : '') + '</div>' +
         '<div class="acts2"><button type="button" class="btn primary" id="ask-send" data-act="asksend"' + (S.busy ? ' disabled' : '') + '>요청 보내기</button><button type="button" class="btn" id="ask-cancel" data-act="askcancel">취소</button></div>';
-    } else h += '<button type="button" class="btn" id="ask" data-act="ask">변경 요청</button>';
+    } else if (S.status === 'staffchanged') h += '<div class="acts2"><button type="button" class="btn primary" id="accept" data-act="accept"' + (S.busy ? ' disabled' : '') + '>수락</button><button type="button" class="btn" id="ask" data-act="ask">변경 요청</button></div>' + (S.sendErr ? '<p class="err" role="alert" id="send-err">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>' : '');
+    else h += '<button type="button" class="btn" id="ask" data-act="ask">변경 요청</button>';
     return h + '</div>';
   }
 
@@ -3240,13 +3357,15 @@ const VH = (() => {
       if (!raw) return;
       const o = JSON.parse(raw), b = base();
       /* cap and dur are a number once chosen and '' before: both are fine */
-      const fits = (k) => ((k === 'cap' || k === 'dur') ? (typeof o[k] === 'number' || o[k] === '') : typeof o[k] === typeof b[k] && Array.isArray(o[k]) === Array.isArray(b[k]));
+      const fits = (k) => ((k === 'cap' || k === 'dur' || k === 'gap') ? (typeof o[k] === 'number' || o[k] === '') : typeof o[k] === typeof b[k] && Array.isArray(o[k]) === Array.isArray(b[k]));
       SAVED.forEach((k) => { if (o[k] !== undefined && o[k] !== null && fits(k)) S[k] = o[k]; });
       const tm = (v) => (isN(v) && v >= 0 && v <= 1440 ? v : '');
       Object.keys(S.g).forEach((id) => { const g = S.g[id]; S.g[id] = g && typeof g === 'object' ? grp(tm(g.start), tm(g.last), (Array.isArray(g.breaks) ? g.breaks : []).slice(0, 3).map((x) => ({ s: tm(x && x.s), e: tm(x && x.e) }))) : grp(); });
       if (S.step !== 60) S.step = 30;
+      /* a draft saved before the rest field existed keeps its old interval */
+      if (o.gap === undefined) S.gap = ''; else if (!(S.gap === '' || (isN(S.gap) && S.gap >= 0 && S.gap <= 30 && S.gap % 5 === 0))) S.gap = 0;
       if (['all', 'wk', 'day'].indexOf(S.mode) < 0) S.mode = 'all';
-      S.rules = S.rules.filter((r) => r && typeof r === 'object').slice(0, 5);
+      S.rules = S.rules.filter((r) => r && typeof r === 'object').slice(0, MAXR);
       S.dates = S.dates.filter((x) => x && dayOk(x.d)).slice(0, 30);
       S.rules = S.rules.map((r) => ({ freq: r.freq === 'monthly' ? 'monthly' : 'weekly', nth: isN(r.nth) ? r.nth : '', dow: isN(r.dow) ? r.dow : '' }));
       S.dates = S.dates.map((x) => ({ kind: ['once', 'monthly', 'yearly'].indexOf(x.kind) >= 0 ? x.kind : 'once', d: x.d, l: text(x.l, 20) }));
@@ -3264,17 +3383,27 @@ const VH = (() => {
   };
   /* every draw goes through here: the form, then the side preview, then (page in English) the word swap */
   function setRoot(h) { root.innerHTML = h; if (lang === 'en') tx(root); }
+  /* the "no offline visit needed" bar sits above both columns (#vh-off); without that slot it leads the form */
+  const offHtml = () => {
+    const on = !!srv && srv.visitNeeded === false;
+    return '<div class="offbar"><button type="button" class="btn offbtn" id="off-btn" data-act="off" aria-pressed="' + on + '" aria-describedby="off-note"' + (S && S.busy ? ' disabled' : '') + '>' + IC.ban + '오프라인 방문 필요 없음: <span>' + (on ? '켜짐' : '꺼짐') + '</span></button>' +
+      '<p class="muted" id="off-note">' + (on ? 'Vively 팀에는 이 캠페인이 방문이 필요 없는 캠페인으로 보이며, 방문 시간은 만들어지지 않습니다. 입력한 방문 설정은 그대로 남습니다.' : '브랜드가 크리에이터의 방문을 받지 않는다면 켜 주세요. Vively 팀에는 방문이 필요 없는 캠페인으로 보입니다.') + '</p></div>';
+  };
+  const paused = () => !!srv && srv.visitNeeded === false;
   function commit(h) {
-    setRoot(h);
+    const slot = document.getElementById('vh-off'), bar = offHtml();
+    const body = paused() ? '<div class="vh-paused" inert>' + h + '</div>' : h;
+    if (slot) { slot.innerHTML = bar; if (lang === 'en') tx(slot); setRoot(body); } else setRoot(bar + body);
     const side = document.getElementById('vh-pv');
-    if (side) { side.innerHTML = S && !S.locked ? pvSide() : ''; if (lang === 'en') tx(side); }
+    if (side) { side.innerHTML = S && !paused() ? pvSide() : ''; if (lang === 'en') tx(side); }
   }
   function render() {
-    const pl = S.asked ? ['wait', '변경 요청 중'] : { draft: ['', '작성 중 · 아직 보내지 않음'], review: ['wait', '검토 중'], returned: ['wait', '수정 요청됨'], confirmed: ['ok', '확정'] }[S.status];
+    const pl = S.asked ? ['wait', '변경 요청 중'] : { draft: ['', '작성 중 · 아직 보내지 않음'], review: ['wait', '검토 중'], returned: ['wait', '수정 요청됨'], confirmed: ['ok', '확정'], staffchanged: ['wait', '답변 대기 중'] }[S.status];
     let h = '<div class="h1row"><h2 style="font-size:18px;line-height:26px;letter-spacing:-.01em" id="vh-ttl" tabindex="-1">방문 시간과 휴게시간</h2><span class="pill ' + pl[0] + '">' + pl[1] + '</span></div>';
     if (S.locked) {
-      const ok = S.status === 'confirmed';
-      h += '<div class="lockbox" id="lockbox" tabindex="-1">' + IC.lock + '<div><p><strong>' + (ok ? 'Vively가 방문 정보를 확정했습니다' : 'Vively에 보냈습니다') + '</strong></p><p class="muted">' + esc(S.submitted) + '에 보냄 (한국 시간). ' +
+      const ok = S.status === 'confirmed', sc = S.status === 'staffchanged';
+      if (sc) h += '<div class="lockbox wfa" id="lockbox" tabindex="-1" role="region" aria-labelledby="wfa-t">' + IC.alert + '<div><p><strong id="wfa-t">답변을 기다리고 있어요</strong></p><p class="muted">Vively가 방문 설정을 바꿨습니다. 수락하거나 다른 설정을 요청해 주세요. ' + esc(S.submitted) + ' (한국 시간)</p></div></div>';
+      else h += '<div class="lockbox" id="lockbox" tabindex="-1">' + IC.lock + '<div><p><strong>' + (ok ? 'Vively가 방문 정보를 확정했습니다' : 'Vively에 보냈습니다') + '</strong></p><p class="muted">' + esc(S.submitted) + '에 보냄 (한국 시간). ' +
         (ok ? '이제 크리에이터가 이 방문 가능 시간 안에서 방문을 예약할 수 있습니다. 바꾸려면 변경 요청을 보내 주세요.' : 'Vively가 검토하는 동안에는 수정할 수 없습니다. 바꿀 내용이 있으면 변경 요청을 보내 주세요. 확인 전에는 크리에이터에게 보이지 않습니다.') + '</p></div></div>';
       if (S.sendErr) h += '<p class="err" role="alert">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>';
       commit(h + lockedHtml() + dlgHtml()); return;
@@ -3285,14 +3414,14 @@ const VH = (() => {
       h += '<div class="errsum" id="errsum" role="alert" tabindex="-1"><h2>' + IC.alert + '확인이 필요한 항목 ' + S.errList.length + '개</h2><ul>' +
         S.errList.map((x) => '<li><a href="#' + x.id + '" data-act="goto" data-i="' + x.id + '">' + esc(x.msg) + '</a></li>').join('') + '</ul></div>';
     }
-    h += hoursHtml() + closedHtml() + methodHtml() + moreHtml() + placeHtml() + infoHtml();
+    h += hoursHtml() + closedHtml() + '<div class="vi-h"><h2 id="s-vi">방문 정보</h2><p class="h">크리에이터에게 알려 줄 장소와 준비할 내용을 적어 주세요.</p></div>' + placeHtml() + infoHtml();
     h += '<div class="submit"><span class="muted" id="savedat">' + draftText() + '</span><button type="button" class="btn primary" id="vh-submit" data-act="submit">' + (S.status === 'returned' ? '수정해서 다시 보내기' : 'Vively에 보내기') + '</button></div>';
     if (S.sendErr) h += '<p class="err" role="alert" id="send-err">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>';
     commit(h + dlgHtml());
   }
   function draw(fid) {
     try { render(); } catch (e) { setRoot('<p class="err" role="alert">' + IC.alert + '<span>화면을 표시하지 못했습니다. 페이지를 새로고침해 주세요.</span></p>'); return; }
-    const el = fid && root.querySelector('#' + fid);
+    const el = fid && (root.querySelector('#' + fid) || document.getElementById(fid));
     if (el) el.focus();
   }
 
@@ -3305,7 +3434,7 @@ const VH = (() => {
       const b = await res.json().catch(() => ({}));
       if (!res.ok || !b || b.ok !== true) { failed = res.status !== 404 && res.status !== 423; return; }
       /* only an answer of the right shape counts */
-      if (!Number.isInteger(b.version) || ['open', 'sent', 'change_requested', 'returned', 'confirmed'].indexOf(b.state) < 0) { failed = true; return; }
+      if (!Number.isInteger(b.version) || ['open', 'sent', 'change_requested', 'returned', 'confirmed', 'staff_changed'].indexOf(b.state) < 0) { failed = true; return; }
       srv = b;
     } catch (e) { failed = true; }
   }
@@ -3330,6 +3459,7 @@ const VH = (() => {
     if (st === 'sent') { S.locked = true; S.status = 'review'; }
     else if (st === 'change_requested') { S.locked = true; S.status = 'review'; S.asked = true; S.askText = text(srv.changeMessage, 200); S.submitted = kstLabel(srv.sentAt); }
     else if (st === 'confirmed') { S.locked = true; S.status = 'confirmed'; }
+    else if (st === 'staff_changed') { S.locked = true; S.status = 'staffchanged'; S.submitted = kstLabel(srv.staffChangedAt || srv.sentAt); }
     else if (st === 'returned') { S.status = 'returned'; S.vnote = text(srv.staffNote, 200); restoreDraft(); }
   }
   async function refresh(fid) {
@@ -3380,6 +3510,24 @@ const VH = (() => {
     S.sendErr = failText(r.status);
     draw('send-err');
   }
+  async function doAccept() {
+    if (S.busy) return;
+    S.busy = true; S.sendErr = ''; draw('accept');
+    const r = await post('/accept', { version: srv ? srv.version : 0 });
+    S.busy = false;
+    if (r.status === 200 && r.json.ok) { await refresh('lockbox'); return; }
+    S.sendErr = failText(r.status);
+    draw('send-err');
+  }
+  async function doOff() {
+    if (S.busy || !srv) return;
+    S.busy = true; draw('off-btn');
+    const r = await post('/no-visit', { version: srv.version, noVisit: srv.visitNeeded !== false });
+    S.busy = false;
+    if (r.status === 200 && r.json.ok) { await refresh('off-btn'); return; }
+    S.sendErr = failText(r.status);
+    draw('off-btn');
+  }
   async function doAsk() {
     if (S.busy) return;
     if (!S.askText.trim()) { S.askErr = '바꾸고 싶은 내용을 적어 주세요.'; draw('f-ask'); return; }
@@ -3402,13 +3550,17 @@ const VH = (() => {
     if (a === 'dlgno') { const tr = S.dlg.trigger; S.dlg = null; draw(tr); return; }
     if (a === 'dlgok') { doSend(); return; }
     if (a === 'asksend') { doAsk(); return; }
+    if (a === 'accept') { doAccept(); return; }
+    if (a === 'off') { doOff(); return; }
+    if (a === 'mprev' || a === 'mnext') { S.mon = shiftMon(S.mon, a === 'mnext' ? 1 : -1); S.pick = ''; draw(); return; }
+    if (a === 'mday') { S.pick = S.pick === i ? '' : i; draw(); return; }
     if (a === 'ask') { S.askOpen = true; draw('f-ask'); return; }
     if (a === 'askcancel') { S.askOpen = false; S.askErr = ''; draw('ask'); return; }
     if (S.locked) return;
     if (a === 'place') { S.placeOpen = true; draw('f-place'); return; }
     if (a === 'addbrk') { const g = getG(i); if (g.breaks.length < 3) g.breaks.push({ s: '', e: '' }); save(); draw('bs-' + i + '-' + (g.breaks.length - 1)); return; }
     if (a === 'delbrk') { const pp = i.split('|'); getG(pp[0]).breaks.splice(+pp[1], 1); if (S.errList.length) check(); save(); draw('ab-' + pp[0]); return; }
-    if (a === 'addrule') { if (S.rules.length < 5) S.rules.push({ freq: 'weekly', nth: '', dow: '' }); save(); draw('rl-' + (S.rules.length - 1) + '-dow'); return; }
+    if (a === 'addrule') { if (S.rules.length < MAXR) S.rules.push({ freq: 'weekly', nth: '', dow: '' }); save(); draw('rl-' + (S.rules.length - 1) + '-dow'); return; }
     if (a === 'delrule') { S.rules.splice(+i, 1); if (S.errList.length) check(); save(); draw('rl-add'); return; }
     if (a === 'hol') {
       const H = S.hol;
@@ -3433,7 +3585,14 @@ const VH = (() => {
       save(); draw(err ? 'cd-date' : 'cd-open'); return;
     }
     if (a === 'deldate') { S.dates.splice(+i, 1); if (S.errList.length) check(); save(); draw('cd-open'); return; }
-    if (a === 'more') { S.more = !S.more; draw('more-btn'); return; }
+    if (a === 'day') { setDay(+i, !openDay(+i)); if (S.errList.length) check(); save(); draw(id); return; }
+    if (a === 'wknd') { const on = !wkndOn(); if (!on && (openCount() - [5, 6].filter(openDay).length) < 1) return; setDay(5, on); setDay(6, on); if (S.errList.length) check(); save(); draw(id); return; }
+    if (a === 'step') {
+      const q = i.split('|'), key = q[0], d = +q[1], lo = +q[2], hi = +q[3], cur = S[key];
+      S[key] = isN(cur) ? Math.min(hi, Math.max(lo, cur + d)) : lo;
+      if (S.errList.length) check();
+      save(); draw(id); return;
+    }
     if (a === 'submit') {
       check();
       if (S.errList.length) { draw('errsum'); return; }
@@ -3466,6 +3625,8 @@ const VH = (() => {
     mount() {
       root = document.getElementById('vh-root');
       if (!root) return;
+      const sideEls = [document.getElementById('vh-pv'), document.getElementById('vh-off')].filter(Boolean);
+      sideEls.forEach((el) => el.addEventListener('click', guard(onClick)));
       if (!S || !drawn) { build(); drawn = true; }
       root.addEventListener('change', guard(onChange));
       root.addEventListener('input', guard(onInput));

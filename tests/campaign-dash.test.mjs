@@ -666,7 +666,7 @@ test('FILES: the page script writes only to the brand link\'s own selection addr
   /* the POSTs: selWrite (builds its address from the link's own key, no cookies) and the visit form's post(), same rules */
   assert.equal((s.match(/method:\s*'POST'/g) || []).length, 2);
   assert.match(s, /fetch\(vhAddr\(tail\), \{ method: 'POST', credentials: 'omit'/);
-  assert.deepEqual([...s.matchAll(/post\('([^']*)'/g)].map((m) => m[1]).sort(), ['/request-change', '/send'], 'the visit form writes only send and request-change');
+  assert.deepEqual([...s.matchAll(/post\('([^']*)'/g)].map((m) => m[1]).sort(), ['/accept', '/no-visit', '/request-change', '/send'], 'the visit form writes only send, request-change and (scheduler sync 2026-12-27) accept and no-visit');
   assert.match(s, /fetch\(selUrl\(tail\), \{ method: 'POST', credentials: 'omit'/);
   assert.match(s, /const selUrl = \(tail\) => '\/api\/client\/' \+ encodeURIComponent\(KEY\) \+ '\/selection' \+ tail \+ tabQ\(\);/);
   assert.match(s, /const tabQ = \(\) => \(TAB \? '\?tab=' \+ encodeURIComponent\(TAB\) : ''\);/, 'the campaign tab rides in the address, never in the body');
