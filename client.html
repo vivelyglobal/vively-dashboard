@@ -1249,24 +1249,23 @@ form.ve>p{margin:0}
 @media (min-width:1024px){
  .ov>.rcol{grid-column:span 5}
  .ov.rv>.l3{grid-column:span 7;align-self:stretch}
- /* the card is as tall as the stack beside it; the spare height goes to the rows of the list, so no empty block under the chart */
- .l3 .viz:not([hidden]){display:flex;flex-direction:column;flex:1}
- .l3list{flex:1;display:flex;flex-direction:column}
- .l3list ul{flex:1;display:flex;flex-direction:column}
- .l3list li{flex:1 1 48px}
- .l3 .foot{margin-top:auto;padding-top:16px}
+ /* rows keep one height (56) like the other lists; the cards beside it are as tall as their own content, so the spare height is small and sits under the footnote */
+ .l3list li{min-height:56px}
+ .l3 .foot{margin-top:16px}
  .ov.rv>.eng{grid-column:span 12}
  .ov.nl>.rcol{grid-column:1/-1}
  .ov.nl.rv>.rcol{grid-column:span 5}
  .ov.nl.rv>.l3{grid-column:span 7}
 }
-/* switch on, wide: the last-3-posts card runs down two rows; Creators by region and Engagement by post stack beside it, so no card holds an empty band */
+/* switch on, wide: the last-3-posts card runs the full width at its own height (rows one height, no empty band); Creators by region and Engagement by post sit side by side under it */
 @media (min-width:1024px){
- .ov.rv>.l3{grid-row:span 2}
- .ov.rv>.eng{grid-column:span 5}
+ .ov.rv:not(.nl)>.l3{grid-column:span 12;align-self:start}
+ .ov.rv>.eng{grid-column:span 7;align-self:start}
+ .ov.rv>.reg{align-self:start}
 }
 @media (min-width:720px){.ov:not(.rv)>.eng{align-self:start}}   /* switch off: the engagement card is as tall as its rows, not as the region card beside it */
 @media (min-width:720px) and (max-width:1023px){.ov.rv>.l3{grid-column:span 12}}
+@media (min-width:1024px){.stages{display:flex;flex-wrap:wrap;gap:16px 32px}.stages dt{white-space:nowrap}}   /* a legend label stays on one line; whole items wrap, never words */
 @media (max-width:640px){
  .pavg .avg3{flex-direction:column;align-items:flex-start;gap:4px}   /* phone: the line above its number, so the number never breaks */
  .pavg .avg3,.pavg .nf{min-height:52px}.pavg .nf{align-items:flex-start}   /* 28 line + 4 gap + 20 number: "Not found" holds the same height */
@@ -1418,7 +1417,7 @@ const T = {
   folKnown: (a, b) => a === b ? 'Across ' + b + (b === 1 ? ' creator' : ' creators') : 'Count known for ' + a + ' of ' + b, folNone: 'No counts yet',
   postsOf: (n) => 'of ' + n + (n === 1 ? ' confirmed creator' : ' confirmed creators'), postsNone: 'No posts live yet',
   vbc: 'Views by creator', vbcSub: 'Each creator\'s campaign post, top 5', latest: 'Latest post by creator',
-  leadsPost: (h, v, p) => h + ' has the most views on one campaign post, ' + v + ', ' + p + '% of all views',
+  leadsPost: (h, v, p) => h + ' leads with ' + v + ' views (' + p + '% of all)',
   leads: (h, v, p) => h + ' leads on views with ' + v + ', ' + p + '% of all views', lead1: (h, v) => h + ' has the only post with numbers so far, ' + v + ' views', level: (a, b, v) => a + ' and ' + b + ' are level on views at ' + v,
   withEr: (p) => p + ' engagement', fromN: (a, b) => 'From ' + a + ' of ' + b + (b === 1 ? ' post' : ' posts'),
   noLive: ['No videos are live yet', 'Views, likes and comments appear here once creators post'], openSocial: 'Open Social',
@@ -1536,7 +1535,7 @@ const T = {
   folKnown: (a, b) => a === b ? b + '명 합산' : b + '명 중 ' + a + '명 수치 확인', folNone: '아직 수치가 없습니다',
   postsOf: (n) => '확정 크리에이터 ' + n + '명 중', postsNone: '아직 게시된 콘텐츠가 없습니다',
   vbc: '크리에이터별 조회수', vbcSub: '크리에이터별 캠페인 게시물, 상위 5명', latest: '크리에이터별 최신 게시물',
-  leadsPost: (h, v, p) => '캠페인 게시물 1개 기준 조회수 1위는 ' + h + ', ' + v + '회로 전체의 ' + p + '%입니다',
+  leadsPost: (h, v, p) => '조회수 1위 ' + h + ' ' + v + '회 (전체의 ' + p + '%)',
   leads: (h, v, p) => '조회수 1위는 ' + h + ', ' + v + '회로 전체의 ' + p + '%입니다', lead1: (h, v) => '수치가 있는 게시물은 ' + h + '의 ' + v + '회 하나뿐입니다', level: (a, b, v) => '조회수 공동 1위: ' + a + ', ' + b + ' (' + v + '회)',
   withEr: (p) => '참여율 ' + p, fromN: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준',
   noLive: ['아직 게시된 영상이 없습니다', '크리에이터가 게시하면 조회수, 좋아요, 댓글이 여기에 표시됩니다'], openSocial: '게시물 탭 열기',

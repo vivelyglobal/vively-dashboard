@@ -294,7 +294,7 @@ test('page: picture slots render only when picture keys exist; figures never wra
   assert.match(p, /const mosaicHtml = \(r\) => hasPics\(r\)/);
   assert.match(p, /\.avg3 \.fig\{[^}]*white-space:nowrap[^}]*tabular-nums|\.avg3 \.fig\{[^}]*tabular-nums[^}]*white-space:nowrap/);
   assert.ok(!/hLead: \(a\) => a \+ ' leads on views\.'/.test(p), 'the 3-post chart no longer says "leads on views"');
-  assert.match(p, /has the highest average over its last 3 posts/); assert.match(p, /has the most views on one campaign post/);
+  assert.match(p, /has the highest average over its last 3 posts/); assert.match(p, /leads with ' \+ v \+ ' views \(' \+ p \+ '% of all\)/);   /* round 5: shorter, no comma chain */
 });
 
 /* ---------- round 3 (security 316 F4 F6 F7; design 318 S1 S2 S3) ---------- */
@@ -411,8 +411,9 @@ test('R4-3 OFF creators table: the same column order and empty-column drop as ON
 
 test('R4-4 overview: the region card is not stretched to the chart beside it (Engagement by post fills the column under it) and the lone third stat is not pushed right at 390', () => {
   const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
-  assert.match(p, /\.ov\.rv>\.l3\{grid-row:span 2\}/);
-  assert.match(p, /\.ov\.rv>\.eng\{grid-column:span 5\}/);
+  /* round 5 (326): the tall two-row card left an empty band under its rows, so the card runs full width and region and engagement sit side by side under it */
+  assert.match(p, /\.ov\.rv:not\(\.nl\)>\.l3\{grid-column:span 12;align-self:start\}/);
+  assert.match(p, /\.ov\.rv>\.eng\{grid-column:span 7;align-self:start\}/);
   assert.match(p, /\.stats\.kp>:last-child:nth-child\(odd\) dd\.xl2\{grid-column:auto;grid-row:auto/);
 });
 
@@ -429,4 +430,48 @@ test('R4-5b profiles: the handle wraps instead of being cut with an ellipsis, an
 
 test('R4-4b switch off: the Engagement by post card is not stretched to the region card beside it', () => {
   assert.match(fs.readFileSync(ROOT + 'client.html', 'utf8'), /\.ov:not\(\.rv\)>\.eng\{align-self:start\}/);
+});
+
+/* ---------- round 5 (research/pm-next/326): three layout and copy fixes, measured in a real browser on the fixture ---------- */
+const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+async function onOverview(f, width) {
+  const { chromium } = require('playwright-core');
+  const b = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const page = await (await b.newContext({ viewport: { width, height: 900 } })).newPage();
+    await page.goto('http://127.0.0.1:' + f.port + '/__open'); await page.waitForTimeout(1200);
+    await page.click('#tab-overview'); await page.waitForTimeout(1500);
+    return await page.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect(), l3 = document.querySelector('.l3'), li = [...l3.querySelectorAll('.l3list li')].map(r), foot = r(l3.querySelector('.foot'));
+      return { pitch: li.slice(1).map((b, i) => Math.round(b.top - li[i].top)), spare: Math.round(r(l3).bottom - foot.bottom), dts: [...document.querySelectorAll('.stages dt')].map((e) => Math.round(r(e).height)), fin: document.querySelector('.vbc .finding').textContent };
+    });
+  } finally { await b.close(); }
+}
+test('R5-1 overview ON 1440: "Latest post by creator" rows sit one normal row apart (56 px at most), and the card keeps no big empty band below its footnote', async (t) => {
+  if (!fs.existsSync(CHROME)) return t.skip('no Chrome');
+  const f = await startFixture({ METRICS: '1', GENDER: '0' });
+  try {
+    const m = await onOverview(f, 1440);
+    assert.equal(m.pitch.length, 4);
+    m.pitch.forEach((p) => assert.ok(p <= 56, 'row pitch ' + p));
+    assert.ok(m.spare <= 120, 'space left under the footnote: ' + m.spare);
+  } finally { f.child.kill(); }
+});
+test('R5-2 overview ON 1440: every Campaign progress legend label stays on one line', async (t) => {
+  if (!fs.existsSync(CHROME)) return t.skip('no Chrome');
+  const f = await startFixture({ METRICS: '1', GENDER: '0' });
+  try {
+    const m = await onOverview(f, 1440);
+    assert.equal(m.dts.length, 5);
+    m.dts.forEach((h) => assert.ok(h <= 24, 'legend label height ' + h));
+  } finally { f.child.kill(); }
+});
+test('R5-3 overview ON: the Views by creator headline is short and has no comma chain', async (t) => {
+  if (!fs.existsSync(CHROME)) return t.skip('no Chrome');
+  const f = await startFixture({ METRICS: '1', GENDER: '0' });
+  try {
+    const m = await onOverview(f, 1440);
+    assert.ok(m.fin.length <= 60, 'headline length ' + m.fin.length + ': ' + m.fin);
+    assert.ok(!/,/.test(m.fin.replace(/\d,\d/g, '')), 'no comma between phrases: ' + m.fin);
+  } finally { f.child.kill(); }
 });
