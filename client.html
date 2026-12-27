@@ -1161,6 +1161,83 @@ form.ve>p{margin:0}
 .radar .lab.lead{fill:var(--text)}
 /* 5 reach is not reported: a quiet state, not a figure */
 .kp3 dd.na{font-size:15px;line-height:24px;font-weight:500;color:var(--text-3);margin-top:8px}
+/* ===== Creator visuals (feat/creator-visuals): drawn only while Vively's creator-numbers switch is on and numbers exist; with it off none of this is in the page ===== */
+.thumbs,.mos{--ta:var(--track);--tb:color-mix(in srgb,var(--s4) 60%,transparent);--tc:color-mix(in srgb,var(--s3) 40%,transparent)}
+.k0{--t1:var(--ta);--t2:var(--tb);--t3:var(--tc)}.k1{--t1:var(--tb);--t2:var(--tc);--t3:var(--ta)}.k2{--t1:var(--tc);--t2:var(--ta);--t3:var(--tb)}
+/* picture slots keep their final size, so a real image only has to fill them (see research/pm-next/314 for how images may arrive) */
+.thumbs{display:inline-flex;gap:4px;vertical-align:middle}
+.thumbs i{display:block;width:28px;height:36px;border-radius:6px;background:var(--t1);overflow:hidden}
+.thumbs i:nth-child(2){background:var(--t2)}.thumbs i:nth-child(3){background:var(--t3)}
+[data-photo-slot] img{display:block;width:100%;height:100%;object-fit:cover;outline:1px solid rgba(0,0,0,.1);outline-offset:-1px}
+:root[data-theme=dark] [data-photo-slot] img{outline-color:rgba(255,255,255,.1)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) [data-photo-slot] img{outline-color:rgba(255,255,255,.1)}}
+.rc-td{width:1%;white-space:nowrap}
+.avg3{display:inline-flex;align-items:center;justify-content:flex-end;gap:12px}
+.avg3 .fig{min-width:52px;text-align:right;font-weight:600}
+.spark{flex:none;overflow:visible}
+.spark .sl{fill:none;stroke:var(--accent);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.spark .sa{fill:var(--acc-soft);stroke:none}
+.spark circle{fill:var(--accent)}
+.rvnote{margin-top:12px}
+/* profiles: one large and two small pictures above the card, the initial circle stays as the profile picture */
+.prof.rich .mos{display:grid;grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:152px;flex:none}
+.prof.rich .mos i{border-radius:10px;overflow:hidden;background:var(--t2)}
+.prof.rich .mos .big{grid-row:1/3;background:var(--t1)}.prof.rich .mos .s2{background:var(--t3)}
+.pavg{display:grid;gap:4px;font-size:13px;margin-top:auto}
+.pavg .l,.pavg .nf{color:var(--text-3)}
+.pavg .avg3{justify-content:flex-start}.pavg .avg3 .fig{text-align:left;font-size:14px}
+/* overview: the 3-post chart sits next to the region card; the leader is the accent line, the rest are neutral steps with a direct label */
+.l3sub{margin:0 0 16px}
+.l3plot,.l3x{display:grid;grid-template-columns:60px minmax(0,1fr) var(--lw,148px);gap:8px}
+.l3 .yax{height:276px;white-space:nowrap}.l3 .area{height:260px}
+.endcol{position:relative;height:260px;margin:8px 0}
+.l3list{margin-top:24px;border-top:1px solid var(--hair)}
+.l3list h3{margin:16px 0 4px}
+.l3list ul{list-style:none;margin:0;padding:0}
+.l3list li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--hair)}
+.l3list li:last-child{border-bottom:0}
+.l3list .who{display:flex;flex-direction:column;min-width:0}
+.l3list .v{font-weight:600}
+.endl3{position:absolute;left:0;right:0;height:16px;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)}
+.endl3 b{font-weight:600}.endl3.s0{color:var(--accent-ink)}
+.area .ls.s0{stroke:var(--accent);stroke-width:2.5}
+.area .ls.s1{stroke:var(--text-2);stroke-width:1.75}
+.area .ls.s2{stroke:var(--edge);stroke-width:1.75}
+.area .ls.s3{stroke:var(--edge);stroke-width:1.75;stroke-dasharray:6 4}
+.area .ls.s4{stroke:var(--edge);stroke-width:1.75;stroke-dasharray:2 4}
+.dot.sd{width:8px;height:8px;margin:-4px 0 0 -4px}
+.dot.sd.s0{background:var(--accent)}.dot.sd.s1{background:var(--text-2)}.dot.sd.s2,.dot.sd.s3,.dot.sd.s4{background:var(--edge)}
+.l3x{margin-top:4px;font-size:13px;color:var(--text-3)}
+.l3x>div{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+.l3 .foot{margin-top:16px}
+.l3 .tip{white-space:nowrap}
+.rcol{display:grid;gap:16px;align-content:start;min-width:0}
+/* gender: totals only; ink and neutral steps, never the red that means the selected state */
+.donut{position:relative;width:160px;height:160px;margin:4px auto 16px}
+.donut svg{display:block;width:160px;height:160px;transform:rotate(-90deg);fill:none}
+.donut circle{stroke-width:20}
+.donut .tr{stroke:var(--track)}
+.donut .arc.s0{stroke:var(--ink)}.donut .arc.s1{stroke:var(--edge)}.donut .arc.s2{stroke:var(--s4)}
+.donut .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.donut .mid strong{font-size:24px;line-height:32px}
+.gen .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.gen .sw.s0{background:var(--ink)}.gen .sw.s1{background:var(--edge)}.gen .sw.s2{background:var(--s4)}
+.gen .foot{margin-top:12px}
+@media (min-width:1024px){
+ .ov>.rcol{grid-column:span 5}
+ .ov.rv>.l3{grid-column:span 7;align-self:start}
+ .ov.rv>.eng{grid-column:span 12}
+ .ov.nl>.rcol{grid-column:1/-1}
+ .ov.nl.rv>.rcol{grid-column:span 5}
+ .ov.nl.rv>.l3{grid-column:span 7}
+}
+@media (min-width:720px) and (max-width:1023px){.ov.rv>.l3{grid-column:span 12}}
+@media (max-width:640px){
+ .l3plot,.l3x{--lw:116px;gap:4px}
+ .endl3{font-size:11px}.endl3 .ev{display:none}   /* the figure is in the list under the chart */
+ .prof.rich .mos{height:116px}
+ .avg3{gap:8px}
+}
 </style>
 </head>
 <body>
@@ -1241,15 +1318,15 @@ const TODAY = todayKst();
 
 /* ---------- words ---------- */
 const COL_NAME = {
-  en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', ageRange: 'Age range', type: 'Type of content', views: 'Campaign post views', er: 'Post engagement' },
-  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형', views: '캠페인 게시물 조회수', er: '게시물 참여율' }
+  en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', ageRange: 'Age range', type: 'Type of content', views: 'Campaign post views', er: 'Post engagement', recent: 'Recent posts', avg3: 'Avg views, last 3 posts' },
+  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형', views: '캠페인 게시물 조회수', er: '게시물 참여율', recent: '최근 게시물', avg3: '최근 3개 게시물 평균 조회수' }
 };
 /* the brand sees these columns and no others: handles and public numbers only */
 const BRAND_COLS = ['status', 'ig', 'followers', 'ageRange', 'date', 'url', 'sns', 'type'];
 /* gender is a brand column only when the server says its switch is on (BRAND_SHOW_GENDER); the page never decides that alone */
 const BRAND_COLS_GENDER = ['status', 'ig', 'followers', 'ageRange', 'gender', 'date', 'url', 'sns', 'type'];
 const TEAM_COLS = ['submitted', 'url', 'status', 'fullName', 'nationality', 'date', 'ig', 'followers', 'sns', 'contact', 'email', 'gender', 'type'];
-const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', sns: 'text', contact: 'hash', email: 'text', gender: 'select', ageRange: 'select', type: 'select', views: 'hash', er: 'hash' };
+const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', sns: 'text', contact: 'hash', email: 'text', gender: 'select', ageRange: 'select', type: 'select', views: 'hash', er: 'hash', recent: 'image', avg3: 'hash' };
 const KEYS = ['views', 'likes', 'comments', 'shares'];
 
 const T = {
@@ -1282,6 +1359,18 @@ const T = {
   list: 'Visit agenda', bookedCap: 'Booked visits', agendaZone: 'Korea time (KST)', schedSub: 'Set when creators can visit. Times are Korea time (KST).', all: 'Show full month', noMonthVisits: 'No visits scheduled this month.', timePending: 'Time pending', noDate: 'Date not set yet', people: (n) => n + (n === 1 ? ' person' : ' people'),
   crowded: (n, d, h) => 'Warning: ' + n + ' creators are booked on ' + d + ' at ' + h + ' (more than 2 share this slot).',
   totalViews: 'Total views', from: (a, b) => 'From ' + a + ' of ' + b + ' posts.' + (b > a ? ' The rest have no numbers yet.' : ''),
+  /* creators' own last 3 posts: drawn only while Vively's switch is on and numbers exist */
+  rv: {
+    h: 'Views across the last 3 posts', sub: 'Top 5 creators by average views, newest post on the right. Their own posts, not posts about your brand.',
+    post: (n) => 'Post ' + n, avg: 'Average', notFound: 'Not found', creator: 'Creator',
+    hOne: (a, n) => a + ' averaged ' + n + ' views over the last 3 posts.', hLead: (a) => a + ' leads on views.', hGrew: (a, p) => a + ' grew most, up ' + p + '% from Post 1.',
+    hBoth: (a, p) => a + ' leads on views and grew most, up ' + p + '% from Post 1.',
+    foot: (d) => 'Read by Vively from each creator\'s own last 3 posts' + (d ? ', as of ' + d : '') + '. Each small chart is scaled to that creator\'s own three posts, so compare the numbers, not the slopes.',
+    sr: (v) => 'Last 3 posts: ' + v.join(', '),
+    latest: 'Latest post by creator', chg: (p) => (p >= 0 ? 'Up ' : 'Down ') + Math.abs(p) + '% from Post 1',
+    gender: 'Gender', genderSub: 'Shown as totals only', genderCreators: 'creators', genderFoot: 'Groups of fewer than 3 are combined into Other, so no single creator can be picked out.',
+    genderToo: ['Too few creators to show', 'Gender is shown once at least 3 creators have answered.'], female: 'Female', male: 'Male', other: 'Other'
+  },
   m: { views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares' },
   erDef: 'Likes, comments and shares, divided by views.',
   posts: 'Posts', posted: 'Posted',
@@ -1387,6 +1476,18 @@ const T = {
   list: '방문 일정', bookedCap: '예약된 방문', agendaZone: '한국 시간(KST)', schedSub: '크리에이터가 방문할 수 있는 시간을 정해 주세요. 시간은 한국 시간(KST) 기준입니다.', all: '이달 전체 보기', noMonthVisits: '이달에는 예정된 방문이 없습니다.', timePending: '시간 미정', noDate: '날짜 미정', people: (n) => n + '명',
   crowded: (n, d, h) => '주의: ' + d + ' ' + h + '에 크리에이터 ' + n + '명이 예약했습니다 (한 시간대에 2명 초과).',
   totalViews: '총 조회수', from: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준입니다.' + (b > a ? ' 나머지는 수치가 아직 없습니다.' : ''),
+  /* 크리에이터 본인의 최근 3개 게시물: Vively 스위치가 켜져 있고 수치가 있을 때만 표시 (한국어 문구는 검수 전) */
+  rv: {
+    h: '최근 3개 게시물 조회수', sub: '평균 조회수 상위 5명, 가장 최근 게시물이 오른쪽입니다. 브랜드 게시물이 아니라 크리에이터 본인의 게시물입니다.',
+    post: (n) => '게시물 ' + n, avg: '평균', notFound: '확인되지 않음', creator: '크리에이터',
+    hOne: (a, n) => a + '의 최근 3개 게시물 평균 조회수는 ' + n + '회입니다.', hLead: (a) => '조회수 1위는 ' + a + '입니다.', hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
+    hBoth: (a, p) => '조회수 1위는 ' + a + '이고, 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
+    foot: (d) => 'Vively가 크리에이터 본인의 최근 3개 게시물을 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터별 3개 게시물에 맞춰 그려지므로 기울기가 아니라 숫자를 비교해 주세요.',
+    sr: (v) => '최근 3개 게시물: ' + v.join(', '),
+    latest: '크리에이터별 최근 게시물', chg: (p) => '게시물 1 대비 ' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%',
+    gender: '성별', genderSub: '합계로만 표시됩니다', genderCreators: '명', genderFoot: '3명 미만인 그룹은 기타로 합쳐서, 특정 크리에이터를 알아볼 수 없습니다.',
+    genderToo: ['표시하기에는 인원이 적습니다', '3명 이상이 응답하면 성별이 표시됩니다.'], female: '여성', male: '남성', other: '기타'
+  },
   m: { views: '조회수', likes: '좋아요', comments: '댓글', shares: '공유' },
   erDef: '좋아요, 댓글, 공유의 합을 조회수로 나눈 값입니다.',
   posts: '게시물', posted: '게시일',
@@ -1487,6 +1588,13 @@ const campaign = () => {
   return { name: str(c.name, 120), brand: str(c.brand, 120), start: isoOk(c.start), end: isoOk(c.end), target: Math.max(0, Math.floor(whole(c.headcount))),
     type: c.type === 'delivery' ? 'delivery' : 'offline', status: c.status || null };
 };
+/* creators' own last-3-post numbers: brand door only, only when the server says its switch is on (DATA.showMetrics), numbers re-checked here */
+const reachOk = (x) => {
+  if (TEAM || !DATA || DATA.showMetrics !== true || !x || typeof x !== 'object') return null;
+  const v = Array.isArray(x.v) && x.v.length === 3 && x.v.every((n) => Number.isInteger(n) && n > 0 && n <= 1e9) ? x.v.slice() : null;
+  /* engagement rate is parked (needs likes and comments per post): no field is read, so the page cannot show one */
+  return v ? { v, asOf: isoOk(x.asOf) } : null;
+};
 const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
   i, handle: str(r.handle, 80), ig: str(r.igUrl, 300), followers: Math.max(0, Math.floor(whole(r.followers))),
   date: isoOk(r.visitDate), time: /^\d{1,2}:\d{2}$/.test(String(r.visitTime || '')) ? String(r.visitTime) : '', people: Math.max(0, Math.floor(whole(r.people))),
@@ -1499,6 +1607,7 @@ const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
      The brand door does not even copy them, so a server mistake could not reach the screen. */
   fullName: TEAM ? str(r.fullName, 120) : '', nationality: TEAM ? str(r.nationality, 80) : '', gender: TEAM || (DATA && DATA.showGender === true) ? str(r.gender, 30) : '',
   ageRange: /^(Under 20|[2-9]0s)$/.test(String(r.ageRange || '')) ? String(r.ageRange) : '',
+  rc: reachOk(r.reach),
   email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
   submitted: TEAM ? str(r.submitted, 40) : ''
 }));
@@ -1563,6 +1672,31 @@ const virality = (m) => has(m) && m.views ? m.shares / m.views * 100 : null;
 const total = (list) => list.length ? Object.fromEntries(KEYS.map((k) => [k, list.reduce((a, r) => a + r.m[k], 0)])) : null;
 const cols = () => TEAM ? TEAM_COLS : (DATA && DATA.showGender === true ? BRAND_COLS_GENDER : BRAND_COLS);
 
+/* ---------- creators' own last 3 posts (Creators, Profiles and Overview; nothing here draws unless reachOn()) ---------- */
+const reachOn = () => !TEAM && !!DATA && DATA.showMetrics === true && rows().some((r) => r.rc);
+const avg3 = (r) => r.rc && r.rc.v ? Math.round((r.rc.v[0] + r.rc.v[1] + r.rc.v[2]) / 3) : null;
+const reachDate = () => rows().map((r) => r.rc && r.rc.asOf).filter(Boolean).sort().pop() || '';
+/* tint of a picture slot: neutral steps, rotated by handle so a column of cards does not look stamped */
+const tintOf = (s) => String(s || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 3;
+/* three post thumbnails. Pictures are NOT shown yet (the page may not load images: see research/pm-next/314); the slots are reserved at their final size */
+const thumbsHtml = (r) => '<span class="thumbs k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i></i><i></i><i></i></span>';
+/* one large and two small post pictures, plus the profile picture (the initial circle) kept in the card head */
+const mosaicHtml = (r) => '<span class="mos k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i class="big"></i><i class="s1"></i><i class="s2"></i></span>';
+/* a small line through the three posts, drawn to that creator's own range, with a dot on the newest */
+function spark(v, w, h) {
+  const lo = Math.min(...v), hi = Math.max(...v), pad = 4, rg = hi - lo;
+  const p = v.map((x, i) => [pad + i * (w - 2 * pad) / 2, rg ? h - pad - (x - lo) / rg * (h - 2 * pad) : h / 2]);
+  const f = (n) => n.toFixed(1), clampY = (y) => Math.max(pad, Math.min(h - pad, y));
+  let d = 'M' + f(p[0][0]) + ' ' + f(p[0][1]);
+  for (let i = 0; i < 2; i++) {
+    const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+    d += 'C' + f(p1[0] + (p2[0] - p0[0]) / 6) + ' ' + f(clampY(p1[1] + (p2[1] - p0[1]) / 6)) + ' ' + f(p2[0] - (p3[0] - p1[0]) / 6) + ' ' + f(clampY(p2[1] - (p3[1] - p1[1]) / 6)) + ' ' + f(p2[0]) + ' ' + f(p2[1]);
+  }
+  return '<svg class="spark" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true" focusable="false"><path class="sa" d="' + d + 'L' + f(p[2][0]) + ' ' + h + 'L' + f(p[0][0]) + ' ' + h + 'Z"/><path class="sl" d="' + d + '"/><circle cx="' + f(p[2][0]) + '" cy="' + f(p[2][1]) + '" r="2.5"/></svg>';
+}
+const avg3Cell = (r, w) => r.rc && r.rc.v ? '<span class="avg3">' + spark(r.rc.v, w || 88, 28) + '<span class="fig">' + num(avg3(r)) + '</span><span class="sr">' + esc(tt().rv.sr(r.rc.v.map(num))) + '</span></span>' : '–';
+const niceMax = (x) => { const e = Math.pow(10, Math.floor(Math.log10(Math.max(1, x)))), m = x / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; };
+
 const P = {
   sort: 'm5 6 3-3 3 3M8 3v8m3-1-3 3-3-3', sortUp: 'm4 7 4-4 4 4M8 3v10', sortDown: 'm4 9 4 4 4-4M8 3v10',
   text: 'M4 7V5h16v2M12 5v14M9 19h6', hash: 'M9 4 7 20M17 4l-2 16M4 9h16M3 15h16', select: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8 11l4 4 4-4',
@@ -1624,6 +1758,64 @@ function lines(labels, a, b, names, title) {
     '<span class="endl e1' + (Math.abs(y(a[last]) - y(b[last])) < 16 && b[last] < a[last] ? ' low' : '') + '" aria-hidden="true" style="left:' + x(last) + '%;top:' + y(b[last]) + '%">' + esc(names[1]) + ' ' + b[last] + '</span>' +
     '<div class="hits" role="group" aria-label="' + esc(title) + '. ' + tt().arrows + '">' + labels.map((l, i) => '<div class="hit ' + (i < n / 3 ? 'l' : i > n * 2 / 3 ? 'r' : '') + '" role="img" tabindex="' + (i === last ? 0 : -1) + '" aria-label="' + esc(l) + ': ' + esc(names[1]) + ' ' + b[i] + ', ' + esc(names[0]) + ' ' + a[i] + '"><span class="tip">' + esc(l) + '<br>' + esc(names[1]) + ': ' + b[i] + '<br>' + esc(names[0]) + ': ' + a[i] + '</span></div>').join('') + '</div></div></div>' +
     '<div class="xax" aria-hidden="true"><span>' + esc(labels[0]) + '</span><span>' + esc(labels[last]) + '</span></div>';
+}
+
+/* Views across the last 3 posts: top 5 creators by average views, each one's OWN last 3 posts, newest on the right.
+   One axis. The leader carries the accent; the other four are neutral steps told apart by a direct label at the line end, never by colour. */
+const L3_H = 260;
+function reach3(t) {
+  const L = t.rv, list = rows().filter((r) => r.rc && r.rc.v);
+  if (!list.length) return '';
+  const top = list.slice().sort((a, b) => avg3(b) - avg3(a) || a.handle.localeCompare(b.handle)).slice(0, 5);
+  const max = niceMax(Math.max(...top.flatMap((r) => r.rc.v))), x = (i) => (i + .5) / 3 * 100, y = (v) => 100 - v / max * 100;
+  const clampY = (v) => Math.max(0, Math.min(100, v));
+  const path = (s) => {
+    const p = s.map((v, i) => [x(i), y(v)]);
+    let d = 'M' + p[0][0].toFixed(2) + ' ' + p[0][1].toFixed(2);
+    for (let i = 0; i < 2; i++) {
+      const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+      d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(2) + ' ' + clampY(p1[1] + (p2[1] - p0[1]) / 6).toFixed(2) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(2) + ' ' + clampY(p2[1] - (p3[1] - p1[1]) / 6).toFixed(2) + ' ' + p2[0].toFixed(2) + ' ' + p2[1].toFixed(2);
+    }
+    return d;
+  };
+  /* the sentence: who leads, who grew most from Post 1 to Post 3 */
+  const grow = top.map((r) => (r.rc.v[2] - r.rc.v[0]) / r.rc.v[0] * 100), gi = grow.indexOf(Math.max(...grow)), gp = Math.round(grow[gi] * 10) / 10;
+  const head_ = top.length === 1 ? L.hOne(top[0].handle, num(avg3(top[0]))) : gp > 0 ? (gi === 0 ? L.hBoth(top[0].handle, gp) : L.hLead(top[0].handle) + ' ' + L.hGrew(top[gi].handle, gp)) : L.hLead(top[0].handle);
+  /* line ends: labels at least 16px apart, top to bottom */
+  const ends = top.map((r, i) => ({ i, py: y(r.rc.v[2]) / 100 * L3_H })).sort((a, b) => a.py - b.py);
+  ends.forEach((e, k) => { if (k && e.py < ends[k - 1].py + 16) e.py = ends[k - 1].py + 16; });
+  const ey = {}; ends.forEach((e) => { ey[e.i] = e.py; });
+  const svg = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + [0, 50, 100].map((v) => '<line x1="0" x2="100" y1="' + v + '" y2="' + v + '"/>').join('') +
+    top.slice().reverse().map((r) => { const i = top.indexOf(r); return '<path class="ls s' + i + '" d="' + path(r.rc.v) + '"/>'; }).join('') + '</svg>';
+  const dots = top.map((r, i) => (i ? [2] : [0, 1, 2]).map((k) => '<i class="dot sd s' + i + '" style="left:' + x(k).toFixed(2) + '%;top:' + y(r.rc.v[k]).toFixed(2) + '%"></i>').join('')).join('');
+  const labels = top.map((r, i) => '<span class="endl3 s' + i + '" aria-hidden="true" style="top:' + (ey[i] - 8).toFixed(1) + 'px"><b>' + esc(r.handle) + '</b> <span class="ev">' + num(r.rc.v[2]) + '</span></span>').join('');
+  const hits = [0, 1, 2].map((k) => { const order = top.slice().sort((a, b) => b.rc.v[k] - a.rc.v[k]);
+    return '<div class="hit ' + (k === 0 ? 'l' : k === 2 ? 'r' : '') + '" role="img" tabindex="' + (k === 2 ? 0 : -1) + '" aria-label="' + esc(L.post(k + 1) + ': ' + order.map((r) => r.handle + ' ' + num(r.rc.v[k])).join(', ')) + '"><span class="tip">' + esc(L.post(k + 1)) + order.map((r) => '<br>' + esc(r.handle) + ': ' + num(r.rc.v[k])).join('') + '</span></div>'; }).join('');
+  const viz = '<p class="finding">' + esc(head_) + '</p><p class="muted l3sub">' + esc(L.sub) + '</p>' +
+    '<div class="l3plot"><div class="yax" aria-hidden="true"><span>' + num(max) + '</span><span>' + num(max / 2) + '</span><span>0</span></div>' +
+    '<div class="area">' + svg + dots + '<div class="hits" role="group" aria-label="' + esc(L.h + '. ' + t.arrows) + '">' + hits + '</div></div><div class="endcol">' + labels + '</div></div>' +
+    '<div class="l3x" aria-hidden="true"><span></span><div><span>' + esc(L.post(1)) + '</span><span>' + esc(L.post(2)) + '</span><span>' + esc(L.post(3)) + '</span></div><span></span></div>' +
+    '<div class="l3list"><h3>' + esc(L.latest) + '</h3><ul>' + top.map((r, i) => '<li><span class="who"><strong>' + esc(r.handle) + '</strong><span class="muted">' + esc(L.chg(Math.round(grow[i] * 10) / 10)) + '</span></span><span class="v">' + num(r.rc.v[2]) + '</span></li>').join('') + '</ul></div>' +
+    '<p class="muted foot">' + esc(L.foot(reachDate() ? day(reachDate()) : '')) + '</p>';
+  const table = tableHtml(L.h, [L.creator, L.post(1), L.post(2), L.post(3), L.avg], top.map((r) => [esc(r.handle)].concat(r.rc.v.map(num), [num(avg3(r))])));
+  return '<section class="card l3" aria-labelledby="h-l3">' + head('l3', L.h, '', true, 'trend') + body('l3', viz, table) + '</section>';
+}
+
+/* Gender: totals only, and only behind the existing consent switch (DATA.showGender, from BRAND_SHOW_GENDER). Groups under 3 join Other. */
+function genderCard(t) {
+  if (TEAM || !DATA || DATA.showGender !== true) return '';
+  const L = t.rv, c = { f: 0, m: 0, o: 0 };
+  rows().forEach((r) => { const g = String(r.gender || '').trim().toLowerCase(); if (g) c[g === 'female' ? 'f' : g === 'male' ? 'm' : 'o']++; });
+  ['f', 'm'].forEach((k) => { if (c[k] > 0 && c[k] < 3) { c.o += c[k]; c[k] = 0; } });
+  const items = [['f', L.female, c.f], ['m', L.male, c.m], ['o', L.other, c.o]].filter((i) => i[2] > 0).sort((a, b) => b[2] - a[2]);
+  const sum = items.reduce((s, i) => s + i[2], 0);
+  const sub = '<p class="muted foot">' + esc(L.genderFoot) + '</p>';
+  if (sum < 3) return '<section class="card gen" aria-labelledby="h-gen">' + head('gen', L.gender, L.genderSub, false, 'person') + inset(L.genderToo) + '</section>';
+  let at = 0;
+  const arcs = items.map((it, i) => { const len = it[2] / sum * 100, a = '<circle class="arc s' + i + '" cx="80" cy="80" r="58" pathLength="100" stroke-dasharray="' + Math.max(0, len - 1).toFixed(2) + ' ' + (100 - Math.max(0, len - 1)).toFixed(2) + '" stroke-dashoffset="' + (-at).toFixed(2) + '"/>'; at += len; return a; }).join('');
+  const donut = '<div class="donut"><svg viewBox="0 0 160 160" role="img" aria-label="' + esc(L.gender + ': ' + items.map((i) => i[1] + ' ' + i[2]).join(', ')) + '"><circle class="tr" cx="80" cy="80" r="58"/>' + arcs + '</svg><div class="mid"><strong>' + sum + '</strong><span class="muted">' + esc(L.genderCreators) + '</span></div></div>';
+  const rowsH = '<ul class="rrows">' + items.map((it, i) => '<li><span class="who"><i class="sw s' + i + '"></i>' + esc(it[1]) + '</span><span class="v">' + it[2] + '</span><span class="pc">' + Math.round(it[2] / sum * 100) + '%</span></li>').join('') + '</ul>';
+  return '<section class="card gen" aria-labelledby="h-gen">' + head('gen', L.gender, L.genderSub, true, 'person') + body('gen', donut + rowsH, tableHtml(L.gender, [L.gender, t.count], items.map((i) => [esc(i[1]), i[2]]))) + sub + '</section>';
 }
 
 function overview(t) {
@@ -1722,11 +1914,13 @@ function overview(t) {
     (!gs.length ? inset(t.tooFew) : body('reg', (gs.length >= 3 ? radar : '') + regRows, tableHtml(t.regions, [t.group, t.count], gs.map(([k, v]) => [esc(t.regionName[k]), v])))) +
     (gs.length ? '<p class="muted foot"' + (TEAM ? ' lang="en"' : '') + '>' + (TEAM ? t.regionTeam : t.regionRule) + '</p>' : '') + '</section>';
 
+  /* extras that exist only behind Vively's switches (creator numbers; the gender consent switch); with both off these are '' and nothing above changes */
+  const l3 = reachOn() ? reach3(t) : '', gd = genderCard(t), regBlock = gd ? '<div class="rcol">' + gd + reg + '</div>' : reg;
   if (!okEng) {
     const none = '<section class="card nolive" aria-labelledby="h-nolive"><div class="inset"><strong id="h-nolive">' + t.noLive[0] + '</strong><span class="muted">' + t.noLive[1] + '</span></div><div class="foot"><button type="button" class="lnk" data-go="content">' + t.openSocial + icon('right') + '</button></div></section>';
-    return '<div class="ov nl">' + hero + '<div class="col">' + time + next + '</div>' + none + reg + '</div>';
+    return '<div class="ov nl' + (l3 ? ' rv' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + none + l3 + regBlock + '</div>';
   }
-  return '<div class="ov">' + hero + '<div class="col">' + time + next + '</div>' + views + eng + reg + perf + '</div>';
+  return '<div class="ov' + (l3 ? ' rv' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + views + (l3 ? l3 + regBlock + eng : eng + regBlock) + perf + '</div>';
 }
 
 /* ---------- creators table and export ---------- */
@@ -1744,7 +1938,8 @@ function sortedRows(t) {
   const list = rows();
   if (!creatorSort.key) return list;
   const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
-  const val = (r) => creatorSort.key === 'followers' ? r.followers : creatorSort.key === 'views' ? (r.m ? r.m.views : null) : creatorSort.key === 'er' ? engagement(r.m) : plain(r, creatorSort.key, t);
+  const val = (r) => creatorSort.key === 'followers' ? r.followers : creatorSort.key === 'views' ? (r.m ? r.m.views : null) : creatorSort.key === 'er' ? engagement(r.m)
+    : creatorSort.key === 'avg3' ? avg3(r) : plain(r, creatorSort.key, t);
   return list.slice().sort((a, b) => {
     const x = val(a), y = val(b);
     if (x == null || x === '') return y == null || y === '' ? 0 : 1;
@@ -2003,14 +2198,23 @@ const roster = { q: '', st: '', fol: '', mark: false, picked: new Set() };
 const FOL = [['b1', 0, 5e4], ['b2', 5e4, 15e4], ['b3', 15e4, 3e5], ['b4', 3e5, Infinity]];
 const folKey = (n) => n <= 0 ? 'unk' : FOL.find((b) => n >= b[1] && n < b[2])[0];
 const ST_KEYS = ['up', 'wait', 'before', 'undated'], FOL_KEYS = ['b1', 'b2', 'b3', 'b4', 'unk'], SORT_KEYS = ['followers', 'views', 'er', 'date'];
-const rosterCols = () => ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status'].indexOf(k) < 0));
+const rosterCols = () => {
+  const base = ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status'].indexOf(k) < 0));
+  if (!reachOn()) return base;
+  /* Recent posts after the creator, then the last-3-post figures after followers; the rate only when staff have not hidden it */
+  base.splice(1, 0, 'recent'); base.splice(3, 0, 'avg3');   /* a rate column would go right after 'avg3' when the founder picks a method */
+  return base;
+};
+const sortKeysNow = () => SORT_KEYS.concat(reachOn() ? ['avg3'] : []);
+const isNum = (k) => k === 'followers' || k === 'views' || k === 'er' || k === 'avg3';
 function rosterList(t) {
   const q = roster.q.trim().toLowerCase().replace(/^@/, '');
   return sortedRows(t).filter((r) => (!q || r.handle.toLowerCase().replace(/^@/, '').indexOf(q) >= 0) && (!roster.st || statusKey(r) === roster.st) && (!roster.fol || folKey(r.followers) === roster.fol));
 }
 /* what Copy and Download CSV take: the marked rows if any are marked, otherwise the rows now shown */
 const exportList = (t) => roster.picked.size ? sortedRows(t).filter((r) => roster.picked.has(r.i)) : rosterList(t);
-const rosterHead = (t) => '<tr>' + rosterCols().map((k) => sortHeader(k, k === 'ig' ? t.creatorName : COL_NAME[lang][k], (k === 'followers' || k === 'views' || k === 'er' ? 'n ' : '') + (k === 'ig' ? 'pin' : '')).replace(/class=" ?"/, '')).join('') + '</tr>';
+const rosterHead = (t) => '<tr>' + rosterCols().map((k) => k === 'recent' ? '<th scope="col" class="rc-th">' + esc(COL_NAME[lang].recent) + '</th>'
+  : sortHeader(k, k === 'ig' ? t.creatorName : COL_NAME[lang][k], (isNum(k) ? 'n ' : '') + (k === 'ig' ? 'pin' : '')).replace(/class=" ?"/, '')).join('') + '</tr>';
 function rosterCell(r, k, t) {
   if (k === 'ig') return '<span class="who-cell">' + (roster.mark ? '<label class="cb"><input type="checkbox" data-mark="' + r.i + '"' + (roster.picked.has(r.i) ? ' checked' : '') + ' aria-label="' + esc(t.markRow(r.handle)) + '"></label>' : '') + av(r.handle) +
     '<button type="button" class="rowbtn" data-open="' + r.i + '" aria-haspopup="dialog" title="' + esc(t.openProfile(r.handle)) + '"><span class="t">' + esc(r.handle) + '</span></button>' +
@@ -2018,6 +2222,8 @@ function rosterCell(r, k, t) {
   if (k === 'followers') return followersText(r.followers);
   if (k === 'views') return r.m ? num(r.m.views) : '–';
   if (k === 'er') return pct(engagement(r.m));
+  if (k === 'recent') return thumbsHtml(r);
+  if (k === 'avg3') return avg3Cell(r);
   if (k === 'status') return statusTag(r, t);
   if (k === 'url') return r.url ? link(r.url, t.view, r.handle) : '–';
   if (k === 'date') return r.date ? day(r.date) : '–';
@@ -2026,7 +2232,7 @@ function rosterCell(r, k, t) {
 function rosterBody(list, t) {
   const names = COL_NAME[lang], ks = rosterCols();
   return list.map((r) => '<tr data-i="' + r.i + '"' + (roster.picked.has(r.i) ? ' class="is-sel"' : '') + '>' + ks.map((k) => {
-    const v = rosterCell(r, k, t), cl = [(k === 'followers' || k === 'views' || k === 'er') ? 'n' : '', k === 'ig' ? 'pin first' : '', v === '–' ? 'nil' : ''].filter(Boolean).join(' ');
+    const v = rosterCell(r, k, t), cl = [isNum(k) ? 'n' : '', k === 'ig' ? 'pin first' : '', k === 'recent' ? 'rc-td' : '', v === '–' ? 'nil' : ''].filter(Boolean).join(' ');
     return '<td' + (cl ? ' class="' + cl + '"' : '') + (k === 'ig' ? '' : ' data-label="' + esc(names[k]) + '"') + '>' + v + '</td>';
   }).join('') + '</tr>').join('');
 }
@@ -2045,7 +2251,7 @@ function rosterBrand(t) {
   const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>';
   const sortLabel = (k, o) => names[k] + ', ' + (k === 'date' ? (o === 'descending' ? t.newFirst : t.oldFirst) : (o === 'descending' ? t.hi : t.lo));
   const curSort = creatorSort.key ? creatorSort.key + ':' + creatorSort.order : '';
-  const sortOpts = [['', t.sortDefault]].concat(...SORT_KEYS.map((k) => ['descending', 'ascending'].map((o) => [k + ':' + o, sortLabel(k, o)])));
+  const sortOpts = [['', t.sortDefault]].concat(...sortKeysNow().map((k) => ['descending', 'ascending'].map((o) => [k + ':' + o, sortLabel(k, o)])));
   if (curSort && !sortOpts.some((o) => o[0] === curSort)) sortOpts.push([curSort, sortLabel(creatorSort.key, creatorSort.order)]);
   const stOpts = [['', t.fStatusAll]].concat(ST_KEYS.map((k) => [k, t[k]])), folOpts = [['', t.fFolAll]].concat(FOL_KEYS.map((k) => [k, folLabel(k, t)]));
   const sel = (id, label, opts, cur) => '<label class="sr" for="' + id + '">' + esc(label) + '</label><select class="input" id="' + id + '">' + opts.map((o) => opt(o[0], o[1], cur)).join('') + '</select>';
@@ -2058,6 +2264,7 @@ function rosterBrand(t) {
     '<div class="selall" id="rall"' + (roster.mark ? '' : ' hidden') + '><label class="cb"><input type="checkbox" id="rmall" aria-label="' + esc(t.markAll) + '"' + (list.length && list.every((r) => roster.picked.has(r.i)) ? ' checked' : '') + '></label><span>' + esc(t.markAll) + '</span></div>' +
     '<p class="count" id="rcount" role="status" aria-live="polite">' + esc(t.shownOf(list.length, all.length)) + '</p>' +
     '<div class="scroll creator-grid cards sortable rwrap" id="rwrap" role="region" tabindex="0" aria-label="' + esc(t.creators(all.length)) + '"' + (list.length ? '' : ' hidden') + '><table><thead id="rhead">' + rosterHead(t) + '</thead><tbody id="rbody">' + rosterBody(list, t) + '</tbody></table></div>' +
+    (reachOn() ? '<p class="muted foot rvnote">' + esc(t.rv.foot(reachDate() ? day(reachDate()) : '')) + '</p>' : '') +
     '<div class="rempty" id="rempty"' + (list.length ? ' hidden' : '') + '>' + inset(t.noMatch2) + '<button type="button" class="btn" id="rempty-clear">' + esc(t.clearSF) + '</button></div>' +
     '<div class="markbar" id="markbar"' + (roster.mark && roster.picked.size ? '' : ' hidden') + '>' + markBarHtml(t) + '</div></section>';
 }
@@ -2086,7 +2293,7 @@ function profileHtml(r, t) {
   const stat = (l, v) => '<div><span class="l">' + esc(l) + '</span><span class="v">' + v + '</span></div>';
   const offline = campaign().type === 'offline';
   return '<p>' + statusTag(r, t) + '</p>' +
-    '<div class="fl">' + stat(nm.followers, esc(followersText(r.followers))) + stat(nm.views, r.m ? num(r.m.views) : '–') + stat(nm.er, pct(engagement(r.m))) + '</div>' +
+    '<div class="fl">' + stat(nm.followers, esc(followersText(r.followers))) + stat(nm.views, r.m ? num(r.m.views) : '–') + stat(nm.er, pct(engagement(r.m))) + (r.rc && r.rc.v ? stat(nm.avg3, num(avg3(r))) : '') + '</div>' +
     '<div><h3>' + t.dPost + '</h3>' + (isPosted(r) ? '<dl class="kv">' + kv(t.posted, r.posted ? esc(day(r.posted)) : '') + (r.m ? KEYS.slice(1).map((k) => kv(t.m[k], num(r.m[k]))).join('') + kv(t.viral, pct(virality(r.m))) : '') + '</dl>' + (r.url ? '<p>' + link(r.url, t.view, r.handle) + '</p>' : '') : '<p class="muted">' + t.dNoPost + '</p>') + '</div>' +
     (offline || r.date ? '<div><h3>' + t.dVisit + '</h3><dl class="kv">' + kv(nm.date, r.date ? esc(day(r.date, { weekday: 'short' }) + (r.time ? ' ' + r.time : '')) : '') + kv(t.dPeople, r.people ? esc(t.people(r.people)) : '') + '</dl></div>' : '') +
     '<div><dl class="kv">' + kv(nm.ageRange, esc(plain(r, 'ageRange', t))) + (cols().indexOf('gender') >= 0 ? kv(nm.gender, esc(r.gender)) : '') + kv(nm.sns, esc(r.sns)) + kv(nm.type, esc(r.type)) + '</dl></div>' +
@@ -2138,10 +2345,12 @@ function profiles(t) {
   if (!list.length) return empty(t.eCreators);
   const line = (label, v) => v ? '<div><dt>' + esc(label) + '</dt><dd>' + v + '</dd></div>' : '';
   /* brand door: the whole card is the link (one real link, stretched by CSS, so keyboard and screen readers see one control per card; same https-only rule and rel as every other link) */
-  return '<div class="pgrid">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig); return '<article class="card prof' + (open ? ' lk' : '') + '" aria-label="' + esc(nameOf(r)) + '"><div class="who-cell">' + av(nameOf(r)) + '<div><strong>' + (open ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
+  const rich = reachOn();
+  return '<div class="pgrid' + (rich ? ' rich' : '') + '">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig); return '<article class="card prof' + (open ? ' lk' : '') + (rich ? ' rich' : '') + '" aria-label="' + esc(nameOf(r)) + '">' + (rich ? mosaicHtml(r) : '') + '<div class="who-cell">' + av(nameOf(r)) + '<div><strong>' + (open ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
     (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '<p>' + statusTag(r, t) + '</p></div></div><dl>' +
     line(TEAM ? names.followers : t.folS, r.followers > 0 ? esc(followersText(r.followers)) : '') + line(names.sns, esc(TEAM ? r.snsText : r.sns)) + line(names.type, esc(r.type)) +
     line(names.date, r.date ? esc(day(r.date)) : '') + '</dl>' +
+    (rich ? '<div class="pavg"><span class="l">' + esc(names.avg3) + '</span>' + (r.rc && r.rc.v ? avg3Cell(r, 112) : '<span class="nf">' + esc(t.rv.notFound) + '</span>') + '</div>' : '') +
     (TEAM && safeUrl(r.ig) ? '<p>' + link(r.ig, r.handle, 'Instagram') + '</p>' : '') +
     (open ? igLink(r.ig, nameOf(r), t) : '') + '</article>'; }).join('') + '</div>';
 }

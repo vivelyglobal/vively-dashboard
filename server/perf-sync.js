@@ -36,6 +36,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const creatorReach = require("./creator-reach.js");
 
 const GOOGLE_HOST = "docs.google.com";
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -82,7 +83,9 @@ function parseConfig(env) {
     invalid: !!raw && !SHEET_ID_RE.test(raw),
     intervalMin, intervalMs: Math.round(intervalMin * 60000),
     maxRows,
-    dryRun: /^(1|true|yes)$/i.test(String(e.PERF_SYNC_DRY_RUN || "").trim())
+    dryRun: /^(1|true|yes)$/i.test(String(e.PERF_SYNC_DRY_RUN || "").trim()),
+    /* staff-side creator reach tab (own last 3 posts): OFF unless PERF_REACH_TAB is set. See server/creator-reach.js. */
+    reachTab: /^(1|true|on|yes)$/i.test(String(e.PERF_REACH_TAB || "").trim())
   };
 }
 
@@ -632,6 +635,14 @@ function createPerfSync(deps) {
     return res;
   }
 
+  /* the CreatorReach tab: allow-listed labels only, strict parsing in server/creator-reach.js */
+  async function readReachTab(ctx) {
+    const found = await discover(ctx, creatorReach.TAB);
+    const ids = pickColumns(found, creatorReach.TAB, creatorReach.LABELS);
+    const cells = await fetchColumns(ctx, creatorReach.TAB, ids, maxRows);
+    return creatorReach.parseReachRows(cells);
+  }
+
   function entryBase(o) {
     return { at: now().toISOString(), trigger: o.trigger || "poll", dryRun: !!o.dryRun, ok: false };
   }
@@ -682,6 +693,14 @@ function createPerfSync(deps) {
         entry.needsMatch = snap.needsMatch;      // phase 0: counts and the unmatched list, nothing stored
       } else {
         await d.store.writeSnapshot(snap);       // one write swaps the whole snapshot in
+        /* optional, separate and never fatal: the creator reach tab has its own document */
+        if (d.reachTab && typeof d.store.writeReach === "function") {
+          try {
+            const reach = await readReachTab(ctx);
+            await d.store.writeReach({ checkedAt: snap.checkedAt, entries: reach.entries, dropped: reach.dropped });
+            entry.reach = { entries: reach.entries.length, dropped: reach.dropped };
+          } catch (err) { entry.reach = { error: err instanceof PerfError ? err.code : "failed" }; }
+        }
       }
       return await finish(entry, dryRun);
     } catch (err) {
@@ -793,6 +812,8 @@ function makeMongoStore(getClient, dbName) {
     async appendLog(entry) {
       await (await col("perf_sync_log")).updateOne({ _id: "log" }, { $set: { last: entry }, $push: { runs: { $each: [entry], $slice: -LOG_KEEP } } }, { upsert: true });
     },
+    async readReach() { return strip(await (await col("perf_snapshot")).findOne({ _id: "creator_reach" })); },
+    async writeReach(doc) { await (await col("perf_snapshot")).replaceOne({ _id: "creator_reach" }, Object.assign({ _id: "creator_reach" }, doc), { upsert: true }); },
     async readMatches() { const r = await (await col("perf_match")).findOne({ _id: "manual" }); return (r && r.matches) || []; },
     async writeMatches(list) { await (await col("perf_match")).updateOne({ _id: "manual" }, { $set: { matches: list } }, { upsert: true }); }
   };
