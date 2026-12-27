@@ -2237,6 +2237,17 @@ function saveOutcomeText(r) {
   return 'NOT SAVED — ' + (r.error || SERVER.error || 'the server refused it') + '. Click Save to try again.';
 }
 
+/* Has this tab got the saved workspace yet? Until it has, anything changed here is on the browser copy, and the server copy
+   that arrives a moment later replaces it (serverLoad), so the change vanishes. A change that should survive (a board move,
+   a creator import) asks this first. Returns '' when it is fine to go on, otherwise one sentence to show. Fine means: the
+   server copy arrived, or the server is not set up at all (demo, local), or a save already went through (an empty server
+   that this tab seeded). */
+function workspaceNotReadyText() {
+  if (SERVER.loadedOk || SERVER.configured === false || SERVER.revision > 0) return '';
+  if (SERVER.status === 'error') return 'Could not load the saved workspace. Reload the page, then try again.';
+  return 'Still loading the saved workspace, try again in a moment';
+}
+
 /* "I did the thing, and here is what happened to it on the server." Used
    by every action that writes and then saves, so none of them can report
    success on the strength of the local half alone. */
@@ -2545,6 +2556,10 @@ function normHandle(h) {
   if (m) s = m[1];
   return s.replace(/^@+/, '').replace(/\/+$/, '').replace(/\.+$/, '');
 }
+/* Names that exist on every JavaScript object (constructor, __proto__, toString, hasOwnProperty ...), compared in lower case because
+   normHandle lower-cases. Such a handle is never made into a record (security review 292, R1). */
+const RESERVED_HANDLE_KEYS = new Set(Object.getOwnPropertyNames(Object.prototype).map((s) => s.toLowerCase()).concat('prototype'));
+function isReservedHandleKey(k) { return RESERVED_HANDLE_KEYS.has(String(k || '')); }
 function findCreatorByHandle(handle) {
   const k = normHandle(handle);
   return k ? DB.creators.find((c) => normHandle(c.handle) === k) : null;
@@ -2552,7 +2567,9 @@ function findCreatorByHandle(handle) {
 
 /* group the database by normalised handle and report anything doubled up */
 function duplicateCreatorGroups() {
-  const groups = {};
+  /* no prototype: a handle such as "constructor" or "__proto__" is an ordinary key here, never a function or the prototype
+     (security review 292, R1). A Map would do as well; Object.entries below needs no change this way. */
+  const groups = Object.create(null);
   DB.creators.forEach((c) => {
     const k = normHandle(c.handle);
     if (!k) return;
@@ -3176,7 +3193,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 let toastTimer;
 /* a message that says something went wrong is announced at once and stays a
    little longer; everything else waits for a pause in the screen reader */
-const TOAST_BAD = /not saved|failed|could not|couldn't|error|refused|rejected|sign in/i;
+const TOAST_BAD = /not saved|failed|could not|couldn't|error|refused|rejected|sign in|still loading/i;
 function toast(msg) {
   const t = $('#toast');
   const bad = TOAST_BAD.test(String(msg));
@@ -3419,9 +3436,18 @@ function downloadFile(content, filename, mime) {
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 400);
   toast('Downloaded ' + filename);
 }
+/* A spreadsheet reads a cell that starts with = + - @ (or a tab or CR) as a formula. Such a cell gets a leading apostrophe, which
+   Excel and Sheets show as plain text (security review 292, M1). Not touched: a plain number (-5, +3.2: it is a number) and a
+   plain Instagram handle (@name: letters, digits, dot, underscore only, so it cannot hold a formula and the creator CSV
+   import still reads it back). */
+function csvCellSafe(s) {
+  if (!/^[\t\r]/.test(s) && !/^[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*[=+\-@]/.test(s)) return s;
+  if (/^[+-]?\d+(\.\d+)?%?$/.test(s) || /^@[A-Za-z0-9._]{1,30}$/.test(s)) return s;
+  return "'" + s;
+}
 function csvEscape(v) {
-  const s = String(v == null ? '' : v);
-  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const s = csvCellSafe(String(v == null ? '' : v));
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 function toCsv(headers, rows) {
   return [headers.map(csvEscape).join(','), ...rows.map((r) => r.map(csvEscape).join(','))].join('\n');
@@ -14070,18 +14096,27 @@ async function restoreBackup(e) {
 
 async function importCreatorsCsv(e) {
   const f = e.target.files[0]; if (!f) return;
+  /* before the saved workspace is here, an import would be replaced by it a moment later */
+  const notReady = workspaceNotReadyText();
+  if (notReady) { toast(notReady); try { e.target.value = ''; } catch (err) { /* a fake event has no value to clear */ } return; }
   const text = await f.text();
   const [head, ...lines] = text.trim().split(/\r?\n/);
   const cols = head.split(',').map((h) => h.trim().toLowerCase());
-  let n = 0, dup = 0;
+  let n = 0, dup = 0, skippedOdd = 0;
   lines.forEach((l) => {
     const v = l.split(',');
     const get = (k) => { const i = cols.indexOf(k); return i >= 0 ? (v[i] || '').trim().replace(/^"|"$/g, '') : ''; };
     const handle = get('handle'); if (!handle) return;
+    /* security review 292: a handle that exists on every object ("constructor", "__proto__", "toString" ...) is never made a record */
+    if (isReservedHandleKey(normHandle(handle))) { skippedOdd++; return; }
+    /* counted before it is added: a handle already in the database (or earlier in this file) is merged, not new */
+    if (findCreatorByHandle(handle)) dup++; else n++;
     const id = newId('im');
-    const followers = +get('followers') || 0;
+    /* 292: followers a whole number 0 to 1 billion; the name never starts with = + - @ (stripped; the export prefixes an apostrophe too) */
+    const fl = Number(get('followers')), followers = Number.isFinite(fl) && fl > 0 ? Math.min(Math.round(fl), 1e9) : 0;
+    const cleanName = String(get('name')).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().replace(/^[=+\-@\s]+/, '').slice(0, 120).trim();
     const c = {
-      id, handle: handle.startsWith('@') ? handle : '@' + handle, name: get('name') || handle,
+      id, handle: handle.startsWith('@') ? handle : '@' + handle, name: cleanName || handle,
       platform: get('platform') || 'Instagram', followers, er: +get('er') || 0,
       avgViews: +get('avg_views') || Math.round(followers * 0.8),
       categories: (get('categories') || 'Lifestyle').split('|'), country: get('country') || 'Korea',
@@ -14089,10 +14124,13 @@ async function importCreatorsCsv(e) {
       reliability: null, avgTurnaroundDays: null, campaignsDone: 0, lastWorked: null,
       email: get('email') || '', tags: [], notes: '', campaignIds: [], contentCount: 0, totalViews: 0, bestViews: 0
     };
-    DB.creators.push(c); byCreator[id] = c; n++;
+    DB.creators.push(c); byCreator[id] = c;
   });
   mergeDuplicateCreators();
-  toast(`${n} creators imported${dup ? `, ${dup} already in the database` : ''}`); render();
+  render();
+  /* the same save every other change makes, and the real result of it: a refused save is no longer silent */
+  const summary = `${n} new ${n === 1 ? 'creator' : 'creators'} imported${dup ? `, ${dup} already in the database (merged)` : ''}${skippedOdd ? `, ${skippedOdd} skipped (no usable handle)` : ''}`;
+  toastAfterSave(summary, await serverSave({ silent: true }));
 }
 
 
@@ -17566,7 +17604,7 @@ function rbModel(P, ctx, ui) {
 /* ---- the CSV: header row is the whitelist and nothing else ---- */
 function rbCsvText(v) {
   let s = rbLine(v == null ? '' : String(v), 500);
-  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 function rbCsv(m) {

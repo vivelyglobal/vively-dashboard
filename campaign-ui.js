@@ -765,11 +765,58 @@ const campaignUI = (() => {
   /* The one place a card's status is written. A single move and a bulk move both come through here, so a bulk move does
      exactly what the same number of single moves would do to the record. Returns the participant, or null when the
      creator has no record. It does not save, draw, or call anything outside the browser. */
+  /* The creator record for a board card (research/pm-next/290). A website applicant has none until somebody makes one, and the
+     booking link in the approval email is found through it. Accepting a creator (Vively accepted, Brand accepted, Accepted)
+     makes the record from what the card already shows: handle, name, followers. No email, no phone, no guessed numbers.
+     A move that is not an accept (Rejected, Applied) never makes one. The handle must be a plain Instagram handle after
+     normHandle (letters, digits, dots, underscores, 30 at most): anything else is refused, never stored. Null when there is
+     no record and none may be made. A handle written another way (@, capitals, trailing dot, a profile link) finds the
+     record that is already there, so a second move never makes a second record. */
+  const ACCEPTING=['vively','brand','accepted'];
+  const HANDLE_OK=/^(?=.*[a-z0-9_])[a-z0-9._]{1,30}$/;
+  /* Security review 292 (R1): a name that exists on every JavaScript object (constructor, __proto__, toString, hasOwnProperty ...)
+     passes HANDLE_OK but can break code that keys a plain object by handle. Refused here, never stored, never matched. */
+  const RESERVED_KEYS=new Set(Object.getOwnPropertyNames(Object.prototype).map(s=>s.toLowerCase()).concat('prototype'));
+  const reservedHandle=k=>RESERVED_KEYS.has(k);
+  const usableHandle=k=>HANDLE_OK.test(k)&&!reservedHandle(k);
+  /* 292 (M1): an applicant's name must not start a spreadsheet formula. Control and bidi characters are dropped, then leading
+     = + - @ and spaces are STRIPPED (the export also prefixes an apostrophe, see csvEscape in index.html). */
+  const cleanName=s=>String(s||'').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim().replace(/^[=+\-@\s]+/,'').slice(0,120).trim();
+  /* 292 (M2): followers are a whole number from 0 to 1 billion; Infinity, NaN and negatives become 0. */
+  const cleanFollowers=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.min(Math.round(n),1e9):0;};
+  function creatorForBoardRow(r,next){
+    const k=normHandle(r.h);
+    if(reservedHandle(k))return null;
+    const have=k&&DB.creators.find(c=>normHandle(c.handle)===k);
+    if(have)return have;
+    if(!usableHandle(k)||!ACCEPTING.includes(next))return null;
+    const followers=cleanFollowers(r.followers),id=newId('wb');
+    const c={id,handle:'@'+k,name:cleanName(r.name)||k,platform:'Instagram',followers,er:0,avgViews:0,categories:[],country:'',languages:['EN'],
+      tier:typeof tierOf==='function'?tierOf(followers).id:'',source:'Website application',rate:0,reliability:null,avgTurnaroundDays:null,campaignsDone:0,lastWorked:null,
+      email:'',tags:[],notes:'',campaignIds:[],contentCount:0,totalViews:0,bestViews:0};
+    DB.creators.push(c);byCreator[id]=c;
+    return c;
+  }
+  /* Why a card could not be moved, in words for a toast. Only meaningful when applyBoardMove returned null. */
+  function noRecordWhy(r){return usableHandle(normHandle(r.h))?'no creator record yet':'no usable Instagram handle';}
+  /* "Could not move ..." for the creators a move skipped: names up to 5, then "and N more". The wording matches the long-toast
+     pattern in index.html (TOAST_BAD), so it stays on screen 6 seconds. text is shown with textContent, never as markup. */
+  function namesOf(list){
+    return list.slice(0,5).map(e=>String(e.r.name||e.r.h||'a creator').slice(0,40)).join(', ')+(list.length>5?' and '+(list.length-5)+' more':'');
+  }
+  function skippedText(missing){
+    const names=namesOf(missing);
+    const whys=[...new Set(missing.map(e=>noRecordWhy(e.r)))];
+    return 'Could not move '+plural(missing.length,'creator','creators')+' ('+names+'): '+(whys.length===1?whys[0]:'no creator record or no usable Instagram handle');
+  }
+  /* Before the saved workspace has arrived a move is made on the browser copy, and the server copy replaces it a moment later
+     (research/pm-next/290, section 6). index.html decides; no page function means nothing to wait for (tests, other pages). */
+  const notReadyText=()=>typeof workspaceNotReadyText==='function'?workspaceNotReadyText():'';
   function applyBoardMove(cp,r,next){
-    const cr=DB.creators.find(c=>normHandle(c.handle)===normHandle(r.h));
+    const cr=creatorForBoardRow(r,next);
     if(!cr)return null;
     let p=r.p||campaignParts(cp).find(x=>creatorFor(x)?.id===cr.id);
-    if(!p){p={id:newId('p'),campaignId:cp.id,creatorId:cr.id,source:'Admin board',fee:0,content:null};DB.participants.push(p);}
+    if(!p){p={id:newId('p'),campaignId:cp.id,creatorId:cr.id,source:'Admin board',fee:0,content:null,...(r.applicationId?{applicationId:r.applicationId}:{})};DB.participants.push(p);}
     p.adminDecision=next;
     if(next==='brand'){
       p.adminDecision='brand-accepted';p.importedStatus='Brand accepted';p.stage='confirmed';p.dropReason=null;
@@ -819,11 +866,15 @@ const campaignUI = (() => {
      Notion rows are written one after another, as the same number of single moves would, but without a draw and a save each.
      A second server save follows only if Notion actually changed a row. */
   async function runBulkMove(cp,plan,next){
+    const notReady=notReadyText();
+    if(notReady){toast(notReady);return {moved:0,missing:0,notReady:true};}
     const moved=[],missing=[];
     plan.moving.forEach(e=>{const p=applyBoardMove(cp,e.r,next);if(p)moved.push({e,p});else missing.push(e);});
-    if(!moved.length){toast('No creator records found, nothing moved.');return {moved:0,missing:missing.length};}
+    const skipNote=missing.length?skippedText(missing):'';
+    if(!moved.length){toast(skipNote+'. Nothing was moved.');return {moved:0,missing:missing.length};}
     persist(true);render();
-    const first=serverSave({silent:true}).then(result=>toastAfterSave(plural(moved.length,'creator','creators')+' moved to '+BOARD_NAMES[next]+(missing.length?'. '+plural(missing.length,'creator','creators')+' skipped, no record':''),result));
+    /* the skipped names ride in the save toast, and in the Notion toasts below, so no later message replaces them */
+    const first=serverSave({silent:true}).then(result=>toastAfterSave(plural(moved.length,'creator','creators')+' moved to '+BOARD_NAMES[next]+(skipNote?'. '+skipNote:''),result));
     let wrote=0,failed=0;
     if(sourceOf(cp)==='notion'&&typeof pushStageToNotion==='function'){
       for(const {p} of moved){
@@ -831,8 +882,8 @@ const campaignUI = (() => {
         try{const why=await pushStageToNotion(p,p.stage);if(why===null){p.notionStatusError=null;wrote++;}}
         catch(err){failed++;}
       }
-      if(wrote){serverSave({silent:true});toast('Notion updated for '+plural(wrote,'creator','creators')+(failed?'. Notion did not accept '+failed:''));}
-      else if(failed)toast('Notion did not accept the change for '+plural(failed,'creator','creators'));
+      if(wrote){serverSave({silent:true});toast('Notion updated for '+plural(wrote,'creator','creators')+(failed?'. Notion did not accept '+failed:'')+(skipNote?'. '+skipNote:''));}
+      else if(failed)toast('Notion did not accept the change for '+plural(failed,'creator','creators')+(skipNote?'. '+skipNote:''));
     }
     await first;
     return {moved:moved.length,missing:missing.length,wrote,failed};
@@ -877,18 +928,22 @@ const campaignUI = (() => {
     const currentBoardStatus=r=>boardStatus(r);
     const moveStatus=(r,next)=>{
       const previous=currentBoardStatus(r);if(!r||next===previous)return;
+      const early=notReadyText();
+      if(early){toast(early);workflow(el,cp,extra);return;}
       const names=BOARD_NAMES;
       const dlg=document.createElement('dialog');dlg.className='cv-status-confirm';
       dlg.innerHTML=`<form method="dialog"><h3>Move creator?</h3><p>Move <strong>${esc(r.name||r.h||'this creator')}</strong> from <strong>${names[previous]}</strong> to <strong>${names[next]}</strong>?</p><div class="cv-status-confirm-actions"><button class="btn" value="no">No</button><button class="btn primary" value="yes">Yes, move creator</button></div></form>`;
       document.body.append(dlg);dlg.showModal();
       dlg.addEventListener('close',()=>{
         const accepted=dlg.returnValue==='yes';dlg.remove();if(!accepted){if(el.isConnected)workflow(el,cp,extra);return;}
-        if(!el.isConnected)return;
+        if(!el.isConnected)return toast('Could not move '+String(r.name||r.h||'this creator').slice(0,40)+': the board was redrawn while you were choosing. Please try again.');
+        const late=notReadyText();
+        if(late){toast(late);workflow(el,cp,extra);return;}
         const p=applyBoardMove(cp,r,next);
-        if(!p)return toast('Creator record not found.');
+        if(!p)return toast('Could not move '+String(r.name||r.h||'this creator').slice(0,40)+': '+noRecordWhy(r)+'.');
         persist(true);render();
         if(sourceOf(cp)==='notion'&&p.notionPageId)syncStageToNotion(p,p.stage);
-        serverSave({silent:true}).then(result=>toastAfterSave(`${r.name||r.h} moved to ${next}`,result));
+        serverSave({silent:true}).then(result=>toastAfterSave(`${r.name||r.h} moved to ${BOARD_NAMES[next]}`,result));
       });
     };
     /* Bulk move. Selecting only toggles classes, checkbox state and the action bar: the board is not drawn again. */
@@ -939,6 +994,8 @@ const campaignUI = (() => {
     }
     goBtn.onclick=()=>{
       const next=toSel.value;if(!next||!pickedSet.size())return;
+      const early=notReadyText();
+      if(early){toast(early);return;}
       const plan=planBulkMove(cp,boardRows.map((r,i)=>({r,key:keyOf[i]})),pickedSet,next);
       if(!plan.moving.length){toast('Everyone selected is already in '+BOARD_NAMES[next]+'.');return;}
       const lines=bulkConfirmLines(plan);
@@ -947,9 +1004,12 @@ const campaignUI = (() => {
       document.body.append(dlg);dlg.showModal();
       dlg.addEventListener('close',()=>{
         const accepted=dlg.returnValue==='yes';dlg.remove();
-        if(!accepted||!el.isConnected)return;
+        if(!accepted)return;
+        if(!el.isConnected)return toast('Could not move '+plural(plan.moving.length,'creator','creators')+' ('+namesOf(plan.moving)+'): the board was redrawn while you were choosing. Please try again.');
+        const late=notReadyText();
+        if(late){toast(late);return;}
         pickedSet.clear();
-        runBulkMove(cp,plan,next);
+        runBulkMove(cp,plan,next).catch(err=>toast('Could not finish the move: '+(err&&err.message||'unexpected error')+'. Check the board and try again.'));
       });
     };
     el.querySelectorAll('[data-board-move]').forEach(select=>select.onchange=()=>moveStatus(boardRows[Number(select.dataset.boardMove)],select.value));
