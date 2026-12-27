@@ -999,7 +999,6 @@
   function vtBadges(esc, d) {
     var out = '';
     if (d.state === 'confirmed') out += ' <span class="pill" data-vt-sync="in-sync">Brand settings confirmed</span>';
-    else if (d.state === 'staff_changed') out += ' <span class="pill" data-vt-sync="staff-changed">Staff changed, waiting for brand</span>';
     if (d.visitNeeded === false) out += ' <span class="pill" data-vt-novisit="1">Brand: no offline visit needed</span>';
     return out;
   }

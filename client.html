@@ -418,7 +418,7 @@ footer{margin-top:40px;color:var(--text-3);font-size:13px}
 .vh .segs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .vh .sg{position:relative;display:block}
 .vh .sg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.vh .sg span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:56px;padding:4px 8px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);transition:background-color .12s ease-out}
+.vh .sg span{text-wrap:balance;display:flex;align-items:center;justify-content:center;text-align:center;min-height:56px;padding:4px 8px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);transition:background-color .12s ease-out}
 /* selected = filled ink + white text + a check (review 200 fix 1: state must not rest on a faint cue) */
 .vh .sg input:checked+span{border:2px solid var(--accent);padding:3px 7px;background:var(--accent);color:var(--on-accent);font-weight:600}
 .vh .sg input:checked+span::before{content:"\2713";margin-right:6px;font-weight:700}
@@ -495,7 +495,7 @@ footer{margin-top:40px;color:var(--text-3);font-size:13px}
 .vh .kv dd{margin:2px 0 0}
 .vh .sdays{list-style:none;margin:0;padding:0}
 .vh .sdays li{padding:8px 0}
-.vh .sdays .row{display:flex;justify-content:space-between;gap:12px}
+.vh .sdays .row{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:4px 16px;align-items:start}
 /* confirm dialog */
 .vh .ovl{position:fixed;inset:0;z-index:10;display:grid;place-items:end center;background:rgba(0,0,0,.4)}
 .vh .dlg{width:100%;max-width:420px;background:var(--surface);border-radius:8px 8px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom))}
@@ -986,11 +986,11 @@ dialog.dlg h2{margin-bottom:8px}
 .mcal table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
 .mcal th{font-weight:400;color:var(--text-3);font-size:13px;padding:8px 0;text-align:center}
 .mcal td{padding:0;height:52px;border-top:1px solid var(--hair);text-align:center}
-.mcal .mc-d{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:100%;height:52px;padding:0;border:0;background:none;color:var(--text);font:inherit;line-height:16px;position:relative}
+.mcal .mc-d{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:0;width:100%;height:52px;padding:8px 0 0;border:0;background:none;color:var(--text);font:inherit;line-height:16px;position:relative}
 .mcal button.mc-d{cursor:pointer;transition:background-color .15s ease-out}
 .mcal button.mc-d:hover{background:var(--surface-2)}
 .mcal button.mc-d[aria-pressed=true]{background:var(--fill);box-shadow:inset 0 0 0 2px var(--ink)}
-.mcal .mc-d b{font-weight:600;font-size:14px}
+.mcal .mc-d b{font-weight:600;font-size:14px;line-height:20px}
 .mcal .mc-d span{font-size:11px;color:var(--text-3)}
 .mcal .mc-d.off{color:var(--text-3)} .mcal .mc-d.off b{font-weight:400}
 .mcal .mc-s{margin-top:16px}
@@ -1130,7 +1130,10 @@ header{position:relative}
  .vh .lockbox{gap:16px}
  .vh .h1row{gap:8px 16px}
  .vh .rail{margin-top:16px}
- .vh .acts2{margin-top:16px}
+ .vh .acts2{margin-top:16px;flex-direction:column}
+ .vh .acts2 .btn{width:100%;min-height:44px}
+ .vh .segs:not(.two){grid-template-columns:minmax(0,1fr)}
+ .vh .sdays .row{grid-template-columns:minmax(0,1fr);gap:4px}
  .vh .kv>div{padding:16px 0}
  .ans-card .hd{gap:16px}
  .ans-card .note[data-change]{margin-bottom:16px;padding:16px}
@@ -1381,7 +1384,7 @@ const T = {
   visits: (n) => '방문 ' + n + '건',
   scheduleViews: { weekly: '주간', monthly: '월간', list: '목록' }, scheduleView: '일정 보기', today: '오늘', previous: '이전 기간', following: '다음 기간',
   agendaColumns: ['날짜', '이름', '시간', '방문 인원'],
-  list: '방문 일정', bookedCap: '예약된 방문', agendaZone: '한국 시간 (KST)', schedSub: '크리에이터가 방문할 수 있는 시간을 정해 주세요. 시간은 한국 시간(KST) 기준입니다.', all: '이달 전체 보기', noMonthVisits: '이달에는 예정된 방문이 없습니다.', timePending: '시간 미정', noDate: '날짜 미정', people: (n) => n + '명',
+  list: '방문 일정', bookedCap: '예약된 방문', agendaZone: '한국 시간(KST)', schedSub: '크리에이터가 방문할 수 있는 시간을 정해 주세요. 시간은 한국 시간(KST) 기준입니다.', all: '이달 전체 보기', noMonthVisits: '이달에는 예정된 방문이 없습니다.', timePending: '시간 미정', noDate: '날짜 미정', people: (n) => n + '명',
   crowded: (n, d, h) => '주의: ' + d + ' ' + h + '에 크리에이터 ' + n + '명이 예약했습니다 (한 시간대에 2명 초과).',
   totalViews: '총 조회수', from: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준입니다.' + (b > a ? ' 나머지는 수치가 아직 없습니다.' : ''),
   m: { views: '조회수', likes: '좋아요', comments: '댓글', shares: '공유' },
@@ -2253,11 +2256,11 @@ function monthlyCalendar(t, by, year, month) {
    goes out behind it, one request at a time, each carrying the version of the last reply. A refusal puts the row back. */
 const SLOT_WORD = {
   en: { waiting: 'Times changed by Vively', waitSub: 'Accept, or ask for a different time', accept: 'Accept', ask: 'Request change', edit: 'Edit request', send: 'Send', cancel: 'Cancel', newTime: 'New time',
-    accepted: 'Accepted', requested: 'Change requested. Waiting for Vively.', requestedTime: 'Requested time', agreed: 'Confirmed: the time you requested', setBy: 'Set by the Vively team',
+    accepted: 'Accepted', reqTitle: 'Change requested', reqSub: 'Waiting for Vively', requested: 'Change requested. Waiting for Vively.', requestedTime: 'Requested time', agreed: 'Confirmed: the time you requested', setBy: 'Set by the Vively team',
     hint: 'Enter the time you want and press Send. Vively will answer here.', fail: 'Not saved. Try again.', stale: 'The time changed. Showing the latest.', window: 'Choose a time at least 24 hours ahead and within a year.', done: 'Your answer was saved', zone: ' KST' },
-  ko: { waiting: 'Vively 팀이 변경한 시간', waitSub: '수락하시거나 다른 시간을 요청해 주세요', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
-    accepted: '수락했습니다', requested: '변경을 요청했습니다. Vively 팀 답변을 기다리고 있습니다.', requestedTime: '요청 시간', agreed: '요청하신 시간으로 확정되었습니다', setBy: 'Vively 팀이 정한 일정',
-    hint: '원하는 시간을 입력하고 보내기를 눌러 주세요. Vively 팀이 여기에서 답변합니다.', fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '지금부터 24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
+  ko: { waiting: 'Vively가 변경한 시간', waitSub: '수락하시거나 다른 시간을 요청해 주세요', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
+    accepted: '수락했습니다', reqTitle: '변경 요청 중', reqSub: 'Vively의 답변을 기다리고 있습니다', requested: '변경을 요청했습니다. Vively의 답변을 기다리고 있습니다.', requestedTime: '요청 시간', agreed: '요청하신 시간으로 확정되었습니다', setBy: 'Vively가 정한 일정',
+    hint: '원하는 시간을 입력하고 보내기를 눌러 주세요. Vively가 여기에서 답변합니다.', fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '지금부터 24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
 };
 let slotAsk = null, slotOut = {}, answerChain = Promise.resolve();
 /* a visit time in words, no zone (the card says Korea time once): "Tue, Jan 5, 19:00" or "1월 5일 (화) 19:00" */
@@ -2337,13 +2340,13 @@ function brandScheduleForm() {
   const otherHtml = other.map(({ a, full }) => {
     const slot = full.slot || '';
     const done = full.slotState === 'brand_accepted' ? w.setBy + ' · ' + w.accepted + (stampWords(full.slotAnsweredAt) ? ' · ' + stampWords(full.slotAnsweredAt) : '') : full.slotState === 'agreed' ? w.agreed : '';
-    const by = done || (full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively 팀이 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '');
+    const by = done || (full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively가 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '');
     return `<div class="row visit-set" data-visit="${esc(a.key)}"><label class="vs"><span class="visit-handle">${esc(a.handle)}</span>
       <input type="datetime-local" lang="${lang === 'ko' ? 'ko' : 'en'}" required class="btn" value="${esc(slot)}"></label>
       <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
   }).join('');
   if (!needHtml && !otherHtml) return '';
-  const c1 = needHtml ? '<section class="card ans-card" aria-labelledby="h-ans">' + head('ans', nWait ? w.waiting + ' · ' + nWait : w.requested, nWait ? w.waitSub : t.agendaZone, false, 'cal') + needHtml + '</section>' : '';
+  const c1 = needHtml ? '<section class="card ans-card" aria-labelledby="h-ans">' + head('ans', nWait ? w.waiting + ' · ' + nWait : w.reqTitle, nWait ? w.waitSub : w.reqSub, false, 'cal') + needHtml + '</section>' : '';
   const c2 = otherHtml ? '<section class="card ans-card" aria-labelledby="h-oth">' + head('oth', t.list, needHtml ? '' : t.agendaZone, false, 'cal') + otherHtml + '</section>' : '';
   return c1 + c2;
 }
@@ -2354,7 +2357,7 @@ const CH_WORD = {
     creator: 'The creator asked for a different visit time.', staff: 'The Vively team asked for a different visit time.', proposed: 'Requested time',
     accept: 'Change to the requested time', decline: 'Decline and keep the current time', counter: 'Propose another time', send: 'Set this time', now: 'Current visit time', answer: 'Time chosen' },
   ko: { requested: '변경 요청됨', accepted: '변경 수락', declined: '변경 거절', countered: '대안 제안', withdrawn: '요청 철회',
-    creator: '크리에이터가 다른 방문 시간을 요청했습니다.', staff: 'Vively 팀이 다른 방문 시간을 요청했습니다.', proposed: '희망 시간',
+    creator: '크리에이터가 다른 방문 시간을 요청했습니다.', staff: 'Vively가 다른 방문 시간을 요청했습니다.', proposed: '희망 시간',
     accept: '희망 시간으로 변경', decline: '거절하고 현재 시간 유지', counter: '대안 시간 제안', send: '이 시간으로 정하기', now: '현재 방문 시간', answer: '정한 시간' }
 };
 function changeBlock(key, full) {
@@ -2912,7 +2915,7 @@ const VH = (() => {
     ['모든 요일이 휴무일로 설정되어 있습니다. 위의 정기 휴무를 확인해 주세요.', 'Every day is set as a closed day. Check the regular closures above.'],
     ['매장 영업시간이 아니라, 크리에이터가 방문해도 되는 시간을 입력해 주세요.', 'Enter the times creators may visit, not your shop\'s opening hours.'],
     ['방문 가능 시간을 알려 주세요', 'Tell us when creators can visit'], ['방문 가능 시간', 'Visit hours'], ['방문 가능한 모든 요일', 'every visit day'],
-    ['모든 요일 같아요', 'Same every day'], ['평일·주말 달라요', 'Weekdays and weekends differ'], ['요일별로 달라요', 'Differs by day'],
+    ['모든 요일 같아요', 'Same every day'], ['평일·주말 달라요', 'Weekday and weekend differ'], ['요일별로 달라요', 'Differs by day'],
     ['평일(월~금)', 'Weekdays (Mon to Fri)'], ['주말(토·일)', 'Weekend (Sat and Sun)'],
     ['\'마지막 시작 시간\'은 크리에이터가 방문을 시작할 수 있는 가장 늦은 시간입니다. 방문은 이 시간 이후에 끝나도 괜찮습니다.', '\'Last start time\' is the latest time a creator can begin a visit. The visit may end after this time.'],
     ['마지막 시작 시간', 'Last start time'], ['시작 시간', 'Start time'], ['브레이크타임 설정하기', 'Set a break time'], ['브레이크타임 추가', 'Add a break'], ['브레이크타임 구간', 'Break time gap'],
@@ -2953,8 +2956,8 @@ const VH = (() => {
     ['토·일은 주말 포함을 켰을 때만 고를 수 있습니다.', 'Saturday and Sunday can be picked only when this is on.'],
     ['방문 사이 여유 시간', 'Time between visits'], ['한 방문이 끝난 뒤 다음 방문을 받기 전까지 비워 두는 시간입니다. 브레이크타임과는 별개입니다.', 'Time kept free after each visit. Not the same as the break time above.'],
     ['오프라인 방문 필요 없음', 'No offline visit needed'],
-    ['이 캠페인은 Vively 팀 화면에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 만들어지지 않습니다. 입력하신 방문 설정은 그대로 남아 있습니다.', 'The Vively team sees this campaign as not needing a visit, and no visit times are set up. Your visit settings are kept.'],
-    ['오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively 팀 화면에는 방문이 필요 없는 캠페인으로 표시됩니다.', 'Turn this on if the campaign runs without an offline visit. The Vively team will see it marked as not needing a visit.'],
+    ['이 캠페인은 Vively 화면에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 만들어지지 않습니다. 입력하신 방문 설정은 그대로 남아 있습니다.', 'The Vively team sees this campaign as not needing a visit, and no visit times are set up. Your visit settings are kept.'],
+    ['오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively 화면에는 방문이 필요 없는 캠페인으로 표시됩니다.', 'Turn this on if the campaign runs without an offline visit. The Vively team will see it marked as not needing a visit.'],
     ['답변을 기다리고 있습니다', 'Waiting for your answer'], ['답변 대기 중', 'Waiting for your answer'],
     ['Vively가 방문 설정을 변경했습니다. 수락하시거나 변경을 요청해 주세요.', 'Vively changed your visit settings. Accept them, or request a change.'], ['변경한 시각:', 'Changed at:'],
     ['크리에이터에게 알려 줄 장소와 준비할 내용을 적어 주세요.', 'Tell creators where to go and what to prepare.'],
@@ -3450,7 +3453,7 @@ const VH = (() => {
   const offHtml = () => {
     const on = !!srv && srv.visitNeeded === false;
     return '<div class="offbar"><button type="button" class="btn offbtn" id="off-btn" data-act="off" aria-pressed="' + on + '" aria-describedby="off-note"' + (S && S.busy ? ' disabled' : '') + '>' + IC.ban + '오프라인 방문 필요 없음: <span>' + (on ? '켜짐' : '꺼짐') + '</span></button>' +
-      '<p class="muted" id="off-note">' + (on ? '이 캠페인은 Vively 팀 화면에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 만들어지지 않습니다. 입력하신 방문 설정은 그대로 남아 있습니다.' : '오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively 팀 화면에는 방문이 필요 없는 캠페인으로 표시됩니다.') + '</p></div>';
+      '<p class="muted" id="off-note">' + (on ? '이 캠페인은 Vively 화면에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 만들어지지 않습니다. 입력하신 방문 설정은 그대로 남아 있습니다.' : '오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively 화면에는 방문이 필요 없는 캠페인으로 표시됩니다.') + '</p></div>';
   };
   const paused = () => !!srv && srv.visitNeeded === false;
   function commit(h) {

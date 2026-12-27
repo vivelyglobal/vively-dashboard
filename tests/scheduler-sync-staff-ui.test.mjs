@@ -50,14 +50,16 @@ async function team(doc, o) {
   return { r, T, cx, bind, fire, listeners, puts, html: () => T.visitHtml(cx), setDoc: (d) => { current = d; } };
 }
 
-test('STAFF BADGES: confirmed shows "Brand settings confirmed"; staff_changed shows "Staff changed, waiting for brand" and what it was; plain text', async () => {
+test('STAFF BADGES: confirmed shows "Brand settings confirmed"; staff_changed says it once in the header and shows what it was; plain text', async () => {
   const a = await team(visitDoc({ state: 'confirmed', confirmedAt: '2026-12-21T01:00:00Z' }));
   assert.match(a.html(), /data-vt-sync="in-sync">Brand settings confirmed</);
   assert.ok(!/waiting for brand/.test(a.html()));
   const prev = good(); prev.place.name = 'OLD_<img src=x onerror=alert(1)>_PLACE';
   const b = await team(visitDoc({ state: 'staff_changed', previousProposal: prev, previousState: 'confirmed' }));
   const h = b.html();
-  assert.match(h, /data-vt-sync="staff-changed">Staff changed, waiting for brand</);
+  assert.ok(!/data-vt-sync="staff-changed"/.test(h), "round 6: no second chip, the header line says it once");
+  assert.equal((h.match(/waiting for (the )?brand/gi) || []).length, 1, "the waiting status appears once");
+  assert.match(h, /Changed by Vively: waiting for the brand/);
   assert.match(h, /What it was before the change \(confirmed\)/);
   assert.ok(h.includes('OLD_&lt;img'), 'the old values are shown as text');
   assert.ok(!/<img src=x/.test(h));
