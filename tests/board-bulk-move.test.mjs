@@ -7,6 +7,10 @@ import vm from 'node:vm';
    stubs for the browser pieces it calls (persist, render, serverSave, Notion). What the page DOES (ticks, bar, dialog,
    Escape, 44px boxes, one draw) is checked in a real browser by tools/board-bulk-page.mjs. Fake data only. */
 const SOURCE = fs.readFileSync(new URL('../campaign-ui.js', import.meta.url), 'utf8');
+/* the page's own normHandle and tierOf, cut out of index.html, so a profile-link handle is tested the way the page reads it */
+const PAGE = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const cut = (name) => { const a = PAGE.indexOf('function ' + name + '('); return PAGE.slice(a, PAGE.indexOf('\n}\n', a) + 3); };
+const PAGE_HELPERS = cut('normHandle') + '\n' + cut('tierOf') + '\n';
 
 function world({ notion = false, writeback = true, n = 12 } = {}) {
   const creators = [], participants = [];
@@ -16,20 +20,20 @@ function world({ notion = false, writeback = true, n = 12 } = {}) {
       notionPageId: notion && i % 2 === 0 ? 'page-' + i : undefined });
   }
   const calls = { persist: [], render: 0, save: 0, notion: [], toasts: [] };
+  let idn = 0;
   const ctx = vm.createContext({
     DB: { participants, creators, campaigns: [{ id: 'x' }] },
     attendanceOf: (p) => p.attendance || '', visitSlotOf: () => '', partsOf: () => participants,
     byCreator: Object.fromEntries(creators.map((c) => [c.id, c])), byCampaign: { x: { id: 'x' } },
-    normHandle: (h) => String(h || '').replace(/^@/, '').toLowerCase(),
     STAGE_IDX: { sourced: 0, contacted: 1, replied: 2, shortlisted: 3, confirmed: 4, shipped: 5, submitted: 6, review: 7, live: 8, dropped: 9 },
-    newId: (k) => k + '-new', esc: (s) => String(s),
+    newId: (k) => k + '-new' + (++idn), esc: (s) => String(s),
     WRITEBACK: { on: writeback },
     persist: (now) => calls.persist.push(now), render: () => { calls.render++; },
     serverSave: () => { calls.save++; return Promise.resolve({ ok: true }); },
     toast: (m) => calls.toasts.push(m), toastAfterSave: (m) => calls.toasts.push(m),
     pushStageToNotion: async (p, stage) => { calls.notion.push(p.id + ':' + stage); p.importedStatus = 'Confirmed'; return null; }
   });
-  const ui = vm.runInContext(SOURCE + '\n;campaignUI', ctx).attach.board;
+  const ui = vm.runInContext(PAGE_HELPERS + SOURCE + '\n;campaignUI', ctx).attach.board;
   const cp = { id: 'x', start: '2026-12-01', source: notion ? 'notion' : 'excel' };
   /* board rows as workflow() builds them: the label and acceptanceStep decide the column */
   const rows = participants.map((p, i) => ({ h: creators[i].handle, name: creators[i].name, label: 'Applied', group: '', acceptanceStep: '', p }));
@@ -93,9 +97,10 @@ test('one record write for single and bulk: each target sets exactly what the si
     for (const [k, v] of Object.entries(want)) assert.equal(p[k], v, next + ' ' + k);
   }
   assert.ok(participants[0].confirmedAt, 'a move to an accepted status stamps confirmedAt');
-  assert.equal(ui.applyBoardMove(cp, { h: '@nobody', p: null }, 'brand'), null, 'no creator record: nothing is written');
+  assert.equal(ui.applyBoardMove(cp, { h: '@nobody', p: null }, 'rejected'), null, 'a Rejected move for a creator with no record writes nothing');
+  assert.ok(ui.applyBoardMove(cp, { h: '@nobody', p: null }, 'brand'), 'an accepting move makes the record and the participant (see the tests below)');
   /* single moves go through the same function (the page wiring) */
-  assert.match(SOURCE, /const p=applyBoardMove\(cp,r,next\);\s*if\(!p\)return toast\('Creator record not found\.'\);/);
+  assert.match(SOURCE, /const p=applyBoardMove\(cp,r,next\);\s*if\(!p\)return toast\('Could not move '\+/);
   assert.match(SOURCE, /<h3>Move creator\?<\/h3>/);
   assert.match(SOURCE, /ondrop=e=>\{[^}]*moveStatus\(boardRows\[draggedRow\],column\.dataset\.boardStatus\)/, 'drag and drop still makes a single move with its own confirmation');
 });
@@ -175,17 +180,17 @@ test('bulk move on a Notion campaign: one persist and render, one Notion write p
   assert.equal(out.failed, 0);
 });
 
-test('bulk move: a Notion refusal is counted, not thrown; creators without a record are skipped and said so', async () => {
+test('bulk move: a Notion refusal is counted, not thrown; a creator whose handle cannot be stored is skipped and said so', async () => {
   const w = world({ notion: true, n: 4 });
   w.ctx.pushStageToNotion = async () => { throw new Error('refused'); };
-  w.entries.push({ r: { h: '@ghost', name: 'Ghost', label: 'Applied', group: '', acceptanceStep: '', p: null }, key: 'ghost' });
+  w.entries.push({ r: { h: 'ghost!!', name: 'Ghost', label: 'Applied', group: '', acceptanceStep: '', p: null }, key: 'ghost' });
   const plan = w.ui.planBulkMove(w.cp, w.entries, pick(w.ui, w.entries.map((e) => e.key)), 'vively');
   const out = await w.ui.runBulkMove(w.cp, plan, 'vively');
   assert.equal(out.moved, 4); assert.equal(out.missing, 1); assert.equal(out.failed, 2); assert.equal(out.wrote, 0);
   assert.equal(w.calls.render, 1);
   assert.equal(w.calls.save, 1, 'nothing changed in Notion, so no second save');
   assert.ok(w.calls.toasts.some((t) => /Notion did not accept the change for 2 creators/.test(t)));
-  assert.ok(w.calls.toasts.some((t) => /1 creator skipped, no record/.test(t)));
+  assert.ok(w.calls.toasts.some((t) => /Could not move 1 creator \(Ghost\)/.test(t)));
 });
 
 test('moving many to Rejected, and back to Applied, goes through the same path with a count', async () => {
@@ -208,4 +213,153 @@ test('page wiring: select state is never kept past the tab, Escape is bound once
   assert.match(SOURCE, /role="status" aria-live="polite" data-bulk-live/);
   const tickHandler = SOURCE.slice(SOURCE.indexOf("querySelectorAll('[data-board-pick]')"), SOURCE.indexOf("querySelectorAll('[data-board-all]')"));
   assert.ok(!/workflow\(|render\(|persist\(|serverSave\(/.test(tickHandler), 'a tick only repaints classes and the bar');
+});
+
+/* ---- research/pm-next/290: an accepting move makes the missing creator record --------------------------------------------- */
+const card = (h, name, extra) => ({ h, name, followers: 4200, label: 'Applied', group: '', acceptanceStep: '', p: null, ...extra });
+const keyed = (w, rows) => rows.map((r, i) => ({ r, key: w.ui.boardKey(r, i) }));
+const find = (w, h) => w.ctx.DB.creators.filter((c) => w.ctx.normHandle(c.handle) === w.ctx.normHandle(h));
+const partsOf = (w, c) => w.ctx.DB.participants.filter((p) => p.campaignId === 'x' && p.creatorId === c.id);
+
+test('single move to an accepting status makes the missing record from the card: handle, name, followers, no email or phone', () => {
+  for (const next of ['vively', 'brand', 'accepted']) {
+    const w = world({ n: 1 });
+    const p = w.ui.applyBoardMove(w.cp, card('@Nova_Fake', 'Nova Fake', { applicationId: 'app-9' }), next);
+    assert.ok(p, next);
+    const [c] = find(w, 'nova_fake');
+    assert.equal(find(w, 'nova_fake').length, 1);
+    assert.equal(c.handle, '@nova_fake'); assert.equal(c.name, 'Nova Fake'); assert.equal(c.followers, 4200);
+    assert.equal(c.source, 'Website application'); assert.equal(c.platform, 'Instagram');
+    assert.equal(c.email, '', 'no email'); assert.ok(!('phone' in c), 'no phone');
+    assert.equal(c.avgViews, 0); assert.equal(c.er, 0); assert.equal(c.rate, 0, 'no made-up numbers');
+    assert.equal(p.creatorId, c.id); assert.equal(p.campaignId, 'x'); assert.equal(p.applicationId, 'app-9');
+    assert.equal(p.stage, 'confirmed');
+    assert.strictEqual(w.ctx.byCreator[c.id], c, 'the lookup by id knows the new record');
+  }
+});
+
+test('a participant that already has no applicationId on the card gets none written (no undefined key)', () => {
+  const w = world({ n: 0 });
+  const p = w.ui.applyBoardMove(w.cp, card('plain_one', 'Plain One'), 'vively');
+  assert.ok(!('applicationId' in p));
+});
+
+test('rejected and applied moves never make a record: nothing written, the move is refused', () => {
+  for (const next of ['rejected', 'applied']) {
+    const w = world({ n: 1 });
+    assert.equal(w.ui.applyBoardMove(w.cp, card('@nova_fake', 'Nova Fake'), next), null, next);
+    assert.equal(find(w, 'nova_fake').length, 0, next + ': no creator made');
+    assert.equal(w.ctx.DB.creators.length, 1); assert.equal(w.ctx.DB.participants.length, 1);
+  }
+});
+
+test('bulk move: a missing creator is made, the whole move still has one persist, one render, one save', async () => {
+  const w = world({ n: 2 });
+  const rows = [...w.rows, card('@missing_a', 'Missing A'), card('missing_b', 'Missing B')];
+  const entries = keyed(w, rows);
+  const plan = w.ui.planBulkMove(w.cp, entries, pick(w.ui, entries.map((e) => e.key)), 'vively');
+  const out = await w.ui.runBulkMove(w.cp, plan, 'vively');
+  assert.equal(out.moved, 4); assert.equal(out.missing, 0);
+  assert.deepEqual(w.calls.persist, [true]); assert.equal(w.calls.render, 1); assert.equal(w.calls.save, 1);
+  assert.equal(find(w, 'missing_a').length, 1); assert.equal(find(w, 'missing_b').length, 1);
+  assert.equal(partsOf(w, find(w, 'missing_a')[0])[0].adminDecision, 'vively-accepted');
+  assert.match(w.calls.toasts.at(-1), /^4 creators moved to Vively accepted/);
+  assert.ok(w.ctx.DB.creators.every((c) => !('phone' in c) && (c.source !== 'Website application' || c.email === '')));
+});
+
+test('12 missing applicants and the working ones in one bulk move: all 12 are made, nobody is skipped', async () => {
+  const w = world({ n: 3 });
+  const missing = Array.from({ length: 12 }, (_, i) => card('@fake_applicant_' + i, 'Applicant ' + i));
+  const entries = keyed(w, [...w.rows, ...missing]);
+  const plan = w.ui.planBulkMove(w.cp, entries, pick(w.ui, entries.map((e) => e.key)), 'brand');
+  const out = await w.ui.runBulkMove(w.cp, plan, 'brand');
+  assert.equal(out.moved, 15); assert.equal(out.missing, 0);
+  assert.equal(w.ctx.DB.creators.length, 15); assert.equal(w.ctx.DB.participants.length, 15);
+  assert.equal(w.calls.save, 1);
+  assert.match(w.calls.toasts.at(-1), /^15 creators moved to Brand accepted$/);
+});
+
+test('invalid handles are refused, never stored, and the toast names the creator', async () => {
+  const bad = ['', '   ', '@', '...', 'two words!', 'a/b', 'name@x.com', 'x'.repeat(31), 'instagram.com/someone', '<b>hi</b>', 'nice\u200eguy!'];
+  for (const h of bad) {
+    const w = world({ n: 1 });
+    assert.equal(w.ui.applyBoardMove(w.cp, card(h, 'Bad Handle Person'), 'vively'), null, JSON.stringify(h));
+    assert.equal(w.ctx.DB.creators.length, 1, 'nothing stored for ' + JSON.stringify(h));
+    assert.equal(w.ctx.DB.participants.length, 1);
+  }
+  /* bulk: one bad among good ones; the good ones move, the bad one is named in the saved toast */
+  const w = world({ n: 2 });
+  const entries = keyed(w, [...w.rows, card('not valid!', 'Nameless Fake'), card('fine_one', 'Fine One')]);
+  const plan = w.ui.planBulkMove(w.cp, entries, pick(w.ui, entries.map((e) => e.key)), 'vively');
+  const out = await w.ui.runBulkMove(w.cp, plan, 'vively');
+  assert.equal(out.moved, 3); assert.equal(out.missing, 1);
+  assert.match(w.calls.toasts.at(-1), /^3 creators moved to Vively accepted\. Could not move 1 creator \(Nameless Fake\): no usable Instagram handle$/);
+  assert.equal(find(w, 'fine_one').length, 1); assert.equal(w.ctx.DB.creators.length, 3);
+  /* all bad: nothing moved, nothing saved, a toast that names them */
+  const z = world({ n: 0 });
+  const ze = keyed(z, [card('bad one!', 'Zed Fake')]);
+  const zo = await z.ui.runBulkMove(z.cp, z.ui.planBulkMove(z.cp, ze, pick(z.ui, [ze[0].key]), 'vively'), 'vively');
+  assert.equal(zo.moved, 0); assert.equal(z.calls.save, 0); assert.deepEqual(z.calls.persist, []);
+  assert.match(z.calls.toasts.at(-1), /^Could not move 1 creator \(Zed Fake\): no usable Instagram handle\. Nothing was moved\.$/);
+});
+
+test('skipped creators: up to 5 names then "and N more"; every wording matches the 6 second toast pattern of index.html', async () => {
+  const w = world({ n: 0 });
+  const entries = keyed(w, Array.from({ length: 8 }, (_, i) => card('bad name ' + i + '!', 'Skip ' + i)));
+  await w.ui.runBulkMove(w.cp, w.ui.planBulkMove(w.cp, entries, pick(w.ui, entries.map((e) => e.key)), 'brand'), 'brand');
+  const t = w.calls.toasts.at(-1);
+  assert.match(t, /Could not move 8 creators \(Skip 0, Skip 1, Skip 2, Skip 3, Skip 4 and 3 more\)/);
+  const LONG = PAGE.match(/const TOAST_BAD = (\/.*\/i);/)[1];
+  const re = new RegExp(LONG.slice(1, LONG.lastIndexOf('/')), 'i');
+  assert.ok(re.test(t), 'a failure toast lasts 6 s');
+  /* a move that is refused for a Rejected creator with a good handle but no record says so, and also lasts 6 s */
+  const r = world({ n: 0 });
+  const re2 = keyed(r, [card('good_handle', 'Good Handle')]);
+  await r.ui.runBulkMove(r.cp, r.ui.planBulkMove(r.cp, re2, pick(r.ui, [re2[0].key]), 'rejected'), 'rejected');
+  assert.match(r.calls.toasts.at(-1), /^Could not move 1 creator \(Good Handle\): no creator record yet\. Nothing was moved\.$/);
+  assert.ok(re.test(r.calls.toasts.at(-1)));
+  assert.equal(r.ctx.DB.creators.length, 0, 'a Rejected move made no creator');
+});
+
+test('the failure stays on screen after the save toast: it is part of the save message, and part of any later Notion message', async () => {
+  const w = world({ notion: true, n: 2 });
+  const entries = keyed(w, [...w.rows, card('oops oops!', 'Oops Fake')]);
+  await w.ui.runBulkMove(w.cp, w.ui.planBulkMove(w.cp, entries, pick(w.ui, entries.map((e) => e.key)), 'brand'), 'brand');
+  const saveToast = w.calls.toasts.find((t) => /moved to Brand accepted/.test(t));
+  const notionToast = w.calls.toasts.find((t) => /^Notion updated/.test(t));
+  assert.match(saveToast, /Could not move 1 creator \(Oops Fake\)/);
+  assert.match(notionToast, /Could not move 1 creator \(Oops Fake\)/, 'the later toast carries the failure too');
+});
+
+test('duplicates: a record that exists under another spelling of the handle is used, none is made', () => {
+  const spellings = ['@Dup_Person', 'DUP_PERSON', 'dup_person.', 'https://www.instagram.com/dup_person/', 'https://instagram.com/Dup_Person?igsh=abc', '@@dup_person'];
+  for (const stored of spellings) for (const onCard of spellings) {
+    const w = world({ n: 0 });
+    w.ctx.DB.creators.push({ id: 'cx', handle: stored, name: 'Dup Person' });
+    const p = w.ui.applyBoardMove(w.cp, card(onCard, 'Dup Person'), 'vively');
+    assert.ok(p, stored + ' / ' + onCard);
+    assert.equal(w.ctx.DB.creators.length, 1, 'no second record: ' + stored + ' / ' + onCard);
+    assert.equal(p.creatorId, 'cx');
+  }
+});
+
+test('creating twice is idempotent: the second move finds the first record and its participant', () => {
+  const w = world({ n: 0 });
+  const p1 = w.ui.applyBoardMove(w.cp, card('@Twice_Fake', 'Twice Fake'), 'vively');
+  const p2 = w.ui.applyBoardMove(w.cp, card('twice_fake.', 'Twice Fake'), 'brand');
+  assert.strictEqual(p1, p2, 'the same participant');
+  assert.equal(w.ctx.DB.creators.length, 1); assert.equal(w.ctx.DB.participants.length, 1);
+  assert.equal(p1.adminDecision, 'brand-accepted');
+  /* two ticked cards for the same person in one bulk move */
+  const v = world({ n: 0 });
+  const entries = keyed(v, [card('@same_fake', 'Same Fake'), card('SAME_FAKE', 'Same Fake')]);
+  return v.ui.runBulkMove(v.cp, v.ui.planBulkMove(v.cp, entries, pick(v.ui, entries.map((e) => e.key)), 'vively'), 'vively').then(() => {
+    assert.equal(v.ctx.DB.creators.length, 1); assert.equal(v.ctx.DB.participants.length, 1);
+  });
+});
+
+test('single move toast wording: the status is named like the column, a failure says who and why', () => {
+  assert.match(SOURCE, /moved to \$\{BOARD_NAMES\[next\]\}/);
+  assert.ok(!/Creator record not found/.test(SOURCE) && !/skipped, no record/.test(SOURCE) && !/nothing moved\./.test(SOURCE), 'the old texts are gone');
+  assert.match(SOURCE, /return toast\('Could not move '\+String\(r\.name\|\|r\.h\|\|'this creator'\)\.slice\(0,40\)\+': '\+noRecordWhy\(r\)\+'\.'\);/);
 });
