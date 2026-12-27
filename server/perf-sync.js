@@ -37,6 +37,7 @@
 
 const crypto = require("crypto");
 const creatorReach = require("./creator-reach.js");
+const creatorPics = require("./creator-pics.js");
 
 const GOOGLE_HOST = "docs.google.com";
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -87,6 +88,9 @@ function parseConfig(env) {
     dryRun: /^(1|true|yes)$/i.test(String(e.PERF_SYNC_DRY_RUN || "").trim()),
     /* staff-side creator reach tab (own last 3 posts): OFF unless PERF_REACH_TAB is set. See server/creator-reach.js. */
     reachTab: /^(1|true|on|yes)$/i.test(String(e.PERF_REACH_TAB || "").trim()),
+    /* creator pictures (research/pm-next/337): OFF unless PERF_REACH_PICS is set. Only then does the reach step read the four picture
+       address columns and fetch the pictures. The brand-page switch BRAND_SHOW_CREATOR_PICS is separate and read per request. */
+    reachPics: /^(1|true|on|yes)$/i.test(String(e.PERF_REACH_PICS || "").trim()),
     /* the reach tab must live in its OWN Google Sheet file (security 305 and 316 F3), so its id has its own setting and never
        falls back to PERF_SHEET_ID. Unset or invalid: the reach step says so in the sync log and reads nothing. */
     reachSheetId: SHEET_ID_RE.test(reachRaw) ? reachRaw : "",
@@ -646,6 +650,13 @@ function createPerfSync(deps) {
     const rctx = { fetchImpl: ctx.fetchImpl, sheetId: d.reachSheetId, queries: ctx.queries };
     const found = await discover(rctx, creatorReach.TAB);
     const ids = pickColumns(found, creatorReach.TAB, creatorReach.LABELS);
+    /* the picture address columns are optional and read only while PERF_REACH_PICS is on. A name that appears twice is not guessed:
+       no picture column is read in that run. */
+    const picLabels = [];
+    if (d.reachPics) {
+      const present = creatorReach.PIC_LABELS.filter((l) => found.byLabel.has(l) || found.dup.has(l));
+      if (!present.some((l) => found.dup.has(l))) present.forEach((l) => { picLabels.push(l); ids.push(found.byLabel.get(l)); });
+    }
     const cells = await fetchColumns(rctx, creatorReach.TAB, ids, maxRows);
     /* follower counts come from the campaign sheet's Influencers tab (already read this run): Instagram only, whole numbers */
     const followers = new Map();
@@ -654,7 +665,30 @@ function createPerfSync(deps) {
       const n = Number(i && i.followers);
       if (h && Number.isFinite(n) && n > 0 && (!i.platform || /instagram/i.test(i.platform))) followers.set(h, Math.max(followers.get(h) || 0, Math.floor(n)));
     });
-    return creatorReach.parseReachRows(cells, { today: now().toISOString().slice(0, 10), followers });
+    return creatorReach.parseReachRows(cells, { today: now().toISOString().slice(0, 10), followers, picLabels });
+  }
+
+  /* the picture step around the numbers: fetch, check and store the pictures of the fresh entries, write the entries, then sweep.
+     Counts only in the result; never an address. A failure here never costs the numbers. */
+  async function writeReachWithPics(snap, reach) {
+    let entries = reach.entries, stats = null;
+    const store = d.store;
+    const can = typeof store.listPics === "function" && typeof store.putPic === "function" && typeof store.deletePics === "function";
+    let prevEntries = [];
+    if (can && typeof store.readReach === "function") { try { const p = await store.readReach(); prevEntries = (p && Array.isArray(p.entries)) ? p.entries : []; } catch (e) { prevEntries = []; } }
+    const holdsKeys = prevEntries.some((e) => e && ((e.avatarKey) || (Array.isArray(e.thumbKeys) && e.thumbKeys.some(Boolean))));
+    const runStep = can && (d.reachPics || holdsKeys);      /* switched off and nothing stored: not one extra query */
+    let stepOk = true;
+    if (runStep) {
+      try {
+        const handles = d.reachPics && typeof d.picHandles === "function" ? await d.picHandles() : new Set();
+        const r = await creatorPics.runPicStep({ entries, picUrls: d.reachPics ? reach.picUrls : new Map(), prevEntries, store, handles, fetchPic: d.fetchPic, logger, now });
+        entries = r.entries; stats = r.stats;
+      } catch (e) { stepOk = false; entries = creatorPics.carryKeys(entries, prevEntries); stats = { error: "failed" }; }
+    }
+    await store.writeReach({ checkedAt: snap.checkedAt, entries, dropped: reach.dropped });
+    if (runStep && stepOk) { try { stats.removed = await creatorPics.sweepPics({ entries, store }); } catch (e) { stats.sweepFailed = true; } }
+    return { entries, stats };
   }
 
   function entryBase(o) {
@@ -715,8 +749,12 @@ function createPerfSync(deps) {
               logger.error("Creator reach stays off: PERF_REACH_SHEET_ID is not set.");
             } else {
               const reach = await readReachTab(ctx, raw);
-              await d.store.writeReach({ checkedAt: snap.checkedAt, entries: reach.entries, dropped: reach.dropped });
-              entry.reach = { entries: reach.entries.length, dropped: reach.dropped, implausible: reach.implausible, stale: reach.stale };
+              const w = await writeReachWithPics(snap, reach);
+              entry.reach = { entries: w.entries.length, dropped: reach.dropped, implausible: reach.implausible, stale: reach.stale };
+              if (w.stats) {
+                entry.reach.pics = w.stats;
+                if ((w.stats.refused || 0) + (w.stats.failed || 0) > 0 || w.stats.error) logger.error("Creator pictures: " + ((w.stats.refused || 0) + (w.stats.failed || 0)) + " picture fetch(es) refused or failed" + (w.stats.error ? " (the picture step did not run)" : "") + ".");
+              }
               if (reach.implausible || reach.stale) logger.error("Creator reach: ignored " + reach.implausible + " implausible and " + reach.stale + " stale row(s).");
             }
           } catch (err) { entry.reach = { error: err instanceof PerfError ? err.code : "failed" }; }
@@ -834,6 +872,8 @@ function makeMongoStore(getClient, dbName) {
     },
     async readReach() { return strip(await (await col("perf_snapshot")).findOne({ _id: "creator_reach" })); },
     async writeReach(doc) { await (await col("perf_snapshot")).replaceOne({ _id: "creator_reach" }, Object.assign({ _id: "creator_reach" }, doc), { upsert: true }); },
+    /* the creator_pics collection (bytes, listed without them), see server/creator-pics.js */
+    ...creatorPics.makePicStore(getClient, dbName),
     async readMatches() { const r = await (await col("perf_match")).findOne({ _id: "manual" }); return (r && r.matches) || []; },
     async writeMatches(list) { await (await col("perf_match")).updateOne({ _id: "manual" }, { $set: { matches: list } }, { upsert: true }); }
   };

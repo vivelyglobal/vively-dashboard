@@ -8,23 +8,29 @@
 
    STAFF-SIDE ENTRY (one per creator handle, latest reading only, no history):
      handle      "demo_quill" (lower case, no @)
-     views       [v1, v2, v3]  views of the last three non-pinned posts, v1 = NEWEST; a post that was not
-                 read is null (blank or 0 in the sheet is "not read", never a measured zero)
+     views       [v1, v2, v3]  views of the last three non-pinned posts as the sheet lists them: views_1 = the NEWEST post,
+                 views_3 = the oldest. A post that was not read is null (blank or 0 in the sheet is "not read", never a measured zero)
      posts       how many of the three were measured (0 to 3)
      readAt      the day the reading was taken (YYYY-MM-DD)
-     thumbKeys   [] picture keys for the post thumbnails   } reserved for the image pipeline
-     avatarKey   "" picture key for the profile picture    } (research/pm-next/314); never filled by the importer
+     thumbKeys   [k1, k2, k3] picture keys of the posts, SAME ORDER AS views (thumb_url_1 = the post of views_1 = the newest);
+                 "" where a post has no picture; [] when the creator has none. Filled only by server/creator-pics.js
+     avatarKey   "" picture key of the profile picture, filled the same way
+                 (keys are random, 24 hex characters; the pictures live in the creator_pics collection, research/pm-next/337)
 
    ENGAGEMENT RATE IS PARKED (founder decision 2026-12-27): no er field, no er column in the sheet, nothing here reads or sends one.
    It needs likes and comments for each of the three posts (or another method the founder chooses) before it comes back.
 
-   WHAT THE SHEET MAY CARRY (allow-list): handle, views_1..3, posts_measured, read_date.
+   WHAT THE SHEET MAY CARRY (allow-list): handle, views_1..3, posts_measured, read_date, and (only while PERF_REACH_PICS is on)
+   avatar_url, thumb_url_1..3: one https picture address each, kept OUT of the entry (see picUrls below) and never stored or sent.
    There is no note column and none is ever read. Text cells lose leading = + - @ tab CR before
    anything else; numbers are parsed strictly; a row that fails any rule is dropped, not repaired.
 
    WHAT A BRAND MAY GET (allow-list, numbers only): { v: [a, b, c], n, asOf }   (no engagement rate: parked)
-     v    the three views, OLDEST first (so a chart reads left to right), only when all three were measured
+     v    the three views, OLDEST first (so a chart reads left to right), only when all three were measured. This is the
+          sheet order reversed: stored views are newest first, the brand answer is oldest first.
      n    posts measured; asOf the reading day
+   AND, separately, per row with a real handle and a fresh reading: pics { a: "<avatar key>", t: ["<key>","<key>","<key>"] }
+     t    index for index with v (oldest first), "" where there is no picture. Keys only: never an address, a source id or bytes.
    This file adds no handle, sheet text, picture key or email to what it returns (the handle already travels in the
    brand's existing rows; attachReach only looks it up). */
 
@@ -42,7 +48,9 @@ const MAX_VIEWS_ABSOLUTE = 1e8;       /* no single post may claim more views tha
 const MAX_VIEWS_PER_FOLLOWER = 50;    /* when followers ARE known, views above 50 times the followers are not believed ... */
 const MIN_VIEWS_CAP = 100000;         /* ... but a small account is never held below this (a small account can go viral) */
 const MAX_FUTURE_DAYS = 1;            /* a read day more than one day ahead of today (time zones) is not trusted */
-const KEY_RE = /^[a-z0-9]{8,40}$/;                 /* shape of a future picture key; nothing else may become one */
+const KEY_RE = /^[a-z0-9]{8,40}$/;                 /* shape of a picture key; nothing else may become one (the page checks the same shape) */
+const PIC_LABELS = ["avatar_url", "thumb_url_1", "thumb_url_2", "thumb_url_3"];   /* optional columns after LABELS; read only when PERF_REACH_PICS is on */
+const MAX_PIC_URL = 1200;
 
 /* a text cell loses every leading formula character (and the blanks around them) */
 function stripLead(text) {
@@ -107,12 +115,17 @@ function dayOf(cell) {
 /* rows: arrays of gviz cells in LABELS order.
    opts.today     "YYYY-MM-DD", the day the sync runs; with it, rows older than MAX_AGE_DAYS are ignored
    opts.followers Map of lower-case handle -> follower count (from the campaign sheet); with it, views above the follower cap are rejected
-   Returns { entries, dropped, implausible, stale }: all three are COUNTS, never content (implausible and stale are part of dropped). */
+   opts.picLabels the picture labels that sit in cells 6.. of each row (a subset of PIC_LABELS, in column order); without it no address is read
+   Returns { entries, picUrls, dropped, implausible, stale }: the three counts are COUNTS, never content (implausible and stale are part of dropped).
+   picUrls: Map handle -> { a, t: [u1, u2, u3] } from the row that won, plain text or "" (t[0] belongs to views_1, the newest post). The
+   addresses are checked later, by server/pic-fetch.js; they never enter an entry, so they are never stored with the numbers. */
 function parseReachRows(rows, opts) {
   const o = opts || {};
   const todayN = dayNumber(o.today);
   const followers = o.followers instanceof Map ? o.followers : null;
-  const byHandle = new Map();
+  const byHandle = new Map(), urlsByHandle = new Map();
+  const picLabels = Array.isArray(o.picLabels) ? o.picLabels.filter((l) => PIC_LABELS.indexOf(l) >= 0) : [];
+  const urlCell = (cell) => { const v = cell && typeof cell.v === "string" ? cell.v.trim() : ""; return /^https:\/\//i.test(v) && v.length <= MAX_PIC_URL ? v : ""; };
   let dropped = 0, implausible = 0, stale = 0;
   (Array.isArray(rows) ? rows : []).forEach((cells) => {
     const c = Array.isArray(cells) ? cells : [];
@@ -135,10 +148,18 @@ function parseReachRows(rows, opts) {
     }
     const entry = { handle, views, posts, readAt, thumbKeys: [], avatarKey: "" };
     const cur = byHandle.get(handle);
-    if (!cur || entry.readAt >= cur.readAt) byHandle.set(handle, entry);   /* latest reading only */
+    if (!cur || entry.readAt >= cur.readAt) {                              /* latest reading only */
+      byHandle.set(handle, entry);
+      if (picLabels.length) {
+        const u = { a: "", t: ["", "", ""] };
+        picLabels.forEach((l, i) => { const v = urlCell(c[6 + i]); if (l === "avatar_url") u.a = v; else u.t[Number(l.slice(-1)) - 1] = v; });
+        urlsByHandle.set(handle, u);
+      }
+    }
   });
   const entries = [...byHandle.values()].sort((a, b) => (a.handle < b.handle ? -1 : 1)).slice(0, MAX_ENTRIES);
-  return { entries, dropped, implausible, stale };
+  const picUrls = new Map(entries.filter((e) => urlsByHandle.has(e.handle)).map((e) => [e.handle, urlsByHandle.get(e.handle)]));
+  return { entries, picUrls, dropped, implausible, stale };
 }
 
 /* the answer for one brand row, or null when there is nothing safe to show.
@@ -162,6 +183,43 @@ function brandReach(entry, today) {
   return out;
 }
 
+/* is this reading still fresh at read time (same age rule as brandReach, but it does not need three measured posts) */
+function entryFresh(entry, today) {
+  if (!entry || typeof entry !== "object") return false;
+  const r = dayNumber(String(entry.readAt || ""));
+  if (!Number.isFinite(r)) return false;
+  if (today == null) return true;
+  const t = dayNumber(today);
+  if (!Number.isFinite(t)) return false;
+  const age = t - r;
+  return age <= MAX_AGE_DAYS && age >= -MAX_FUTURE_DAYS;
+}
+
+/* the picture answer for one brand row: { a, t:[3] } of KEYS ONLY, t index for index with brandReach.v (oldest first), or null
+   when the reading is not fresh or no valid key exists. A key that does not have the shape of a real one is dropped, not repaired. */
+function brandPics(entry, today) {
+  if (!entryFresh(entry, today)) return null;
+  const ok = (k) => (typeof k === "string" && KEY_RE.test(k) ? k : "");
+  const tk = Array.isArray(entry.thumbKeys) ? entry.thumbKeys : [];
+  const t = [ok(tk[2]), ok(tk[1]), ok(tk[0])];                    /* stored newest first; the brand answer is oldest first, like v */
+  const a = ok(entry.avatarKey);
+  return a || t.some(Boolean) ? { a, t } : null;
+}
+
+/* attach `pics` to every row that is a real handle ("@name") and has a fresh reading with picture keys; "Creator N" rows never get one */
+function attachPics(rows, byHandle, today) {
+  let any = 0;
+  const out = (rows || []).map((r) => {
+    const h = r && typeof r.handle === "string" && r.handle.charAt(0) === "@" ? r.handle.slice(1).toLowerCase() : "";
+    const e = h && byHandle && byHandle.get(h);
+    const p = e ? brandPics(e, today) : null;
+    if (!p) return r;
+    any++;
+    return Object.assign({}, r, { pics: p });
+  });
+  return { rows: out, any };
+}
+
 /* attach a `reach` to every row that is a real handle ("@name"); "Creator N" rows never get one. today: see brandReach */
 function attachReach(rows, byHandle, today) {
   let any = 0;
@@ -178,5 +236,7 @@ function attachReach(rows, byHandle, today) {
 
 /* The founder switch. ON unless the value is 0, false, off or no (case and spaces ignored). Unset or empty is ON. */
 const metricsSwitchOn = (v) => !/^(0|false|off|no)$/i.test(String(v == null ? "" : v).trim());
+/* The picture switch BRAND_SHOW_CREATOR_PICS: same rule (ON unless 0, false, off or no), read on every request. It only matters while the numbers switch is on too. */
+const picsSwitchOn = metricsSwitchOn;
 
-module.exports = { metricsSwitchOn, TAB, LABELS, MAX_ENTRIES, MAX_AGE_DAYS, MAX_VIEWS_ABSOLUTE, MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };
+module.exports = { metricsSwitchOn, picsSwitchOn, PIC_LABELS, entryFresh, brandPics, attachPics, TAB, LABELS, MAX_ENTRIES, MAX_AGE_DAYS, MAX_VIEWS_ABSOLUTE, MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };

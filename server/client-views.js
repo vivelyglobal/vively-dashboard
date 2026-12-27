@@ -391,6 +391,8 @@ function createClientViews(deps) {
   const h = Object.assign({}, deps.helpers, { now, showGender: () => (typeof deps.showGender === "function" ? deps.showGender() === true : false) });
   /* Vively-only switch BRAND_SHOW_CREATOR_METRICS (default ON; 0, false, off or no turn it off), handed in like showGender. Read on every request. */
   const metricsOn = () => { try { return typeof deps.showCreatorMetrics === "function" && deps.showCreatorMetrics() === true; } catch (e) { return false; } };
+  /* Vively-only switch BRAND_SHOW_CREATOR_PICS (default ON; 0, false, off or no turn it off), same shape. Pictures also need the numbers switch. Read on every request. */
+  const picsOn = () => { try { return typeof deps.showCreatorPics === "function" && deps.showCreatorPics() === true && typeof deps.creatorPics === "object" && deps.creatorPics !== null; } catch (e) { return false; } };
   const writeTimeoutMs = deps.writeTimeoutMs || 4000;
 
   const state = {
@@ -537,7 +539,7 @@ function createClientViews(deps) {
       "Referrer-Policy": "no-referrer",
       "X-Frame-Options": "DENY",
       "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; " +
-        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self'",     /* img-src 'self' and nothing else: no data:, blob:, https: or Instagram host (research/pm-next/337 section 5) */
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex, nofollow"
     });
@@ -605,13 +607,15 @@ function createClientViews(deps) {
         let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; });
         /* creators' own last-3-post numbers: only while the switch is on, from the staff-side store at read time (never from the stored copy),
            numbers only (engagement rate is parked: none is read or sent) */
-        let reachAny = 0;
+        let reachAny = 0, picsAny = 0;
         if (metricsOn() && typeof deps.creatorReach === "function") {
           try {
             const list = await deps.creatorReach();
             const map = new Map((Array.isArray(list) ? list : []).filter((e) => e && typeof e.handle === "string").map((e) => [e.handle, e]));
             const a = reachLib.attachReach(outRows, map, new Date(now()).toISOString().slice(0, 10));
             outRows = a.rows; reachAny = a.any;
+            /* picture KEYS (never addresses), same switch family and same freshness; the page asks for each one on its own request below */
+            if (picsOn()) { const b = reachLib.attachPics(outRows, map, new Date(now()).toISOString().slice(0, 10)); outRows = b.rows; picsAny = b.any; }
           } catch (e) { log.error("creator reach not read:", e && e.message); }
         }
         return res.json({ ok: true, updatedAt: view.builtAt || null,
@@ -621,10 +625,63 @@ function createClientViews(deps) {
           regions: Array.isArray(p.regions) ? p.regions : [],
           ...(genderOnFor(h) ? { showGender: true } : {}),
           ...(reachAny ? { showMetrics: true } : {}),
+          ...(picsAny ? { showPics: true } : {}),
           ...(booked.length ? { booked } : {}), tab: m.tab, tabs: tabsFor(p.campaign && p.campaign.name) });
       } catch (err) {
         log.error("GET /api/client failed:", err && err.message);
         return res.status(502).json({ error: "Could not reach the database." });
+      }
+    });
+
+    /* One creator picture, same origin (research/pm-next/337 section 4). EVERY failure answers the same plain 404, in the same words as
+       an unknown link, so nobody can tell "no such picture" from "not yours": bad key shape, unknown or revoked or expired link, switch
+       off, locked campaign, no such document, a creator who is not on one of THIS link's open campaigns, a key that is no longer the
+       creator's current one, a reading that is no longer fresh. The check runs on every request; nothing is cached on the server. */
+    const imgIp = deps.rateLimiter({ windowMs: 60000, max: 600 });
+    const imgTok = deps.rateLimiter({ windowMs: 60000, max: 300 });     /* a page of 14 creators x 4 pictures is 56 requests; the data limit of 30 would block it */
+    function imgLimited(req, res) {
+      const ok = imgIp("ci|" + deps.clientIp(req)) &&
+        (!TOKEN_RE.test(String(req.params.token || "")) || imgTok("ci|" + sha256Hex(req.params.token).slice(0, 24)));
+      if (ok) return false;
+      res.set("Retry-After", "60");
+      res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
+      return true;
+    }
+    app.get("/api/client/:token/img/:key", async (req, res) => {
+      if (imgLimited(req, res)) return;
+      const miss = () => res.status(404).json(NOT_FOUND);
+      try {
+        const key = String(req.params.key || "");
+        if (!reachLib.KEY_RE.test(key)) return miss();
+        if (!deps.MONGODB_URI || !metricsOn() || !picsOn() || typeof deps.creatorReach !== "function") return miss();
+        const c = await cols();
+        const link = c && await resolveLink(c, req.params.token);
+        if (!link) return miss();
+        /* the creators this link may see: real handles in the stored view rows of its OPEN campaigns */
+        const mine = new Set();
+        for (const m of membersOf(link)) {
+          if (!m.open) continue;
+          const view = await c.views.findOne({ _id: viewIdOf(link, m) });
+          ((view && view.payload && Array.isArray(view.payload.rows)) ? view.payload.rows : []).forEach((r) => {
+            if (r && typeof r.handle === "string" && r.handle.charAt(0) === "@") mine.add(r.handle.slice(1).toLowerCase());
+          });
+        }
+        if (!mine.size) return miss();
+        const doc = await deps.creatorPics.get(key);
+        if (!doc || typeof doc.handle !== "string" || !Buffer.isBuffer(doc.bytes) || !doc.bytes.length || !mine.has(doc.handle)) return miss();
+        /* the key must still be the creator's CURRENT one, on a reading that is still fresh */
+        const list = await deps.creatorReach();
+        const e = (Array.isArray(list) ? list : []).find((x) => x && x.handle === doc.handle);
+        if (!e || !reachLib.entryFresh(e, new Date(now()).toISOString().slice(0, 10))) return miss();
+        if (!(e.avatarKey === key || (Array.isArray(e.thumbKeys) && e.thumbKeys.indexOf(key) >= 0))) return miss();
+        res.removeHeader("Pragma");                                     /* the page headers say no-cache; a short private cache is wanted here */
+        res.set({ "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+          "Cache-Control": "private, max-age=300", "Content-Disposition": "inline", "Content-Length": String(doc.bytes.length) });
+        res.status(200);
+        return res.end(doc.bytes);
+      } catch (err) {
+        log.error("GET /api/client img failed.");                       /* no path (it holds the token), no key, no bytes */
+        return miss();
       }
     });
 
@@ -1040,7 +1097,26 @@ function createClientViews(deps) {
     }));
   }
 
-  return { mount, afterSave, rebuildFromDb, resolveLink, state, clientHeaders, collections: cols };
+  /* The lower-case handles of every real creator on an OPEN campaign of a link that is still active. The staff-side sync fetches
+     pictures only for these (research/pm-next/337 section 3). Handles only, no tokens and no row data. */
+  async function activeHandles() {
+    const c = await cols();
+    const out = new Set();
+    if (!c) return out;
+    for (const l of await c.links.find({}).toArray()) {
+      if (linkStatus(l, now()) !== "active") continue;
+      for (const m of membersOf(l)) {
+        if (!m.open) continue;
+        const view = await c.views.findOne({ _id: viewIdOf(l, m) });
+        ((view && view.payload && Array.isArray(view.payload.rows)) ? view.payload.rows : []).forEach((r) => {
+          if (r && typeof r.handle === "string" && r.handle.charAt(0) === "@") out.add(r.handle.slice(1).toLowerCase());
+        });
+      }
+    }
+    return out;
+  }
+
+  return { mount, afterSave, rebuildFromDb, resolveLink, state, clientHeaders, collections: cols, activeHandles };
 }
 
 module.exports = {
