@@ -2356,7 +2356,7 @@ const CH_WORD = {
   en: { requested: 'Change requested', accepted: 'Change accepted', declined: 'Change declined', countered: 'Another time proposed', withdrawn: 'Request withdrawn',
     creator: 'The creator asked for a different visit time.', staff: 'The Vively team asked for a different visit time.', proposed: 'Requested time',
     accept: 'Change to the requested time', decline: 'Decline and keep the current time', counter: 'Propose another time', send: 'Set this time', now: 'Current visit time', answer: 'Time chosen' },
-  ko: { requested: '변경 요청됨', accepted: '변경 수락', declined: '변경 거절', countered: '대안 제안', withdrawn: '요청 철회',
+  ko: { requested: '변경 요청 중', accepted: '변경 수락', declined: '변경 거절', countered: '대안 제안', withdrawn: '요청 철회',
     creator: '크리에이터가 다른 방문 시간을 요청했습니다.', staff: 'Vively가 다른 방문 시간을 요청했습니다.', proposed: '희망 시간',
     accept: '희망 시간으로 변경', decline: '거절하고 현재 시간 유지', counter: '대안 시간 제안', send: '이 시간으로 정하기', now: '현재 방문 시간', answer: '정한 시간' }
 };
@@ -2372,7 +2372,7 @@ function changeBlock(key, full) {
     '<p class="muted">' + esc(w.now) + ': ' + when(full.slot) + '</p><div class="row">' +
     (c.proposed ? '<button type="button" class="btn primary" data-change-act="accept">' + esc(w.accept) + '</button>' : '') +
     '<button type="button" class="btn" data-change-act="decline">' + esc(w.decline) + '</button></div>' +
-    '<div class="row"><label class="fld"><span>' + esc(w.counter) + ' · ' + (lang === 'ko' ? '한국 시간' : 'KST') + '</span><input type="datetime-local" lang="' + (lang === 'ko' ? 'ko' : 'en') + '" class="btn" data-change-counter></label>' +
+    '<div class="row"><label class="fld"><span>' + esc(w.counter) + ' · ' + (lang === 'ko' ? '한국 시간(KST)' : 'KST') + '</span><input type="datetime-local" lang="' + (lang === 'ko' ? 'ko' : 'en') + '" class="btn" data-change-counter></label>' +
     '<button type="button" class="btn" data-change-act="counter">' + esc(w.send) + '</button></div><output data-change-out></output></div>';
 }
 async function answerChange(box, decision) {
@@ -2847,7 +2847,7 @@ const VH = (() => {
     [/^브레이크타임 (\d\d:\d\d.*)$/, (m, t) => 'Break time ' + t.replace(/~/g, ' to ')],
     [/^(.+) 기준, (\d+)개 시간대$/, (m, p, n) => 'Based on ' + en(p) + ', ' + plur(n, 'time slot', 'time slots')],
     [/^(.+) 기준$/, (m, p) => 'Based on ' + en(p)],
-    [/(\d{4})년 (\d{1,2})월 (\d{1,2})일 (\d\d:\d\d)에 보냄 \(한국 시간\)\./g, (m, y, mo, d, t) => 'Sent ' + d + ' ' + MON[mo - 1] + ' ' + y + ', ' + t + ' (Korea time).'],
+    [/(\d{4})년 (\d{1,2})월 (\d{1,2})일 (\d\d:\d\d)\(한국 시간\)에 보냈습니다\./g, (m, y, mo, d, t) => 'Sent ' + d + ' ' + MON[mo - 1] + ' ' + y + ', ' + t + ' (Korea time).'],
     [/(\d{4})년 (\d{1,2})월 (\d{1,2})일 \((.)\)/g, (m, y, mo, d, w) => (WDE[w] || w) + ', ' + MON[mo - 1] + ' ' + (+d) + ', ' + y],
     [/(\d{4})년 (\d{1,2})월 (\d{1,2})일 (\d\d:\d\d)/g, (m, y, mo, d, t) => (+d) + ' ' + MON[mo - 1] + ' ' + y + ' ' + t],
     [/매달 (\d+)일/g, (m, d) => 'Monthly, day ' + d],
@@ -2956,8 +2956,8 @@ const VH = (() => {
     ['토·일은 주말 포함을 켰을 때만 고를 수 있습니다.', 'Saturday and Sunday can be picked only when this is on.'],
     ['방문 사이 여유 시간', 'Time between visits'], ['한 방문이 끝난 뒤 다음 방문을 받기 전까지 비워 두는 시간입니다. 브레이크타임과는 별개입니다.', 'Time kept free after each visit. Not the same as the break time above.'],
     ['오프라인 방문 필요 없음', 'No offline visit needed'],
-    ['이 캠페인은 Vively 화면에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 만들어지지 않습니다. 입력하신 방문 설정은 그대로 남아 있습니다.', 'The Vively team sees this campaign as not needing a visit, and no visit times are set up. Your visit settings are kept.'],
-    ['오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively 화면에는 방문이 필요 없는 캠페인으로 표시됩니다.', 'Turn this on if the campaign runs without an offline visit. The Vively team will see it marked as not needing a visit.'],
+    ['이 캠페인은 Vively에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 생성되지 않습니다. 입력하신 방문 설정은 그대로 유지됩니다.', 'The Vively team sees this campaign as not needing a visit, and no visit times are set up. Your visit settings are kept.'],
+    ['오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively에는 방문이 필요 없는 캠페인으로 표시됩니다.', 'Turn this on if the campaign runs without an offline visit. The Vively team will see it marked as not needing a visit.'],
     ['답변을 기다리고 있습니다', 'Waiting for your answer'], ['답변 대기 중', 'Waiting for your answer'],
     ['Vively가 방문 설정을 변경했습니다. 수락하시거나 변경을 요청해 주세요.', 'Vively changed your visit settings. Accept them, or request a change.'], ['변경한 시각:', 'Changed at:'],
     ['크리에이터에게 알려 줄 장소와 준비할 내용을 적어 주세요.', 'Tell creators where to go and what to prepare.'],
@@ -3453,7 +3453,7 @@ const VH = (() => {
   const offHtml = () => {
     const on = !!srv && srv.visitNeeded === false;
     return '<div class="offbar"><button type="button" class="btn offbtn" id="off-btn" data-act="off" aria-pressed="' + on + '" aria-describedby="off-note"' + (S && S.busy ? ' disabled' : '') + '>' + IC.ban + '오프라인 방문 필요 없음: <span>' + (on ? '켜짐' : '꺼짐') + '</span></button>' +
-      '<p class="muted" id="off-note">' + (on ? '이 캠페인은 Vively 화면에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 만들어지지 않습니다. 입력하신 방문 설정은 그대로 남아 있습니다.' : '오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively 화면에는 방문이 필요 없는 캠페인으로 표시됩니다.') + '</p></div>';
+      '<p class="muted" id="off-note">' + (on ? '이 캠페인은 Vively에 방문이 필요 없는 캠페인으로 표시되며, 방문 시간은 생성되지 않습니다. 입력하신 방문 설정은 그대로 유지됩니다.' : '오프라인 방문 없이 진행하는 캠페인이라면 켜 주세요. Vively에는 방문이 필요 없는 캠페인으로 표시됩니다.') + '</p></div>';
   };
   const paused = () => !!srv && srv.visitNeeded === false;
   function commit(h) {
@@ -3469,7 +3469,7 @@ const VH = (() => {
     if (S.locked) {
       const ok = S.status === 'confirmed', sc = S.status === 'staffchanged';
       if (sc) h += '<div class="lockbox wfa" id="lockbox" tabindex="-1" role="region" aria-labelledby="wfa-t">' + IC.alert + '<div><p><strong id="wfa-t">답변을 기다리고 있습니다</strong></p><p class="muted">Vively가 방문 설정을 변경했습니다. 수락하시거나 변경을 요청해 주세요.<br>변경한 시각: ' + esc(S.submitted) + ' (한국 시간)</p></div></div>';
-      else h += '<div class="lockbox" id="lockbox" tabindex="-1">' + IC.lock + '<div><p><strong>' + (ok ? 'Vively가 방문 설정을 확정했습니다' : 'Vively에 보냈습니다') + '</strong></p><p class="muted">' + esc(S.submitted) + '에 보냄 (한국 시간). ' +
+      else h += '<div class="lockbox" id="lockbox" tabindex="-1">' + IC.lock + '<div><p><strong>' + (ok ? 'Vively가 방문 설정을 확정했습니다' : 'Vively에 보냈습니다') + '</strong></p><p class="muted">' + esc(S.submitted) + '(한국 시간)에 보냈습니다. ' +
         (ok ? '이제 크리에이터가 이 방문 가능 시간 안에서 방문을 예약할 수 있습니다. 변경하려면 변경 요청을 보내 주세요.' : 'Vively가 검토하는 동안에는 수정할 수 없습니다. 변경할 내용이 있으면 변경 요청을 보내 주세요. 확인 전에는 크리에이터에게 보이지 않습니다.') + '</p></div></div>';
       if (S.sendErr) h += '<p class="err" role="alert">' + IC.alert + '<span>' + esc(S.sendErr) + '</span></p>';
       commit(h + lockedHtml() + dlgHtml()); return;
