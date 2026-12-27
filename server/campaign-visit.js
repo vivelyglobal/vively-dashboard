@@ -64,11 +64,12 @@ function bodyParser(express) {
 }
 /* a short fingerprint of a proposal for the audit row (never the text itself) */
 const hashOf = (p) => crypto.createHash("sha256").update(JSON.stringify(p === undefined ? null : p)).digest("hex").slice(0, 16);
-/* The one reader for the sheet-sync soft warning: the confirmed proposal first, else one the brand sent, asked to change,
-   or that the team changed (staff_changed). Open and returned documents carry no usable proposal. */
+/* The one reader for the sheet-sync soft warning: the confirmed proposal first, else one the brand sent or asked to change.
+   Documents where the brand said no offline visit is needed (visitNeeded === false) are skipped, and so are unaccepted team
+   edits (staff_changed): only what the brand itself stands behind is read. Open and returned documents carry no proposal. */
 function pickVisitDetails(docs) {
-  const list = Array.isArray(docs) ? docs.filter((d) => d && d.proposal) : [];
-  return list.find((d) => d.state === "confirmed") || list.find((d) => d.state === "sent" || d.state === "change_requested" || d.state === "staff_changed") || null;
+  const list = Array.isArray(docs) ? docs.filter((d) => d && d.proposal && d.visitNeeded !== false) : [];
+  return list.find((d) => d.state === "confirmed") || list.find((d) => d.state === "sent" || d.state === "change_requested") || null;
 }
 const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
 const ver = (v) => Number.isInteger(v) && v >= 0 && v <= 1e9;
@@ -256,7 +257,7 @@ function createCampaignVisit(deps) {
       if (!needJson(req, res)) return;
       const p = parseVersionNote(req.body, false);
       if (!p.ok || p.note) return res.status(400).json({ error: "That request was not understood." });
-      return brandWrite(req, res, "accept", p, ["staff_changed"], () => ({ set: { state: "confirmed", confirmedAt: iso(), confirmedBy: "brand (accepted the change)", approvedDay: V.kstDay(now()), changeMessage: null, changeRequestedAt: null } }));
+      return brandWrite(req, res, "accept", p, ["staff_changed"], () => ({ set: { state: "confirmed", confirmedAt: iso(), confirmedBy: "brand (accepted the change)", approvedDay: V.kstDay(now()), changeMessage: null, changeRequestedAt: null, previousProposal: null, previousState: null, previousAt: null } }));
     }, true));
     /* "no offline visit needed" on or off. Own route, own version check, event first, same limits as every brand write. */
     app.post("/api/client/:token/visit-hours/no-visit", json(async (req, res) => {

@@ -740,6 +740,9 @@ app.use("/api/client/:token/selection", (req, res, next) => {
 /* The brand's visit-information writes are unauthenticated too: 8 KB, own parser, before the global one. */
 app.use("/api/client/:token/visit-hours", campaignVisitLib.bodyParser(express));
 
+/* The team's visit-hours edit (staff only) takes the same 8 KB parser. */
+app.use("/api/campaign-dash/:id/visit-hours", campaignVisitLib.bodyParser(express));
+
 /* Sheet sync (staff only): a small body cap of its own, before the global one. See server/sheet-sync.js. */
 app.use("/api/campaign-dash/:id/sheet-sync", sheetSyncLib.bodyParser(express));
 

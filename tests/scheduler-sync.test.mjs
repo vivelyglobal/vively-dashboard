@@ -50,6 +50,7 @@ async function harness(opts) {
   });
   const server = express();
   server.use('/api/client/:token/visit-hours', CVIS.bodyParser(express));
+  server.use('/api/campaign-dash/:id/visit-hours', CVIS.bodyParser(express));
   server.use(express.json({ limit: '10mb' }));
   v.mountBrand(server); v.mountTeam(server);
   const listener = await new Promise((r) => { const s = server.listen(0, '127.0.0.1', () => r(s)); });
@@ -408,11 +409,15 @@ test('WAS: editing a confirmed proposal keeps the confirmed values as "was"', ()
   assert.equal(h.doc().previousProposal.visitMin, 60); assert.equal(h.doc().previousState, 'confirmed');
 }));
 
-test('SHEET SYNC: the visit-details reader prefers confirmed, then sent / change_requested / staff_changed, and skips open or returned', () => {
+test('SHEET SYNC: the visit-details reader prefers confirmed, then sent / change_requested; skips open, returned, staff_changed and visitNeeded false', () => {
   const p = good();
   const d = (state, extra) => Object.assign({ state, proposal: p }, extra || {});
   assert.equal(CVIS.pickVisitDetails([d('staff_changed'), d('confirmed', { n: 1 })]).n, 1);
-  assert.equal(CVIS.pickVisitDetails([d('staff_changed', { n: 2 })]).n, 2, 'a staff-changed document is read now');
+  assert.equal(CVIS.pickVisitDetails([d('staff_changed', { n: 2 })]), null, 'an unaccepted staff edit is never read');
+  assert.equal(CVIS.pickVisitDetails([d('staff_changed', { n: 2 }), d('sent', { n: 5 })]).n, 5, 'the brand\'s own sent proposal wins over an unaccepted staff edit');
+  assert.equal(CVIS.pickVisitDetails([d('confirmed', { visitNeeded: false, n: 6 })]), null, 'no offline visit needed: no details');
+  assert.equal(CVIS.pickVisitDetails([d('sent', { visitNeeded: false, n: 7 }), d('confirmed', { n: 8 })]).n, 8, 'a visitNeeded:false document is skipped, others still read');
+  assert.equal(CVIS.pickVisitDetails([d('confirmed', { visitNeeded: true, n: 9 })]).n, 9);
   assert.equal(CVIS.pickVisitDetails([d('sent', { n: 3 })]).n, 3);
   assert.equal(CVIS.pickVisitDetails([d('change_requested', { n: 4 })]).n, 4);
   assert.equal(CVIS.pickVisitDetails([d('open'), d('returned')]), null);
@@ -423,4 +428,30 @@ test('SHEET SYNC: server.js uses that reader (no second copy of the state list)'
   const s = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(s, /pickVisitDetails\(docs\)/);
   assert.ok(!/docs\.find\(\(d\) => d\.state === "confirmed"\)/.test(s));
+});
+
+test('WAS: when the brand accepts, the "was" fields are cleared (previousProposal, previousState, previousAt)', () => run(async (h) => {
+  await h.send(0, good());
+  await h.edit(1, Object.assign(good(), { visitMin: 90 }));
+  assert.ok(h.doc().previousProposal && h.doc().previousState && h.doc().previousAt);
+  const r = await h.accept(2); assert.equal(r.status, 200);
+  const d = h.doc();
+  assert.equal(d.state, 'confirmed');
+  assert.equal(d.previousProposal, null); assert.equal(d.previousState, null); assert.equal(d.previousAt, null);
+  const t = await h.st(''); assert.equal(t.json.previousProposal, null);
+}));
+
+test('STAFF EDIT: the staff PUT uses the same 8 KB body parser (413 when too large), server.js mounts it before the 10 MB one', async () => {
+  await run(async (h) => {
+    await h.send(0, good());
+    const big = good(); big.notes = 'x'.repeat(9000);
+    const r = await h.edit(1, big);
+    assert.equal(r.status, 413);
+    assert.equal(h.doc().state, 'sent', 'nothing written');
+  });
+  const fs = await import('node:fs');
+  const s = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const a = s.indexOf('app.use("/api/campaign-dash/:id/visit-hours", campaignVisitLib.bodyParser(express))');
+  assert.ok(a > 0, 'mounted');
+  assert.ok(a < s.indexOf('app.use(express.json({ limit: "10mb" }))'), 'before the global parser');
 });

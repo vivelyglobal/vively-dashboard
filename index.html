@@ -19253,7 +19253,7 @@ function loadBrandVisit(cp) {
 }
 function brandSyncBadges(v) {
   let out = '';
-  if (v.state === 'confirmed') out += '<span class="pill green" data-brand-sync="in-sync">In sync with brand</span>';
+  if (v.state === 'confirmed') out += '<span class="pill green" data-brand-sync="in-sync">Brand settings confirmed</span>';
   else if (v.state === 'staff_changed') out += '<span class="pill amber" data-brand-sync="staff-changed">Staff changed, waiting for brand</span>';
   else if (v.state === 'sent') out += '<span class="pill grey" data-brand-sync="sent">Brand sent, waiting for staff to confirm</span>';
   else if (v.state === 'change_requested') out += '<span class="pill amber" data-brand-sync="change-requested">Brand asked to change it</span>';

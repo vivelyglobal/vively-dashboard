@@ -50,9 +50,9 @@ async function team(doc, o) {
   return { r, T, cx, bind, fire, listeners, puts, html: () => T.visitHtml(cx), setDoc: (d) => { current = d; } };
 }
 
-test('STAFF BADGES: confirmed shows "In sync with brand"; staff_changed shows "Staff changed, waiting for brand" and what it was; plain text', async () => {
+test('STAFF BADGES: confirmed shows "Brand settings confirmed"; staff_changed shows "Staff changed, waiting for brand" and what it was; plain text', async () => {
   const a = await team(visitDoc({ state: 'confirmed', confirmedAt: '2026-12-21T01:00:00Z' }));
-  assert.match(a.html(), /data-vt-sync="in-sync">In sync with brand</);
+  assert.match(a.html(), /data-vt-sync="in-sync">Brand settings confirmed</);
   assert.ok(!/waiting for brand/.test(a.html()));
   const prev = good(); prev.place.name = 'OLD_<img src=x onerror=alert(1)>_PLACE';
   const b = await team(visitDoc({ state: 'staff_changed', previousProposal: prev, previousState: 'confirmed' }));
@@ -128,7 +128,7 @@ const flush = () => new Promise((r) => setTimeout(r, 20));
 
 test('BOOKING CARD: badges for in-sync, staff changed, brand no-visit; the rule button is only live for confirmed settings with a visit', async () => {
   const cp = { id: 'cmp_a' };
-  const cases = [['confirmed', true, /data-brand-sync="in-sync">In sync with brand/, false], ['staff_changed', true, /data-brand-sync="staff-changed">Staff changed, waiting for brand/, true], ['sent', true, /Brand sent, waiting for staff to confirm/, true], ['confirmed', false, /data-brand-novisit="1">Brand: no offline visit needed/, true]];
+  const cases = [['confirmed', true, /data-brand-sync="in-sync">Brand settings confirmed/, false], ['staff_changed', true, /data-brand-sync="staff-changed">Staff changed, waiting for brand/, true], ['sent', true, /Brand sent, waiting for staff to confirm/, true], ['confirmed', false, /data-brand-novisit="1">Brand: no offline visit needed/, true]];
   for (const [state, needed, re, disabled] of cases) {
     const c = bookingCard(visitDoc({ state, visitNeeded: needed }));
     c.api.loadBrandVisit(cp); await flush();

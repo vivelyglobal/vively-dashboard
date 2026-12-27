@@ -45,3 +45,19 @@ for (const [ko, e] of PAIRS) test('English key: ' + ko.slice(0, 40), () => asser
 test('Korean in the render code matches the key (3 spots that must be identical)', () => {
   for (const s of ['방문 사이 여유 시간', '답변을 기다리고 있습니다']) assert.ok(src.split(s).length >= 3, s + ' appears as key and in render');
 });
+
+/* Review 298 Nice items: the gap dropdown and its summary say the same word; one verb (변경) on the visit screens. */
+test('wording: the gap dropdown shows 없음 for 0 (same word as the summary), keeps N분 for the rest', () => {
+  const k = src.indexOf('  function numOpts');
+  const body = src.slice(k, src.indexOf('\n  }\n', k) + 4);
+  const f = vm.runInNewContext('(' + body.trim().replace(/^function numOpts/, 'function') + ')');
+  const h = f([0, 10, 15, 30], 0, '', '분');
+  assert.match(h, /value="0" selected>없음</); assert.match(h, /value="10">10분</); assert.ok(!h.includes('>0분<'));
+  assert.equal(en('없음'), 'None');
+});
+test('wording: 바꾸다 is gone from the visit-hours screens (the button says 변경 요청); other screens untouched', () => {
+  const area = src.slice(src.indexOf("['이제 크리에이터가 이 방문 가능 시간"));
+  for (const w of ['바꾸려면', '바꿀 내용', '바꾸고 싶']) assert.equal(area.includes(w), false, w);
+  for (const [ko, e] of [['이제 크리에이터가 이 방문 가능 시간 안에서 방문을 예약할 수 있습니다. 변경하려면 변경 요청을 보내 주세요.', 'To change them, send a change request.'], ['어떤 부분을 변경하고 싶으신가요?', 'What would you like to change?'], ['변경하고 싶은 내용을 적어 주세요.', 'Describe what you want to change.']]) assert.ok(en(ko).includes(e), ko);
+  assert.ok(src.includes('검색어를 바꾸거나'), 'the search screen is not part of this change');
+});

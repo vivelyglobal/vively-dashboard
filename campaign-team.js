@@ -998,7 +998,7 @@
   /* the two badges staff see next to the state: are both sides on the same settings, and did the brand switch the visit off */
   function vtBadges(esc, d) {
     var out = '';
-    if (d.state === 'confirmed') out += ' <span class="pill" data-vt-sync="in-sync">In sync with brand</span>';
+    if (d.state === 'confirmed') out += ' <span class="pill" data-vt-sync="in-sync">Brand settings confirmed</span>';
     else if (d.state === 'staff_changed') out += ' <span class="pill" data-vt-sync="staff-changed">Staff changed, waiting for brand</span>';
     if (d.visitNeeded === false) out += ' <span class="pill" data-vt-novisit="1">Brand: no offline visit needed</span>';
     return out;
