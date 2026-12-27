@@ -347,7 +347,7 @@ test('BRAND PAGE source: answers go only to the slot-answer route, both language
   const c = read('client.html');
   assert.ok(c.includes("selWrite('/slot-answer'"), 'writes to the answer route');
   assert.equal((c.match(/selWrite\('\/slot-answer'/g) || []).length, 1);
-  for (const w of ['수락', '변경 요청', 'Accept', 'Request change', 'Changed by Vively: waiting for your answer', '확정', 'Confirmed: the time you requested']) assert.ok(c.includes(w), w);
+  for (const w of ['수락', '변경 요청', 'Accept', 'Request change', 'Times changed by Vively', '확정', 'Confirmed: the time you requested']) assert.ok(c.includes(w), w);
   const block = c.slice(c.indexOf('const SLOT_WORD'), c.indexOf('function brandScheduleForm'));
   assert.ok(!block.includes('\u2014') && !block.includes('\u2013'), 'no em or en dash in the new copy');
   assert.ok(/\[data-answer\]\{min-height:44px;min-width:44px\}/.test(c));
