@@ -475,3 +475,76 @@ test('R5-3 overview ON: the Views by creator headline is short and has no comma 
     assert.ok(!/,/.test(m.fin.replace(/\d,\d/g, '')), 'no comma between phrases: ' + m.fin);
   } finally { f.child.kill(); }
 });
+
+/* ---------- round 6 (Korean review 327, design review 328 items 1 and 2) ---------- */
+test('R6-1 Korean words: the strings follow review 327 exactly (headline, 최신 not 최근 for one post, subtitle, growth sentences, note, 게시물 N개 order)', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  const ko = p.slice(p.indexOf(' ko: {\n  other:'));
+  const has = (s) => assert.ok(ko.includes(s), 'missing in the Korean block: ' + s);
+  has("leadsPost: (h, v, p) => '조회수 1위 ' + h + ' (' + v + '회, 전체의 ' + p + '%)'");
+  has("leads: (h, v, p) => '조회수 1위는 ' + h + '이며, ' + v + '회로 전체의 ' + p + '%입니다'");
+  has("latest: '크리에이터별 최신 게시물', chg:");
+  has("브랜드를 다룬 게시물이 아니라, 크리에이터 본인이 올린 게시물입니다.");
+  has("hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어, 증가율이 가장 높습니다.'");
+  has("hBoth: (a, p) => a + '는 평균 조회수가 가장 높고, 게시물 1 대비 ' + p + '% 늘어 증가율도 가장 높습니다.'");
+  has("Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터마다 눈금이 달라, 기울기가 아니라 숫자로 비교해 주세요.'");
+  assert.ok(p.includes("avg3: '최근 게시물 3개 평균 조회수'"), 'column label (it sits above the Korean block)');
+  has("h: '최근 게시물 3개 조회수'");
+  has("hOne: (a, n) => a + '의 최근 게시물 3개 평균 조회수는 ' + n + '회입니다.'");
+  has("hLead: (a) => '최근 게시물 3개 평균 조회수 1위는 ' + a + '입니다.'");
+  has("sr: (v) => '최근 게시물 3개: '");
+  assert.ok(!/최근 3개 게시물/.test(p), 'no old word order left');
+  assert.ok(!/한국어 문구는 검수 전/.test(p), 'the "unreviewed" code comment is updated');
+  assert.ok(!/크리에이터별 최근 게시물/.test(ko), 'one post is 최신 everywhere');
+});
+
+async function l3Probe(f, width, ko) {
+  const { chromium } = require('playwright-core');
+  const b = await chromium.launch({ executablePath: CHROME, headless: true });
+  try {
+    const page = await (await b.newContext({ viewport: { width, height: 900 }, locale: 'en-GB' })).newPage();
+    await page.goto('http://127.0.0.1:' + f.port + '/__open'); await page.waitForTimeout(1200);
+    if (ko) { await page.click('#lang'); await page.waitForTimeout(500); }
+    await page.click('#tab-overview'); await page.waitForTimeout(1500);
+    const ov = await page.evaluate(() => {
+      const fill = (li) => { const i = li.querySelector('.bar i'); return i ? { w: i.offsetWidth, track: i.parentElement.offsetWidth, c: getComputedStyle(i).backgroundColor, cls: i.parentElement.className } : null; };
+      const l3 = [...document.querySelectorAll('.l3list li')].map((li) => ({ v: Number(li.querySelector('.v').textContent.replace(/[^\d]/g, '')), bar: fill(li), over: li.scrollWidth > li.clientWidth + 1, h: li.offsetHeight }));
+      const vb = [...document.querySelectorAll('.vbars li')].map(fill);
+      return { foot: document.querySelector('.l3 .foot').textContent, l3, vb, sw: document.documentElement.scrollWidth };
+    });
+    await page.click('#tab-creators'); await page.waitForTimeout(1500);
+    ov.creatorsNote = await page.evaluate(() => { const n = document.querySelector('.rvnote'); return n ? n.textContent : ''; });
+    return ov;
+  } finally { await b.close(); }
+}
+test('R6-2 the note under "Latest post by creator" says nothing about small charts (English and Korean); the Creators note keeps its scale sentence', async (t) => {
+  if (!fs.existsSync(CHROME)) return t.skip('no Chrome');
+  const f = await startFixture({ METRICS: '1', GENDER: '0' });
+  try {
+    const en = await l3Probe(f, 1440, false), ko = await l3Probe(f, 1440, true);
+    assert.equal(en.foot, "Read by Vively from each creator's own last 3 posts, as of 26 Dec.");
+    assert.ok(!/small chart|slope/i.test(en.foot), en.foot);
+    assert.ok(ko.foot.startsWith('Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다 (') && !/작은 그래프|기울기|눈금/.test(ko.foot), ko.foot);
+    assert.match(en.creatorsNote, /small chart/); assert.match(ko.creatorsNote, /작은 그래프는 크리에이터마다 눈금이 달라/);
+  } finally { f.child.kill(); }
+});
+test('R6-3 "Latest post by creator": each row has a thin bar on one shared scale like Views by creator; neutral, the accent only on the top row; nothing overflows at 1440 or 390', async (t) => {
+  if (!fs.existsSync(CHROME)) return t.skip('no Chrome');
+  const f = await startFixture({ METRICS: '1', GENDER: '0' });
+  try {
+    for (const w of [1440, 390]) {
+      const m = await l3Probe(f, w, false);
+      assert.equal(m.l3.length, 5); assert.ok(m.l3.every((r) => r.bar && r.bar.track > 40), 'every row has a bar with room: ' + JSON.stringify(m.l3.map((r) => r.bar)));
+      const max = Math.max(...m.l3.map((r) => r.v));
+      m.l3.forEach((r) => assert.ok(Math.abs(r.bar.w / r.bar.track - r.v / max) <= 0.03, 'bar ' + r.bar.w + '/' + r.bar.track + ' for ' + r.v + ' of ' + max));
+      assert.equal(m.l3.filter((r) => r.v === max).length, 1);
+      const top = m.l3.find((r) => r.v === max), rest = m.l3.filter((r) => r !== top);
+      assert.ok(rest.every((r) => r.bar.c === rest[0].bar.c) && top.bar.c !== rest[0].bar.c, 'one accent bar, the rest the same neutral');
+      assert.equal(top.bar.c, m.vb[0].c, 'accent is the same as the lead bar in Views by creator');
+      assert.equal(rest[0].bar.c, m.vb[1].c, 'neutral is the same as the other bars in Views by creator');
+      assert.ok(m.l3.every((r) => !r.over), 'no row overflows at ' + w);
+      assert.ok(m.sw <= w, 'no sideways scroll at ' + w + ': ' + m.sw);
+      if (w === 1440) m.l3.slice(1).forEach((r, i) => assert.ok(r.h <= 56, 'row height ' + r.h));
+    }
+  } finally { f.child.kill(); }
+});

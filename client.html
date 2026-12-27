@@ -1217,10 +1217,11 @@ form.ve>p{margin:0}
 .l3list{margin-top:24px;border-top:1px solid var(--hair)}
 .l3list h3{margin:16px 0 4px}
 .l3list ul{list-style:none;margin:0;padding:0}
-.l3list li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--hair)}
+.l3list li{display:grid;grid-template-columns:minmax(0,132px) minmax(0,1fr) 72px;gap:12px;align-items:center;min-height:48px;border-bottom:1px solid var(--hair)}
 .l3list li:last-child{border-bottom:0}
 .l3list .who{display:flex;flex-direction:column;min-width:0}
-.l3list .v{font-weight:600}
+.l3list .v{font-weight:600;text-align:right}
+@media (min-width:1024px){.l3list li{grid-template-columns:minmax(0,240px) minmax(0,1fr) 84px}}
 .endl3{position:absolute;left:0;right:0;height:16px;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)}
 .endl3 b{font-weight:600}.endl3.s0{color:var(--accent-ink)}
 .area .ls.s0{stroke:var(--accent);stroke-width:2.5}
@@ -1355,7 +1356,7 @@ const TODAY = todayKst();
 /* ---------- words ---------- */
 const COL_NAME = {
   en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', ageRange: 'Age range', type: 'Type of content', views: 'Campaign post views', er: 'Post engagement', recent: 'Recent posts', avg3: 'Avg views, last 3 posts' },
-  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형', views: '캠페인 게시물 조회수', er: '게시물 참여율', recent: '최근 게시물', avg3: '최근 3개 게시물 평균 조회수' }
+  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형', views: '캠페인 게시물 조회수', er: '게시물 참여율', recent: '최근 게시물', avg3: '최근 게시물 3개 평균 조회수' }
 };
 /* the brand sees these columns and no others: handles and public numbers only */
 const BRAND_COLS = ['status', 'ig', 'followers', 'ageRange', 'date', 'url', 'sns', 'type'];
@@ -1402,6 +1403,7 @@ const T = {
     hOne: (a, n) => a + ' averaged ' + n + ' views over the last 3 posts.', hLead: (a) => a + ' has the highest average over its last 3 posts.', hGrew: (a, p) => a + ' grew most, up ' + p + '% from Post 1.',
     hBoth: (a, p) => a + ' has the highest average and grew most, up ' + p + '% from Post 1.',
     foot: (d) => 'Read by Vively from each creator\'s own last 3 posts' + (d ? ', as of ' + d : '') + '. Each small chart is scaled to that creator\'s own three posts, so compare the numbers, not the slopes.',
+    footL: (d) => 'Read by Vively from each creator\'s own last 3 posts' + (d ? ', as of ' + d : '') + '.',
     sr: (v) => 'Last 3 posts: ' + v.join(', '),
     latest: 'Latest post by creator', chg: (p) => (p >= 0 ? 'Up ' : 'Down ') + Math.abs(p) + '% from Post 1',
     gender: 'Gender', genderSub: 'Shown as totals only', genderCreators: 'creators', genderFoot: 'Groups of fewer than 3 are combined into Other, so no single creator can be picked out.',
@@ -1513,15 +1515,16 @@ const T = {
   list: '방문 일정', bookedCap: '예약된 방문', agendaZone: '한국 시간(KST)', schedSub: '크리에이터가 방문할 수 있는 시간을 정해 주세요. 시간은 한국 시간(KST) 기준입니다.', all: '이달 전체 보기', noMonthVisits: '이달에는 예정된 방문이 없습니다.', timePending: '시간 미정', noDate: '날짜 미정', people: (n) => n + '명',
   crowded: (n, d, h) => '주의: ' + d + ' ' + h + '에 크리에이터 ' + n + '명이 예약했습니다 (한 시간대에 2명 초과).',
   totalViews: '총 조회수', from: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준입니다.' + (b > a ? ' 나머지는 수치가 아직 없습니다.' : ''),
-  /* 크리에이터 본인의 최근 3개 게시물: Vively 스위치가 켜져 있고 수치가 있을 때만 표시 (한국어 문구는 검수 전) */
+  /* 크리에이터 본인의 최근 게시물 3개: Vively 스위치가 켜져 있고 수치가 있을 때만 표시 (한국어 문구 검수 완료: korean-language 검토 327, 2026-12-27) */
   rv: {
-    h: '최근 3개 게시물 조회수', sub: '평균 조회수 상위 5명, 가장 최근 게시물이 오른쪽입니다. 브랜드 게시물이 아니라 크리에이터 본인의 게시물입니다.',
+    h: '최근 게시물 3개 조회수', sub: '평균 조회수 상위 5명, 가장 최근 게시물이 오른쪽입니다. 브랜드를 다룬 게시물이 아니라, 크리에이터 본인이 올린 게시물입니다.',
     post: (n) => '게시물 ' + n, avg: '평균', notFound: '확인되지 않음', creator: '크리에이터',
-    hOne: (a, n) => a + '의 최근 3개 게시물 평균 조회수는 ' + n + '회입니다.', hLead: (a) => '최근 3개 게시물 평균 조회수 1위는 ' + a + '입니다.', hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
-    hBoth: (a, p) => '최근 3개 게시물 평균 조회수 1위는 ' + a + '이고, 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
-    foot: (d) => 'Vively가 크리에이터 본인의 최근 3개 게시물을 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터별 3개 게시물에 맞춰 그려지므로 기울기가 아니라 숫자를 비교해 주세요.',
-    sr: (v) => '최근 3개 게시물: ' + v.join(', '),
-    latest: '크리에이터별 최근 게시물', chg: (p) => '게시물 1 대비 ' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%',
+    hOne: (a, n) => a + '의 최근 게시물 3개 평균 조회수는 ' + n + '회입니다.', hLead: (a) => '최근 게시물 3개 평균 조회수 1위는 ' + a + '입니다.', hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어, 증가율이 가장 높습니다.',
+    hBoth: (a, p) => a + '는 평균 조회수가 가장 높고, 게시물 1 대비 ' + p + '% 늘어 증가율도 가장 높습니다.',
+    foot: (d) => 'Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터마다 눈금이 달라, 기울기가 아니라 숫자로 비교해 주세요.',
+    footL: (d) => 'Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '.',
+    sr: (v) => '최근 게시물 3개: ' + v.join(', '),
+    latest: '크리에이터별 최신 게시물', chg: (p) => '게시물 1 대비 ' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%',
     gender: '성별', genderSub: '합계로만 표시됩니다', genderCreators: '명', genderFoot: '3명 미만인 그룹은 기타로 합쳐서, 특정 크리에이터를 알아볼 수 없습니다.',
     genderToo: ['표시하기에는 인원이 적습니다', '3명 이상이 응답하면 성별이 표시됩니다.'], female: '여성', male: '남성', other: '기타'
   },
@@ -1535,8 +1538,8 @@ const T = {
   folKnown: (a, b) => a === b ? b + '명 합산' : b + '명 중 ' + a + '명 수치 확인', folNone: '아직 수치가 없습니다',
   postsOf: (n) => '확정 크리에이터 ' + n + '명 중', postsNone: '아직 게시된 콘텐츠가 없습니다',
   vbc: '크리에이터별 조회수', vbcSub: '크리에이터별 캠페인 게시물, 상위 5명', latest: '크리에이터별 최신 게시물',
-  leadsPost: (h, v, p) => '조회수 1위 ' + h + ' ' + v + '회 (전체의 ' + p + '%)',
-  leads: (h, v, p) => '조회수 1위는 ' + h + ', ' + v + '회로 전체의 ' + p + '%입니다', lead1: (h, v) => '수치가 있는 게시물은 ' + h + '의 ' + v + '회 하나뿐입니다', level: (a, b, v) => '조회수 공동 1위: ' + a + ', ' + b + ' (' + v + '회)',
+  leadsPost: (h, v, p) => '조회수 1위 ' + h + ' (' + v + '회, 전체의 ' + p + '%)',
+  leads: (h, v, p) => '조회수 1위는 ' + h + '이며, ' + v + '회로 전체의 ' + p + '%입니다', lead1: (h, v) => '수치가 있는 게시물은 ' + h + '의 ' + v + '회 하나뿐입니다', level: (a, b, v) => '조회수 공동 1위: ' + a + ', ' + b + ' (' + v + '회)',
   withEr: (p) => '참여율 ' + p, fromN: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준',
   noLive: ['아직 게시된 영상이 없습니다', '크리에이터가 게시하면 조회수, 좋아요, 댓글이 여기에 표시됩니다'], openSocial: '게시물 탭 열기',
   perf: '성과', perfSub: '수치가 있는 게시물 합계',
@@ -1820,6 +1823,8 @@ function reach3(t) {
     }
     return d;
   };
+  /* one scale for the latest-post bars, like Views by creator; the accent marks only the highest */
+  const lmax = Math.max(1, ...top.map((r) => r.rc.v[2]));
   /* the sentence: who leads, who grew most from Post 1 to Post 3 */
   const grow = top.map((r) => (r.rc.v[2] - r.rc.v[0]) / r.rc.v[0] * 100), gi = grow.indexOf(Math.max(...grow)), gp = Math.round(grow[gi] * 10) / 10;
   const head_ = top.length === 1 ? L.hOne(top[0].handle, num(avg3(top[0]))) : gp > 0 ? (gi === 0 ? L.hBoth(top[0].handle, gp) : L.hLead(top[0].handle) + ' ' + L.hGrew(top[gi].handle, gp)) : L.hLead(top[0].handle);
@@ -1837,8 +1842,8 @@ function reach3(t) {
     '<div class="l3plot"><div class="yax" aria-hidden="true"><span>' + num(max) + '</span><span>' + num(max / 2) + '</span><span>0</span></div>' +
     '<div class="area">' + svg + dots + '<div class="hits" role="group" aria-label="' + esc(L.h + '. ' + t.arrows) + '">' + hits + '</div></div><div class="endcol">' + labels + '</div></div>' +
     '<div class="l3x" aria-hidden="true"><span></span><div><span>' + esc(L.post(1)) + '</span><span>' + esc(L.post(2)) + '</span><span>' + esc(L.post(3)) + '</span></div><span></span></div>' +
-    '<div class="l3list"><h3>' + esc(L.latest) + '</h3><ul>' + top.map((r, i) => '<li><span class="who"><strong>' + esc(r.handle) + '</strong><span class="muted">' + esc(L.chg(Math.round(grow[i] * 10) / 10)) + '</span></span><span class="v">' + num(r.rc.v[2]) + '</span></li>').join('') + '</ul></div>' +
-    '<p class="muted foot">' + esc(L.foot(reachDate() ? day(reachDate()) : '')) + '</p>';
+    '<div class="l3list"><h3>' + esc(L.latest) + '</h3><ul>' + top.map((r, i) => '<li><span class="who"><strong>' + esc(r.handle) + '</strong><span class="muted">' + esc(L.chg(Math.round(grow[i] * 10) / 10)) + '</span></span><span class="bar' + (r.rc.v[2] === lmax ? ' lead' : '') + '" aria-hidden="true"><i style="width:' + Math.max(2, r.rc.v[2] / lmax * 100) + '%"></i></span><span class="v">' + num(r.rc.v[2]) + '</span></li>').join('') + '</ul></div>' +
+    '<p class="muted foot">' + esc(L.footL(reachDate() ? day(reachDate()) : '')) + '</p>';
   const table = tableHtml(L.h, [L.creator, L.post(1), L.post(2), L.post(3), L.avg], top.map((r) => [esc(r.handle)].concat(r.rc.v.map(num), [num(avg3(r))])));
   return '<section class="card l3" aria-labelledby="h-l3">' + head('l3', L.h, '', true, 'trend') + body('l3', viz, table) + '</section>';
 }
