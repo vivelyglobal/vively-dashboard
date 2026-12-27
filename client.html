@@ -838,6 +838,18 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
 .igl{position:relative;display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--text-3);transition-property:background-color,color;transition-duration:150ms;transition-timing-function:var(--ease)}
 .igl::after{content:"";position:absolute;inset:-8px}
 .igl:hover{color:var(--accent-ink);background:var(--fill)}
+/* switch on (class rch): 11 columns cannot sit beside the sidebar at 1440, so headers may wrap to two lines and cells use 8px sides;
+   the rest scrolls sideways and a soft edge on the right says so while there is more to see */
+.swrap{position:relative}
+@media (min-width:640px){
+ .rch thead th{white-space:normal;vertical-align:bottom;line-height:16px;height:auto;padding:8px 8px 6px}
+ .rch td{padding-left:8px;padding-right:8px}
+ .rch :is(th,td):first-child{padding-left:4px}
+ .rch .creator-sort{text-align:inherit}
+}
+.rch .swrap::after{content:"";position:absolute;top:0;right:0;bottom:0;width:48px;pointer-events:none;opacity:0;transition:opacity 150ms var(--ease);z-index:4;background:linear-gradient(to right,transparent,var(--surface))}
+.rch .swrap[data-more="1"]::after{opacity:1}
+.rch:not(.scrolls) .hint{display:none}   /* the "scroll sideways" line only while the table really scrolls */
 .roster .status,.db .status{gap:6px;min-height:0;padding:4px 10px;border-radius:999px;background:var(--gray-bg);color:var(--gray);font-size:12px;line-height:16px;font-weight:600}
 .roster .status.up,.db .status.up{background:var(--green-bg);color:var(--green)}
 .roster .status.wait,.db .status.wait{background:var(--yellow-bg);color:var(--yellow)}
@@ -1176,8 +1188,9 @@ form.ve>p{margin:0}
 .avg3{vertical-align:middle}
 .avg3 .fig{min-width:52px;text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .spark{flex:none;overflow:visible}
-.spark .sl{fill:none;stroke:var(--accent);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.spark .sa{fill:var(--acc-soft);stroke:none}
+/* one accent: the line and area are neutral, only the newest post (the dot) carries the colour */
+.spark .sl{fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.spark .sa{fill:var(--fill);stroke:none}
 .spark circle{fill:var(--accent)}
 .rvnote{margin-top:12px}
 /* profiles: one large and two small pictures above the card, the initial circle stays as the profile picture */
@@ -1186,7 +1199,9 @@ form.ve>p{margin:0}
 .prof.rich .mos .big{grid-row:1/3;background:var(--t1)}.prof.rich .mos .s2{background:var(--t3)}
 .pavg{display:grid;gap:4px;font-size:13px;margin-top:auto}
 .pavg .l,.pavg .nf{color:var(--text-3)}
-.pavg .avg3{justify-content:flex-start}.pavg .avg3 .fig{text-align:left;font-size:14px}
+/* a card with no reading holds the same height as one with a chart, so the label and the row beside it line up */
+.pavg .nf{display:flex;align-items:center;min-height:28px}
+.pavg .avg3{justify-content:flex-start;min-height:28px}.pavg .avg3 .fig{text-align:left;font-size:14px}
 /* overview: the 3-post chart sits next to the region card; the leader is the accent line, the rest are neutral steps with a direct label */
 .l3sub{margin:0 0 16px}
 .l3plot,.l3x{display:grid;grid-template-columns:60px minmax(0,1fr) var(--lw,148px);gap:8px}
@@ -1241,6 +1256,7 @@ form.ve>p{margin:0}
 @media (min-width:720px) and (max-width:1023px){.ov.rv>.l3{grid-column:span 12}}
 @media (max-width:640px){
  .pavg .avg3{flex-direction:column;align-items:flex-start;gap:4px}   /* phone: the line above its number, so the number never breaks */
+ .pavg .avg3,.pavg .nf{min-height:52px}.pavg .nf{align-items:flex-start}   /* 28 line + 4 gap + 20 number: "Not found" holds the same height */
  .l3plot,.l3x{--lw:116px;gap:4px}
  .endl3{font-size:11px}.endl3 .ev{display:none}   /* the figure is in the list under the chart */
  .prof.rich .mos{height:116px}
@@ -2212,9 +2228,14 @@ const roster = { q: '', st: '', fol: '', mark: false, picked: new Set() };
 const FOL = [['b1', 0, 5e4], ['b2', 5e4, 15e4], ['b3', 15e4, 3e5], ['b4', 3e5, Infinity]];
 const folKey = (n) => n <= 0 ? 'unk' : FOL.find((b) => n >= b[1] && n < b[2])[0];
 const ST_KEYS = ['up', 'wait', 'before', 'undated'], FOL_KEYS = ['b1', 'b2', 'b3', 'b4', 'unk'], SORT_KEYS = ['followers', 'views', 'er', 'date'];
+const emptyCol = (k) => !rows().some((r) => plain(r, k, tt()));
 const rosterCols = () => {
   const base = ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status'].indexOf(k) < 0));
   if (!reachOn()) return base;
+  /* switch on: the table is wider than the page, so what a brand reads first comes first. Visit date and Content link follow Status,
+     and a column with no value on any row (Age range today) is left out; the rest keeps its order and scrolls. */
+  const rest = base.slice(5).filter((k) => !emptyCol(k)), first = ['date', 'url'].filter((k) => rest.indexOf(k) >= 0);
+  base.length = 5; Array.prototype.push.apply(base, first.concat(rest.filter((k) => first.indexOf(k) < 0)));
   /* Recent posts after the creator, then the last-3-post figures after followers; the rate only when staff have not hidden it */
   if (rows().some(hasPics)) base.splice(1, 0, 'recent');
   base.splice(base.indexOf('followers') + 1, 0, 'avg3');   /* a rate column would go right after 'avg3' when the founder picks a method */
@@ -2270,7 +2291,7 @@ function rosterBrand(t) {
   if (curSort && !sortOpts.some((o) => o[0] === curSort)) sortOpts.push([curSort, sortLabel(creatorSort.key, creatorSort.order)]);
   const stOpts = [['', t.fStatusAll]].concat(ST_KEYS.map((k) => [k, t[k]])), folOpts = [['', t.fFolAll]].concat(FOL_KEYS.map((k) => [k, folLabel(k, t)]));
   const sel = (id, label, opts, cur) => '<label class="sr" for="' + id + '">' + esc(label) + '</label><select class="input" id="' + id + '">' + opts.map((o) => opt(o[0], o[1], cur)).join('') + '</select>';
-  return '<section class="card roster" aria-labelledby="h-roster"><div class="ch wrap"><div class="hd">' + chip('okc') + '<div><h2 id="h-roster">' + t.creators(all.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(rosterCols().length) + '</span></p></div></div>' +
+  return '<section class="card roster' + (reachOn() ? ' rch' : '') + '" aria-labelledby="h-roster"><div class="ch wrap"><div class="hd">' + chip('okc') + '<div><h2 id="h-roster">' + t.creators(all.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(rosterCols().length) + '</span></p></div></div>' +
     '<div class="row"><button type="button" class="btn" id="copy">' + icon('copy') + t.copy + '</button><button type="button" class="btn" id="csv">' + icon('down') + t.csv + '</button></div></div>' +
     '<div class="rtools" role="search" aria-label="' + esc(t.fFind) + '"><div class="rsearch"><label class="sr" for="rq">' + esc(t.fSearchLabel) + '</label>' + icon('search') + '<input class="input" id="rq" type="search" autocomplete="off" maxlength="80" placeholder="' + esc(t.fSearch) + '" value="' + esc(roster.q) + '"></div>' +
     '<div class="rfil">' + sel('rfs', t.fStatusL, stOpts, roster.st) + sel('rff', t.fFolL, folOpts, roster.fol) + '</div>' +
@@ -2278,7 +2299,7 @@ function rosterBrand(t) {
     '<div class="chips" id="rchips">' + rosterChips(t) + '</div>' +
     '<div class="selall" id="rall"' + (roster.mark ? '' : ' hidden') + '><label class="cb"><input type="checkbox" id="rmall" aria-label="' + esc(t.markAll) + '"' + (list.length && list.every((r) => roster.picked.has(r.i)) ? ' checked' : '') + '></label><span>' + esc(t.markAll) + '</span></div>' +
     '<p class="count" id="rcount" role="status" aria-live="polite">' + esc(t.shownOf(list.length, all.length)) + '</p>' +
-    '<div class="scroll creator-grid cards sortable rwrap" id="rwrap" role="region" tabindex="0" aria-label="' + esc(t.creators(all.length)) + '"' + (list.length ? '' : ' hidden') + '><table><thead id="rhead">' + rosterHead(t) + '</thead><tbody id="rbody">' + rosterBody(list, t) + '</tbody></table></div>' +
+    '<div class="swrap" data-more="0"><div class="scroll creator-grid cards sortable rwrap" id="rwrap" role="region" tabindex="0" aria-label="' + esc(t.creators(all.length)) + '"' + (list.length ? '' : ' hidden') + '><table><thead id="rhead">' + rosterHead(t) + '</thead><tbody id="rbody">' + rosterBody(list, t) + '</tbody></table></div></div>' +
     (reachOn() ? '<p class="muted foot rvnote">' + esc(t.rv.foot(reachDate() ? day(reachDate()) : '')) + '</p>' : '') +
     '<div class="rempty" id="rempty"' + (list.length ? ' hidden' : '') + '>' + inset(t.noMatch2) + '<button type="button" class="btn" id="rempty-clear">' + esc(t.clearSF) + '</button></div>' +
     '<div class="markbar" id="markbar"' + (roster.mark && roster.picked.size ? '' : ' hidden') + '>' + markBarHtml(t) + '</div></section>';
@@ -2292,7 +2313,7 @@ function paintRoster() {
   set('rhead', (el) => { el.innerHTML = rosterHead(t); });
   set('rcount', (el) => { el.textContent = t.shownOf(list.length, all.length); });
   set('rchips', (el) => { el.innerHTML = rosterChips(t); });
-  set('rwrap', (el) => { el.hidden = !list.length; });
+  set('rwrap', (el) => { el.hidden = !list.length; moreCue(el); });
   set('rempty', (el) => { el.hidden = list.length > 0; });
   set('rall', (el) => { el.hidden = !roster.mark; });
   set('rmall', (el) => { el.checked = list.length > 0 && list.every((r) => roster.picked.has(r.i)); });
@@ -2335,6 +2356,19 @@ $('csvCancel').addEventListener('click', () => dialogClose($('csvDlg')));
 $('csvGo').addEventListener('click', () => { const l = csvList; dialogClose($('csvDlg')); downloadCsv(l); });
 $('csvDlg').addEventListener('click', (e) => { if (e.target === $('csvDlg')) dialogClose($('csvDlg')); });
 $('csvDlg').addEventListener('close', () => { const f = document.querySelector('#csv'); if (f && f.focus) f.focus(); });
+/* the edge fade on a table that scrolls sideways: on while there is more to the right, off at the end (CSS draws it, this only sets the flag) */
+function moreCue(el) {
+  const w = el && el.parentNode;
+  if (w && w.classList && w.classList.contains('swrap')) {
+    w.dataset.more = el.scrollLeft + el.clientWidth < el.scrollWidth - 2 ? '1' : '0';
+    const sec = w.closest('.roster'); if (sec && el.clientWidth) sec.classList.toggle('scrolls', el.scrollWidth > el.clientWidth + 2);
+  }
+}
+const moreCues = () => document.querySelectorAll('.swrap > .scroll').forEach(moreCue);
+/* guarded: the test harness runs this script against a small stand-in for the page */
+if (typeof document.addEventListener === 'function') document.addEventListener('scroll', (e) => { if (e.target && e.target.classList && e.target.classList.contains('scroll')) moreCue(e.target); }, true);
+if (typeof window.addEventListener === 'function') { window.addEventListener('resize', moreCues); window.addEventListener('load', moreCues); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(moreCues);
 /* typing and choosing inside the roster */
 $('panels').addEventListener('input', (e) => { if (e.target && e.target.id === 'rq') { roster.q = String(e.target.value || '').slice(0, 80); paintRoster(); } });
 $('panels').addEventListener('change', (e) => {
@@ -2358,13 +2392,16 @@ function creators(t) {
 function profiles(t) {
   const list = rows(), names = COL_NAME[lang];
   if (!list.length) return empty(t.eCreators);
-  const line = (label, v) => v ? '<div><dt>' + esc(label) + '</dt><dd>' + v + '</dd></div>' : '';
-  /* brand door: the whole card is the link (one real link, stretched by CSS, so keyboard and screen readers see one control per card; same https-only rule and rel as every other link) */
   const rich = reachOn();
+  const line = (label, v) => v ? '<div><dt>' + esc(label) + '</dt><dd>' + v + '</dd></div>' : '';
+  /* switch on: a row that any card has is on EVERY card (a dash where this one has none), so rows line up across a grid row */
+  const rowLine = (label, f, r) => { const v = f(r); return v ? line(label, v) : (rich && list.some((x) => f(x)) ? line(label, '<span class="muted">–</span>') : ''); };
+  const fFol = (r) => r.followers > 0 ? esc(followersText(r.followers)) : '', fSns = (r) => esc(TEAM ? r.snsText : r.sns), fType = (r) => esc(r.type), fDate = (r) => r.date ? esc(day(r.date)) : '';
+  /* brand door: the whole card is the link (one real link, stretched by CSS, so keyboard and screen readers see one control per card; same https-only rule and rel as every other link) */
   return '<div class="pgrid' + (rich ? ' rich' : '') + '">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig); return '<article class="card prof' + (open ? ' lk' : '') + (rich ? ' rich' : '') + '" aria-label="' + esc(nameOf(r)) + '">' + (rich ? mosaicHtml(r) : '') + '<div class="who-cell">' + av(nameOf(r)) + '<div><strong>' + (open ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
     (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '<p>' + statusTag(r, t) + '</p></div></div><dl>' +
-    line(TEAM ? names.followers : t.folS, r.followers > 0 ? esc(followersText(r.followers)) : '') + line(names.sns, esc(TEAM ? r.snsText : r.sns)) + line(names.type, esc(r.type)) +
-    line(names.date, r.date ? esc(day(r.date)) : '') + '</dl>' +
+    rowLine(TEAM ? names.followers : t.folS, fFol, r) + rowLine(names.sns, fSns, r) + rowLine(names.type, fType, r) +
+    rowLine(names.date, fDate, r) + '</dl>' +
     (rich ? '<div class="pavg"><span class="l">' + esc(names.avg3) + '</span>' + (r.rc && r.rc.v ? avg3Cell(r, 112) : '<span class="nf">' + esc(t.rv.notFound) + '</span>') + '</div>' : '') +
     (TEAM && safeUrl(r.ig) ? '<p>' + link(r.ig, r.handle, 'Instagram') + '</p>' : '') +
     (open ? igLink(r.ig, nameOf(r), t) : '') + '</article>'; }).join('') + '</div>';
@@ -2769,6 +2806,7 @@ function select(id, focus) {
   document.querySelectorAll('[role=tab]').forEach((b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   document.querySelectorAll('[role=tabpanel]').forEach((p) => { p.hidden = p.id !== 'panel-' + id; p.classList.remove('in'); });
   drawStats();
+  moreCues();   /* a hidden panel measures zero: look again now that this one is shown */
   if (id === 'creators' && !TEAM && selRows().length) $('stats').hidden = true;
   /* the visit form is the one tab the brand writes in: the 'view only' footer would contradict it */
   /* the footer note shows once: on the tab the link opened on, not repeated on every tab (A4) */
@@ -2992,6 +3030,7 @@ function render() {
   if (ready && TEAM && visitTab() && TEAMX.bindVisit && $('panel-visit')) TEAMX.bindVisit($('panel-visit'), editCtx());
   if (ready) select(current);
   restore();
+  moreCues();
 }
 
 /* ===== 방문 정보 (brand visit information) =====================================================

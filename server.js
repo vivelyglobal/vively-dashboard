@@ -2120,6 +2120,9 @@ clientViews = clientViewsLib.createClientViews({
   /* Vively-only switch, default OFF: show creators' own last-3-post numbers (views, engagement rate) on the brand page.
      Numbers only, cut to an allow-list on every read. Read from the staff-side CreatorReach document. See server/creator-reach.js. */
   showCreatorMetrics: () => /^(1|true|on|yes)$/i.test(String(process.env.BRAND_SHOW_CREATOR_METRICS || "").trim()),
+  /* read from the store on EVERY brand request, on purpose (security 316 F7): no cache. One single-document read, already behind the
+     per-IP and per-token limiters; a cache would keep a withdrawn or expired reading visible for as long as it lives. The age limit is
+     judged at read time in server/creator-reach.js. */
   creatorReach: async () => { const d = await perfSyncLib.makeMongoStore(() => getMongoClient(), MONGODB_DB).readReach(); return d && Array.isArray(d.entries) ? d.entries : []; },
   bookedVisits: (campaignId) => (campaignSelect ? campaignSelect.bookedVisits(campaignId) : Promise.resolve([])),
   onLinkGone: (linkId) => (campaignSelect ? campaignSelect.onLinkGone(linkId) : Promise.resolve()),

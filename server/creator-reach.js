@@ -140,25 +140,34 @@ function parseReachRows(rows, opts) {
   return { entries, dropped, implausible, stale };
 }
 
-/* the answer for one brand row, or null when there is nothing safe to show */
-function brandReach(entry) {
+/* the answer for one brand row, or null when there is nothing safe to show.
+   today ("YYYY-MM-DD") is the READ-TIME age check (security 316 F4): a failed sync leaves the old document in the store, so the
+   age is judged again on every brand request and a reading older than MAX_AGE_DAYS (or dated more than MAX_FUTURE_DAYS ahead, or
+   undated) is not shown. Without today only the shape is checked; the brand route always passes it (a test pins that). */
+function brandReach(entry, today) {
   if (!entry || typeof entry !== "object") return null;
   const vs = Array.isArray(entry.views) ? entry.views : [];
   const v3 = vs.length === 3 && vs.every((x) => Number.isInteger(x) && x >= 1 && x <= MAX_COUNT) ? vs.slice().reverse() : null;
   if (!v3) return null;
   const asOf = /^\d{4}-\d{2}-\d{2}$/.test(String(entry.readAt || "")) ? entry.readAt : "";
+  if (today != null) {
+    const t = dayNumber(today), r = dayNumber(asOf);
+    if (!Number.isFinite(t) || !Number.isFinite(r)) return null;
+    const age = t - r;
+    if (age > MAX_AGE_DAYS || age < -MAX_FUTURE_DAYS) return null;
+  }
   const out = { v: v3, n: 3 };
   if (asOf) out.asOf = asOf;
   return out;
 }
 
-/* attach a `reach` to every row that is a real handle ("@name"); "Creator N" rows never get one */
-function attachReach(rows, byHandle) {
+/* attach a `reach` to every row that is a real handle ("@name"); "Creator N" rows never get one. today: see brandReach */
+function attachReach(rows, byHandle, today) {
   let any = 0;
   const out = (rows || []).map((r) => {
     const h = r && typeof r.handle === "string" && r.handle.charAt(0) === "@" ? r.handle.slice(1).toLowerCase() : "";
     const e = h && byHandle && byHandle.get(h);
-    const b = e ? brandReach(e) : null;
+    const b = e ? brandReach(e, today) : null;
     if (!b) return r;
     any++;
     return Object.assign({}, r, { reach: b });

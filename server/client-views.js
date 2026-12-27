@@ -610,7 +610,7 @@ function createClientViews(deps) {
           try {
             const list = await deps.creatorReach();
             const map = new Map((Array.isArray(list) ? list : []).filter((e) => e && typeof e.handle === "string").map((e) => [e.handle, e]));
-            const a = reachLib.attachReach(outRows, map);
+            const a = reachLib.attachReach(outRows, map, new Date(now()).toISOString().slice(0, 10));
             outRows = a.rows; reachAny = a.any;
           } catch (e) { log.error("creator reach not read:", e && e.message); }
         }

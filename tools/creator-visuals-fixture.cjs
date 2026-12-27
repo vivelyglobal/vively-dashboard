@@ -46,14 +46,15 @@ const creators = [], participants = [], socialContent = [];
 NAMES.forEach((n, i) => {
   const handle = PRE[i] + "_" + n;
   creators.push({ id: "c" + i, handle: "@" + handle, name: "Fake Person " + i, followers: 25000 + ((i * 7919) % 14) * 41000, nationality: NAT[i], gender: GEN[i], age: 22 + i });
-  participants.push({ id: "p" + i, campaignId: CAMP, creatorId: "c" + i, stage: ST[i][0], importedStatus: ST[i][1], confirmedVisitAt: VISIT[i], headcount: "2" });
-  if (ST[i][1] === "Uploaded") socialContent.push({ participantId: "p" + i, url: "https://www.instagram.com/reel/fake" + i + "/", postUrl: "https://www.instagram.com/reel/fake" + i + "/", views: 24000 + i * 5100, likes: 1200 + i * 90, comments: 40 + i, shares: 20 + i, saves: 55 });
+  participants.push({ id: "p" + i, campaignId: CAMP, creatorId: "c" + i, stage: ST[i][0], importedStatus: ST[i][1], confirmedVisitAt: VISIT[i], headcount: "2", ...(process.env.WIDE === "1" && i % 2 === 0 ? { otherSns: "YouTube, TikTok" } : {}) });
+  if (ST[i][1] === "Uploaded") socialContent.push({ ...(process.env.WIDE === "1" ? { format: "Reel" } : {}), participantId: "p" + i, url: "https://www.instagram.com/reel/fake" + i + "/", postUrl: "https://www.instagram.com/reel/fake" + i + "/", views: 24000 + i * 5100, likes: 1200 + i * 90, comments: 40 + i, shares: 20 + i, saves: 55 });
 });
 const db = { campaigns: [{ id: CAMP, brand: "Sample Brand Co", name: "Sample Jongno visit (demo data)", status: "live", start: "2026-12-01", end: "2027-01-31", targetCreators: 14 }],
   creators, participants, socialContent, partnerLinks: [], settings: {} };
 
 /* demo reach entries: handle, views newest first (as read), er, read day. One creator has only two posts read, three have no entry at all. */
-const entry = (handle, views) => ({ handle, views, posts: views.filter(Boolean).length, readAt: "2026-12-26", thumbKeys: [], avatarKey: "" });
+const READ_AT = /^\d{4}-\d{2}-\d{2}$/.test(process.env.READ_AT || "") ? process.env.READ_AT : "2026-12-26";   /* READ_AT lets a test make every reading old or future */
+const entry = (handle, views) => ({ handle, views, posts: views.filter(Boolean).length, readAt: READ_AT, thumbKeys: [], avatarKey: "" });
 const reach = [
   entry("demo_quill", [166400, 131000, 142000]), entry("test_lumen", [159100, 118300, 99800]), entry("demo_pebble", [82700, 96000, 52000]),
   entry("demo_birch", [41200, 47000, 30500]), entry("demo_larch", [23800, 29600, 17900]), entry("sample_eddy", [15800, 19000, 11200]),
@@ -74,7 +75,8 @@ app.use("/fonts", express.static(path.join(REPO, "public-fonts"), { index: false
 const PORT = Number(process.env.PORT || 3310);
 let TOKEN = "", LINK = "";
 app.get("/__token", (q, r) => r.json({ token: TOKEN }));
-app.get("/__open", (q, r) => r.redirect("/c/" + TOKEN));
+app.post("/__drop", (q, r) => { reach.length = 0; r.json({ ok: true }); });   /* test only: empties the demo store to show nothing is cached */
+app.get("/__open",(q, r) => r.redirect("/c/" + TOKEN));
 const server = app.listen(PORT, "127.0.0.1", async () => {
   const post = (p, b) => fetch("http://127.0.0.1:" + PORT + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
   const j = await post("/api/client-links", { campaignId: CAMP, open: true });

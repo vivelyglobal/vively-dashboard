@@ -127,8 +127,9 @@ test('importer: a missing or broken reach tab never fails the main performance r
 });
 
 /* ---------- the brand door, through the real routes (fixture server on its own port) ---------- */
+let fixtureSeq = Math.floor(Math.random() * 19);
 function startFixture(env) {
-  const port = 3380 + Math.floor(Math.random() * 19);
+  const port = 3380 + (fixtureSeq++ % 19);   /* a counter, not a random pick: two fixtures in one test can never collide */
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [ROOT + 'tools/creator-visuals-fixture.cjs'], { env: Object.assign({}, process.env, env, { PORT: String(port) }), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -294,4 +295,90 @@ test('page: picture slots render only when picture keys exist; figures never wra
   assert.match(p, /\.avg3 \.fig\{[^}]*white-space:nowrap[^}]*tabular-nums|\.avg3 \.fig\{[^}]*tabular-nums[^}]*white-space:nowrap/);
   assert.ok(!/hLead: \(a\) => a \+ ' leads on views\.'/.test(p), 'the 3-post chart no longer says "leads on views"');
   assert.match(p, /has the highest average over its last 3 posts/); assert.match(p, /has the most views on one campaign post/);
+});
+
+/* ---------- round 3 (security 316 F4 F6 F7; design 318 S1 S2 S3) ---------- */
+const CV = require('../server/client-views.js');
+const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const keysDeep = (o, out = new Set()) => { if (Array.isArray(o)) o.forEach((x) => keysDeep(x, out)); else if (o && typeof o === 'object') Object.keys(o).forEach((k) => { out.add(k); keysDeep(o[k], out); }); return out; };
+
+test('F4 read-time hide: brandReach and attachReach hide a reading older than MAX_AGE_DAYS (or from the future, or undated) whenever the day is given', () => {
+  const T = '2026-12-27', e = (d) => ({ handle: 'demo_quill', views: [3, 2, 1], readAt: d });
+  assert.ok(R.brandReach(e(addDays(T, -R.MAX_AGE_DAYS)), T), 'exactly the limit is still shown');
+  assert.equal(R.brandReach(e(addDays(T, -R.MAX_AGE_DAYS - 1)), T), null, 'one day past the limit is hidden');
+  assert.ok(R.brandReach(e(addDays(T, 1)), T), 'one day ahead (time zones) is shown');
+  assert.equal(R.brandReach(e(addDays(T, 2)), T), null, 'two days ahead is not trusted');
+  assert.equal(R.brandReach({ handle: 'demo_quill', views: [3, 2, 1] }, T), null, 'no read day: the age is unknown, so nothing is shown');
+  assert.ok(R.brandReach(e('2026-12-26')), 'without a day the shape check alone applies (pure function)');
+  const map = new Map([['demo_quill', e(addDays(T, -60))], ['demo_birch', { handle: 'demo_birch', views: [9, 8, 7], readAt: T }]]);
+  const out = R.attachReach([{ handle: '@demo_quill' }, { handle: '@demo_birch' }], map, T);
+  assert.equal(out.any, 1); assert.ok(!('reach' in out.rows[0])); assert.ok('reach' in out.rows[1]);
+});
+
+test('F4 wiring: the brand route passes today to attachReach (a call without the day would skip the age check)', () => {
+  const s = fs.readFileSync(ROOT + 'server/client-views.js', 'utf8');
+  assert.match(s, /reachLib\.attachReach\(outRows, map, new Date\(now\(\)\)\.toISOString\(\)\.slice\(0, 10\)\)/);
+});
+
+test('F4 brand API: an old or future reading in the store is never sent, even with the switch on', async () => {
+  for (const at of ['2026-01-01', '2099-01-01']) {
+    const f = await startFixture({ METRICS: '1', GENDER: '0', READ_AT: at });
+    try {
+      const j = JSON.parse((await brandApi(f)).text);
+      assert.ok(!('showMetrics' in j), 'no flag for ' + at); assert.ok(j.rows.every((r) => !('reach' in r)), 'no numbers for ' + at);
+    } finally { f.child.kill(); }
+  }
+});
+
+test('F6 key sets: the OFF response rows hold exactly the allow-listed fields; ON adds only "reach" (v, n, asOf) and the flag; nothing else appears anywhere', async () => {
+  let off, on;
+  try {
+    off = await startFixture({ METRICS: '0', GENDER: '0' }); on = await startFixture({ METRICS: '1', GENDER: '0' });
+    const a = JSON.parse((await brandApi(off)).text), b = JSON.parse((await brandApi(on)).text);
+    const allowed = new Set(CV.rowFields(false));
+    a.rows.forEach((r) => Object.keys(r).forEach((k) => assert.ok(allowed.has(k), 'OFF row key outside the allow-list: ' + k)));
+    assert.equal(a.rows.length, b.rows.length);
+    b.rows.forEach((r, i) => assert.deepEqual(Object.keys(r).filter((k) => k !== 'reach').sort(), Object.keys(a.rows[i]).sort(), 'row ' + i + ' key set equals the OFF row'));
+    const added = [...keysDeep(b)].filter((k) => !keysDeep(a).has(k)).sort();
+    assert.deepEqual(added, ['asOf', 'n', 'reach', 'showMetrics', 'v'], 'new keys anywhere in the payload');
+    ['thumbKeys', 'avatarKey', 'readAt', 'posts', 'posts_measured', 'er', 'views_1', 'note'].forEach((k) => assert.ok(!keysDeep(b).has(k) || keysDeep(a).has(k), 'forbidden key ' + k));
+  } finally { if (off) off.child.kill(); if (on) on.child.kill(); }
+});
+
+test('F7 no cache: a reading removed from the store stops being sent on the very next request', async () => {
+  const f = await startFixture({ METRICS: '1', GENDER: '0' });
+  try {
+    assert.equal(JSON.parse((await brandApi(f)).text).showMetrics, true);
+    const d = await fetch('http://127.0.0.1:' + f.port + '/__drop', { method: 'POST' }); assert.equal(d.status, 200);
+    const j = JSON.parse((await brandApi(f)).text);
+    assert.ok(!('showMetrics' in j) && j.rows.every((r) => !('reach' in r)), 'withdrawn numbers are gone at once');
+  } finally { f.child.kill(); }
+  const s = fs.readFileSync(ROOT + 'server.js', 'utf8').split('\n').find((l) => /creatorReach: async/.test(l)) || '';
+  assert.ok(s && !/cache|ttl|memo/i.test(s), 'server.js reads the store on every request: ' + s);
+});
+
+test('S2 sparklines: neutral line and area, the accent only on the newest dot', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.match(p, /\.spark \.sl\{[^}]*stroke:var\(--text-2\)/);
+  assert.match(p, /\.spark \.sa\{[^}]*fill:var\(--fill\)/);
+  assert.match(p, /\.spark circle\{fill:var\(--accent\)\}/);
+  assert.ok(!/\.spark \.s[la]\{[^}]*(--accent|--acc-soft)/.test(p), 'no accent colour on the line or the area');
+});
+
+test('S3 profiles: the same rows on every card (a dash where one has none), and "Not found" is as tall as a chart', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.match(p, /const rowLine = \(label, f, r\) =>/);
+  assert.match(p, /rich && list\.some\(\(x\) => f\(x\)\)/);
+  assert.match(p, /\.pavg \.nf\{[^}]*min-height:28px/);
+  assert.match(p, /\.pavg \.avg3\{[^}]*min-height:28px/);
+});
+
+test('S1 creators table: with the switch on, Visit date and Content link follow Status, an all-empty Age range is left out, headers may wrap, and an edge cue shows when the table scrolls', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.match(p, /const emptyCol = \(k\) =>/);
+  assert.match(p, /\['date', 'url'\]/);
+  assert.match(p, /\.rch thead th\{[^}]*white-space:normal/);
+  assert.match(p, /\.swrap\[data-more="1"\]::after/);
+  assert.match(p, /moreCue/);
+  assert.match(p, /class="swrap"/);
 });
