@@ -61,6 +61,7 @@ const reach = [
   entry("sample_acorn", [22200, 19800, 14100]), entry("sample_reed", [38000, 33500, 24100]), entry("demo_fable", [8400, 9700, 5200]),
   entry("sample_ember", [11600, null, 8800]), entry("sample_mint", [62900, 51000, 38700]), entry("sample_cedar", [27100, 21900, 17400])
 ];
+if (process.env.EMPTY === "1") reach.length = 0;   /* EMPTY=1: no readings stored at all (the no-data state) */
 const ON = (v) => /^(1|true|on|yes)$/i.test(String(v || ""));
 const METRICS = ON(process.env.METRICS), GENDER = ON(process.env.GENDER);
 const cv = CV.createClientViews({ getMongoClient: async () => client, MONGODB_DB: "fx", MONGODB_URI: "fake://",
