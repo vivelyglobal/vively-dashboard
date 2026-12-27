@@ -1173,7 +1173,8 @@ form.ve>p{margin:0}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) [data-photo-slot] img{outline-color:rgba(255,255,255,.1)}}
 .rc-td{width:1%;white-space:nowrap}
 .avg3{display:inline-flex;align-items:center;justify-content:flex-end;gap:12px}
-.avg3 .fig{min-width:52px;text-align:right;font-weight:600}
+.avg3{vertical-align:middle}
+.avg3 .fig{min-width:52px;text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .spark{flex:none;overflow:visible}
 .spark .sl{fill:none;stroke:var(--accent);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .spark .sa{fill:var(--acc-soft);stroke:none}
@@ -1225,7 +1226,13 @@ form.ve>p{margin:0}
 .gen .foot{margin-top:12px}
 @media (min-width:1024px){
  .ov>.rcol{grid-column:span 5}
- .ov.rv>.l3{grid-column:span 7;align-self:start}
+ .ov.rv>.l3{grid-column:span 7;align-self:stretch}
+ /* the card is as tall as the stack beside it; the spare height goes to the rows of the list, so no empty block under the chart */
+ .l3 .viz:not([hidden]){display:flex;flex-direction:column;flex:1}
+ .l3list{flex:1;display:flex;flex-direction:column}
+ .l3list ul{flex:1;display:flex;flex-direction:column}
+ .l3list li{flex:1 1 48px}
+ .l3 .foot{margin-top:auto;padding-top:16px}
  .ov.rv>.eng{grid-column:span 12}
  .ov.nl>.rcol{grid-column:1/-1}
  .ov.nl.rv>.rcol{grid-column:span 5}
@@ -1233,6 +1240,7 @@ form.ve>p{margin:0}
 }
 @media (min-width:720px) and (max-width:1023px){.ov.rv>.l3{grid-column:span 12}}
 @media (max-width:640px){
+ .pavg .avg3{flex-direction:column;align-items:flex-start;gap:4px}   /* phone: the line above its number, so the number never breaks */
  .l3plot,.l3x{--lw:116px;gap:4px}
  .endl3{font-size:11px}.endl3 .ev{display:none}   /* the figure is in the list under the chart */
  .prof.rich .mos{height:116px}
@@ -1363,8 +1371,8 @@ const T = {
   rv: {
     h: 'Views across the last 3 posts', sub: 'Top 5 creators by average views, newest post on the right. Their own posts, not posts about your brand.',
     post: (n) => 'Post ' + n, avg: 'Average', notFound: 'Not found', creator: 'Creator',
-    hOne: (a, n) => a + ' averaged ' + n + ' views over the last 3 posts.', hLead: (a) => a + ' leads on views.', hGrew: (a, p) => a + ' grew most, up ' + p + '% from Post 1.',
-    hBoth: (a, p) => a + ' leads on views and grew most, up ' + p + '% from Post 1.',
+    hOne: (a, n) => a + ' averaged ' + n + ' views over the last 3 posts.', hLead: (a) => a + ' has the highest average over its last 3 posts.', hGrew: (a, p) => a + ' grew most, up ' + p + '% from Post 1.',
+    hBoth: (a, p) => a + ' has the highest average and grew most, up ' + p + '% from Post 1.',
     foot: (d) => 'Read by Vively from each creator\'s own last 3 posts' + (d ? ', as of ' + d : '') + '. Each small chart is scaled to that creator\'s own three posts, so compare the numbers, not the slopes.',
     sr: (v) => 'Last 3 posts: ' + v.join(', '),
     latest: 'Latest post by creator', chg: (p) => (p >= 0 ? 'Up ' : 'Down ') + Math.abs(p) + '% from Post 1',
@@ -1381,6 +1389,7 @@ const T = {
   folKnown: (a, b) => a === b ? 'Across ' + b + (b === 1 ? ' creator' : ' creators') : 'Count known for ' + a + ' of ' + b, folNone: 'No counts yet',
   postsOf: (n) => 'of ' + n + (n === 1 ? ' confirmed creator' : ' confirmed creators'), postsNone: 'No posts live yet',
   vbc: 'Views by creator', vbcSub: 'Each creator\'s campaign post, top 5', latest: 'Latest post by creator',
+  leadsPost: (h, v, p) => h + ' has the most views on one campaign post, ' + v + ', ' + p + '% of all views',
   leads: (h, v, p) => h + ' leads on views with ' + v + ', ' + p + '% of all views', lead1: (h, v) => h + ' has the only post with numbers so far, ' + v + ' views', level: (a, b, v) => a + ' and ' + b + ' are level on views at ' + v,
   withEr: (p) => p + ' engagement', fromN: (a, b) => 'From ' + a + ' of ' + b + (b === 1 ? ' post' : ' posts'),
   noLive: ['No videos are live yet', 'Views, likes and comments appear here once creators post'], openSocial: 'Open Social',
@@ -1480,8 +1489,8 @@ const T = {
   rv: {
     h: '최근 3개 게시물 조회수', sub: '평균 조회수 상위 5명, 가장 최근 게시물이 오른쪽입니다. 브랜드 게시물이 아니라 크리에이터 본인의 게시물입니다.',
     post: (n) => '게시물 ' + n, avg: '평균', notFound: '확인되지 않음', creator: '크리에이터',
-    hOne: (a, n) => a + '의 최근 3개 게시물 평균 조회수는 ' + n + '회입니다.', hLead: (a) => '조회수 1위는 ' + a + '입니다.', hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
-    hBoth: (a, p) => '조회수 1위는 ' + a + '이고, 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
+    hOne: (a, n) => a + '의 최근 3개 게시물 평균 조회수는 ' + n + '회입니다.', hLead: (a) => '최근 3개 게시물 평균 조회수 1위는 ' + a + '입니다.', hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
+    hBoth: (a, p) => '최근 3개 게시물 평균 조회수 1위는 ' + a + '이고, 게시물 1 대비 ' + p + '% 늘어 가장 크게 올랐습니다.',
     foot: (d) => 'Vively가 크리에이터 본인의 최근 3개 게시물을 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터별 3개 게시물에 맞춰 그려지므로 기울기가 아니라 숫자를 비교해 주세요.',
     sr: (v) => '최근 3개 게시물: ' + v.join(', '),
     latest: '크리에이터별 최근 게시물', chg: (p) => '게시물 1 대비 ' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%',
@@ -1498,6 +1507,7 @@ const T = {
   folKnown: (a, b) => a === b ? b + '명 합산' : b + '명 중 ' + a + '명 수치 확인', folNone: '아직 수치가 없습니다',
   postsOf: (n) => '확정 크리에이터 ' + n + '명 중', postsNone: '아직 게시된 콘텐츠가 없습니다',
   vbc: '크리에이터별 조회수', vbcSub: '크리에이터별 캠페인 게시물, 상위 5명', latest: '크리에이터별 최신 게시물',
+  leadsPost: (h, v, p) => '캠페인 게시물 1개 기준 조회수 1위는 ' + h + ', ' + v + '회로 전체의 ' + p + '%입니다',
   leads: (h, v, p) => '조회수 1위는 ' + h + ', ' + v + '회로 전체의 ' + p + '%입니다', lead1: (h, v) => '수치가 있는 게시물은 ' + h + '의 ' + v + '회 하나뿐입니다', level: (a, b, v) => '조회수 공동 1위: ' + a + ', ' + b + ' (' + v + '회)',
   withEr: (p) => '참여율 ' + p, fromN: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준',
   noLive: ['아직 게시된 영상이 없습니다', '크리에이터가 게시하면 조회수, 좋아요, 댓글이 여기에 표시됩니다'], openSocial: '게시물 탭 열기',
@@ -1593,7 +1603,9 @@ const reachOk = (x) => {
   if (TEAM || !DATA || DATA.showMetrics !== true || !x || typeof x !== 'object') return null;
   const v = Array.isArray(x.v) && x.v.length === 3 && x.v.every((n) => Number.isInteger(n) && n > 0 && n <= 1e9) ? x.v.slice() : null;
   /* engagement rate is parked (needs likes and comments per post): no field is read, so the page cannot show one */
-  return v ? { v, asOf: isoOk(x.asOf) } : null;
+  /* picture keys: the server sends none today (the page may not load images yet, research/pm-next/314); a key must have the shape of a real one before it counts */
+  const pics = Array.isArray(x.pics) ? x.pics.filter((k) => typeof k === 'string' && /^[a-z0-9]{8,40}$/.test(k)).slice(0, 3) : [];
+  return v ? { v, asOf: isoOk(x.asOf), pics } : null;
 };
 const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
   i, handle: str(r.handle, 80), ig: str(r.igUrl, 300), followers: Math.max(0, Math.floor(whole(r.followers))),
@@ -1678,10 +1690,12 @@ const avg3 = (r) => r.rc && r.rc.v ? Math.round((r.rc.v[0] + r.rc.v[1] + r.rc.v[
 const reachDate = () => rows().map((r) => r.rc && r.rc.asOf).filter(Boolean).sort().pop() || '';
 /* tint of a picture slot: neutral steps, rotated by handle so a column of cards does not look stamped */
 const tintOf = (s) => String(s || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 3;
-/* three post thumbnails. Pictures are NOT shown yet (the page may not load images: see research/pm-next/314); the slots are reserved at their final size */
-const thumbsHtml = (r) => '<span class="thumbs k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i></i><i></i><i></i></span>';
+/* Picture slots exist only for a creator that has picture keys. With none (today: always) nothing is drawn, so no empty grey boxes
+   that read as a page still loading (design review 315). When images arrive the slots appear by themselves, at their final size. */
+const hasPics = (r) => !!(r.rc && r.rc.pics && r.rc.pics.length);
+const thumbsHtml = (r) => hasPics(r) ? '<span class="thumbs k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i></i><i></i><i></i></span>' : '';
 /* one large and two small post pictures, plus the profile picture (the initial circle) kept in the card head */
-const mosaicHtml = (r) => '<span class="mos k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i class="big"></i><i class="s1"></i><i class="s2"></i></span>';
+const mosaicHtml = (r) => hasPics(r) ? '<span class="mos k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i class="big"></i><i class="s1"></i><i class="s2"></i></span>' : '';
 /* a small line through the three posts, drawn to that creator's own range, with a dot on the newest */
 function spark(v, w, h) {
   const lo = Math.min(...v), hi = Math.max(...v), pad = 4, rg = hi - lo;
@@ -1855,7 +1869,7 @@ function overview(t) {
   const ranked = measured.slice().sort((a, b) => b.m.views - a.m.views), top5 = ranked.slice(0, 5), vmax = Math.max(1, ...top5.map((r) => r.m.views));
   const headline = !ranked.length || !ranked[0].m.views ? '' : ranked.length === 1 ? t.lead1(ranked[0].handle, num(ranked[0].m.views))
     : ranked[1].m.views === ranked[0].m.views ? t.level(ranked[0].handle, ranked[1].handle, num(ranked[0].m.views))
-    : t.leads(ranked[0].handle, num(ranked[0].m.views), Math.round(ranked[0].m.views / Math.max(1, sum.views) * 100));
+    : (reachOn() ? t.leadsPost : t.leads)(ranked[0].handle, num(ranked[0].m.views), Math.round(ranked[0].m.views / Math.max(1, sum.views) * 100));
   const vbcViz = (headline ? '<p class="finding">' + esc(headline) + '</p>' : '') +
     '<ul class="vbars">' + top5.map((r, i) => '<li' + (i ? '' : ' class="lead"') + '><div class="vi"><strong class="who">' + esc(r.handle) + '</strong><span class="muted sm">' + esc([r.posted ? t.postN(day(r.posted)) : '', t.withEr(pct(engagement(r.m)))].filter(Boolean).join(' · ')) + '</span></div>' +
       '<span class="bar" aria-hidden="true"><i style="width:' + Math.max(2, r.m.views / vmax * 100) + '%"></i></span><span class="v"><span class="sr">' + esc(t.m.views) + ': </span>' + num(r.m.views) + '</span><span class="vl">' + (safeUrl(r.url) ? link(r.url, t.view, r.handle) : '') + '</span></li>').join('') + '</ul>' +
@@ -2202,7 +2216,8 @@ const rosterCols = () => {
   const base = ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status'].indexOf(k) < 0));
   if (!reachOn()) return base;
   /* Recent posts after the creator, then the last-3-post figures after followers; the rate only when staff have not hidden it */
-  base.splice(1, 0, 'recent'); base.splice(3, 0, 'avg3');   /* a rate column would go right after 'avg3' when the founder picks a method */
+  if (rows().some(hasPics)) base.splice(1, 0, 'recent');
+  base.splice(base.indexOf('followers') + 1, 0, 'avg3');   /* a rate column would go right after 'avg3' when the founder picks a method */
   return base;
 };
 const sortKeysNow = () => SORT_KEYS.concat(reachOn() ? ['avg3'] : []);
@@ -2223,7 +2238,7 @@ function rosterCell(r, k, t) {
   if (k === 'views') return r.m ? num(r.m.views) : '–';
   if (k === 'er') return pct(engagement(r.m));
   if (k === 'recent') return thumbsHtml(r);
-  if (k === 'avg3') return avg3Cell(r);
+  if (k === 'avg3') return avg3Cell(r, 72);
   if (k === 'status') return statusTag(r, t);
   if (k === 'url') return r.url ? link(r.url, t.view, r.handle) : '–';
   if (k === 'date') return r.date ? day(r.date) : '–';

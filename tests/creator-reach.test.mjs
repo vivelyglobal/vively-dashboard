@@ -90,10 +90,13 @@ function reachTab(extra) {
     [c('sample_mint'), c(50), c(40), c(30), c(3), D(2026, 12, 26), c(SENT)]
   ].concat(extra || []) };
 }
-async function runImport(tabs, reachOn) {
+const REACH_SHEET = 'FAKE_REACH_SHEET_NOT_REAL_00000';
+const NOW = new Date('2026-12-27T10:00:00Z');
+async function runImport(tabs, reachOn, extra) {
+  const x = extra || {};
   const log = []; let reach = null;
   const store = { readMatches: async () => [], writeSnapshot: async () => {}, appendLog: async () => {}, writeReach: async (d) => { reach = d; } };
-  const perf = P.createPerfSync({ sheetId: 'FAKE_SHEET_ID_NOT_REAL_0000', fetchImpl: fakeFetch(tabs, log), loadWorkspace: async () => ({ db: { campaigns: [] } }), store, reachTab: reachOn, maxRows: 100 });
+  const perf = P.createPerfSync({ sheetId: 'FAKE_SHEET_ID_NOT_REAL_0000', fetchImpl: x.fetchImpl || fakeFetch(tabs, log), now: () => NOW, reachSheetId: 'reachSheetId' in x ? x.reachSheetId : (reachOn ? REACH_SHEET : ''), loadWorkspace: async () => ({ db: { campaigns: [] } }), store, reachTab: reachOn, maxRows: 100 });
   const entry = await perf.run({ trigger: 'manual' });
   return { entry, log, reach };
 }
@@ -169,4 +172,126 @@ test('wiring: server.js passes the default-off switch; client-views.js reads no 
   assert.ok(!/<img\b/.test(p.replace(/<!--[\s\S]*?-->/g, '')), 'no image element in the page: pictures wait for the reviewed CSP change');
   const rs = fs.readFileSync(ROOT + 'render.yaml', 'utf8');
   assert.ok(!/BRAND_SHOW_CREATOR_METRICS/.test(rs), 'render.yaml is not touched; the switch stays unset (off)');
+});
+
+/* ---------- round 2 (security 316 F3, F4): plausibility, staleness, a separate sheet ---------- */
+const dayBefore = (n) => { const d = new Date(NOW.getTime() - n * 86400000); return D(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); };
+const TODAY = '2026-12-27';
+
+test('plausibility: negative, fractional, text and over-cap numbers drop the whole row; only a count is kept, never the value', () => {
+  const T = D(2026, 12, 26);
+  const rows = [
+    [c('@demo_quill'), c(300), c(200), c(100), c(3), T],                    /* fine */
+    [c('sample_neg'), c(-5), c(2), c(3), c(3), T],                          /* negative */
+    [c('sample_frac'), c(12.5), c(2), c(3), c(3), T],                       /* not whole */
+    [c('sample_text'), c('lots'), c(2), c(3), c(3), T],                     /* text where a number belongs */
+    [c('sample_huge'), c(987654321), c(2), c(3), c(3), T],                  /* above the absolute ceiling (followers unknown) */
+    [c('sample_mint'), c(0), c(''), c(5), c(9), T]                          /* blank and 0 stay "not read", NOT implausible */
+  ];
+  const out = R.parseReachRows(rows, { today: TODAY });
+  assert.deepEqual(out.entries.map((e) => e.handle), ['demo_quill', 'sample_mint']);
+  assert.equal(out.implausible, 4); assert.equal(out.stale, 0); assert.equal(out.dropped, 4);
+  const txt = JSON.stringify(out);
+  assert.ok(!/987654321|12\.5|lots|sample_neg|sample_huge/.test(txt), 'no rejected value or handle is kept: ' + txt);
+  assert.ok(R.MAX_VIEWS_ABSOLUTE >= 1e6 && R.MAX_VIEWS_ABSOLUTE <= 1e9, 'named ceiling');
+});
+
+test('plausibility: views far above the creator\'s followers are rejected when the followers are known', () => {
+  const T = D(2026, 12, 26);
+  const followers = new Map([['demo_quill', 10000], ['sample_mint', 1000]]);
+  const cap = Math.max(R.MAX_VIEWS_PER_FOLLOWER * 10000, R.MIN_VIEWS_CAP);
+  const rows = [
+    [c('demo_quill'), c(cap), c(10), c(10), c(3), T],                       /* at the cap: kept */
+    [c('sample_mint'), c(R.MIN_VIEWS_CAP + 1), c(10), c(10), c(3), T],      /* a small account may still go viral up to the floor cap only */
+    [c('demo_quill2'), c(R.MIN_VIEWS_CAP + 1), c(10), c(10), c(3), T]       /* followers unknown: only the absolute ceiling applies */
+  ];
+  const out = R.parseReachRows(rows, { today: TODAY, followers });
+  assert.deepEqual(out.entries.map((e) => e.handle), ['demo_quill', 'demo_quill2']);
+  assert.equal(out.implausible, 1);
+  assert.ok(R.MAX_VIEWS_PER_FOLLOWER >= 10 && R.MAX_VIEWS_PER_FOLLOWER <= 500, 'named ratio');
+});
+
+test('staleness: a reading older than MAX_AGE_DAYS is ignored and counted; a future date is implausible; the limit is a named constant', () => {
+  assert.equal(typeof R.MAX_AGE_DAYS, 'number'); assert.ok(R.MAX_AGE_DAYS >= 7 && R.MAX_AGE_DAYS <= 90);
+  const N = R.MAX_AGE_DAYS;
+  const rows = [
+    [c('demo_fresh'), c(3), c(2), c(1), c(3), dayBefore(0)],
+    [c('demo_edge'), c(3), c(2), c(1), c(3), dayBefore(N)],                 /* exactly N days old: kept */
+    [c('demo_old'), c(3), c(2), c(1), c(3), dayBefore(N + 1)],              /* N + 1: ignored */
+    [c('demo_future'), c(3), c(2), c(1), c(3), dayBefore(-5)]               /* read "in the future": not trusted */
+  ];
+  const out = R.parseReachRows(rows, { today: TODAY });
+  assert.deepEqual(out.entries.map((e) => e.handle), ['demo_edge', 'demo_fresh']);
+  assert.equal(out.stale, 1); assert.equal(out.implausible, 1); assert.equal(out.dropped, 2);
+  /* an old row must not hide behind a newer valid one for the same handle, and a stale newer row must not erase an older fresh one */
+  const two = R.parseReachRows([[c('demo_a'), c(3), c(2), c(1), c(3), dayBefore(2)], [c('demo_a'), c(9), c(9), c(9), c(3), dayBefore(N + 5)]], { today: TODAY });
+  assert.deepEqual(two.entries[0].views, [3, 2, 1]);
+});
+
+test('config: the reach sheet has its own env var; it is validated like the main one and never falls back to the campaign sheet', () => {
+  const ok = P.parseConfig({ PERF_SHEET_ID: 'A'.repeat(30), PERF_REACH_TAB: '1', PERF_REACH_SHEET_ID: 'B'.repeat(30) });
+  assert.equal(ok.reachSheetId, 'B'.repeat(30)); assert.equal(ok.reachTab, true);
+  const none = P.parseConfig({ PERF_SHEET_ID: 'A'.repeat(30), PERF_REACH_TAB: '1' });
+  assert.equal(none.reachSheetId, ''); assert.equal(none.reachSheetInvalid, false);
+  const bad = P.parseConfig({ PERF_SHEET_ID: 'A'.repeat(30), PERF_REACH_TAB: '1', PERF_REACH_SHEET_ID: 'not a sheet id' });
+  assert.equal(bad.reachSheetId, ''); assert.equal(bad.reachSheetInvalid, true);
+});
+
+test('importer: reach tab is read from PERF_REACH_SHEET_ID only; campaign tabs keep the campaign sheet', async () => {
+  const tabs = Object.assign(base(), { CreatorReach: reachTab() });
+  const seen = [];
+  const inner = fakeFetch(tabs, []);
+  const fetchImpl = async (url) => { const m = String(url).match(/\/d\/([^/]+)\/gviz.*sheet=([^&]+)/); seen.push(decodeURIComponent(m[2]) + '@' + m[1]); return inner(url); };
+  const r = await runImport(tabs, true, { fetchImpl });
+  assert.equal(r.entry.ok, true);
+  assert.ok(seen.filter((s) => s.startsWith('CreatorReach@')).every((s) => s === 'CreatorReach@' + REACH_SHEET) && seen.some((s) => s.startsWith('CreatorReach@')), 'reach tab only on the reach sheet: ' + seen.join(' '));
+  assert.ok(seen.filter((s) => !s.startsWith('CreatorReach@')).every((s) => s.endsWith('@FAKE_SHEET_ID_NOT_REAL_0000')), 'campaign tabs never asked on the reach sheet');
+  assert.equal(r.reach.entries.length, 2);
+});
+
+test('importer: switch on but PERF_REACH_SHEET_ID unset gives a clear message, asks Google nothing for the reach tab, and the main run still succeeds', async () => {
+  const log = [];
+  const r = await runImport(Object.assign(base(), { CreatorReach: reachTab() }), true, { reachSheetId: '' });
+  assert.equal(r.entry.ok, true); assert.equal(r.reach, null, 'nothing stored');
+  assert.equal(r.entry.reach.error, 'reach-sheet-unset');
+  assert.match(r.entry.reach.message, /PERF_REACH_SHEET_ID/);
+  assert.ok(!r.log.some((l) => l.startsWith('CreatorReach')), 'no query for the reach tab, and no fallback to the campaign sheet: ' + r.log.join(' / '));
+  assert.ok(!JSON.stringify(r.entry).includes('FAKE_SHEET_ID_NOT_REAL_0000'));
+});
+
+test('importer: implausible and stale rows are dropped with counts in the log entry, followers come from the Influencers tab, values never appear', async () => {
+  const T = D(2026, 12, 26);
+  const tabs = Object.assign(base(), {
+    Influencers: { labels: ['influencer_id', 'platform', 'username', 'followers'], rows: [[c('i1'), c('instagram'), c('@demo_quill'), c(1000)]] },
+    CreatorReach: reachTab([
+      [c('sample_old'), c(3), c(2), c(1), c(3), dayBefore(R.MAX_AGE_DAYS + 3)],
+      [c('sample_big'), c(555555555), c(2), c(1), c(3), T],
+      [c('demo_quill2'), c(-9), c(2), c(1), c(3), T]
+    ])
+  });
+  tabs.CreatorReach.rows[0] = [c('@demo_quill'), c(R.MIN_VIEWS_CAP + 5), c(200), c(100), c(3), T, c(SENT)];   /* 1,000 followers: above the floor cap */
+  const r = await runImport(tabs, true);
+  assert.equal(r.entry.ok, true);
+  assert.deepEqual(r.reach.entries.map((e) => e.handle), ['sample_mint']);
+  assert.equal(r.entry.reach.entries, 1); assert.equal(r.entry.reach.stale, 1); assert.equal(r.entry.reach.implausible, 3);
+  const logged = JSON.stringify(r.entry) + JSON.stringify(r.reach);
+  assert.ok(!/555555555|sample_old|sample_big|demo_quill/.test(logged), 'no rejected value or handle in the log or the store: ' + logged);
+});
+
+test('wiring: server.js passes the separate reach sheet id; render.yaml still has neither new setting', () => {
+  const s = fs.readFileSync(ROOT + 'server.js', 'utf8');
+  assert.match(s, /reachSheetId: perfCfg\.reachSheetId/);
+  const rs = fs.readFileSync(ROOT + 'render.yaml', 'utf8');
+  assert.ok(!/PERF_REACH/.test(rs));
+});
+
+/* ---------- round 2 page rules (static checks on client.html; looks are checked by screenshot) ---------- */
+test('page: picture slots render only when picture keys exist; figures never wrap; one headline per measure on Overview', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.match(p, /const hasPics = /, 'a single test for "do pictures exist"');
+  assert.match(p, /const thumbsHtml = \(r\) => hasPics\(r\)/);
+  assert.match(p, /const mosaicHtml = \(r\) => hasPics\(r\)/);
+  assert.match(p, /\.avg3 \.fig\{[^}]*white-space:nowrap[^}]*tabular-nums|\.avg3 \.fig\{[^}]*tabular-nums[^}]*white-space:nowrap/);
+  assert.ok(!/hLead: \(a\) => a \+ ' leads on views\.'/.test(p), 'the 3-post chart no longer says "leads on views"');
+  assert.match(p, /has the highest average over its last 3 posts/); assert.match(p, /has the most views on one campaign post/);
 });

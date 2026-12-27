@@ -1347,6 +1347,7 @@ if (!perfOff) {
     intervalMin: perfCfg.intervalMin,
     dryRun: perfCfg.dryRun,
     reachTab: perfCfg.reachTab,
+    reachSheetId: perfCfg.reachSheetId,
     loadWorkspace: async () => {
       const doc = await loadWorkspaceDoc();
       return doc ? { db: doc.db } : null;

@@ -21,10 +21,11 @@
    There is no note column and none is ever read. Text cells lose leading = + - @ tab CR before
    anything else; numbers are parsed strictly; a row that fails any rule is dropped, not repaired.
 
-   WHAT A BRAND MAY GET (allow-list, numbers only): { v: [a, b, c], er, n, asOf }
+   WHAT A BRAND MAY GET (allow-list, numbers only): { v: [a, b, c], n, asOf }   (no engagement rate: parked)
      v    the three views, OLDEST first (so a chart reads left to right), only when all three were measured
-       n    posts measured; asOf the reading day
-   No handle, no sheet text, no picture key, no email ever leaves through this file. */
+     n    posts measured; asOf the reading day
+   This file adds no handle, sheet text, picture key or email to what it returns (the handle already travels in the
+   brand's existing rows; attachReach only looks it up). */
 
 "use strict";
 
@@ -33,6 +34,13 @@ const LABELS = ["handle", "views_1", "views_2", "views_3", "posts_measured", "re
 const MAX_ENTRIES = 3000;
 const MAX_COUNT = 1e9;
 const BRAND_REACH_FIELDS = ["v", "n", "asOf"];
+/* Plausibility and freshness (security review 316 F3 and F4). All four numbers are ASSUMED starting points, not measured:
+   a reading that breaks them is dropped whole and only a COUNT is reported, never the value or the handle. */
+const MAX_AGE_DAYS = 45;              /* a reading older than this many days is ignored (a failed sync must not keep old numbers on screen) */
+const MAX_VIEWS_ABSOLUTE = 1e8;       /* no single post may claim more views than this when the creator's followers are not known */
+const MAX_VIEWS_PER_FOLLOWER = 50;    /* when followers ARE known, views above 50 times the followers are not believed ... */
+const MIN_VIEWS_CAP = 100000;         /* ... but a small account is never held below this (a small account can go viral) */
+const MAX_FUTURE_DAYS = 1;            /* a read day more than one day ahead of today (time zones) is not trusted */
 const KEY_RE = /^[a-z0-9]{8,40}$/;                 /* shape of a future picture key; nothing else may become one */
 
 /* a text cell loses every leading formula character (and the blanks around them) */
@@ -45,6 +53,17 @@ function stripLead(text) {
   }
   return s.trim();
 }
+
+/* one view cell: "blank" (empty or 0: not read), "ok" (n is a whole number 1..MAX_COUNT) or "bad" (negative, fractional, text, anything else) */
+function readCount(cell) {
+  if (!cell || cell.v == null || cell.v === "") return { state: "blank" };
+  if (typeof cell.v === "string" && cell.v.trim() === "") return { state: "blank" };
+  if (cell.v === 0 || (typeof cell.v === "string" && /^0+$/.test(cell.v.trim()))) return { state: "blank" };
+  const n = strictCount(cell);
+  return n == null ? { state: "bad" } : { state: "ok", n };
+}
+
+const dayNumber = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : NaN; };
 
 /* "@Demo_Quill" or "demo_quill" -> "demo_quill"; anything that is not an Instagram handle -> "" */
 function handleKey(cell) {
@@ -84,26 +103,41 @@ function dayOf(cell) {
   return y + "-" + pad(m) + "-" + pad(d);
 }
 
-/* rows: arrays of gviz cells in LABELS order. Returns { entries, dropped } (dropped is a count, never content). */
-function parseReachRows(rows) {
+/* rows: arrays of gviz cells in LABELS order.
+   opts.today     "YYYY-MM-DD", the day the sync runs; with it, rows older than MAX_AGE_DAYS are ignored
+   opts.followers Map of lower-case handle -> follower count (from the campaign sheet); with it, views above the follower cap are rejected
+   Returns { entries, dropped, implausible, stale }: all three are COUNTS, never content (implausible and stale are part of dropped). */
+function parseReachRows(rows, opts) {
+  const o = opts || {};
+  const todayN = dayNumber(o.today);
+  const followers = o.followers instanceof Map ? o.followers : null;
   const byHandle = new Map();
-  let dropped = 0;
+  let dropped = 0, implausible = 0, stale = 0;
   (Array.isArray(rows) ? rows : []).forEach((cells) => {
     const c = Array.isArray(cells) ? cells : [];
     const handle = handleKey(c[0]);
     if (!handle) { dropped++; return; }
-    const views = [strictCount(c[1]), strictCount(c[2]), strictCount(c[3])];
+    const reads = [readCount(c[1]), readCount(c[2]), readCount(c[3])];
+    const f = followers && followers.get(handle);
+    const cap = f > 0 ? Math.min(Math.max(f * MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP), MAX_VIEWS_ABSOLUTE) : MAX_VIEWS_ABSOLUTE;
+    if (reads.some((r) => r.state === "bad" || (r.state === "ok" && r.n > cap))) { dropped++; implausible++; return; }
+    const views = reads.map((r) => (r.state === "ok" ? r.n : null));
     const counted = views.filter((v) => v != null).length;
     const declared = strictCount(c[4]);                           /* 1..3 only; blank means "use the count" */
     const posts = declared != null && declared <= 3 ? Math.min(declared, counted) : counted;
     const readAt = dayOf(c[5]);
     if (!readAt || !counted) { dropped++; return; }
+    if (Number.isFinite(todayN)) {
+      const age = todayN - dayNumber(readAt);
+      if (age < -MAX_FUTURE_DAYS) { dropped++; implausible++; return; }
+      if (age > MAX_AGE_DAYS) { dropped++; stale++; return; }
+    }
     const entry = { handle, views, posts, readAt, thumbKeys: [], avatarKey: "" };
     const cur = byHandle.get(handle);
     if (!cur || entry.readAt >= cur.readAt) byHandle.set(handle, entry);   /* latest reading only */
   });
   const entries = [...byHandle.values()].sort((a, b) => (a.handle < b.handle ? -1 : 1)).slice(0, MAX_ENTRIES);
-  return { entries, dropped };
+  return { entries, dropped, implausible, stale };
 }
 
 /* the answer for one brand row, or null when there is nothing safe to show */
@@ -132,4 +166,4 @@ function attachReach(rows, byHandle) {
   return { rows: out, any };
 }
 
-module.exports = { TAB, LABELS, MAX_ENTRIES, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };
+module.exports = { TAB, LABELS, MAX_ENTRIES, MAX_AGE_DAYS, MAX_VIEWS_ABSOLUTE, MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };

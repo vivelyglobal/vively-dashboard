@@ -73,6 +73,7 @@ function parseConfig(env) {
   const e = env || {};
   const raw = String(e.PERF_SHEET_ID == null ? "" : e.PERF_SHEET_ID).trim();
   const num = (v) => (String(v == null ? "" : v).trim() === "" ? NaN : Number(v));
+  const reachRaw = String(e.PERF_REACH_SHEET_ID == null ? "" : e.PERF_REACH_SHEET_ID).trim();
   const mins = num(e.PERF_SYNC_INTERVAL_MIN);
   const intervalMin = Number.isFinite(mins) ? Math.min(Math.max(mins, 5), 1440) : 30;
   const rows = num(e.PERF_SYNC_MAX_ROWS);
@@ -85,7 +86,11 @@ function parseConfig(env) {
     maxRows,
     dryRun: /^(1|true|yes)$/i.test(String(e.PERF_SYNC_DRY_RUN || "").trim()),
     /* staff-side creator reach tab (own last 3 posts): OFF unless PERF_REACH_TAB is set. See server/creator-reach.js. */
-    reachTab: /^(1|true|on|yes)$/i.test(String(e.PERF_REACH_TAB || "").trim())
+    reachTab: /^(1|true|on|yes)$/i.test(String(e.PERF_REACH_TAB || "").trim()),
+    /* the reach tab must live in its OWN Google Sheet file (security 305 and 316 F3), so its id has its own setting and never
+       falls back to PERF_SHEET_ID. Unset or invalid: the reach step says so in the sync log and reads nothing. */
+    reachSheetId: SHEET_ID_RE.test(reachRaw) ? reachRaw : "",
+    reachSheetInvalid: !!reachRaw && !SHEET_ID_RE.test(reachRaw)
   };
 }
 
@@ -636,11 +641,20 @@ function createPerfSync(deps) {
   }
 
   /* the CreatorReach tab: allow-listed labels only, strict parsing in server/creator-reach.js */
-  async function readReachTab(ctx) {
-    const found = await discover(ctx, creatorReach.TAB);
+  async function readReachTab(ctx, raw) {
+    /* its own sheet file, never the campaign sheet; shares only the fetch function and the query log */
+    const rctx = { fetchImpl: ctx.fetchImpl, sheetId: d.reachSheetId, queries: ctx.queries };
+    const found = await discover(rctx, creatorReach.TAB);
     const ids = pickColumns(found, creatorReach.TAB, creatorReach.LABELS);
-    const cells = await fetchColumns(ctx, creatorReach.TAB, ids, maxRows);
-    return creatorReach.parseReachRows(cells);
+    const cells = await fetchColumns(rctx, creatorReach.TAB, ids, maxRows);
+    /* follower counts come from the campaign sheet's Influencers tab (already read this run): Instagram only, whole numbers */
+    const followers = new Map();
+    ((raw && raw.influencers) || []).forEach((i) => {
+      const h = creatorReach.handleKey({ v: i && i.username });
+      const n = Number(i && i.followers);
+      if (h && Number.isFinite(n) && n > 0 && (!i.platform || /instagram/i.test(i.platform))) followers.set(h, Math.max(followers.get(h) || 0, Math.floor(n)));
+    });
+    return creatorReach.parseReachRows(cells, { today: now().toISOString().slice(0, 10), followers });
   }
 
   function entryBase(o) {
@@ -696,9 +710,15 @@ function createPerfSync(deps) {
         /* optional, separate and never fatal: the creator reach tab has its own document */
         if (d.reachTab && typeof d.store.writeReach === "function") {
           try {
-            const reach = await readReachTab(ctx);
-            await d.store.writeReach({ checkedAt: snap.checkedAt, entries: reach.entries, dropped: reach.dropped });
-            entry.reach = { entries: reach.entries.length, dropped: reach.dropped };
+            if (!d.reachSheetId) {
+              entry.reach = { error: "reach-sheet-unset", message: "The creator reach tab is switched on but PERF_REACH_SHEET_ID is not set (or is not a Google Sheet id). It must be a separate sheet file from the campaign data; nothing was read." };
+              logger.error("Creator reach stays off: PERF_REACH_SHEET_ID is not set.");
+            } else {
+              const reach = await readReachTab(ctx, raw);
+              await d.store.writeReach({ checkedAt: snap.checkedAt, entries: reach.entries, dropped: reach.dropped });
+              entry.reach = { entries: reach.entries.length, dropped: reach.dropped, implausible: reach.implausible, stale: reach.stale };
+              if (reach.implausible || reach.stale) logger.error("Creator reach: ignored " + reach.implausible + " implausible and " + reach.stale + " stale row(s).");
+            }
           } catch (err) { entry.reach = { error: err instanceof PerfError ? err.code : "failed" }; }
         }
       }
