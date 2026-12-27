@@ -128,12 +128,17 @@ test('SCHEMA: closed dates are real dates in range; a one-time date cannot be pa
   assert.equal(d(many).ok, false, 'more than 30');
 });
 
-test('SCHEMA: at most 5 regular closed rules', () => {
+/* CHANGED 2026-12-27 (scheduler sync, research/pm-next/293): the cap was 5, now 7, so the day chips can close up to six weekdays. The 6th rule is now valid; the 8th is refused. */
+test('SCHEMA: at most 7 regular closed rules', () => {
   const p = good(); p.closed.rules = [0, 1, 2, 3, 4].map((d) => ({ freq: 'weekly', nth: null, dow: d }));
   p.hours.groups.a = { start: '10:00', last: '12:00', breaks: [] };
   assert.equal(check(p).ok, true);
   p.closed.rules.push({ freq: 'monthly', nth: 1, dow: 6 });
-  bad(p, '6th rule');
+  assert.equal(check(p).ok, true, '6th rule');
+  p.closed.rules.push({ freq: 'monthly', nth: 2, dow: 6 });
+  assert.equal(check(p).ok, true, '7th rule');
+  p.closed.rules.push({ freq: 'monthly', nth: 3, dow: 6 });
+  bad(p, '8th rule');
 });
 
 test('SCHEMA: closed.has no must carry no closed days', () => {

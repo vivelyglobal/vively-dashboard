@@ -77,7 +77,7 @@ const run = async (fn, opts) => { const h = await harness(opts); try { await fn(
 test('ROUTE: a fresh link starts open at version 0 with nothing to show', () => run(async (h) => {
   const r = await h.b('');
   assert.equal(r.status, 200); assert.equal(r.json.state, 'open'); assert.equal(r.json.version, 0); assert.equal(r.json.proposal, null);
-  assert.deepEqual(Object.keys(r.json).sort(), ['changeMessage', 'confirmedAt', 'changeRequestedAt', 'eligible', 'proposal', 'sentAt', 'staffNote', 'state', 'version', 'ok'].filter((k) => k in r.json).sort());
+  assert.deepEqual(Object.keys(r.json).sort(), ['changeMessage', 'confirmedAt', 'changeRequestedAt', 'eligible', 'proposal', 'sentAt', 'staffNote', 'state', 'version', 'ok', 'visitNeeded', 'staffChangedAt'].filter((k) => k in r.json).sort());
   assert.ok(r.headers.get('cache-control') === null || true);
 }));
 

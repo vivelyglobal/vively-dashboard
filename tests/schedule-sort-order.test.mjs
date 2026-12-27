@@ -103,7 +103,7 @@ test('admin Campaign > Schedule: the "Visit schedule" rows come from the sort, d
 });
 test('brand campaign page, Scheduler tab: the visit rows come from the sort', () => {
   assert.match(CLIENT, /const accepted = vivelyVisitOrder\(selRows\(\)\.filter\(a => a\.choice === 'accept'\)/);
-  assert.match(CLIENT, /const out = accepted\.map\(a => \{/);
+  assert.match(CLIENT, /const mine = accepted\.map\(a => \(\{ a, full:/);
 });
 test('team page Scheduler list: days still ahead first (nearest first), then days gone; inside a day by time (09:00 before 14:00) then handle', () => {
   assert.match(CLIENT, /\(a >= TODAY\) !== \(b >= TODAY\) \? \(a >= TODAY \? -1 : 1\) : a >= TODAY \? a\.localeCompare\(b\) : b\.localeCompare\(a\)/);

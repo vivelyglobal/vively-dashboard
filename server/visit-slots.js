@@ -62,7 +62,7 @@ function groupFor(value, day) {
 function startsOf(value, g) {
   const out = [], s = V.toMin(g.start), l = V.toMin(g.last), dur = value.visitMin;
   const br = g.breaks.map((b) => [V.toMin(b.start), V.toMin(b.end)]);
-  for (let m = s; m <= l; m += value.hours.stepMin) if (!br.some((b) => !(m + dur <= b[0] || m >= b[1]))) out.push(V.hhmm(m));
+  for (let m = s; m <= l; m += V.stepOf(value)) if (!br.some((b) => !(m + dur <= b[0] || m >= b[1]))) out.push(V.hhmm(m));
   return out;
 }
 
@@ -73,10 +73,12 @@ function generate(value, opts) {
   const now = opts.now === undefined ? Date.now() : opts.now;
   const from = opts.from, rows = opts.holidayRows;
   const days = opts.days || WINDOW_DAYS;
+  /* the website copy list keeps its own cap; only the booking-rule derivation passes a larger one */
+  const cap = Number.isInteger(opts.maxTimed) && opts.maxTimed > 0 ? opts.maxTimed : MAX_TIMED;
   const nowKst = new Date(now + 9 * 3600e3).toISOString().slice(0, 16); /* "YYYY-MM-DDTHH:MM" */
   const to = V.addDays(from, days - 1);
   const keepRaw = (Array.isArray(opts.keep) ? opts.keep : []).filter((s) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) && s > nowKst);
-  const kept = Array.from(new Set(keepRaw)).sort().slice(0, MAX_TIMED);
+  const kept = Array.from(new Set(keepRaw)).sort().slice(0, cap);
   const slots = new Set(kept);
   const result = { slots: [], from, to, coveredThrough: "", stoppedBefore: "", droppedCount: 0, capReached: false, closedDays: [], keptCount: kept.length, warnings: [], holidayTableEnd: "" };
   let stopped = false;
@@ -88,7 +90,7 @@ function generate(value, opts) {
     if (!g) continue;
     const todays = startsOf(value, g).map((t) => day + "T" + t).filter((s) => s > nowKst && !slots.has(s));
     if (stopped) { result.droppedCount += todays.length; continue; }
-    if (slots.size + todays.length > MAX_TIMED) {
+    if (slots.size + todays.length > cap) {
       stopped = true; result.capReached = true; result.stoppedBefore = day; result.droppedCount += todays.length;
       continue;
     }
