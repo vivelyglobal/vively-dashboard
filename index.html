@@ -17105,6 +17105,36 @@ function perfFiltersHtml(M, P) {
     ${sel('pfPeriod', 'Posted', P.period, PF_PERIODS.map((x) => [x[0], x[1]]))}
     <button type="button" class="btn sm" data-pf-reset="1">Reset</button></div>`;
 }
+/* STAFF ONLY: what the last sync did with the CreatorReach tab. Counts and plain words only; server text is escaped; no handle or value exists in it. */
+const PF_REACH_WHY = [['badHandle', 'not an Instagram handle'], ['badNumber', 'view count not a whole number'], ['overCap', 'view count above the believable limit'],
+  ['badDate', 'read_date missing or not YYYY-MM-DD'], ['noViews', 'no view counts'], ['future', 'read_date in the future'], ['stale', 'reading older than the age limit']];
+function perfReachHtml(P) {
+  const lr = P && P.status && typeof P.status.lastRun === 'object' ? P.status.lastRun : null;
+  if (!lr) return '';
+  const box = (cls, shape, text) => `<div class="pf-banner ${cls}" role="status">${perfShape(shape)}<span>${esc(text)}</span></div>`;
+  const r = lr.reach && typeof lr.reach === 'object' ? lr.reach : null;
+  if (!r) return lr.ok === false ? box('warn', 'warn', 'Creator reach: not read this time, because the main sheet read failed first.') : '';
+  if (r.state === 'off') return box('', 'ring', 'Creator reach is switched off (PERF_REACH_TAB is not 1). Nothing was read.');
+  if (r.state === 'dry-run') return box('', 'ring', 'Creator reach: preview mode is on, so nothing was read or stored.');
+  if (typeof r.error === 'string') {
+    const msg = perfText(r.message, 300);
+    return box('warn', 'warn', 'Creator reach: not read. ' + (msg || 'Reason code: ' + perfText(r.error, 40) + '.') + ' The numbers already stored were left as they were.');
+  }
+  const n = (v) => { const x = perfNum(v); return x == null || x < 0 ? null : Math.min(Math.floor(x), 1e9); };
+  const read = n(r.rowsRead), kept = n(r.entries), drop = n(r.dropped), full = n(r.complete), part = n(r.incomplete), unk = n(r.unknownHandle);
+  const when = perfKst(lr.at);
+  let t = 'Creator reach' + (when ? ', last read ' + when : '') + ': ' + (read == null ? '' : num(read) + (read === 1 ? ' row' : ' rows') + ' read, ') +
+    (kept == null ? '' : num(kept) + ' kept' + (full == null || part == null ? '' : ' (' + num(full) + ' ready for brands, ' + num(part) + ' with fewer than 3 views)') + ', ') +
+    (drop == null ? '' : num(drop) + ' dropped') + '.';
+  t = t.replace(/, \./, '.').replace(': , ', ': ');
+  const rs = r.reasons && typeof r.reasons === 'object' ? r.reasons : {};
+  const why = PF_REACH_WHY.map(([k, label]) => { const c = n(rs[k]); return c ? label + ' (' + num(c) + ')' : ''; }).filter(Boolean);
+  if (why.length) t += ' Dropped because: ' + why.join('; ') + '.';
+  if (unk) t += ' ' + num(unk) + (unk === 1 ? ' kept row matches' : ' kept rows match') + ' no creator in the dashboard, so a brand will not see ' + (unk === 1 ? 'it' : 'them') + '.';
+  if (read === 0) t += ' The CreatorReach tab has no data rows under its header.';
+  const fine = kept > 0 && !drop && !part && !unk;
+  return box(fine ? '' : 'warn', fine ? 'check' : 'warn', t);
+}
 function perfBannerHtml(P, M) {
   const out = [];
   const box = (cls, shape, text) => `<div class="pf-banner ${cls}" role="status">${perfShape(shape)}<span>${esc(text)}</span></div>`;
@@ -17127,6 +17157,7 @@ function perfBannerHtml(P, M) {
       .map(([label, key]) => (n(key) == null ? '' : n(key) + ' ' + label)).filter(Boolean);
     if (bits.length) out.push(box('', 'ring', 'Last preview read found ' + bits.join(', ') + '. Nothing was stored.'));
   }
+  { const rh = perfReachHtml(P); if (rh) out.push(rh); }
   return out.join('');
 }
 
