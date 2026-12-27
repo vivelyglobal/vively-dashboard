@@ -956,7 +956,7 @@
   var vt = { state: 'idle', data: null, msg: '', busy: false, slots: null, slotMsg: '', from: '', note: '', noteOpen: false };
   var DOW_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   var NTH_EN = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: 'last' };
-  var VT_STATE = { open: 'Brand has not sent anything yet', sent: 'Sent: waiting for you', change_requested: 'The brand asked to change it', returned: 'Sent back to the brand', confirmed: 'Confirmed' };
+  var VT_STATE = { open: 'Brand has not sent anything yet', sent: 'Sent: waiting for you', change_requested: 'The brand asked to change it', returned: 'Sent back to the brand', confirmed: 'Confirmed', staff_changed: 'Changed by Vively: waiting for the brand\'s answer' };
 
   function vtLoad(ctx) {
     vt.state = 'loading'; vt.msg = '';
@@ -986,7 +986,7 @@
       (c.dates || []).forEach(function (d) { cl.push((d.kind === 'once' ? d.date : d.kind === 'monthly' ? 'every month on day ' + String(d.date).slice(8) : 'every year on ' + String(d.date).slice(5)) + (d.label ? ' (' + d.label + ')' : '')); });
     }
     out += '<li><span class="muted">Closed</span> ' + cl.map(esc).join('; ') + '</li>';
-    out += '<li><span class="muted">Hours</span> ' + esc({ all: 'same every day', wk: 'weekdays and weekend differ', day: 'each day differs' }[h.mode] || '') + ', ' + esc(h.stepMin) + '-minute steps</li>';
+    out += '<li><span class="muted">Hours</span> ' + esc({ all: 'same every day', wk: 'weekdays and weekend differ', day: 'each day differs' }[h.mode] || '') + ', ' + (p.gapMin !== undefined ? esc(p.gapMin) + ' min rest between visits' : esc(h.stepMin) + '-minute steps') + '</li>';
     var G = h.groups || {}, names = { a: 'Every day', wd: 'Weekdays', we: 'Weekend' };
     Object.keys(G).forEach(function (id) { out += vtGroup(esc, names[id] || DOW_EN[+id.slice(1)] || id, G[id]); });
     out += '<li><span class="muted">Creators at a time</span> ' + esc(p.capacity) + ' (recorded only: the website does not enforce it)</li>';
@@ -1028,6 +1028,8 @@
     if (vt.state !== 'ok' || !d) return h + '<p class="muted" role="status">Loading.</p></section>';
     if (!d.hasLink) return h + '<p>This campaign has no brand link yet, so the brand cannot fill this in.</p></section>';
     h += '<p><strong>' + esc(VT_STATE[d.state] || d.state) + '</strong>' + (d.sentAt ? ' <span class="muted">sent ' + esc(new Date(d.sentAt).toLocaleString('en-GB', { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' (Korea time)</span>' : '') + '</p>';
+    /* the brand switched "no offline visit needed" on: shown as offline-free; nothing is generated for the booking tab. The brand's settings are kept. */
+    if (d.visitNeeded === false) h += '<p class="note" role="note"><strong>The brand says no offline visit is needed.</strong> This campaign shows as offline-free here, and no booking rule is generated. The brand\'s visit settings are kept and nothing on the website listing was changed' + (d.visitNeededAt ? ' (set ' + esc(new Date(d.visitNeededAt).toLocaleString('en-GB', { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' Korea time)' : '') + '.</p>';
     if (!d.proposal) return h + '<p class="muted">The brand writes a proposal on its own link and presses send. The draft stays in the brand\'s browser until then.</p></section>';
     if (d.state === 'change_requested' && d.changeMessage) h += '<p class="note" role="note"><strong>The brand wrote:</strong> <span style="white-space:pre-wrap">' + esc(d.changeMessage) + '</span></p>';
     if (d.state === 'returned' && d.staffNote) h += '<p class="note" role="note"><strong>Your note to the brand:</strong> <span style="white-space:pre-wrap">' + esc(d.staffNote) + '</span></p>';
@@ -1038,7 +1040,7 @@
     if (d.state === 'change_requested') h += '<div class="row"><button type="button" class="btn" id="vtBack"' + off + '>Send back with a note</button></div>';
     if (vt.noteOpen && (d.state === 'sent' || d.state === 'change_requested')) h += '<div style="margin-top:8px"><label for="vtNote" class="muted">Note for the brand (shown on its page, plain text, up to 200 characters)</label><textarea id="vtNote" maxlength="200" rows="3" style="width:100%">' + esc(vt.note) + '</textarea><div class="row"><button type="button" class="btn primary" id="vtSendNote"' + off + '>Send note</button><button type="button" class="btn" id="vtCancelNote">Cancel</button></div></div>';
     if (vt.msg) h += '<p role="status">' + esc(vt.msg) + '</p>';
-    if (d.state === 'sent' || d.state === 'confirmed' || d.state === 'change_requested') h += vtSlotsBox(esc);
+    if (d.visitNeeded !== false && (d.state === 'sent' || d.state === 'confirmed' || d.state === 'change_requested' || d.state === 'staff_changed')) h += vtSlotsBox(esc);
     return h + '</section>';
   }
   function vtPost(ctx, tail, body, done) {
