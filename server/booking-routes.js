@@ -1194,6 +1194,37 @@ function mountBookingRoutes(app, deps) {
     code: "already-booked", locked: true
   });
 
+  /* What the booking page may know about an invite: the first name to greet, and which details the invite lacks so the
+     page can ask for exactly those. Never the handle, never the full name, never a token. */
+  function inviteNeeds(inv) {
+    return {
+      needName: !String(inv.name || "").trim(),
+      needHandle: !B.normHandle(String(inv.handle || "").trim().slice(0, 120))
+    };
+  }
+  function invitePrefill(inv) {
+    return Object.assign(
+      { name: String(inv.name || "").trim().split(/\s+/)[0] || "", locked: true },
+      inviteNeeds(inv)
+    );
+  }
+  /* A typed name or handle is untrusted: control and bidi characters go, a leading = + - @ (a spreadsheet formula) is
+     stripped from a name, lengths are capped, and a handle must be Instagram-shaped and not a word every object has
+     (constructor, __proto__, toString ...). Anything else comes back empty and the route answers with a friendly 400. */
+  const RESERVED_KEYS = new Set(Object.getOwnPropertyNames(Object.prototype).map((k) => k.toLowerCase()).concat("prototype"));
+  const HANDLE_SHAPE = /^(?=.*[a-z0-9_])[a-z0-9._]{1,30}$/;
+  const CTRL = /[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩﻿]/g;
+  function cleanTypedName(v) {
+    if (typeof v !== "string") return "";
+    return v.slice(0, 400).replace(CTRL, "").trim().replace(/^[=+\-@\s]+/, "").slice(0, 120).trim();
+  }
+  function cleanTypedHandle(v) {
+    if (typeof v !== "string") return "";
+    const norm = B.normHandle(v.slice(0, 300).replace(CTRL, ""));
+    if (!HANDLE_SHAPE.test(norm) || RESERVED_KEYS.has(norm)) return "";
+    return "@" + norm;
+  }
+
   app.get("/api/book/:token", async (req, res) => {
     if (needsDb(res, true)) return;
     if (limited(req, res, readLimit, req.params.token)) return;
@@ -1208,7 +1239,7 @@ function mountBookingRoutes(app, deps) {
         /* first name only: the page needs to greet the creator, not to
            hand a full name and Instagram handle to whoever holds the link.
            The booking itself still takes both from the invite on the server. */
-        prefill = { name: String(inv.name || "").trim().split(/\s+/)[0] || "", locked: true };
+        prefill = invitePrefill(inv);
       } else {
         schedule = await scheduleByToken(req.params.token);
       }
@@ -1270,10 +1301,24 @@ function mountBookingRoutes(app, deps) {
       if (!schedule) return res.status(404).json(invalidBody());
       if (schedule.status !== "open") return res.status(409).json({ error: "Bookings are not open right now." });
 
-      const name = String(inv ? inv.name : body.name || "").trim().slice(0, 120);
-      const handleRaw = String(inv ? inv.handle : body.handle || "").trim().slice(0, 120);
+      /* An invite's own name and handle always win. A typed value is taken ONLY for the field the invite record
+         lacks (a roster row without a full name, a creator without a handle), and only after it is cleaned: a
+         creator the invite cannot name must still be able to book (research/pm-next/293). */
+      const need = inv ? inviteNeeds(inv) : { needName: true, needHandle: true };
+      let name = inv ? String(inv.name || "").trim().slice(0, 120) : "";
+      let handleRaw = inv ? String(inv.handle || "").trim().slice(0, 120) : "";
+      if (need.needName) name = cleanTypedName(body.name);
+      if (need.needHandle) handleRaw = cleanTypedHandle(body.handle);
       const handle = B.normHandle(handleRaw);
-      if (!name || !handle) return res.status(400).json({ error: "Please enter your name and Instagram handle." });
+      if (!name && !handle) return res.status(400).json({ error: "Please enter your name and Instagram handle.", code: "need-details" });
+      if (!name) return res.status(400).json({ error: "Please enter your name.", code: "need-name" });
+      if (!handle) {
+        const typed = need.needHandle && String(body.handle || "").trim();
+        return res.status(400).json({
+          error: typed ? "That Instagram handle does not look right. Use letters, numbers, dots and underscores, for example @yourname." : "Please enter your Instagram handle.",
+          code: "need-handle"
+        });
+      }
 
       const partySize = Math.min(
         Math.max(1, Math.floor(Number(body.partySize) || 1)),

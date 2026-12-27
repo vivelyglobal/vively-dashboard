@@ -157,10 +157,9 @@ await noSideways('confirmation');
 
 await p.goto(BASE + '/book/i/' + invite.invite._id);
 await p.waitForSelector('.date', { timeout: 8000 });
-ok('an invite pre-fills the creator', (await p.inputValue('#f_name')) === '김민지');
-ok('and locks it, so a forwarded link cannot quietly become someone else',
-  (await p.getAttribute('#f_name', 'readonly')) !== null &&
-  (await p.getAttribute('#f_handle', 'readonly')) !== null);
+ok('an invite greets the creator by name, as text and not as a box',
+  (await p.textContent('#who')).includes('김민지') && (await p.$('#f_name')) === null);
+ok('and asks for nothing the invite already knows', (await p.$('#f_handle')) === null);
 await noSideways('invite link');
 
 /* ---- losing the race ----------------------------------------------------
