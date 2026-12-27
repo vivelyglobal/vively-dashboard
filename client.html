@@ -984,11 +984,11 @@ dialog.dlg h2{margin-bottom:8px}
 .mcal .mc-d{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:100%;min-height:48px;padding:2px 0;border:0;background:none;color:var(--text);font:inherit;line-height:16px;position:relative}
 .mcal button.mc-d{cursor:pointer;transition:background-color .15s ease-out}
 .mcal button.mc-d:hover{background:var(--surface-2)}
-.mcal button.mc-d[aria-pressed=true]{background:var(--fill);box-shadow:inset 0 0 0 2px var(--accent)}
+.mcal button.mc-d[aria-pressed=true]{background:var(--fill);box-shadow:inset 0 0 0 2px var(--ink)}
 .mcal .mc-d b{font-weight:600;font-size:14px}
 .mcal .mc-d span{font-size:11px;color:var(--text-3)}
 .mcal .mc-d.off{color:var(--text-3)} .mcal .mc-d.off b{font-weight:400}
-.mcal button.mc-d::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--accent);margin-top:1px}
+.mcal button.mc-d::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--s2);margin-top:1px}
 .mcal .mc-s{margin-top:16px}
 .mcal .mc-s h3{font-size:15px;margin:0 0 4px}
 .mcal p.muted{font-size:13px;line-height:20px;margin:8px 0 0}
@@ -1110,6 +1110,29 @@ header{position:relative}
 /* 2 the scheduler warning callout and the booked-day dots are neutral; the text label carries the meaning */
 .ans-card .note[data-change]{background:var(--surface-2);border-left:3px solid var(--s2)}
 .sch-side button.month-cell::after{background:var(--s2)}
+/* answer cards: two cards stack with a gap; one row shape; the date fields look like the form's fields (44px, 12px corners) */
+.sch-ans{display:grid;gap:16px}
+.ans-card input[type=datetime-local].btn{min-height:44px;padding:8px 12px;border:1px solid var(--edge-soft);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:15px;line-height:24px;font-weight:500}
+.ans-card label.vs{display:grid;gap:4px;font-size:13px;line-height:20px;color:var(--text-2)}
+.ans-card .row.visit-set{align-items:flex-end}
+.ans-card .row.visit-set [data-slot-by]{flex-basis:100%}
+@media (max-width:639px){.ans-card .slot-acts{flex:1 1 100%}.ans-card .slot-acts .btn{flex:1}.ans-card label.vs{flex:1 1 100%}}
+/* team door, visit info: the read-only list reads label then value; the edit form is rounded panels, label above field, one field style */
+ul.list.vt-sum li{display:grid;grid-template-columns:minmax(120px,200px) minmax(0,1fr);justify-content:start;align-items:start;gap:4px 24px;min-height:0;padding:12px 0}
+form.ve{margin-top:16px;display:grid;gap:12px}
+form.ve h4{margin:0}
+form.ve>p{margin:0}
+.ve-grp{padding:16px;border-radius:16px;background:var(--surface-2);border:1px solid var(--hair)}
+.ve-gh{margin:0 0 12px;font-size:14px;line-height:20px;font-weight:600;color:var(--text)}
+.ve-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;align-items:end}
+.ve-grid+.ve-grid,.ve-grid+.row,.ve-grid+.ve-brk{margin-top:12px}
+.ve-f{display:grid;gap:4px;min-width:0}
+.ve-f label{font-size:13px;line-height:20px;color:var(--text-2)}
+.ve-f .input,.ve-f select.input,.ve-f input.input,.ve-gen .btn{width:100%;min-height:44px;font-size:15px}
+.ve-gen{max-width:420px;grid-template-columns:minmax(0,1fr) auto}
+.ve-gen .btn{width:auto}
+.ve-brk{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ve-brk .btn{justify-self:start}
 /* 4 the radar leader: the point is red, the label stays ink */
 .radar .lab.lead{fill:var(--text)}
 /* 5 reach is not reported: a quiet state, not a figure */
@@ -2190,9 +2213,9 @@ function weeklyCalendar(t, by, dates) {
 }
 
 function monthlyCalendar(t, by, year, month) {
-  const first = new Date(Date.UTC(year, month - 1, 1)), lead = first.getUTCDay();
+  const first = new Date(Date.UTC(year, month - 1, 1)), lead = (first.getUTCDay() + 6) % 7; /* Monday first, like the start-time calendar */
   const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const header = Array.from({ length: 7 }, (_, i) => '<div class="calendar-label">' + new Date(Date.UTC(2026, 10, 1 + i)).toLocaleDateString(locale(), { weekday: 'short', timeZone: 'UTC' }) + '</div>').join('');
+  const header = Array.from({ length: 7 }, (_, i) => '<div class="calendar-label">' + new Date(Date.UTC(2026, 10, 2 + i)).toLocaleDateString(locale(), { weekday: 'short', timeZone: 'UTC' }) + '</div>').join('');
   const cells = Array.from({ length: Math.ceil((lead + length) / 7) * 7 }, (_, i) => {
     const number = i - lead + 1;
     if (number < 1 || number > length) return '<div class="month-cell outside" aria-hidden="true"></div>';
@@ -2217,13 +2240,17 @@ const SLOT_WORD = {
 };
 let slotAsk = null, slotOut = {}, answerChain = Promise.resolve();
 const kstStamp = (iso, ko) => { const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return ''; const k = new Date(t + 9 * 3600000).toISOString(); return ko ? Number(k.slice(5, 7)) + '월 ' + Number(k.slice(8, 10)) + '일 ' + k.slice(11, 16) : k.slice(5, 16).replace('T', ' '); };
-const slotWhen = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? (lang === 'ko' ? esc(String(v).slice(0, 4) + '년 ' + Number(String(v).slice(5, 7)) + '월 ' + Number(String(v).slice(8, 10)) + '일 ' + String(v).slice(11) + ' (한국 시간)') : esc(String(v).replace('T', ' ')) + esc(SLOT_WORD.en.zone)) : '';
+/* a visit time in words, no zone (the card says Korea time once): "Tue, Jan 5, 19:00" or "1월 5일 (화) 19:00" */
+const slotWords = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(v || ''); if (!m) return '';
+  const o = { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }; if (m[1] !== TODAY.slice(0, 4)) o.year = 'numeric';
+  return esc(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-US', o) + (lang === 'ko' ? ' ' : ', ') + m[4]); };
 function answerRow(key, handle, full) {
   const w = SLOT_WORD[lang] || SLOT_WORD.en, st = full.slotState, asking = !!(slotAsk && slotAsk.key === key);
-  const noteHtml = st === 'awaiting_brand' ? esc(w.waiting) : esc(w.requested) + (full.slotProposed ? '<span class="slot-prop">' + esc(w.requestedTime) + ' <time>' + slotWhen(full.slotProposed) + '</time></span>' : '');
+  /* the card title says "waiting for your answer" once; a row speaks only when it is past that (a change was requested) */
+  const noteHtml = st === 'awaiting_brand' ? '' : esc(w.requested) + (full.slotProposed ? '<span class="slot-prop">' + esc(w.requestedTime) + ' <time datetime="' + esc(full.slotProposed) + '">' + slotWords(full.slotProposed) + '</time></span>' : '');
   const min = new Date(Date.now() + 9 * 3600000 + 86400000).toISOString().slice(0, 16);
-  return '<div class="row slot-ans" data-visit="' + esc(key) + '" data-slot-state="' + esc(st) + '"><span class="visit-handle">' + esc(handle) + '</span><time>' + slotWhen(full.slot) + '</time>' +
-    '<span class="muted" data-slot-by>' + noteHtml + '</span>' +
+  return '<div class="row slot-ans" data-visit="' + esc(key) + '" data-slot-state="' + esc(st) + '"><span class="visit-handle">' + esc(handle) + '</span><time datetime="' + esc(full.slot) + '">' + slotWords(full.slot) + '</time>' +
+    (noteHtml ? '<span class="muted" data-slot-by>' + noteHtml + '</span>' : '') +
     (asking ? '' : '<span class="slot-acts">' + (st === 'awaiting_brand'
       ? '<button type="button" class="btn primary" data-answer="accept">' + esc(w.accept) + '</button><button type="button" class="btn" data-answer="ask">' + esc(w.ask) + '</button>'
       : '<button type="button" class="btn" data-answer="ask">' + esc(w.edit) + '</button>') + '</span>') +
@@ -2277,22 +2304,26 @@ function slotAnswerClick(btn) {
 }
 function brandScheduleForm() {
   if (TEAM || !SEL || SEL.state !== 'sent') return '';
-  const out = selRows().filter(a => a.choice === 'accept').map(a => {
-    const full = SEL.applicants.find(r => r.key === a.key);
+  const w = SLOT_WORD[lang] || SLOT_WORD.en, t = tt();
+  const mine = selRows().filter(a => a.choice === 'accept').map(a => ({ a, full: SEL.applicants.find(r => r.key === a.key) })).filter(x => x.full);
+  const answerable = ({ full }) => !!(full.slot && full.slotBy === 'staff' && (full.slotState === 'awaiting_brand' || full.slotState === 'brand_requested'));
+  /* card 1: only the times that need an answer, every row the same shape (name, time in words, note if any, buttons) */
+  const need = mine.filter(answerable), other = mine.filter(x => !answerable(x));
+  const nWait = need.filter(({ full }) => full.slotState === 'awaiting_brand').length;
+  const needHtml = need.map(({ a, full }) => answerRow(a.key, a.handle, full) + changeBlock(a.key, full)).join('');
+  /* card 2: the other visits, where the brand can set or save a time itself (label above the field) */
+  const otherHtml = other.map(({ a, full }) => {
     const slot = full.slot || '';
-    if (slot && full.slotBy === 'staff' && (full.slotState === 'awaiting_brand' || full.slotState === 'brand_requested')) return answerRow(a.key, a.handle, full) + changeBlock(a.key, full);
-    const w = SLOT_WORD[lang] || SLOT_WORD.en;
     const done = full.slotState === 'brand_accepted' ? w.setBy + ' · ' + w.accepted + (kstStamp(full.slotAnsweredAt) ? (lang === 'ko' ? ' · ' + kstStamp(full.slotAnsweredAt, true) : ' (' + kstStamp(full.slotAnsweredAt) + w.zone + ')') : '') : full.slotState === 'agreed' ? w.agreed : '';
     const by = done || (full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively 팀이 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '');
-    return `<div class="row" data-visit="${esc(a.key)}"><label>${esc(a.handle)} · ${lang === 'ko' ? '한국 시간' : 'KST'}
+    return `<div class="row visit-set" data-visit="${esc(a.key)}"><label class="vs"><span class="visit-handle">${esc(a.handle)}</span>
       <input type="datetime-local" lang="${lang === 'ko' ? 'ko' : 'en'}" required class="btn" value="${esc(slot)}"></label>
       <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
   }).join('');
-  if (!out) return '';
-  /* one card with a header (existing strings only): the rows are the same markup as before */
-  const w = SLOT_WORD[lang] || SLOT_WORD.en, t = tt();
-  const waiting = selRows().some(a => { const f = SEL.applicants.find(r => r.key === a.key); return a.choice === 'accept' && f && f.slotState === 'awaiting_brand'; });
-  return '<section class="card ans-card" aria-labelledby="h-ans">' + head('ans', waiting ? w.waiting : t.tabs.schedule, t.agendaZone, false, 'cal') + out + '</section>';
+  if (!needHtml && !otherHtml) return '';
+  const c1 = needHtml ? '<section class="card ans-card" aria-labelledby="h-ans">' + head('ans', nWait ? w.waiting + ' · ' + nWait : w.requested, t.agendaZone, false, 'cal') + needHtml + '</section>' : '';
+  const c2 = otherHtml ? '<section class="card ans-card" aria-labelledby="h-oth">' + head('oth', t.list, needHtml ? '' : t.agendaZone, false, 'cal') + otherHtml + '</section>' : '';
+  return c1 + c2;
 }
 /* A request to change one creator's visit time (raised by Vively on the creator's behalf, or by Vively). The brand answers:
    accept the proposed time, decline (the time stays), or propose another time. Its answer is final. All text escaped. */
@@ -2307,7 +2338,7 @@ const CH_WORD = {
 function changeBlock(key, full) {
   const c = full.change;
   if (!c || !/^[a-f0-9]{16}$/.test(String(c.id))) return '';
-  const w = CH_WORD[lang] || CH_WORD.en, when = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? (lang === 'ko' ? esc(String(v).slice(0, 4) + '년 ' + Number(String(v).slice(5, 7)) + '월 ' + Number(String(v).slice(8, 10)) + '일 ' + String(v).slice(11) + ' (한국 시간)') : esc(String(v).replace('T', ' ')) + ' KST') : '';
+  const w = CH_WORD[lang] || CH_WORD.en, when = slotWords;
   const head = '<strong data-change-status="' + esc(c.status) + '">' + esc(w[c.status] || c.status) + '</strong> · ' + esc(w[c.source] || w.staff);
   const lines = (c.proposed ? '<p>' + esc(w.proposed) + ': ' + when(c.proposed) + '</p>' : '') +
     (c.status === 'countered' && c.counter ? '<p>' + esc(w.answer) + ': ' + when(c.counter) + '</p>' : '');
@@ -2368,7 +2399,7 @@ function scheduleParts(t) {
   if (picked && !by[picked]) picked = null;
   const [y, m] = scheduleDate.split('-').map(Number);
   const monthFrom = scheduleDate.slice(0, 7);
-  const weekStart = shiftScheduleDay(scheduleDate, -new Date(scheduleDate + 'T00:00:00Z').getUTCDay());
+  const weekStart = shiftScheduleDay(scheduleDate, -((new Date(scheduleDate + 'T00:00:00Z').getUTCDay() + 6) % 7));
   const weekDates = Array.from({ length: 7 }, (_, i) => shiftScheduleDay(weekStart, i));
   const dates = picked ? [picked] : Object.keys(by).filter((date) => date.startsWith(monthFrom + '-')).sort();
   const undated = list.filter((r) => !r.date);
@@ -3231,7 +3262,7 @@ const VH = (() => {
     const pk = S.pick && S.pick.slice(0, 7) === ym ? timesOn(S.pick) : [];
     if (pk.length) h += '<div class="mc-s" aria-live="polite"><h3>' + dateLabel(S.pick) + ' <span class="muted">' + pk.length + '개 시간대</span></h3><ul class="pvl">' + pk.map((t) => '<li>' + fmt(t) + '</li>').join('') + '</ul></div>';
     else h += '<p class="muted mc-s" aria-live="polite">방문 가능한 날짜를 누르면 시작 시간을 볼 수 있습니다.</p>';
-    return h + '<p class="muted">' + KST_NOTE + '</p><p class="muted">' + PV_NOTE + '</p></section>';
+    return h + '<p class="muted"><span>' + KST_NOTE + '</span> <span>' + PV_NOTE + '</span></p></section>';
   }
   const preview = () => monthHtml('in');
   const pvSide = () => monthHtml('side');

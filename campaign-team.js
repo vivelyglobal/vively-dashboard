@@ -973,7 +973,7 @@
   }
   function vtSummary(esc, p) {
     var pl = p.place || {}, c = p.closed || {}, h = p.hours || {}, hol = c.holidays || {};
-    var out = '<ul class="list">';
+    var out = '<ul class="list vt-sum">';
     out += '<li><span class="muted">Place</span> ' + esc(pl.name) + (pl.address ? ' (' + esc(pl.address) + ')' : '') + '</li>';
     out += '<li><span class="muted">Reservation</span> ' + (pl.reserve === 'need' ? 'needed' : 'not needed (walk in)') + '</li>';
     if (pl.directions) out += '<li><span class="muted">Directions</span> <span style="white-space:pre-wrap">' + esc(pl.directions) + '</span></li>';
@@ -1010,34 +1010,34 @@
   }
   var GROUP_NAMES = { a: 'Every day', wd: 'Weekdays', we: 'Weekend' };
   function veField(esc, label, id, path, val, extra) {
-    return '<div><label class="muted" for="' + id + '">' + esc(label) + '</label> <input class="input" type="text" inputmode="numeric" maxlength="5" id="' + id + '" data-vf="' + esc(path) + '" value="' + esc(val) + '" placeholder="HH:MM" style="width:90px"' + (extra || '') + '></div>';
+    return '<div class="ve-f"><label for="' + id + '">' + esc(label) + '</label><input class="input ve-time" type="text" inputmode="numeric" maxlength="5" id="' + id + '" data-vf="' + esc(path) + '" value="' + esc(val) + '" placeholder="HH:MM"' + (extra || '') + '></div>';
   }
   function veSelect(esc, label, id, path, opts, val) {
-    return '<div><label class="muted" for="' + id + '">' + esc(label) + '</label> <select class="input" id="' + id + '" data-vf="' + esc(path) + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
+    return '<div class="ve-f"><label for="' + id + '">' + esc(label) + '</label><select class="input" id="' + id + '" data-vf="' + esc(path) + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
   }
   /* staff edit form: the hours and the visit rules, sent through the same server check as the brand's own. Place and closed days are
      the brand's: they are shown above and are not editable here. */
   function veHtml(esc) {
     var p = ve.draft, h = p.hours || {}, G = h.groups || {}, id = 've';
-    var out = '<form id="veForm" style="margin-top:12px" novalidate><h4>Edit visit hours</h4>' +
-      '<p class="muted">The brand will see this as "changed by Vively" and must accept it (or ask for something else). Nothing goes live until they do. The place and closed days stay as the brand wrote them.</p>';
+    var out = '<form id="veForm" class="ve" novalidate><h4>Edit visit hours</h4>' +
+      '<p class="muted">The brand must accept this change, or ask for something else. Nothing goes live until they do. The place and closed days stay as the brand wrote them.</p>';
     Object.keys(G).forEach(function (gid) {
       var g = G[gid], label = GROUP_NAMES[gid] || DOW_EN[+gid.slice(1)] || gid;
-      out += '<fieldset style="margin:8px 0"><legend><strong>' + esc(label) + '</strong></legend><div class="row">' +
+      out += '<div class="ve-grp" role="group" aria-labelledby="' + id + '-' + gid + '-h"><h5 class="ve-gh" id="' + id + '-' + gid + '-h">' + esc(label) + '</h5><div class="ve-grid">' +
         veField(esc, 'First start', id + '-' + gid + '-s', 'g|' + gid + '|start', g.start) + veField(esc, 'Last start', id + '-' + gid + '-l', 'g|' + gid + '|last', g.last) + '</div>';
       (g.breaks || []).forEach(function (b, k) {
-        out += '<div class="row">' + veField(esc, 'Break ' + (k + 1) + ' from', id + '-' + gid + '-b' + k + 's', 'b|' + gid + '|' + k + '|start', b.start) + veField(esc, 'to', id + '-' + gid + '-b' + k + 'e', 'b|' + gid + '|' + k + '|end', b.end) +
+        out += '<div class="ve-grid ve-brk">' + veField(esc, 'Break ' + (k + 1) + ' from', id + '-' + gid + '-b' + k + 's', 'b|' + gid + '|' + k + '|start', b.start) + veField(esc, 'to', id + '-' + gid + '-b' + k + 'e', 'b|' + gid + '|' + k + '|end', b.end) +
           '<button type="button" class="btn" data-ve-delbrk="' + esc(gid + '|' + k) + '">Remove break ' + (k + 1) + '</button></div>';
       });
       if ((g.breaks || []).length < 3) out += '<div class="row"><button type="button" class="btn" data-ve-addbrk="' + esc(gid) + '">Add a break</button></div>';
-      out += '</fieldset>';
+      out += '</div>';
     });
     var gaps = [['', 'Not set (use the ' + (h.stepMin || 30) + '-minute step)']].concat([0, 5, 10, 15, 20, 25, 30].map(function (n) { return [n, n + ' min']; }));
-    out += '<div class="row">' + veSelect(esc, 'Start-time step', id + '-step', 'stepMin', [[30, '30 min'], [60, '60 min']], h.stepMin) +
+    out += '<div class="ve-grp"><div class="ve-grid">' + veSelect(esc, 'Start-time step', id + '-step', 'stepMin', [[30, '30 min'], [60, '60 min']], h.stepMin) +
       veSelect(esc, 'Time between visits', id + '-gap', 'gapMin', gaps, p.gapMin === undefined ? '' : p.gapMin) +
-      veSelect(esc, 'Visit length', id + '-dur', 'visitMin', [30, 60, 90, 120, 150, 180].map(function (n) { return [n, n + ' min']; }), p.visitMin) + '</div>' +
-      '<div class="row">' + veSelect(esc, 'Creators who can visit at once', id + '-cap', 'capacity', [1, 2, 3, 4, 5].concat(p.capacity > 5 ? [p.capacity] : []).map(function (n) { return [n, String(n)]; }), p.capacity) +
-      veSelect(esc, 'Companions per creator', id + '-comp', 'companions', [0, 1, 2, 3].map(function (n) { return [n, String(n)]; }), p.companions) + '</div>';
+      veSelect(esc, 'Visit length', id + '-dur', 'visitMin', [30, 60, 90, 120, 150, 180].map(function (n) { return [n, n + ' min']; }), p.visitMin) +
+      veSelect(esc, 'Creators who can visit at once', id + '-cap', 'capacity', [1, 2, 3, 4, 5].concat(p.capacity > 5 ? [p.capacity] : []).map(function (n) { return [n, String(n)]; }), p.capacity) +
+      veSelect(esc, 'Companions per creator', id + '-comp', 'companions', [0, 1, 2, 3].map(function (n) { return [n, String(n)]; }), p.companions) + '</div></div>';
     if (ve.msg) out += '<p role="alert">' + esc(ve.msg) + '</p>';
     if (ve.paths.length) out += '<p class="muted">Check: ' + ve.paths.map(esc).join(', ') + '</p>';
     out += '<div class="row"><button type="button" class="btn primary" id="veSave"' + (vt.busy ? ' disabled' : '') + '>Send to the brand</button><button type="button" class="btn" id="veCancel">Cancel</button></div></form>';
@@ -1054,7 +1054,7 @@
   function vtSlotsBox(esc) {
     var s = vt.slots;
     var h = '<div style="margin-top:12px"><h4>Generate slots</h4><p class="muted">Rolling ' + 14 + ' days from the approval day (or the day you pick). Read only: nothing is saved or published from here.</p>' +
-      '<div class="row"><label class="muted" for="vtFrom">Start day</label> <input type="date" id="vtFrom" value="' + esc(vt.from || (s && s.from) || '') + '"> <button type="button" class="btn" id="vtGen"' + (vt.busy ? ' disabled' : '') + '>Generate slots</button></div>';
+      '<div class="ve-grid ve-gen"><div class="ve-f"><label for="vtFrom">Start day</label><input type="date" class="input" id="vtFrom" value="' + esc(vt.from || (s && s.from) || '') + '"></div><button type="button" class="btn" id="vtGen"' + (vt.busy ? ' disabled' : '') + '>Generate slots</button></div>';
     if (vt.slotMsg) h += '<p role="status">' + esc(vt.slotMsg) + '</p>';
     if (s) {
       var perDay = {}; s.slots.forEach(function (x) { var d = x.slice(0, 10); (perDay[d] = perDay[d] || []).push(x.slice(11)); });
@@ -1080,7 +1080,7 @@
     vtCtxRef = ctx;
     var esc = ctx.esc, d = vt.data;
     if (vt.state === 'idle') { setTimeout(function () { if (vt.state === 'idle') vtLoad(ctx); }, 0); }
-    var h = '<section class="card"><h2>Visit information <span lang="ko">(방문 정보)</span></h2>';
+    var h = '<section class="card"><h2>Visit information</h2>';
     if (vt.state === 'err') return h + '<p role="alert">' + esc(vt.msg) + '</p><div class="row"><button type="button" class="btn" id="vtReload">Try again</button></div></section>';
     if (vt.state !== 'ok' || !d) return h + '<p class="muted" role="status">Loading.</p></section>';
     if (!d.hasLink) return h + '<p>This campaign has no brand link yet, so the brand cannot fill this in.</p></section>';
