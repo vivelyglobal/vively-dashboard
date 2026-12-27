@@ -62,6 +62,14 @@ function bodyParser(express) {
     res.status(tooBig ? 413 : 400).json({ error: tooBig ? "That request is too large." : "That request could not be read." });
   });
 }
+/* a short fingerprint of a proposal for the audit row (never the text itself) */
+const hashOf = (p) => crypto.createHash("sha256").update(JSON.stringify(p === undefined ? null : p)).digest("hex").slice(0, 16);
+/* The one reader for the sheet-sync soft warning: the confirmed proposal first, else one the brand sent, asked to change,
+   or that the team changed (staff_changed). Open and returned documents carry no usable proposal. */
+function pickVisitDetails(docs) {
+  const list = Array.isArray(docs) ? docs.filter((d) => d && d.proposal) : [];
+  return list.find((d) => d.state === "confirmed") || list.find((d) => d.state === "sent" || d.state === "change_requested" || d.state === "staff_changed") || null;
+}
 const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
 const ver = (v) => Number.isInteger(v) && v >= 0 && v <= 1e9;
 
@@ -284,7 +292,8 @@ function createCampaignVisit(deps) {
   function teamView(doc, active) {
     return Object.assign(brandView(doc), { hasLink: true, linkActive: active, staffNote: doc.staffNote || "", changeMessage: doc.changeMessage || "", changeRequestedAt: doc.changeRequestedAt || null,
       confirmedAt: doc.confirmedAt || null, confirmedBy: doc.confirmedBy || "", approvedDay: doc.approvedDay || "", proposal: doc.proposal || null, sentAt: doc.sentAt || null,
-      staffChangedAt: doc.staffChangedAt || null, staffChangedBy: doc.staffChangedBy || "", visitNeededAt: doc.visitNeededAt || null });
+      staffChangedAt: doc.staffChangedAt || null, staffChangedBy: doc.staffChangedBy || "", visitNeededAt: doc.visitNeededAt || null,
+      previousProposal: doc.previousProposal || null, previousState: doc.previousState || null, previousAt: doc.previousAt || null });
   }
 
   function mountTeam(app) {
@@ -333,11 +342,11 @@ function createCampaignVisit(deps) {
       return res.json(Object.assign({ ok: true, state: doc.state, proposalConfirmed: doc.state === "confirmed", windowDays: S.WINDOW_DAYS, maxTimed: S.MAX_TIMED }, out));
     }));
 
-    async function teamWrite(req, res, c, found, action, allowed, parsed, build) {
+    async function teamWrite(req, res, c, found, action, allowed, parsed, build, extraOf) {
       const doc = await c.details.findOne({ _id: found.rid });
       if (!doc || allowed.indexOf(doc.state) === -1) return res.status(409).json({ error: "That is not possible in the current state.", state: doc ? doc.state : "open", version: doc ? doc.version : 0 });
       if (parsed.version !== doc.version) return res.status(409).json({ error: "This changed in another window. Reload the page.", version: doc.version, state: doc.state });
-      const base = { linkId: found.link._id, campaignId: found.member.campaignId, by: actorOf(req), action, fromVersion: doc.version, fromState: doc.state };
+      const base = Object.assign({ linkId: found.link._id, campaignId: found.member.campaignId, by: actorOf(req), action, fromVersion: doc.version, fromState: doc.state }, extraOf ? extraOf(doc) : {});
       if (!await event(c, Object.assign({ outcome: "attempt" }, base))) return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
       const set = build(doc);
       if (!await step(c, doc, set)) { await event(c, Object.assign({ outcome: "refused" }, base)); return res.status(409).json({ error: "The brand changed this at the same moment. Reload and try again." }); }
@@ -351,10 +360,17 @@ function createCampaignVisit(deps) {
       if (!p.ok) return res.status(400).json({ error: "That request was not understood." });
       const v = V.validate(p.proposal, now());
       if (!v.ok) return res.status(400).json({ error: "Some values are not valid.", errors: v.errors.map((e) => ({ path: String(e.path).slice(0, 80) })) });
-      return teamWrite(req, res, c, found, "staff_edit", ["sent", "change_requested", "confirmed", "staff_changed"], p, () => ({
-        state: "staff_changed", proposal: v.value, staffChangedAt: iso(), staffChangedBy: actorOf(req),
-        staffNote: null, changeMessage: null, changeRequestedAt: null, confirmedAt: null, confirmedBy: null
-      }));
+      /* "was": the proposal this edit replaces is kept (one level) on the document, staff only. A second edit while the brand
+         has not answered keeps the brand's own values, not the first edit. The event row holds only short hashes (no text). */
+      const wasOf = (doc) => (doc.state === "staff_changed" ? { proposal: doc.previousProposal || null, state: doc.previousState || null, at: doc.previousAt || null } : { proposal: doc.proposal || null, state: doc.state, at: iso() });
+      return teamWrite(req, res, c, found, "staff_edit", ["sent", "change_requested", "confirmed", "staff_changed"], p, (doc) => {
+        const was = wasOf(doc);
+        return {
+          state: "staff_changed", proposal: v.value, staffChangedAt: iso(), staffChangedBy: actorOf(req),
+          previousProposal: was.proposal, previousState: was.state, previousAt: was.at,
+          staffNote: null, changeMessage: null, changeRequestedAt: null, confirmedAt: null, confirmedBy: null
+        };
+      }, (doc) => ({ wasHash: hashOf(wasOf(doc).proposal), newHash: hashOf(v.value) }));
     }));
     /* The booking schedule's rule and slots, DERIVED from the confirmed settings (server/visit-booking-rule.js). Read only: it
        writes nothing; the staff page fills its draft from this and the Generate press stays manual. When the brand says no offline
@@ -405,4 +421,4 @@ function makeEligible({ loadCampaign, campaignType, experienceOf }) {
   };
 }
 
-module.exports = { createCampaignVisit, makeEligible, VISIT_LISTING_TYPES, bodyParser, ipKeyFrom, RETENTION_DAYS, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };
+module.exports = { pickVisitDetails, createCampaignVisit, makeEligible, VISIT_LISTING_TYPES, bodyParser, ipKeyFrom, RETENTION_DAYS, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };

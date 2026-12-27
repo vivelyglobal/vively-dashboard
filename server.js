@@ -2195,7 +2195,7 @@ sheetSyncLib.createSheetSync({
     const client = await getMongoClient();
     if (!client) return null;
     const docs = await client.db(MONGODB_DB).collection("campaign_visit_details").find({ campaignId, proposal: { $ne: null } }).toArray();
-    return docs.find((d) => d.state === "confirmed") || docs.find((d) => d.state === "sent" || d.state === "change_requested") || null;
+    return campaignVisitLib.pickVisitDetails(docs);
   },
   campaignExists: async (id) => {
     const doc = await loadWorkspaceDocRead();

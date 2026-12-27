@@ -19237,7 +19237,74 @@ function inviteRowsFull(cp) {
   return rows;
 }
 
+/* ---- the brand's visit settings on the Booking tab (research/pm-next/285, 297) ----
+   READ ONLY. It reads the brand's visit settings (GET /api/campaign-dash/:id/visit-hours) and, on a button press, the booking rule the
+   SERVER derives from the confirmed settings (GET .../visit-hours/booking-rule). Nothing here writes: not booking_schedules, not the
+   rule draft. Staff read the numbers and type them into "When creators can come" themselves, then press Generate. */
+const BRULE = { campaignId: null, visit: null, rule: null, ruleMsg: '', busy: false, at: 0 };
+function loadBrandVisit(cp) {
+  /* read again when the campaign changes or the copy is a minute old (staff may have edited on the team page meanwhile) */
+  if (BRULE.campaignId === cp.id && Date.now() - BRULE.at < 60000) return;
+  if (BRULE.campaignId !== cp.id) { BRULE.visit = null; BRULE.rule = null; BRULE.ruleMsg = ''; BRULE.busy = false; }
+  BRULE.campaignId = cp.id; BRULE.at = Date.now();
+  fetch('/api/campaign-dash/' + encodeURIComponent(cp.id) + '/visit-hours', { credentials: 'same-origin', cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((j) => { if (BRULE.campaignId !== cp.id) return; BRULE.visit = j && j.ok ? j : { none: true }; render(); });
+}
+function brandSyncBadges(v) {
+  let out = '';
+  if (v.state === 'confirmed') out += '<span class="pill green" data-brand-sync="in-sync">In sync with brand</span>';
+  else if (v.state === 'staff_changed') out += '<span class="pill amber" data-brand-sync="staff-changed">Staff changed, waiting for brand</span>';
+  else if (v.state === 'sent') out += '<span class="pill grey" data-brand-sync="sent">Brand sent, waiting for staff to confirm</span>';
+  else if (v.state === 'change_requested') out += '<span class="pill amber" data-brand-sync="change-requested">Brand asked to change it</span>';
+  else if (v.state === 'returned') out += '<span class="pill grey" data-brand-sync="returned">Sent back to the brand</span>';
+  else out += '<span class="pill grey" data-brand-sync="open">Brand has not sent anything yet</span>';
+  if (v.visitNeeded === false) out += ' <span class="pill amber" data-brand-novisit="1">Brand: no offline visit needed</span>';
+  return out;
+}
+function brandRuleBody(r) {
+  if (BRULE.ruleMsg) return '<p class="card-sub" role="status" style="margin-top:10px">' + esc(BRULE.ruleMsg) + '</p>';
+  if (!r) return '';
+  const days = Object.keys(r.rule.days).map((d) => '<li>' + esc(d) + ': ' + (r.rule.days[d] ? esc(r.rule.days[d][0]) + ' to ' + esc(r.rule.days[d][1]) : 'closed') + '</li>').join('');
+  const byDay = {}; r.slots.forEach((x) => { (byDay[x.date] = byDay[x.date] || []).push(x.time); });
+  const dates = Object.keys(byDay).sort();
+  return '<div style="margin-top:10px" data-brand-rule="1"><p><strong>' + r.slots.length + ' start times on ' + dates.length + ' dates</strong>, ' + esc(r.rule.from) + ' to ' + esc(r.rule.to) +
+    ' (from the brand\'s settings, version ' + esc(r.sourceVersion) + ').</p>' +
+    '<ul class="plain" style="margin:6px 0">' + days + '</ul>' +
+    '<p class="card-sub">Visit length ' + esc(r.schedule.slotMinutes) + ' min; most people per booking ' + esc(r.schedule.maxPartySize) + '; time zone ' + esc(r.schedule.timezone) +
+    (r.rule.breaks.length ? '; breaks ' + r.rule.breaks.map((b) => esc(b[0]) + '-' + esc(b[1])).join(', ') : '') + (r.breaksJoined ? ' (the days have different breaks: they are joined here)' : '') +
+    '; closed dates ' + r.schedule.closedDates.length + '.</p>' +
+    (r.holidayUnverified ? '<p class="note bad" role="note">Holiday data for this window is not verified: check public holidays before you generate.</p>' : '') +
+    (r.warnings || []).slice(0, 5).map((w) => '<p class="card-sub">Check: ' + esc(w) + '</p>').join('') +
+    '<details style="margin-top:6px"><summary>Start times by date</summary><ul class="plain">' + dates.slice(0, 31).map((d) => '<li>' + esc(d) + ' ' + byDay[d].map(esc).join(' ') + '</li>').join('') + '</ul></details>' +
+    '<p class="card-sub">Read only. Nothing was saved and the schedule below is unchanged. To use these numbers, enter them under "When creators can come" and press Generate.</p></div>';
+}
+function bookingBrandCard(cp, narrow) {
+  const v = BRULE.campaignId === cp.id ? BRULE.visit : null;
+  if (!v || v.none || v.hasLink === false) return '';
+  const can = v.visitNeeded !== false && v.state === 'confirmed';
+  return '<div class="card" id="bkBrand" style="margin-bottom:14px' + (narrow ? ';max-width:640px' : '') + '">' +
+    '<div class="card-head"><h3>Brand\'s visit settings</h3> ' + brandSyncBadges(v) + '<div class="sp"></div>' +
+    '<button class="btn xs" id="bkBrandRule"' + (can && !BRULE.busy ? '' : ' disabled') + '>Show the booking rule from these settings</button></div>' +
+    '<p class="card-sub">' + (v.visitNeeded === false ? 'The brand says no offline visit is needed for this campaign, so no booking rule is derived.'
+      : can ? 'The brand confirmed its visit hours. The server derives the booking rule from them.'
+      : v.state === 'staff_changed' ? 'A staff change is waiting for the brand\'s answer. A rule can be derived once the brand accepts.'
+      : 'A rule can be derived once the visit settings are confirmed (open the campaign\'s Visit information tab).') + '</p>' + brandRuleBody(BRULE.rule) + '</div>';
+}
+function wireBookingBrand(cp) {
+  const b = $('#bkBrandRule');
+  if (!b) return;
+  b.addEventListener('click', () => {
+    BRULE.busy = true; BRULE.ruleMsg = ''; BRULE.rule = null; render();
+    fetch('/api/campaign-dash/' + encodeURIComponent(cp.id) + '/visit-hours/booking-rule', { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => r.json().catch(() => ({})).then((j) => ({ ok: r.ok, j })))
+      .then((x) => { if (BRULE.campaignId !== cp.id) return; BRULE.busy = false; if (x.ok && x.j.ok) BRULE.rule = x.j; else BRULE.ruleMsg = String((x.j && x.j.error) || 'The booking rule could not be read.').slice(0, 200); render(); })
+      .catch(() => { BRULE.busy = false; BRULE.ruleMsg = 'The dashboard server did not answer.'; render(); });
+  });
+}
+
 function bookingTab(mount, cp) {
+  loadBrandVisit(cp);
   if (!BOOKING.at || BOOKING.campaignId !== cp.id) {
     mount.innerHTML = `<div class="empty">Loading booking…</div>`;
     loadBooking(cp.id).then(() => render());
@@ -19286,6 +19353,7 @@ function presetRuleFor(cp, preset) {
 function bookingSetup(mount, cp) {
   const presets = venuePresets();
   mount.innerHTML = `
+    ${bookingBrandCard(cp, true)}
     <div class="card" style="max-width:640px">
       <div class="card-head"><h3>Set up booking</h3></div>
       <p class="card-sub">Creators get their own link, pick a time, and it lands on the roster and calendar.</p>
@@ -19313,6 +19381,7 @@ function bookingSetup(mount, cp) {
       <button class="btn primary" id="bkCreate">Set up booking</button>
     </div>`;
 
+  wireBookingBrand(cp);
   const pick = $('#bkPreset');
   if (pick) pick.addEventListener('change', () => {
     const x = presets[+pick.value];
@@ -19371,6 +19440,8 @@ function bookingBoard(mount, cp) {
       <div class="sp"></div>
       <button class="btn xs" id="bkPause">${sc.status === 'paused' ? 'Reopen' : 'Pause'}</button>
     </div>
+
+    ${bookingBrandCard(cp, false)}
 
     <div class="card" style="margin-bottom:14px">
       <div class="card-head"><h3>Visit schedule · synced from brand portal</h3><span class="pill blue">Auto-sync</span></div>
@@ -19468,6 +19539,7 @@ function bookingBoard(mount, cp) {
       </tbody></table></div>` : '<p class="card-sub" style="margin-top:10px">Nobody has booked yet.</p>'}
     </div>`;
 
+  wireBookingBrand(cp);
   wireBookingBoard(cp);
 }
 

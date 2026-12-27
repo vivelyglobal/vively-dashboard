@@ -370,3 +370,57 @@ test('STAFF PANEL: shows offline-free and the staff_changed label as plain text;
   assert.match(t, /d\.visitNeeded !== false && \(d\.state === 'sent'/);
   assert.ok(!/innerHTML\s*=\s*[^;]*visitNeededAt/.test(t));
 });
+
+/* ---------------- round 2: what the staff PUT overwrote, and the sheet-sync reader ---------------- */
+test('WAS: a staff edit keeps the proposal it replaced (one level, staff only); a second edit keeps the brand\'s values, not the first edit', () => run(async (h) => {
+  const first = good(); first.capacity = 2; first.notes = 'BRAND_ORIGINAL_NOTE';
+  await h.send(0, first);
+  const e1 = good(); e1.capacity = 4;
+  assert.equal((await h.edit(1, e1)).status, 200);
+  assert.deepEqual(h.doc().previousProposal, V.validate(first, NOW).value, 'was = what the brand sent');
+  assert.equal(h.doc().previousState, 'sent'); assert.ok(h.doc().previousAt);
+  const e2 = good(); e2.capacity = 5;
+  assert.equal((await h.edit(2, e2)).status, 200);
+  assert.equal(h.doc().previousProposal.capacity, 2, 'still the brand\'s own values after a second staff edit');
+  assert.equal(h.doc().proposal.capacity, 5);
+  const team = (await h.st('')).json;
+  assert.equal(team.previousProposal.capacity, 2); assert.equal(team.previousState, 'sent');
+  const brand = JSON.stringify((await h.b('')).json);
+  assert.ok(!brand.includes('previous'), 'not in the brand allow-list');
+  assert.ok(!('previousProposal' in (await h.b('')).json));
+}));
+
+test('WAS: the event row carries short hashes of the old and new proposal and still no proposal text', () => run(async (h) => {
+  const first = good(); first.notes = 'HASH_ME_NOT';
+  await h.send(0, first);
+  const e = good(); e.notes = 'ALSO_NOT';
+  await h.edit(1, e);
+  const ev = [...h.cols.visit_events.docs.values()].find((x) => x.action === 'staff_edit');
+  assert.match(ev.wasHash, /^[a-f0-9]{16}$/); assert.match(ev.newHash, /^[a-f0-9]{16}$/); assert.notEqual(ev.wasHash, ev.newHash);
+  const all = JSON.stringify([...h.cols.visit_events.docs.values()]);
+  ['HASH_ME_NOT', 'ALSO_NOT'].forEach((s) => assert.ok(!all.includes(s)));
+}));
+
+test('WAS: editing a confirmed proposal keeps the confirmed values as "was"', () => run(async (h) => {
+  const first = good(); first.visitMin = 60;
+  await h.send(0, first); await h.st('/confirm', { method: 'POST', body: { version: 1 } });
+  await h.edit(2, Object.assign(good(), { visitMin: 90 }));
+  assert.equal(h.doc().previousProposal.visitMin, 60); assert.equal(h.doc().previousState, 'confirmed');
+}));
+
+test('SHEET SYNC: the visit-details reader prefers confirmed, then sent / change_requested / staff_changed, and skips open or returned', () => {
+  const p = good();
+  const d = (state, extra) => Object.assign({ state, proposal: p }, extra || {});
+  assert.equal(CVIS.pickVisitDetails([d('staff_changed'), d('confirmed', { n: 1 })]).n, 1);
+  assert.equal(CVIS.pickVisitDetails([d('staff_changed', { n: 2 })]).n, 2, 'a staff-changed document is read now');
+  assert.equal(CVIS.pickVisitDetails([d('sent', { n: 3 })]).n, 3);
+  assert.equal(CVIS.pickVisitDetails([d('change_requested', { n: 4 })]).n, 4);
+  assert.equal(CVIS.pickVisitDetails([d('open'), d('returned')]), null);
+  assert.equal(CVIS.pickVisitDetails([]), null);
+});
+test('SHEET SYNC: server.js uses that reader (no second copy of the state list)', async () => {
+  const fs = await import('node:fs');
+  const s = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.match(s, /pickVisitDetails\(docs\)/);
+  assert.ok(!/docs\.find\(\(d\) => d\.state === "confirmed"\)/.test(s));
+});
