@@ -47,7 +47,7 @@ NAMES.forEach((n, i) => {
   const handle = PRE[i] + "_" + n;
   creators.push({ id: "c" + i, handle: "@" + handle, name: "Fake Person " + i, followers: 25000 + ((i * 7919) % 14) * 41000, nationality: NAT[i], gender: GEN[i], age: 22 + i });
   participants.push({ id: "p" + i, campaignId: CAMP, creatorId: "c" + i, stage: ST[i][0], importedStatus: ST[i][1], confirmedVisitAt: VISIT[i], headcount: "2", ...(process.env.WIDE === "1" && i % 2 === 0 ? { otherSns: "YouTube, TikTok" } : {}) });
-  if (ST[i][1] === "Uploaded") socialContent.push({ ...(process.env.WIDE === "1" ? { format: "Reel" } : {}), participantId: "p" + i, url: "https://www.instagram.com/reel/fake" + i + "/", postUrl: "https://www.instagram.com/reel/fake" + i + "/", views: 24000 + i * 5100, likes: 1200 + i * 90, comments: 40 + i, shares: 20 + i, saves: 55 });
+  if (ST[i][1] === "Uploaded") socialContent.push({ ...(process.env.WIDE === "1" ? { format: "Reel" } : {}), participantId: "p" + i, postedAt: new Date(Date.parse(VISIT[i].slice(0, 10)) + 2 * 864e5).toISOString().slice(0, 10), url: "https://www.instagram.com/reel/fake" + i + "/", postUrl: "https://www.instagram.com/reel/fake" + i + "/", views: 24000 + i * 5100, likes: 1200 + i * 90, comments: 40 + i, shares: 20 + i, saves: 55 });
 });
 const db = { campaigns: [{ id: CAMP, brand: "Sample Brand Co", name: "Sample Jongno visit (demo data)", status: "live", start: "2026-12-01", end: "2027-01-31", targetCreators: 14 }],
   creators, participants, socialContent, partnerLinks: [], settings: {} };

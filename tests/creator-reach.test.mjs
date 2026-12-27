@@ -382,3 +382,51 @@ test('S1 creators table: with the switch on, Visit date and Content link follow 
   assert.match(p, /moreCue/);
   assert.match(p, /class="swrap"/);
 });
+
+/* ---------- round 4 (research/pm-next/323): design-manager issues 1 to 6 from report 320 ---------- */
+test('R4-2 demo data agrees with itself: every Uploaded demo creator has a posting day, so the Overview chart ends at the same count as "Posts live"', async () => {
+  const f = await startFixture({ METRICS: '0', GENDER: '0' });
+  try {
+    const j = JSON.parse((await brandApi(f)).text);
+    const up = j.rows.filter((r) => r.bucket === 'posted'), dated = up.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.postedDate || ''));
+    assert.ok(up.length >= 5, 'the demo has uploaded creators');
+    assert.equal(dated.length, up.length, 'each uploaded creator has a posting day');
+    dated.forEach((r) => assert.ok(r.postedDate <= '2026-12-26', 'posted on or before the demo day: ' + r.postedDate));
+  } finally { f.child.kill(); }
+});
+
+test('R4-1 creators cards at 390: every card is the same grid (empty cells stay and show a dash), status and visit date sit in fixed places', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  const at = p.indexOf('.rch tbody td.nil{display:block}');
+  assert.ok(at > 0, 'a card keeps its empty cells on a phone');
+  assert.match(p.slice(Math.max(0, at - 40), at), /@media \(max-width:639px\)\{$/, 'only inside the phone block: a table cell must stay a table cell on a desktop');
+});
+
+test('R4-3 OFF creators table: the same column order and empty-column drop as ON, with no change to what is sent', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.ok(!/const rosterCols = \(\) => \{[^]*?if \(!reachOn\(\)\) return base;[^]*?const rest = base\.slice\(5\)/.test(p), 'the early return before the reorder is gone');
+  assert.match(p, /'<section class="card roster rch"/, 'the roster always carries the compact class');
+  assert.ok(!/emptyCol/.test(fs.readFileSync(ROOT + 'server/client-views.js', 'utf8')), 'the server knows nothing of the column choice (F6 pins the row keys)');
+});
+
+test('R4-4 overview: the region card is not stretched to the chart beside it (Engagement by post fills the column under it) and the lone third stat is not pushed right at 390', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.match(p, /\.ov\.rv>\.l3\{grid-row:span 2\}/);
+  assert.match(p, /\.ov\.rv>\.eng\{grid-column:span 5\}/);
+  assert.match(p, /\.stats\.kp>:last-child:nth-child\(odd\) dd\.xl2\{grid-column:auto;grid-row:auto/);
+});
+
+test('R4-5 profiles: four cards across at 1440 so a full handle fits, and a handle may wrap rather than be cut', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.match(p, /\.pgrid\{grid-template-columns:repeat\(auto-fill,minmax\(248px,1fr\)\)\}/);
+});
+
+test('R4-5b profiles: the handle wraps instead of being cut with an ellipsis, and the lone Performance tile is left-aligned at 390', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  assert.match(p, /\.prof strong a\.link \.t\{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere\}/);
+  assert.match(p, /\.stats\.kp>:last-child:nth-child\(odd\)\{display:flex;align-items:normal;/);
+});
+
+test('R4-4b switch off: the Engagement by post card is not stretched to the region card beside it', () => {
+  assert.match(fs.readFileSync(ROOT + 'client.html', 'utf8'), /\.ov:not\(\.rv\)>\.eng\{align-self:start\}/);
+});

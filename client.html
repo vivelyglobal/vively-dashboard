@@ -847,6 +847,7 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
  .rch :is(th,td):first-child{padding-left:4px}
  .rch .creator-sort{text-align:inherit}
 }
+@media (max-width:639px){.rch tbody td.nil{display:block}}   /* a phone card keeps every cell (a dash where empty), so Status and Visit date sit in the same place on every card */
 .rch .swrap::after{content:"";position:absolute;top:0;right:0;bottom:0;width:48px;pointer-events:none;opacity:0;transition:opacity 150ms var(--ease);z-index:4;background:linear-gradient(to right,transparent,var(--surface))}
 .rch .swrap[data-more="1"]::after{opacity:1}
 .rch:not(.scrolls) .hint{display:none}   /* the "scroll sideways" line only while the table really scrolls */
@@ -898,7 +899,9 @@ dialog.dlg h2{margin-bottom:8px}
 /* ===== Wave A2: Profiles, Scheduler and Social follow the approved prototype (feat/saas-parity). Later rules win on purpose. =====
    Only data the page already holds; no photos (the policy allows no images). Named transitions only, one easing, all off under reduced motion. */
 /* profiles: five across on a wide screen, the whole card is the Instagram link, the hint shows on hover and focus */
-.pgrid{grid-template-columns:repeat(auto-fill,minmax(208px,1fr))}
+.pgrid{grid-template-columns:repeat(auto-fill,minmax(248px,1fr))}   /* four across at 1440 so a whole handle fits */
+.prof strong{white-space:normal}.prof strong a.link .t{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}   /* a long handle wraps instead of being cut: it is the identity */
+@media (max-width:639px){.prof strong,.prof strong a.link .t{font-size:13px}}   /* two cards across at 390: 13px keeps a whole handle on one line; a longer one wraps */
 .prof{position:relative;transition-property:transform,box-shadow;transition-duration:200ms;transition-timing-function:var(--ease)}
 .prof .av{width:40px;height:40px;font-size:15px}
 .prof .who-cell{align-items:flex-start}
@@ -1122,6 +1125,10 @@ header{position:relative}
  .stats>:last-child:nth-child(odd) dt{grid-column:1;grid-row:1}
  .stats>:last-child:nth-child(odd) dd.xl2{grid-column:2;grid-row:1;margin:0}
  .stats>:last-child:nth-child(odd) dd.cmp{grid-column:1/-1;grid-row:2;margin:0}
+ /* Performance (three tiles): the odd one is a normal card spanning both columns, left-aligned like the two above it */
+ .stats.kp>:last-child:nth-child(odd){display:flex;align-items:normal;gap:12px;grid-column:1/-1}
+ .stats.kp>:last-child:nth-child(odd) dd.xl2{grid-column:auto;grid-row:auto;margin:0}
+ .stats.kp>:last-child:nth-child(odd) dd.cmp{grid-column:auto;grid-row:auto;margin:-8px 0 0}
 }
 /* 2 the scheduler warning callout and the booked-day dots are neutral; the text label carries the meaning */
 .ans-card .note[data-change]{background:var(--surface-2);border-left:3px solid var(--s2)}
@@ -1253,6 +1260,12 @@ form.ve>p{margin:0}
  .ov.nl.rv>.rcol{grid-column:span 5}
  .ov.nl.rv>.l3{grid-column:span 7}
 }
+/* switch on, wide: the last-3-posts card runs down two rows; Creators by region and Engagement by post stack beside it, so no card holds an empty band */
+@media (min-width:1024px){
+ .ov.rv>.l3{grid-row:span 2}
+ .ov.rv>.eng{grid-column:span 5}
+}
+@media (min-width:720px){.ov:not(.rv)>.eng{align-self:start}}   /* switch off: the engagement card is as tall as its rows, not as the region card beside it */
 @media (min-width:720px) and (max-width:1023px){.ov.rv>.l3{grid-column:span 12}}
 @media (max-width:640px){
  .pavg .avg3{flex-direction:column;align-items:flex-start;gap:4px}   /* phone: the line above its number, so the number never breaks */
@@ -2231,11 +2244,12 @@ const ST_KEYS = ['up', 'wait', 'before', 'undated'], FOL_KEYS = ['b1', 'b2', 'b3
 const emptyCol = (k) => !rows().some((r) => plain(r, k, tt()));
 const rosterCols = () => {
   const base = ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status'].indexOf(k) < 0));
-  if (!reachOn()) return base;
-  /* switch on: the table is wider than the page, so what a brand reads first comes first. Visit date and Content link follow Status,
-     and a column with no value on any row (Age range today) is left out; the rest keeps its order and scrolls. */
+  /* switch on or off: the table is wider than the page, so what a brand reads first comes first. Visit date and Content link follow Status,
+     and a column with no value on any row (Age range today) is left out; the rest keeps its order and scrolls. Only which columns are drawn
+     changes: the rows the brand receives are the same. */
   const rest = base.slice(5).filter((k) => !emptyCol(k)), first = ['date', 'url'].filter((k) => rest.indexOf(k) >= 0);
   base.length = 5; Array.prototype.push.apply(base, first.concat(rest.filter((k) => first.indexOf(k) < 0)));
+  if (!reachOn()) return base;
   /* Recent posts after the creator, then the last-3-post figures after followers; the rate only when staff have not hidden it */
   if (rows().some(hasPics)) base.splice(1, 0, 'recent');
   base.splice(base.indexOf('followers') + 1, 0, 'avg3');   /* a rate column would go right after 'avg3' when the founder picks a method */
@@ -2291,7 +2305,7 @@ function rosterBrand(t) {
   if (curSort && !sortOpts.some((o) => o[0] === curSort)) sortOpts.push([curSort, sortLabel(creatorSort.key, creatorSort.order)]);
   const stOpts = [['', t.fStatusAll]].concat(ST_KEYS.map((k) => [k, t[k]])), folOpts = [['', t.fFolAll]].concat(FOL_KEYS.map((k) => [k, folLabel(k, t)]));
   const sel = (id, label, opts, cur) => '<label class="sr" for="' + id + '">' + esc(label) + '</label><select class="input" id="' + id + '">' + opts.map((o) => opt(o[0], o[1], cur)).join('') + '</select>';
-  return '<section class="card roster' + (reachOn() ? ' rch' : '') + '" aria-labelledby="h-roster"><div class="ch wrap"><div class="hd">' + chip('okc') + '<div><h2 id="h-roster">' + t.creators(all.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(rosterCols().length) + '</span></p></div></div>' +
+  return '<section class="card roster rch" aria-labelledby="h-roster"><div class="ch wrap"><div class="hd">' + chip('okc') + '<div><h2 id="h-roster">' + t.creators(all.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(rosterCols().length) + '</span></p></div></div>' +
     '<div class="row"><button type="button" class="btn" id="copy">' + icon('copy') + t.copy + '</button><button type="button" class="btn" id="csv">' + icon('down') + t.csv + '</button></div></div>' +
     '<div class="rtools" role="search" aria-label="' + esc(t.fFind) + '"><div class="rsearch"><label class="sr" for="rq">' + esc(t.fSearchLabel) + '</label>' + icon('search') + '<input class="input" id="rq" type="search" autocomplete="off" maxlength="80" placeholder="' + esc(t.fSearch) + '" value="' + esc(roster.q) + '"></div>' +
     '<div class="rfil">' + sel('rfs', t.fStatusL, stOpts, roster.st) + sel('rff', t.fFolL, folOpts, roster.fol) + '</div>' +
