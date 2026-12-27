@@ -47,6 +47,7 @@
 
 const crypto = require("crypto");
 const fields = require("./campaign-fields.js");
+const reachLib = require("./creator-reach.js");
 
 const TAB_RE = /^[A-Za-z0-9_-]{4,16}$/;
 const LEGACY_TAB = "main";
@@ -388,6 +389,8 @@ function createClientViews(deps) {
   const ttlDays = Math.min(365, Math.max(1, Math.floor(Number(deps.ttlDays)) || 90));
   /* the age range uses this clock; showGender is the Vively-only switch (default off) */
   const h = Object.assign({}, deps.helpers, { now, showGender: () => (typeof deps.showGender === "function" ? deps.showGender() === true : false) });
+  /* Vively-only switch BRAND_SHOW_CREATOR_METRICS (default OFF), handed in like showGender. Read on every request. */
+  const metricsOn = () => { try { return typeof deps.showCreatorMetrics === "function" && deps.showCreatorMetrics() === true; } catch (e) { return false; } };
   const writeTimeoutMs = deps.writeTimeoutMs || 4000;
 
   const state = {
@@ -559,7 +562,7 @@ function createClientViews(deps) {
       createdAt: l.createdAt || null, expiresAt: l.expiresAt || null, revokedAt: l.revokedAt || null,
       lastOpenedAt: l.lastOpenedAt || null,
       /* which campaigns the link covers and whether each is open; Copy works only on links made with a recomputable token */
-      campaigns: membersOf(l).map((m) => ({ campaignId: m.campaignId, name: m.name || "", open: !!m.open, primary: m.campaignId === l.campaignId })),
+      campaigns: membersOf(l).map((m) => ({ campaignId: m.campaignId, name: m.name || "", open: !!m.open, primary: m.campaignId === l.campaignId,  })),
       copyable: !!l.tokenSeed,
       viewBuiltAt: view ? view.builtAt || null : null,
       viewRevision: view ? view.builtRevision : null,
@@ -599,12 +602,25 @@ function createClientViews(deps) {
         let booked = [];
         if (deps.bookedVisits) { try { booked = await deps.bookedVisits(m.campaignId); } catch (e) { log.error("booked visits not read:", e && e.message); } }
         /* a view stored before regions existed has none: an empty list, not an error */
+        let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; });
+        /* creators' own last-3-post numbers: only while the switch is on, from the staff-side store at read time (never from the stored copy),
+           numbers only (engagement rate is parked: none is read or sent) */
+        let reachAny = 0;
+        if (metricsOn() && typeof deps.creatorReach === "function") {
+          try {
+            const list = await deps.creatorReach();
+            const map = new Map((Array.isArray(list) ? list : []).filter((e) => e && typeof e.handle === "string").map((e) => [e.handle, e]));
+            const a = reachLib.attachReach(outRows, map, new Date(now()).toISOString().slice(0, 10));
+            outRows = a.rows; reachAny = a.any;
+          } catch (e) { log.error("creator reach not read:", e && e.message); }
+        }
         return res.json({ ok: true, updatedAt: view.builtAt || null,
           campaign: p.campaign, counts: p.counts,
           /* cut to the CURRENT allow-list on every read: a stored copy built while gender was on loses it the moment the switch is off */
-          rows: (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; }),
+          rows: outRows,
           regions: Array.isArray(p.regions) ? p.regions : [],
           ...(genderOnFor(h) ? { showGender: true } : {}),
+          ...(reachAny ? { showMetrics: true } : {}),
           ...(booked.length ? { booked } : {}), tab: m.tab, tabs: tabsFor(p.campaign && p.campaign.name) });
       } catch (err) {
         log.error("GET /api/client failed:", err && err.message);
