@@ -24,8 +24,13 @@ const MODES = ["all", "wk", "day"];
 const STEPS = [30, 60];
 const RESERVE = ["need", "walk"];
 const GROUP_IDS = ["a", "wd", "we", "d0", "d1", "d2", "d3", "d4", "d5", "d6"];
-const MAX = { rules: 5, dates: 30, breaks: 3, name: 60, address: 120, directions: 200, notes: 300, label: 20, capacity: 20, companions: 3 };
+const MAX = { rules: 7, dates: 30, breaks: 3, name: 60, address: 120, directions: 200, notes: 300, label: 20, capacity: 20, companions: 3 };
 const VISIT_MINUTES = [30, 60, 90, 120, 150, 180];
+/* optional rest between two visits (minutes, 5-minute grid). When present, the next start is visitMin + gapMin after the last one;
+   when absent hours.stepMin decides, exactly as before. */
+const MAX_GAP = 30;
+/* the distance between two start times (one definition, used by the checks and by the slot generator) */
+const stepOf = (v) => (Number.isInteger(v.gapMin) ? v.visitMin + v.gapMin : v.hours.stepMin);
 const BODY_LIMIT = "8kb";
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -177,13 +182,14 @@ function validate(body, now) {
   const errors = [];
   const E = (path, why) => { if (errors.length < 20) errors.push({ path, why }); };
   const today = kstDay(now === undefined ? Date.now() : now);
-  if (!isObj(body) || !keysOnly(body, ["place", "closed", "hours", "capacity", "visitMin", "companions", "notes"])) return { ok: false, errors: [{ path: "", why: "bad shape" }] };
+  if (!isObj(body) || !keysOnly(body, ["place", "closed", "hours", "capacity", "visitMin", "gapMin", "companions", "notes"])) return { ok: false, errors: [{ path: "", why: "bad shape" }] };
   const place = checkPlace(body.place, E);
   const closed = checkClosed(body.closed, E, today);
   const hours = checkHours(body.hours, closed, E);
-  let capacity = null, visitMin = null, companions = null, notes = "";
+  let capacity = null, visitMin = null, companions = null, notes = "", gapMin;
   if (!Number.isInteger(body.capacity) || body.capacity < 1 || body.capacity > MAX.capacity) E("capacity", "1 to " + MAX.capacity); else capacity = body.capacity;
   if (VISIT_MINUTES.indexOf(body.visitMin) === -1) E("visitMin", "one of " + VISIT_MINUTES.join(",")); else visitMin = body.visitMin;
+  if (body.gapMin !== undefined) { if (!Number.isInteger(body.gapMin) || body.gapMin < 0 || body.gapMin > MAX_GAP || body.gapMin % 5 !== 0) E("gapMin", "0 to " + MAX_GAP + ", 5-minute grid"); else gapMin = body.gapMin; }
   if (!Number.isInteger(body.companions) || body.companions < 0 || body.companions > MAX.companions) E("companions", "0 to " + MAX.companions); else companions = body.companions;
   if (body.notes !== undefined && typeof body.notes !== "string") E("notes", "text"); else if (typeof body.notes === "string" && body.notes.length > MAX.notes * 3) E("notes", "too long"); else notes = clean(body.notes || "", MAX.notes, true);
   /* the visit must fit at least once in every group that is used */
@@ -191,13 +197,16 @@ function validate(body, now) {
     Object.keys(hours.groups).forEach((id) => {
       const g = hours.groups[id], s = toMin(g.start), l = toMin(g.last);
       let any = false;
-      for (let m = s; m <= l; m += hours.stepMin) if (!g.breaks.some((b) => !(m + visitMin <= toMin(b.start) || m >= toMin(b.end)))) { any = true; break; }
+      const stp = stepOf({ visitMin, gapMin, hours });
+      for (let m = s; m <= l; m += stp) if (!g.breaks.some((b) => !(m + visitMin <= toMin(b.start) || m >= toMin(b.end)))) { any = true; break; }
       if (!any) E("hours.groups." + id, "no visit fits");
     });
   }
   if (errors.length) return { ok: false, errors };
-  return { ok: true, value: { place, closed, hours, capacity, visitMin, companions, notes } };
+  const value = { place, closed, hours, capacity, visitMin, companions, notes };
+  if (gapMin !== undefined) value.gapMin = gapMin; /* only when given: a proposal written before this field is stored exactly as before */
+  return { ok: true, value };
 }
 
 /* the largest body the page can send, used by a test */
-module.exports = { SCHEMA, FREQS, DATE_KINDS, MODES, STEPS, GROUP_IDS, MAX, VISIT_MINUTES, BODY_LIMIT, validate, neededGroups, toMin, hhmm, kstDay, addDays, addMonths, realDay, clean, safeCell };
+module.exports = { SCHEMA, MAX_GAP, stepOf, FREQS, DATE_KINDS, MODES, STEPS, GROUP_IDS, MAX, VISIT_MINUTES, BODY_LIMIT, validate, neededGroups, toMin, hhmm, kstDay, addDays, addMonths, realDay, clean, safeCell };
