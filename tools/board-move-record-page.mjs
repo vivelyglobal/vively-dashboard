@@ -45,16 +45,17 @@ function fixture() {
   return { db, cp: cp.id, rows };
 }
 
-async function serve({ loadDelayMs = 0 } = {}) {
+async function serve({ loadDelayMs = 0, refuseSaves = false } = {}) {
   const { db, cp, rows } = fixture();
   const app = express();
-  const calls = { posts: [], gets: 0 };
+  const calls = { posts: [], gets: 0, delay: loadDelayMs };
   app.use(express.json({ limit: '20mb' }));
   app.get('/api/me', (q, r) => r.json({ user: { email: 'fixture@example.test', name: 'Harness' }, staff: true }));
   let WS = { db, settings: {}, savedAt: new Date().toISOString(), revision: 1 };
-  app.get('/api/workspace', async (q, r) => { calls.gets++; if (loadDelayMs) await new Promise((x) => setTimeout(x, loadDelayMs)); r.json({ ok: true, data: WS }); });
+  app.get('/api/workspace', async (q, r) => { calls.gets++; if (calls.delay) await new Promise((x) => setTimeout(x, calls.delay)); r.json({ ok: true, data: WS }); });
   app.post('/api/workspace', (q, r) => {
     const b = q.body || {};
+    if (refuseSaves) { calls.posts.push({ refused: true }); return r.status(409).json({ ok: false, error: 'stale', revision: WS.revision + 1 }); }
     if (!b.revision || b.revision < WS.revision) { calls.posts.push({ conflict: true, rev: b.revision }); return r.status(409).json({ ok: false, error: 'stale', revision: WS.revision }); }
     calls.posts.push({ creators: (b.db.creators || []).length, participants: (b.db.participants || []).length, rev: b.revision });
     WS = { ...WS, db: b.db, revision: WS.revision + 1 }; r.json({ ok: true, savedAt: new Date().toISOString(), revision: WS.revision });
@@ -97,15 +98,18 @@ const dbOf = (p, h) => p.evaluate((h) => { const k = normHandle(h); const cs = D
 async function single(p, name, to) {
   const idx = await p.evaluate((n) => [...document.querySelectorAll('.cv-status-card')].findIndex((k) => k.querySelector('strong').textContent === n), name);
   await (await p.$$('.cv-status-card'))[idx].$eval('[data-board-move]', (s, v) => { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, to);
-  await p.click('dialog.cv-status-confirm button[value="yes"]');
+  await p.waitForTimeout(150);
+  if (await p.$('dialog.cv-status-confirm')) await p.click('dialog.cv-status-confirm button[value="yes"]'); /* a refused move opens no dialog */
   await p.waitForTimeout(900);
   return toasts(p);
 }
 async function bulk(p, names, to) {
   await p.evaluate((ns) => { document.querySelectorAll('.cv-status-card').forEach((k) => { if (ns.includes(k.querySelector('strong').textContent)) k.querySelector('input[data-board-pick]').click(); }); }, names);
   await p.selectOption('[data-bulk-status]', to); await p.click('[data-bulk-go]');
-  const dlg = (await p.textContent('dialog.cv-status-confirm')).replace(/\s+/g, ' ').trim();
-  await p.click('dialog.cv-status-confirm button[value="yes"]');
+  await p.waitForTimeout(150);
+  const open = await p.$('dialog.cv-status-confirm');
+  const dlg = open ? (await p.textContent('dialog.cv-status-confirm')).replace(/\s+/g, ' ').trim() : '(no dialog)';
+  if (open) await p.click('dialog.cv-status-confirm button[value="yes"]');
   await p.waitForTimeout(1200);
   return { dlg, toasts: await toasts(p) };
 }
@@ -179,6 +183,88 @@ async function bulk(p, names, to) {
   say('bulk reject, unusable', r2.toasts);
   ok('B8 a Rejected bulk for a creator with no record is refused and named', /^Could not move 1 creator \(Unusable Fake\): no usable Instagram handle\. Nothing was moved\.$/.test(r2.toasts.at(-1)), r2.toasts.at(-1));
   ok('B9 no page errors', pageErrors.length === 0, pageErrors.join('; '));
+  await ctx.close(); s.srv.close();
+}
+
+/* ============ C. the saved workspace arrives late (4 s): moves are refused until it is here, then work ============ */
+{
+  const s = await serve();
+  const { ctx, p, pageErrors } = await open(s);
+  await p.waitForTimeout(1500); /* the first visit puts a copy in this browser's storage */
+  s.calls.delay = 4000; s.calls.posts.length = 0;
+  await p.reload(); await p.waitForSelector('.cv-status-board', { timeout: 15000 });
+  await p.waitForFunction(() => document.querySelectorAll('.cv-status-card').length >= 17, null, { timeout: 15000 });
+  await toasts(p);
+  const state = () => p.evaluate(() => ({ loadedOk: SERVER.loadedOk, creators: DB.creators.length }));
+  say('state at first action', await state());
+  ok('C0 the saved workspace has not arrived yet', (await state()).loadedOk === false);
+  const c1 = await single(p, 'Missing Fake 2', 'vively');
+  say('single before load', c1);
+  ok('C1 a single move before the load is refused with the plain sentence', c1.at(-1) === 'Still loading the saved workspace, try again in a moment', c1.at(-1));
+  ok('C2 nothing was made or moved', (await dbOf(p, 'fake_missing_2')).creators === 0 && (await colOf(p, 'Missing Fake 2')) === 'applied');
+  const c3 = await bulk(p, ['Missing Fake 3', 'Missing Fake 4'], 'vively');
+  say('bulk before load', c3.toasts);
+  ok('C3 a bulk move before the load is refused the same way and the ticks stay', c3.toasts[0] === 'Still loading the saved workspace, try again in a moment' && (await colOf(p, 'Missing Fake 3')) === 'applied' && (await dbOf(p, 'fake_missing_3')).creators === 0 && (await p.$$eval('.cv-status-card.is-selected', (k) => k.length)) === 2, c3.toasts.join(' | '));
+  /* The page's own autosave, 2 s after it comes up and before the server copy is here, is refused by the server (revision 0). That
+     happens on main too (research/pm-next/290 section 6); it is not caused by a move. A second toast about it can follow ours. */
+  ok('C4 no move data reached the server: every post is the tab\'s own refused boot autosave or the old 28-creator copy', s.calls.posts.every((x) => x.conflict || x.creators === 28), JSON.stringify(s.calls.posts));
+  await p.waitForFunction(() => SERVER.loadedOk === true, null, { timeout: 15000 });
+  await p.waitForTimeout(400);
+  const loaded = await toasts(p);
+  say('after load', loaded);
+  ok('C5 the load finishes with its own toast', loaded.includes('Loaded the latest saved workspace'), loaded.join(' | '));
+  await p.evaluate(() => { document.querySelectorAll('[data-bulk-clear]').forEach((b) => b.click()); });
+  const c6 = await single(p, 'Missing Fake 2', 'vively');
+  say('single after load', c6);
+  ok('C6 the same move after the load works and is saved', /^Missing Fake 2 moved to Vively accepted — saved$/.test(c6.at(-1)) && (await dbOf(p, 'fake_missing_2')).creators === 1, c6.at(-1));
+  await p.waitForTimeout(2600);
+  ok('C7 after the load the move was saved with the right revision (29 creators, rev 2)', s.calls.posts.at(-1).creators === 29 && s.calls.posts.at(-1).rev === 2 && !s.calls.posts.at(-1).conflict, JSON.stringify(s.calls.posts));
+  ok('C8 no page errors', pageErrors.length === 0, pageErrors.join('; '));
+  await ctx.close(); s.srv.close();
+}
+
+/* ============ D. Setup > Import creators CSV, through the real importCreatorsCsv ============ */
+async function importCsv(p, csv) {
+  return p.evaluate(async (csv) => {
+    const file = new File([csv], 'x.csv', { type: 'text/csv' });
+    const before = DB.creators.length;
+    await importCreatorsCsv({ target: { files: [file], value: 'x' } });
+    return { before, after: DB.creators.length };
+  }, csv);
+}
+const CSV = 'handle,name,followers\n@fake_working_1,Working Fake 1,2000\nnew_import_a,New Import A,3000\nNEW_IMPORT_B.,New Import B,4000\n';
+{
+  const s = await serve();
+  const { ctx, p, pageErrors } = await open(s);
+  await p.waitForTimeout(1500);
+  s.calls.delay = 3000; s.calls.posts.length = 0;
+  await p.reload(); await p.waitForSelector('.cv-status-board', { timeout: 15000 });
+  await toasts(p);
+  const early = await importCsv(p, CSV);
+  const et = await toasts(p);
+  say('import before load', { ...early, toasts: et });
+  ok('D1 an import before the load adds nothing and says why', early.before === early.after && et.at(-1) === 'Still loading the saved workspace, try again in a moment', et.join(' | '));
+  await p.waitForFunction(() => SERVER.loadedOk === true, null, { timeout: 15000 }); await p.waitForTimeout(300); await toasts(p);
+  const r = await importCsv(p, CSV);
+  await p.waitForTimeout(800);
+  const it = await toasts(p);
+  say('import after load', { ...r, toasts: it });
+  ok('D2 after the load: 2 new, 1 already there, and the result of the save', r.after === r.before + 2 && it.at(-1) === '2 new creators imported, 1 already in the database (merged) — saved', it.at(-1));
+  ok('D3 the server copy has them straight away: one save with the new total, made by the import', s.calls.posts.filter((x) => x.creators === r.after).length === 1 && s.calls.posts.at(-1).creators === r.after, JSON.stringify(s.calls.posts));
+  const again = await importCsv(p, CSV); await p.waitForTimeout(800); const at = await toasts(p);
+  say('same file again', { ...again, toasts: at });
+  ok('D4 the same file again adds nothing', again.after === again.before && /^0 new creators imported, 3 already in the database \(merged\)/.test(at.at(-1)), at.at(-1));
+  ok('D5 no page errors', pageErrors.length === 0, pageErrors.join('; '));
+  await ctx.close(); s.srv.close();
+}
+{
+  const s = await serve({ refuseSaves: true });
+  const { ctx, p } = await open(s);
+  await toasts(p);
+  const r = await importCsv(p, CSV); await p.waitForTimeout(800);
+  const it = await toasts(p);
+  say('import, server refuses the save', { ...r, toasts: it });
+  ok('D6 a refused save is reported with the import, not hidden', /^2 new creators imported, 1 already in the database \(merged\) — Not saved/.test(it.at(-1) || it[0] || ''), it.join(' | '));
   await ctx.close(); s.srv.close();
 }
 

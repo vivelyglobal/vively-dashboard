@@ -2237,6 +2237,17 @@ function saveOutcomeText(r) {
   return 'NOT SAVED — ' + (r.error || SERVER.error || 'the server refused it') + '. Click Save to try again.';
 }
 
+/* Has this tab got the saved workspace yet? Until it has, anything changed here is on the browser copy, and the server copy
+   that arrives a moment later replaces it (serverLoad), so the change vanishes. A change that should survive (a board move,
+   a creator import) asks this first. Returns '' when it is fine to go on, otherwise one sentence to show. Fine means: the
+   server copy arrived, or the server is not set up at all (demo, local), or a save already went through (an empty server
+   that this tab seeded). */
+function workspaceNotReadyText() {
+  if (SERVER.loadedOk || SERVER.configured === false || SERVER.revision > 0) return '';
+  if (SERVER.status === 'error') return 'Could not load the saved workspace. Reload the page, then try again.';
+  return 'Still loading the saved workspace, try again in a moment';
+}
+
 /* "I did the thing, and here is what happened to it on the server." Used
    by every action that writes and then saves, so none of them can report
    success on the strength of the local half alone. */
@@ -3176,7 +3187,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 let toastTimer;
 /* a message that says something went wrong is announced at once and stays a
    little longer; everything else waits for a pause in the screen reader */
-const TOAST_BAD = /not saved|failed|could not|couldn't|error|refused|rejected|sign in/i;
+const TOAST_BAD = /not saved|failed|could not|couldn't|error|refused|rejected|sign in|still loading/i;
 function toast(msg) {
   const t = $('#toast');
   const bad = TOAST_BAD.test(String(msg));
@@ -14070,6 +14081,9 @@ async function restoreBackup(e) {
 
 async function importCreatorsCsv(e) {
   const f = e.target.files[0]; if (!f) return;
+  /* before the saved workspace is here, an import would be replaced by it a moment later */
+  const notReady = workspaceNotReadyText();
+  if (notReady) { toast(notReady); try { e.target.value = ''; } catch (err) { /* a fake event has no value to clear */ } return; }
   const text = await f.text();
   const [head, ...lines] = text.trim().split(/\r?\n/);
   const cols = head.split(',').map((h) => h.trim().toLowerCase());
@@ -14078,6 +14092,8 @@ async function importCreatorsCsv(e) {
     const v = l.split(',');
     const get = (k) => { const i = cols.indexOf(k); return i >= 0 ? (v[i] || '').trim().replace(/^"|"$/g, '') : ''; };
     const handle = get('handle'); if (!handle) return;
+    /* counted before it is added: a handle already in the database (or earlier in this file) is merged, not new */
+    if (findCreatorByHandle(handle)) dup++; else n++;
     const id = newId('im');
     const followers = +get('followers') || 0;
     const c = {
@@ -14089,10 +14105,13 @@ async function importCreatorsCsv(e) {
       reliability: null, avgTurnaroundDays: null, campaignsDone: 0, lastWorked: null,
       email: get('email') || '', tags: [], notes: '', campaignIds: [], contentCount: 0, totalViews: 0, bestViews: 0
     };
-    DB.creators.push(c); byCreator[id] = c; n++;
+    DB.creators.push(c); byCreator[id] = c;
   });
   mergeDuplicateCreators();
-  toast(`${n} creators imported${dup ? `, ${dup} already in the database` : ''}`); render();
+  render();
+  /* the same save every other change makes, and the real result of it: a refused save is no longer silent */
+  const summary = `${n} new ${n === 1 ? 'creator' : 'creators'} imported${dup ? `, ${dup} already in the database (merged)` : ''}`;
+  toastAfterSave(summary, await serverSave({ silent: true }));
 }
 
 

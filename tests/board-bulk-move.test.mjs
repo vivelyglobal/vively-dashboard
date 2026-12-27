@@ -10,7 +10,7 @@ const SOURCE = fs.readFileSync(new URL('../campaign-ui.js', import.meta.url), 'u
 /* the page's own normHandle and tierOf, cut out of index.html, so a profile-link handle is tested the way the page reads it */
 const PAGE = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (name) => { const a = PAGE.indexOf('function ' + name + '('); return PAGE.slice(a, PAGE.indexOf('\n}\n', a) + 3); };
-const PAGE_HELPERS = cut('normHandle') + '\n' + cut('tierOf') + '\n';
+const PAGE_HELPERS = cut('normHandle') + '\n' + cut('tierOf') + '\n' + cut('workspaceNotReadyText') + '\n';
 
 function world({ notion = false, writeback = true, n = 12 } = {}) {
   const creators = [], participants = [];
@@ -28,6 +28,7 @@ function world({ notion = false, writeback = true, n = 12 } = {}) {
     STAGE_IDX: { sourced: 0, contacted: 1, replied: 2, shortlisted: 3, confirmed: 4, shipped: 5, submitted: 6, review: 7, live: 8, dropped: 9 },
     newId: (k) => k + '-new' + (++idn), esc: (s) => String(s),
     WRITEBACK: { on: writeback },
+    SERVER: { loadedOk: true, configured: true, revision: 3, status: 'idle' },
     persist: (now) => calls.persist.push(now), render: () => { calls.render++; },
     serverSave: () => { calls.save++; return Promise.resolve({ ok: true }); },
     toast: (m) => calls.toasts.push(m), toastAfterSave: (m) => calls.toasts.push(m),
@@ -362,4 +363,49 @@ test('single move toast wording: the status is named like the column, a failure 
   assert.match(SOURCE, /moved to \$\{BOARD_NAMES\[next\]\}/);
   assert.ok(!/Creator record not found/.test(SOURCE) && !/skipped, no record/.test(SOURCE) && !/nothing moved\./.test(SOURCE), 'the old texts are gone');
   assert.match(SOURCE, /return toast\('Could not move '\+String\(r\.name\|\|r\.h\|\|'this creator'\)\.slice\(0,40\)\+': '\+noRecordWhy\(r\)\+'\.'\);/);
+});
+
+/* ---- research/pm-next/290: no move until the saved workspace has arrived ------------------------------------------------- */
+test('workspaceNotReadyText: fine once the server copy arrived, when no server is set up, or after a first save; otherwise one sentence', () => {
+  const w = world({ n: 0 });
+  const S = w.ctx.SERVER, ask = () => w.ctx.workspaceNotReadyText();
+  assert.equal(ask(), '', 'loaded');
+  Object.assign(S, { loadedOk: false, configured: null, revision: 0, status: 'idle' });
+  assert.equal(ask(), 'Still loading the saved workspace, try again in a moment');
+  S.status = 'error';
+  assert.match(ask(), /^Could not load the saved workspace\. Reload the page, then try again\.$/);
+  Object.assign(S, { configured: false, status: 'off' });
+  assert.equal(ask(), '', 'no server set up (demo, local): nothing to wait for');
+  Object.assign(S, { configured: true, revision: 4, status: 'idle' });
+  assert.equal(ask(), '', 'an empty server that this tab seeded');
+  Object.assign(S, { configured: true, revision: 0, loadedOk: false, status: 'idle' });
+  assert.match(ask(), /^Still loading/, 'the server answered but the copy is not in yet');
+  assert.match(PAGE, /const TOAST_BAD = \/[^\n]*still loading\/i;/, 'the message stays on screen as long as other failures');
+});
+
+test('a bulk move before the saved workspace has loaded changes nothing, saves nothing and says why; after it loads the same move works', async () => {
+  const w = world({ n: 2 });
+  const rows = [...w.rows, card('@late_one', 'Late One')];
+  const entries = keyed(w, rows);
+  const before = JSON.stringify([w.ctx.DB.creators, w.ctx.DB.participants]);
+  Object.assign(w.ctx.SERVER, { loadedOk: false, configured: null, revision: 0 });
+  const plan = w.ui.planBulkMove(w.cp, entries, pick(w.ui, entries.map((e) => e.key)), 'vively');
+  const out = await w.ui.runBulkMove(w.cp, plan, 'vively');
+  assert.equal(out.notReady, true); assert.equal(out.moved, 0);
+  assert.equal(JSON.stringify([w.ctx.DB.creators, w.ctx.DB.participants]), before, 'no record made, no status changed');
+  assert.deepEqual(w.calls.persist, []); assert.equal(w.calls.render, 0); assert.equal(w.calls.save, 0);
+  assert.deepEqual(w.calls.toasts, ['Still loading the saved workspace, try again in a moment']);
+  Object.assign(w.ctx.SERVER, { loadedOk: true, configured: true, revision: 5 });
+  const out2 = await w.ui.runBulkMove(w.cp, plan, 'vively');
+  assert.equal(out2.moved, 3); assert.equal(w.calls.save, 1);
+  assert.equal(find(w, 'late_one').length, 1);
+});
+
+test('page wiring: the single move checks before the dialog and again after Yes, the bulk move before the dialog and again after Yes, before the ticks are cleared', () => {
+  const single = SOURCE.slice(SOURCE.indexOf('const moveStatus='), SOURCE.indexOf('/* Bulk move. Selecting only'));
+  assert.ok(single.indexOf('const early=notReadyText()') > -1 && single.indexOf('const early=notReadyText()') < single.indexOf("document.createElement('dialog')"));
+  assert.ok(single.indexOf('const late=notReadyText()') > single.indexOf("dlg.addEventListener('close'") && single.indexOf('const late=notReadyText()') < single.indexOf('applyBoardMove(cp,r,next)'));
+  const bulkGo = SOURCE.slice(SOURCE.indexOf('goBtn.onclick='), SOURCE.indexOf("el.querySelectorAll('[data-board-move]')"));
+  assert.ok(bulkGo.indexOf('const early=notReadyText()') > -1 && bulkGo.indexOf('const early=notReadyText()') < bulkGo.indexOf('planBulkMove('));
+  assert.ok(bulkGo.indexOf('const late=notReadyText()') > -1 && bulkGo.indexOf('const late=notReadyText()') < bulkGo.indexOf('pickedSet.clear()'));
 });

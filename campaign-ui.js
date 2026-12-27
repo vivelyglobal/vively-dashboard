@@ -798,6 +798,9 @@ const campaignUI = (() => {
     const whys=[...new Set(missing.map(e=>noRecordWhy(e.r)))];
     return 'Could not move '+plural(missing.length,'creator','creators')+' ('+names+'): '+(whys.length===1?whys[0]:'no creator record or no usable Instagram handle');
   }
+  /* Before the saved workspace has arrived a move is made on the browser copy, and the server copy replaces it a moment later
+     (research/pm-next/290, section 6). index.html decides; no page function means nothing to wait for (tests, other pages). */
+  const notReadyText=()=>typeof workspaceNotReadyText==='function'?workspaceNotReadyText():'';
   function applyBoardMove(cp,r,next){
     const cr=creatorForBoardRow(r,next);
     if(!cr)return null;
@@ -852,6 +855,8 @@ const campaignUI = (() => {
      Notion rows are written one after another, as the same number of single moves would, but without a draw and a save each.
      A second server save follows only if Notion actually changed a row. */
   async function runBulkMove(cp,plan,next){
+    const notReady=notReadyText();
+    if(notReady){toast(notReady);return {moved:0,missing:0,notReady:true};}
     const moved=[],missing=[];
     plan.moving.forEach(e=>{const p=applyBoardMove(cp,e.r,next);if(p)moved.push({e,p});else missing.push(e);});
     const skipNote=missing.length?skippedText(missing):'';
@@ -912,6 +917,8 @@ const campaignUI = (() => {
     const currentBoardStatus=r=>boardStatus(r);
     const moveStatus=(r,next)=>{
       const previous=currentBoardStatus(r);if(!r||next===previous)return;
+      const early=notReadyText();
+      if(early){toast(early);workflow(el,cp,extra);return;}
       const names=BOARD_NAMES;
       const dlg=document.createElement('dialog');dlg.className='cv-status-confirm';
       dlg.innerHTML=`<form method="dialog"><h3>Move creator?</h3><p>Move <strong>${esc(r.name||r.h||'this creator')}</strong> from <strong>${names[previous]}</strong> to <strong>${names[next]}</strong>?</p><div class="cv-status-confirm-actions"><button class="btn" value="no">No</button><button class="btn primary" value="yes">Yes, move creator</button></div></form>`;
@@ -919,6 +926,8 @@ const campaignUI = (() => {
       dlg.addEventListener('close',()=>{
         const accepted=dlg.returnValue==='yes';dlg.remove();if(!accepted){if(el.isConnected)workflow(el,cp,extra);return;}
         if(!el.isConnected)return toast('Could not move '+String(r.name||r.h||'this creator').slice(0,40)+': the board was redrawn while you were choosing. Please try again.');
+        const late=notReadyText();
+        if(late){toast(late);workflow(el,cp,extra);return;}
         const p=applyBoardMove(cp,r,next);
         if(!p)return toast('Could not move '+String(r.name||r.h||'this creator').slice(0,40)+': '+noRecordWhy(r)+'.');
         persist(true);render();
@@ -974,6 +983,8 @@ const campaignUI = (() => {
     }
     goBtn.onclick=()=>{
       const next=toSel.value;if(!next||!pickedSet.size())return;
+      const early=notReadyText();
+      if(early){toast(early);return;}
       const plan=planBulkMove(cp,boardRows.map((r,i)=>({r,key:keyOf[i]})),pickedSet,next);
       if(!plan.moving.length){toast('Everyone selected is already in '+BOARD_NAMES[next]+'.');return;}
       const lines=bulkConfirmLines(plan);
@@ -984,6 +995,8 @@ const campaignUI = (() => {
         const accepted=dlg.returnValue==='yes';dlg.remove();
         if(!accepted)return;
         if(!el.isConnected)return toast('Could not move '+plural(plan.moving.length,'creator','creators')+' ('+namesOf(plan.moving)+'): the board was redrawn while you were choosing. Please try again.');
+        const late=notReadyText();
+        if(late){toast(late);return;}
         pickedSet.clear();
         runBulkMove(cp,plan,next).catch(err=>toast('Could not finish the move: '+(err&&err.message||'unexpected error')+'. Check the board and try again.'));
       });
