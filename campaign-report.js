@@ -49,7 +49,7 @@ function campaignReport(root, title, entries, actions = {}) {
       }
       if('csv' in d){
         const lines=[labels,...rows.map(r=>[r.handle,r.url,r.views,r.likes,r.comments,r.saves,percent(r.postEr)])];
-        const csv=lines.map(line=>line.map(x=>'"'+String(x??'').replace(/^([\s]*[=+@-])/,"'$1").replace(/"/g,'""')+'"').join(',')).join('\r\n');
+        const csv=lines.map(line=>line.map(x=>'"'+String(x??'').replace(/^([\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*[=+@-]|[\t\r])/,"'$1").replace(/"/g,'""')+'"').join(',')).join('\r\n');
         const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));a.download='campaign.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
       }
       if('print' in d){panel=0;draw();window.print();actions.printed();}

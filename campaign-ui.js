@@ -774,20 +774,31 @@ const campaignUI = (() => {
      record that is already there, so a second move never makes a second record. */
   const ACCEPTING=['vively','brand','accepted'];
   const HANDLE_OK=/^(?=.*[a-z0-9_])[a-z0-9._]{1,30}$/;
+  /* Security review 292 (R1): a name that exists on every JavaScript object (constructor, __proto__, toString, hasOwnProperty ...)
+     passes HANDLE_OK but can break code that keys a plain object by handle. Refused here, never stored, never matched. */
+  const RESERVED_KEYS=new Set(Object.getOwnPropertyNames(Object.prototype).map(s=>s.toLowerCase()).concat('prototype'));
+  const reservedHandle=k=>RESERVED_KEYS.has(k);
+  const usableHandle=k=>HANDLE_OK.test(k)&&!reservedHandle(k);
+  /* 292 (M1): an applicant's name must not start a spreadsheet formula. Control and bidi characters are dropped, then leading
+     = + - @ and spaces are STRIPPED (the export also prefixes an apostrophe, see csvEscape in index.html). */
+  const cleanName=s=>String(s||'').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim().replace(/^[=+\-@\s]+/,'').slice(0,120).trim();
+  /* 292 (M2): followers are a whole number from 0 to 1 billion; Infinity, NaN and negatives become 0. */
+  const cleanFollowers=v=>{const n=Number(v);return Number.isFinite(n)&&n>0?Math.min(Math.round(n),1e9):0;};
   function creatorForBoardRow(r,next){
     const k=normHandle(r.h);
+    if(reservedHandle(k))return null;
     const have=k&&DB.creators.find(c=>normHandle(c.handle)===k);
     if(have)return have;
-    if(!HANDLE_OK.test(k)||!ACCEPTING.includes(next))return null;
-    const followers=Number(r.followers)||0,id=newId('wb');
-    const c={id,handle:'@'+k,name:String(r.name||'').trim().slice(0,120)||k,platform:'Instagram',followers,er:0,avgViews:0,categories:[],country:'',languages:['EN'],
+    if(!usableHandle(k)||!ACCEPTING.includes(next))return null;
+    const followers=cleanFollowers(r.followers),id=newId('wb');
+    const c={id,handle:'@'+k,name:cleanName(r.name)||k,platform:'Instagram',followers,er:0,avgViews:0,categories:[],country:'',languages:['EN'],
       tier:typeof tierOf==='function'?tierOf(followers).id:'',source:'Website application',rate:0,reliability:null,avgTurnaroundDays:null,campaignsDone:0,lastWorked:null,
       email:'',tags:[],notes:'',campaignIds:[],contentCount:0,totalViews:0,bestViews:0};
     DB.creators.push(c);byCreator[id]=c;
     return c;
   }
   /* Why a card could not be moved, in words for a toast. Only meaningful when applyBoardMove returned null. */
-  function noRecordWhy(r){return HANDLE_OK.test(normHandle(r.h))?'no creator record yet':'no usable Instagram handle';}
+  function noRecordWhy(r){return usableHandle(normHandle(r.h))?'no creator record yet':'no usable Instagram handle';}
   /* "Could not move ..." for the creators a move skipped: names up to 5, then "and N more". The wording matches the long-toast
      pattern in index.html (TOAST_BAD), so it stays on screen 6 seconds. text is shown with textContent, never as markup. */
   function namesOf(list){

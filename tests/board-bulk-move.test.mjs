@@ -409,3 +409,85 @@ test('page wiring: the single move checks before the dialog and again after Yes,
   assert.ok(bulkGo.indexOf('const early=notReadyText()') > -1 && bulkGo.indexOf('const early=notReadyText()') < bulkGo.indexOf('planBulkMove('));
   assert.ok(bulkGo.indexOf('const late=notReadyText()') > -1 && bulkGo.indexOf('const late=notReadyText()') < bulkGo.indexOf('pickedSet.clear()'));
 });
+
+/* ---- security review 292 (R1, M1, M2). Fake names only. ---- */
+const RESERVED = ['constructor', '__proto__', 'toString', 'prototype', 'hasOwnProperty', 'valueOf', 'isPrototypeOf', '@Constructor', 'https://www.instagram.com/__proto__/', 'tostring.'.replace('tostring', 'toString')];
+
+test('R1 single move: a handle that is a name on every object ("constructor", "__proto__", "toString" ...) makes no record, throws nothing, and the toast names the creator', () => {
+  for (const h of RESERVED) {
+    const w = world({ n: 1 });
+    let p;
+    assert.doesNotThrow(() => { p = w.ui.applyBoardMove(w.cp, card(h, 'Reserved Fake'), 'vively'); }, h);
+    assert.equal(p, null, 'no participant for ' + h);
+    assert.equal(w.ctx.DB.creators.length, 1, 'no record made for ' + h);
+    assert.equal(w.ctx.DB.participants.length, 1);
+    assert.equal(Object.keys(w.ctx.byCreator).length, 1);
+  }
+  assert.equal(({}).polluted, undefined, 'Object.prototype untouched');
+  assert.match(SOURCE, /const reservedHandle=k=>RESERVED_KEYS\.has\(k\);/);
+});
+
+test('R1 the reason text says "no usable Instagram handle" for reserved names, and the move is refused for every column that would accept', () => {
+  for (const next of ['vively', 'brand', 'accepted']) {
+    const w = world({ n: 0 });
+    assert.equal(w.ui.applyBoardMove(w.cp, card('constructor', 'Reserved Fake'), next), null, next);
+    assert.equal(w.ctx.DB.creators.length, 0);
+  }
+  const w = world({ n: 0 });
+  const entries = keyed(w, [card('__proto__', 'Reserved Fake')]);
+  return w.ui.runBulkMove(w.cp, w.ui.planBulkMove(w.cp, entries, pick(w.ui, [entries[0].key]), 'vively'), 'vively').then((out) => {
+    assert.equal(out.moved, 0); assert.equal(out.missing, 1);
+    assert.match(w.calls.toasts.at(-1), /^Could not move 1 creator \(Reserved Fake\): no usable Instagram handle\. Nothing was moved\.$/);
+  });
+});
+
+test('R1 bulk move: reserved handles among good ones are skipped by name, the good ones move, nothing throws', async () => {
+  const w = world({ n: 2 });
+  const rows = [...w.rows, card('constructor', 'Ctor Fake'), card('__proto__', 'Proto Fake'), card('toString', 'Str Fake'), card('fine_one', 'Fine One')];
+  const entries = keyed(w, rows);
+  const plan = w.ui.planBulkMove(w.cp, entries, pick(w.ui, entries.map((e) => e.key)), 'vively');
+  const out = await w.ui.runBulkMove(w.cp, plan, 'vively');
+  assert.equal(out.moved, 3); assert.equal(out.missing, 3);
+  assert.match(w.calls.toasts.at(-1), /^3 creators moved to Vively accepted\. Could not move 3 creators \(Ctor Fake, Proto Fake, Str Fake\): no usable Instagram handle$/);
+  assert.equal(w.ctx.DB.creators.length, 3, 'two existing and fine_one only');
+  assert.ok(!w.ctx.DB.creators.some((c) => /constructor|__proto__|tostring/i.test(c.handle)));
+});
+
+test('R1 a saved workspace that already holds a "@constructor" record is not matched by a move (no participant, no new record)', () => {
+  const w = world({ n: 0 });
+  w.ctx.DB.creators.push({ id: 'old1', handle: '@constructor', name: 'Old Odd', followers: 5 });
+  assert.equal(w.ui.applyBoardMove(w.cp, card('constructor', 'Old Odd'), 'vively'), null, 'not attached to the odd record');
+  assert.equal(w.ctx.DB.participants.length, 0);
+  assert.equal(w.ctx.DB.creators.length, 1);
+});
+
+test('M1 a name that starts with = + - @ tab or CR is stripped when the record is made; control and bidi characters are removed', () => {
+  const names = [['=HYPERLINK("http://x.test","a")', 'HYPERLINK("http://x.test","a")'], ['+1+1', '1+1'], ['-2+3', '2+3'], ['@SUM(1)', 'SUM(1)'], ['\t=1+1', '1+1'],
+    ['\r=1+1', '1+1'], ['  =  =x', 'x'], ['\u202e=1+1', '1+1'], ['Plain\u202e Name\u0007', 'Plain Name'], ['Ana-Marie', 'Ana-Marie'], ['한국 이름', '한국 이름']];
+  names.forEach(([given, want], i) => {
+    const w = world({ n: 0 });
+    assert.ok(w.ui.applyBoardMove(w.cp, card('fake_name_' + i, given), 'vively'), given);
+    const c = w.ctx.DB.creators[0];
+    assert.equal(c.name, want, JSON.stringify(given));
+    assert.ok(!/^[=+\-@\t\r]/.test(c.name));
+  });
+  const w = world({ n: 0 });
+  w.ui.applyBoardMove(w.cp, card('only_marks', '=+-@'), 'vively');
+  assert.equal(w.ctx.DB.creators[0].name, 'only_marks', 'a name that is nothing but marks falls back to the handle');
+  const l = world({ n: 0 });
+  l.ui.applyBoardMove(l.cp, card('long_one', 'x'.repeat(300)), 'vively');
+  assert.equal(l.ctx.DB.creators[0].name.length, 120);
+});
+
+test('M2 followers become a whole number from 0 to 1 billion', () => {
+  const cases = [[4200, 4200], ['1e999', 0], [Infinity, 0], [-Infinity, 0], [-5, 0], [NaN, 0], ['abc', 0], [null, 0], [undefined, 0], [1234.6, 1235], ['9999', 9999],
+    [1e12, 1e9], [1e9, 1e9], [0.4, 0], ['1e3', 1000]];
+  cases.forEach(([given, want], i) => {
+    const w = world({ n: 0 });
+    w.ui.applyBoardMove(w.cp, card('fol_' + i, 'Fol Fake', { followers: given }), 'vively');
+    const c = w.ctx.DB.creators[0];
+    assert.equal(c.followers, want, String(given));
+    assert.ok(Number.isInteger(c.followers) && c.followers >= 0 && c.followers <= 1e9);
+    assert.equal(JSON.parse(JSON.stringify(c)).followers, want, 'survives saving as JSON');
+  });
+});

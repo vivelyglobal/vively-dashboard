@@ -2103,10 +2103,18 @@ async function copyTable() {
   };
   navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).then(done, fallback) : fallback();
 }
+/* a cell that starts with = + - @ (or a tab or CR) is read as a formula by a spreadsheet: prefix an apostrophe (security review 292, M1).
+   A plain @handle and a plain number stay as they are. */
+function csvFormulaSafe(v) {
+  const s = String(v == null ? '' : v);
+  if (!/^[\t\r]/.test(s) && !/^[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*[=+\-@]/.test(s)) return s;
+  if (/^[+-]?\d+(\.\d+)?%?$/.test(s) || /^@[A-Za-z0-9._]{1,30}$/.test(s)) return s;
+  return "'" + s;
+}
 async function downloadCsv(list) {
   const n = list ? list.length : rows().length;
   if (!await allowExport('csv', n)) return;
-  const text = '﻿' + matrix(list).map((l) => l.map((c) => '"' + c.replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const text = '﻿' + matrix(list).map((l) => l.map((c) => '"' + csvFormulaSafe(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a'); a.href = url; a.download = 'creators-' + TODAY + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

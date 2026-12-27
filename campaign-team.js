@@ -936,11 +936,19 @@
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(fin, fail); else fail();
       });
     });
+    /* a name that starts with = + - @ (or a tab or CR) would be read as a formula by a spreadsheet: prefix an apostrophe
+       (security review 292, M1). A plain @handle and a plain number stay as they are. */
+    function csvFormulaSafe(v) {
+      var s = String(v == null ? '' : v);
+      if (!/^[\t\r]/.test(s) && !/^[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*[=+\-@]/.test(s)) return s;
+      if (/^[+-]?\d+(\.\d+)?%?$/.test(s) || /^@[A-Za-z0-9._]{1,30}$/.test(s)) return s;
+      return "'" + s;
+    }
     on('#apCsv', function () {
       var n = ap.rows.length;
       logExport('csv', n, 'applicants').then(function (ok) {
         if (!ok) return ctx.announce('The export could not be recorded, so nothing was exported. Try again.');
-        var text = '﻿' + matrix(ctx).map(function (l) { return l.map(function (c) { return '"' + c.replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+        var text = '﻿' + matrix(ctx).map(function (l) { return l.map(function (c) { return '"' + csvFormulaSafe(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
         var url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
         var a = document.createElement('a'); a.href = url; a.download = 'applicants.csv'; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);

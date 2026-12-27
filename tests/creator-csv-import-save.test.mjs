@@ -8,7 +8,8 @@ import vm from 'node:vm';
    not tested here. Fake names only. */
 const PAGE = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (kind, name) => { const a = PAGE.indexOf(kind + ' ' + name); const i = PAGE.indexOf('\n}\n', a); return PAGE.slice(a, i + 3); };
-const CODE = ['function normHandle', 'function tierOf', 'function findCreatorByHandle', 'function duplicateCreatorGroups', 'function mergeDuplicateCreators',
+const RESERVED_CODE = PAGE.match(/const RESERVED_HANDLE_KEYS = .*;\n/)[0] + PAGE.match(/function isReservedHandleKey.*\n/)[0];
+const CODE = RESERVED_CODE + ['function normHandle', 'function tierOf', 'function findCreatorByHandle', 'function duplicateCreatorGroups', 'function mergeDuplicateCreators',
   'async function importCreatorsCsv', 'function workspaceNotReadyText'].map((k) => { const [kind, ...rest] = k.split(' '); return cut(kind === 'async' ? 'async function' : kind, rest.join(' ').replace(/^function /, '')); }).join('\n');
 
 function world({ ready = true, saveResult = { ok: true }, existing = [] } = {}) {
@@ -75,4 +76,51 @@ test('imported rows carry only what the file had: no invented phone, a clean han
   assert.equal(w.creators().length, 1);
   assert.ok(!('phone' in w.creators()[0]));
   assert.equal(w.log.toasts.at(-1), '0 new creators imported, 1 already in the database (merged) — saved');
+});
+
+/* ---- security review 292 (R1, M1, M2). Fake names only. ---- */
+test('R1 import: rows whose handle is "constructor", "__proto__", "toString" ... make no record, nothing throws, the report says how many were skipped', async () => {
+  const w = world({ existing: ['@fake_a'] });
+  await assert.doesNotReject(() => w.ctx.importCreatorsCsv(w.file(CSV + 'constructor,Odd One,5,\n__proto__,Odd Two,5,\nToString,Odd Three,5,\n@hasOwnProperty,Odd Four,5,\nfine_fake,Fine Fake,9,\n')));
+  assert.deepEqual(w.creators().map((c) => c.handle), ['@fake_a', '@fine_fake']);
+  assert.deepEqual(w.log.toasts, ['1 new creator imported, 4 skipped (no usable handle) — saved']);
+  assert.equal(({}).polluted, undefined);
+  /* all odd: nothing made, still saves nothing new and says so */
+  const z = world();
+  await z.ctx.importCreatorsCsv(z.file(CSV + 'constructor,Odd One,5,\n'));
+  assert.equal(z.creators().length, 0);
+  assert.match(z.log.toasts.at(-1), /^0 new creators imported, 1 skipped \(no usable handle\)/);
+});
+
+test('R1 a saved workspace that already holds odd records: the duplicate finder, merge and import all work, and merge folds two such records into one', async () => {
+  const w = world({ existing: ['@constructor', '@Constructor.', '@__proto__', '@toString', '@fake_a'] });
+  let groups;
+  assert.doesNotThrow(() => { groups = w.ctx.duplicateCreatorGroups(); });
+  assert.equal(JSON.stringify(groups.map((g) => [g.key, g.list.length])), '[["constructor",2]]');
+  assert.doesNotThrow(() => w.ctx.mergeDuplicateCreators());
+  assert.equal(w.creators().length, 4, 'the two "constructor" records became one; the others stay');
+  await assert.doesNotReject(() => w.ctx.importCreatorsCsv(w.file(CSV + 'fake_a,Fake A,10,\nnew_fake,New Fake,3,\n')));
+  assert.equal(w.creators().length, 5);
+  assert.equal(w.ctx.duplicateCreatorGroups().length, 0);
+  /* the grouping object has no prototype and is not polluted */
+  assert.equal(({}).constructor, Object); assert.equal(({}).toString, Object.prototype.toString);
+});
+
+test('R1 the Settings duplicates panel reads the groups through the same function, and the groups have no prototype in the page source', () => {
+  assert.match(PAGE, /const groups = Object\.create\(null\);/);
+  assert.match(PAGE, /const dupGroups = duplicateCreatorGroups\(\);/);
+});
+
+test('M1 import: a name that starts with = + - @ is stripped when the creator is made; control characters go', async () => {
+  const w = world();
+  await w.ctx.importCreatorsCsv(w.file(CSV + 'f_one,=1+1,5,\nf_two,+cmd,5,\nf_three,-2+3,5,\nf_four,@SUM(1),5,\nf_five,\t=x,5,\nf_six,Plain\u202e Name,5,\nf_seven,=+-@,5,\nf_eight,,5,\n'));
+  assert.deepEqual(w.creators().map((c) => c.name), ['1+1', 'cmd', '2+3', 'SUM(1)', 'x', 'Plain Name', 'f_seven', 'f_eight']);
+});
+
+test('M2 import: followers are a whole number from 0 to 1 billion', async () => {
+  const w = world();
+  await w.ctx.importCreatorsCsv(w.file(CSV + 'g_a,A,1e999,\ng_b,B,-5,\ng_c,C,12.6,\ng_d,D,abc,\ng_e,E,99999999999,\ng_f,F,1500,\n'));
+  assert.deepEqual(w.creators().map((c) => c.followers), [0, 0, 13, 0, 1e9, 1500]);
+  assert.ok(w.creators().every((c) => Number.isInteger(c.followers)));
+  assert.equal(JSON.parse(JSON.stringify(w.creators()[0])).followers, 0, 'no Infinity turning into null when saved');
 });
