@@ -28,7 +28,7 @@ async function resolveBookToken({ target, db, inviteFor }) {
   const cr = creatorOf(p) || {};
   const r = await inviteFor({
     campaignId: target.campaignId, participantId: p.id, creatorId: p.creatorId,
-    name: p.fullName || cr.handle || "", handle: cr.handle || ""
+    name: p.fullName || cr.name || cr.handle || "", handle: cr.handle || ""
   });
   const t = r && r.ok && r.invite ? r.invite._id : "";
   return typeof t === "string" && TOKEN_RE.test(t) ? t : "";

@@ -63,6 +63,8 @@ main{padding:18px 20px calc(120px + env(safe-area-inset-bottom));max-width:620px
 input,select{width:100%;min-height:48px;padding:0 13px;border:1px solid var(--line);border-radius:10px;
  background:var(--card);color:var(--text);font:inherit;font-size:16px}
 input[readonly]{color:var(--text-2);background:var(--bg)}
+.who{margin:0 0 14px;font-size:15px;color:var(--text-2)}
+.who strong{color:var(--text);font-weight:600}
 input:focus,select:focus{outline:2px solid var(--blue);outline-offset:-1px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 .kv{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
@@ -231,6 +233,9 @@ function renderPicker(main, bar, barIn, v) {
   }
   const day = dates.find((d) => d.date === S.date) || dates[0];
   const pre = v.prefill || {};
+  /* no prefill = a public link: ask for both. An invite asks only for what the server says it lacks. */
+  const askName = !v.prefill || pre.needName === true || !pre.name;
+  const askHandle = !v.prefill || pre.needHandle === true;
   const maxParty = v.maxPartySize || 1;
 
   main.innerHTML =
@@ -263,13 +268,18 @@ function renderPicker(main, bar, barIn, v) {
 
     (S.changing ? '' :
     '<section><p class="lbl">Your details</p>' +
-    '<div class="field"><label for="f_name">Name</label>' +
-      '<input id="f_name" type="text" autocomplete="name" value="' + esc(pre.name || '') + '"' +
-      (pre.locked ? ' readonly' : '') + ' /></div>' +
-    /* an invite already knows the handle; the page is not told it */
-    (pre.locked ? '' : '<div class="field"><label for="f_handle">Instagram</label>' +
-      '<input id="f_handle" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" ' +
-      'placeholder="@yourhandle" value="" /></div>') +
+    /* An invite that knows the creator's name shows it as plain text, not as a box (it was a greyed-out input that
+       looked like something to type into). An invite that lacks the name or the handle asks for exactly that field;
+       the page is never told the handle (research/pm-next/293). */
+    (askName
+      ? '<div class="field"><label for="f_name">Your name</label>' +
+        '<input id="f_name" type="text" autocomplete="name" maxlength="120" value="' + esc(S.name || '') + '" /></div>'
+      : '<p class="who" id="who">Booking for <strong>' + esc(pre.name) + '</strong></p>') +
+    (askHandle
+      ? '<div class="field"><label for="f_handle">Instagram</label>' +
+        '<input id="f_handle" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" ' +
+        'maxlength="120" placeholder="@yourhandle" value="' + esc(S.handle || '') + '" /></div>'
+      : '') +
     (maxParty > 1
       ? '<div class="field"><label for="f_party">How many are coming</label><select id="f_party">' +
         Array.from({ length: maxParty }, (_, i) =>
@@ -296,6 +306,11 @@ function renderPicker(main, bar, barIn, v) {
     const b = e.target.closest('.slot'); if (!b || b.disabled) return;
     S.slotId = b.dataset.slot; render();
   });
+  /* picking another time redraws the page: remember what was typed so far */
+  [['#f_name', 'name'], ['#f_handle', 'handle']].forEach(([sel, key]) => {
+    const el = $(sel);
+    if (el) el.addEventListener('input', () => { S[key] = el.value; });
+  });
   const party = $('#f_party');
   if (party) party.addEventListener('change', () => { S.party = +party.value || 1; });
   $('#go').addEventListener('click', confirm);
@@ -310,16 +325,35 @@ async function confirm() {
   /* Only a NEW booking needs to know who is booking. A move is made from
      the manage link, which already identifies the booking — and that
      response carries no prefill, so asking here blocked every reschedule. */
-  if (!S.changing && !S.view.prefill && (!name.trim() || !handle.trim())) {
-    S.error = 'Please enter your name and Instagram handle.';
-    return render();
+  if (!S.changing) {
+    const pre = S.view.prefill;
+    const needName = !pre || pre.needName === true || !pre.name;
+    const needHandle = !pre || pre.needHandle === true;
+    if ((needName && !name.trim()) || (needHandle && !handle.trim())) {
+      S.error = needName && needHandle ? 'Please enter your name and Instagram handle.'
+        : needName ? 'Please enter your name.' : 'Please enter your Instagram handle.';
+      S.name = name; S.handle = handle;
+      render();
+      return window.scrollTo(0, 0);
+    }
   }
+  /* keep what was typed if the booking fails, so nobody has to type it twice */
+  S.name = name; S.handle = handle;
   S.busy = true; render();
 
   const path = S.changing
     ? '/api/book/manage/' + TOKEN + '/move'
     : '/api/book/' + TOKEN + '/confirm';
-  const r = await api(path, { slotId: S.slotId, name, handle, partySize: S.party });
+  let r;
+  try {
+    r = await api(path, { slotId: S.slotId, name, handle, partySize: S.party });
+  } catch (e) {
+    /* offline or the connection dropped: say so, keep the form, let them press the button again */
+    S.busy = false;
+    S.error = 'We could not reach Vively. Please check your connection and try again.';
+    render();
+    return window.scrollTo(0, 0);
+  }
   S.busy = false;
 
   if (r.ok) {
@@ -350,6 +384,7 @@ async function confirm() {
   }
   S.error = errTxt(r.body, 'We could not complete your booking. Please try again in a moment.');
   render();
+  window.scrollTo(0, 0);
 }
 
 /* ---- confirmed --------------------------------------------------------- */

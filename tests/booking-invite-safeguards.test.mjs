@@ -167,7 +167,7 @@ test('invite GET returns only first name, venue, slots; no handle, no manageToke
     const tok = (await mk(call)).json.invite._id;
     const g = await call('GET', '/api/book/' + tok);
     assert.equal(g.status, 200);
-    assert.deepEqual(g.json.prefill, { name: 'Alpha', locked: true });
+    assert.deepEqual(g.json.prefill, { name: 'Alpha', locked: true, needName: false, needHandle: false });
     const raw = JSON.stringify(g.json);
     assert.ok(!raw.includes('@alpha_fake') && !raw.includes('Alpha Fake') && !raw.includes('manageToken'));
     assert.equal(g.json.venueName, 'Fake Venue'); assert.ok(g.json.dates.length === 2);
