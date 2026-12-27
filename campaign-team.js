@@ -962,9 +962,10 @@
      preview is READ ONLY. Nothing here writes to the website: staff copy the lines and paste them into the normal editor, whose own Save, revision and
      approval apply. Every value the brand typed is shown as plain text (escaped, never as HTML). */
   var vt = { state: 'idle', data: null, msg: '', busy: false, slots: null, slotMsg: '', from: '', note: '', noteOpen: false };
+  var ve = { open: false, draft: null, msg: '', paths: [] };   /* the staff edit form: a copy of the proposal, sent only on Save */
   var DOW_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   var NTH_EN = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: 'last' };
-  var VT_STATE = { open: 'Brand has not sent anything yet', sent: 'Sent: waiting for you', change_requested: 'The brand asked to change it', returned: 'Sent back to the brand', confirmed: 'Confirmed' };
+  var VT_STATE = { open: 'Brand has not sent anything yet', sent: 'Sent: waiting for you', change_requested: 'The brand asked to change it', returned: 'Sent back to the brand', confirmed: 'Confirmed', staff_changed: 'Changed by Vively: waiting for the brand\'s answer' };
 
   function vtLoad(ctx) {
     vt.state = 'loading'; vt.msg = '';
@@ -980,7 +981,7 @@
   }
   function vtSummary(esc, p) {
     var pl = p.place || {}, c = p.closed || {}, h = p.hours || {}, hol = c.holidays || {};
-    var out = '<ul class="list">';
+    var out = '<ul class="list vt-sum">';
     out += '<li><span class="muted">Place</span> ' + esc(pl.name) + (pl.address ? ' (' + esc(pl.address) + ')' : '') + '</li>';
     out += '<li><span class="muted">Reservation</span> ' + (pl.reserve === 'need' ? 'needed' : 'not needed (walk in)') + '</li>';
     if (pl.directions) out += '<li><span class="muted">Directions</span> <span style="white-space:pre-wrap">' + esc(pl.directions) + '</span></li>';
@@ -994,7 +995,7 @@
       (c.dates || []).forEach(function (d) { cl.push((d.kind === 'once' ? d.date : d.kind === 'monthly' ? 'every month on day ' + String(d.date).slice(8) : 'every year on ' + String(d.date).slice(5)) + (d.label ? ' (' + d.label + ')' : '')); });
     }
     out += '<li><span class="muted">Closed</span> ' + cl.map(esc).join('; ') + '</li>';
-    out += '<li><span class="muted">Hours</span> ' + esc({ all: 'same every day', wk: 'weekdays and weekend differ', day: 'each day differs' }[h.mode] || '') + ', ' + esc(h.stepMin) + '-minute steps</li>';
+    out += '<li><span class="muted">Hours</span> ' + esc({ all: 'same every day', wk: 'weekdays and weekend differ', day: 'each day differs' }[h.mode] || '') + ', ' + (p.gapMin !== undefined ? esc(p.gapMin) + ' min rest between visits' : esc(h.stepMin) + '-minute steps') + '</li>';
     var G = h.groups || {}, names = { a: 'Every day', wd: 'Weekdays', we: 'Weekend' };
     Object.keys(G).forEach(function (id) { out += vtGroup(esc, names[id] || DOW_EN[+id.slice(1)] || id, G[id]); });
     out += '<li><span class="muted">Creators at a time</span> ' + esc(p.capacity) + ' (recorded only: the website does not enforce it)</li>';
@@ -1002,10 +1003,65 @@
     if (p.notes) out += '<li><span class="muted">Notes for creators</span> <span style="white-space:pre-wrap">' + esc(p.notes) + '</span></li>';
     return out + '</ul>';
   }
+  /* the two badges staff see next to the state: are both sides on the same settings, and did the brand switch the visit off */
+  function vtBadges(esc, d) {
+    var out = '';
+    if (d.state === 'confirmed') out += ' <span class="pill" data-vt-sync="in-sync">Brand settings confirmed</span>';
+    if (d.visitNeeded === false) out += ' <span class="pill" data-vt-novisit="1">Brand: no offline visit needed</span>';
+    return out;
+  }
+  /* what the proposal said before the team's edit (one level, staff only) */
+  function vtWas(esc, d) {
+    if (d.state !== 'staff_changed' || !d.previousProposal) return '';
+    return '<details style="margin-top:8px"><summary>What it was before the change (' + esc(d.previousState === 'confirmed' ? 'confirmed' : d.previousState === 'sent' ? 'sent by the brand' : d.previousState || 'earlier') + ')</summary>' + vtSummary(esc, d.previousProposal) + '</details>';
+  }
+  var GROUP_NAMES = { a: 'Every day', wd: 'Weekdays', we: 'Weekend' };
+  function veField(esc, label, id, path, val, extra) {
+    return '<div class="ve-f"><label for="' + id + '">' + esc(label) + '</label><input class="input ve-time" type="text" inputmode="numeric" maxlength="5" id="' + id + '" data-vf="' + esc(path) + '" value="' + esc(val) + '" placeholder="HH:MM"' + (extra || '') + '></div>';
+  }
+  function veSelect(esc, label, id, path, opts, val) {
+    return '<div class="ve-f"><label for="' + id + '">' + esc(label) + '</label><select class="input" id="' + id + '" data-vf="' + esc(path) + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></div>';
+  }
+  /* staff edit form: the hours and the visit rules, sent through the same server check as the brand's own. Place and closed days are
+     the brand's: they are shown above and are not editable here. */
+  function veHtml(esc) {
+    var p = ve.draft, h = p.hours || {}, G = h.groups || {}, id = 've';
+    var out = '<form id="veForm" class="ve" novalidate><h4>Edit visit hours</h4>' +
+      '<p class="muted">The brand must accept this change, or ask for something else. Nothing goes live until they do. The place and closed days stay as the brand wrote them.</p>';
+    Object.keys(G).forEach(function (gid) {
+      var g = G[gid], label = GROUP_NAMES[gid] || DOW_EN[+gid.slice(1)] || gid;
+      out += '<div class="ve-grp" role="group" aria-labelledby="' + id + '-' + gid + '-h"><h5 class="ve-gh" id="' + id + '-' + gid + '-h">' + esc(label) + '</h5><div class="ve-grid">' +
+        veField(esc, 'First start', id + '-' + gid + '-s', 'g|' + gid + '|start', g.start) + veField(esc, 'Last start', id + '-' + gid + '-l', 'g|' + gid + '|last', g.last) + '</div>';
+      (g.breaks || []).forEach(function (b, k) {
+        out += '<div class="ve-grid ve-brk">' + veField(esc, 'Break ' + (k + 1) + ' from', id + '-' + gid + '-b' + k + 's', 'b|' + gid + '|' + k + '|start', b.start) + veField(esc, 'to', id + '-' + gid + '-b' + k + 'e', 'b|' + gid + '|' + k + '|end', b.end) +
+          '<button type="button" class="btn" data-ve-delbrk="' + esc(gid + '|' + k) + '">Remove break ' + (k + 1) + '</button></div>';
+      });
+      if ((g.breaks || []).length < 3) out += '<div class="row"><button type="button" class="btn" data-ve-addbrk="' + esc(gid) + '">Add a break</button></div>';
+      out += '</div>';
+    });
+    var gaps = [['', 'Not set (use the ' + (h.stepMin || 30) + '-minute step)']].concat([0, 5, 10, 15, 20, 25, 30].map(function (n) { return [n, n + ' min']; }));
+    out += '<div class="ve-grp"><div class="ve-grid">' + veSelect(esc, 'Start-time step', id + '-step', 'stepMin', [[30, '30 min'], [60, '60 min']], h.stepMin) +
+      veSelect(esc, 'Time between visits', id + '-gap', 'gapMin', gaps, p.gapMin === undefined ? '' : p.gapMin) +
+      veSelect(esc, 'Visit length', id + '-dur', 'visitMin', [30, 60, 90, 120, 150, 180].map(function (n) { return [n, n + ' min']; }), p.visitMin) +
+      veSelect(esc, 'Creators who can visit at once', id + '-cap', 'capacity', [1, 2, 3, 4, 5].concat(p.capacity > 5 ? [p.capacity] : []).map(function (n) { return [n, String(n)]; }), p.capacity) +
+      veSelect(esc, 'Companions per creator', id + '-comp', 'companions', [0, 1, 2, 3].map(function (n) { return [n, String(n)]; }), p.companions) + '</div></div>';
+    if (ve.msg) out += '<p role="alert">' + esc(ve.msg) + '</p>';
+    if (ve.paths.length) out += '<p class="muted">Check: ' + ve.paths.map(esc).join(', ') + '</p>';
+    out += '<div class="row"><button type="button" class="btn primary" id="veSave"' + (vt.busy ? ' disabled' : '') + '>Send to the brand</button><button type="button" class="btn" id="veCancel">Cancel</button></div></form>';
+    return out;
+  }
+  function veSet(path, val) {
+    var p = ve.draft, a = path.split('|');
+    if (a[0] === 'g') p.hours.groups[a[1]][a[2]] = val;
+    else if (a[0] === 'b') p.hours.groups[a[1]].breaks[+a[2]][a[3]] = val;
+    else if (path === 'stepMin') p.hours.stepMin = +val;
+    else if (path === 'gapMin') { if (val === '') delete p.gapMin; else p.gapMin = +val; }
+    else p[path] = +val;
+  }
   function vtSlotsBox(esc) {
     var s = vt.slots;
     var h = '<div style="margin-top:12px"><h4>Generate slots</h4><p class="muted">Rolling ' + 14 + ' days from the approval day (or the day you pick). Read only: nothing is saved or published from here.</p>' +
-      '<div class="row"><label class="muted" for="vtFrom">Start day</label> <input type="date" id="vtFrom" value="' + esc(vt.from || (s && s.from) || '') + '"> <button type="button" class="btn" id="vtGen"' + (vt.busy ? ' disabled' : '') + '>Generate slots</button></div>';
+      '<div class="ve-grid ve-gen"><div class="ve-f"><label for="vtFrom">Start day</label><input type="date" class="input" id="vtFrom" value="' + esc(vt.from || (s && s.from) || '') + '"></div><button type="button" class="btn" id="vtGen"' + (vt.busy ? ' disabled' : '') + '>Generate slots</button></div>';
     if (vt.slotMsg) h += '<p role="status">' + esc(vt.slotMsg) + '</p>';
     if (s) {
       var perDay = {}; s.slots.forEach(function (x) { var d = x.slice(0, 10); (perDay[d] = perDay[d] || []).push(x.slice(11)); });
@@ -1031,22 +1087,27 @@
     vtCtxRef = ctx;
     var esc = ctx.esc, d = vt.data;
     if (vt.state === 'idle') { setTimeout(function () { if (vt.state === 'idle') vtLoad(ctx); }, 0); }
-    var h = '<section class="card"><h2>Visit information <span lang="ko">(방문 정보)</span></h2>';
+    var h = '<section class="card"><h2>Visit information</h2>';
     if (vt.state === 'err') return h + '<p role="alert">' + esc(vt.msg) + '</p><div class="row"><button type="button" class="btn" id="vtReload">Try again</button></div></section>';
     if (vt.state !== 'ok' || !d) return h + '<p class="muted" role="status">Loading.</p></section>';
     if (!d.hasLink) return h + '<p>This campaign has no brand link yet, so the brand cannot fill this in.</p></section>';
-    h += '<p><strong>' + esc(VT_STATE[d.state] || d.state) + '</strong>' + (d.sentAt ? ' <span class="muted">sent ' + esc(new Date(d.sentAt).toLocaleString('en-GB', { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' (Korea time)</span>' : '') + '</p>';
+    h += '<p><strong>' + esc(VT_STATE[d.state] || d.state) + '</strong>' + (d.sentAt ? ' <span class="muted">sent ' + esc(new Date(d.sentAt).toLocaleString('en-GB', { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' (Korea time)</span>' : '') + vtBadges(esc, d) + '</p>';
+    /* the brand switched "no offline visit needed" on: shown as offline-free; nothing is generated for the booking tab. The brand's settings are kept. */
+    if (d.visitNeeded === false) h += '<p class="note" role="note"><strong>The brand says no offline visit is needed.</strong> This campaign shows as offline-free here, and no booking rule is generated. The brand\'s visit settings are kept and nothing on the website listing was changed' + (d.visitNeededAt ? ' (set ' + esc(new Date(d.visitNeededAt).toLocaleString('en-GB', { timeZone: 'Asia/Seoul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + ' Korea time)' : '') + '.</p>';
     if (!d.proposal) return h + '<p class="muted">The brand writes a proposal on its own link and presses send. The draft stays in the brand\'s browser until then.</p></section>';
     if (d.state === 'change_requested' && d.changeMessage) h += '<p class="note" role="note"><strong>The brand wrote:</strong> <span style="white-space:pre-wrap">' + esc(d.changeMessage) + '</span></p>';
     if (d.state === 'returned' && d.staffNote) h += '<p class="note" role="note"><strong>Your note to the brand:</strong> <span style="white-space:pre-wrap">' + esc(d.staffNote) + '</span></p>';
-    h += vtSummary(esc, d.proposal);
+    h += vtSummary(esc, d.proposal) + vtWas(esc, d);
     var off = vt.busy ? ' disabled' : '';
+    var editable = d.state === 'sent' || d.state === 'change_requested' || d.state === 'confirmed' || d.state === 'staff_changed';
+    if (editable && !ve.open) h += '<div class="row"><button type="button" class="btn" id="veOpen"' + off + '>Edit visit hours</button></div>';
+    if (editable && ve.open && ve.draft) h += veHtml(esc);
     (d.holidayWarnings || []).forEach(function (w) { h += '<p class="note" role="note"><strong>Before you confirm:</strong> ' + esc(w) + '</p>'; });
     if (d.state === 'sent') h += '<div class="row"><button type="button" class="btn primary" id="vtConfirm"' + off + '>Confirm (확정)</button><button type="button" class="btn" id="vtBack"' + off + '>Send back with a note</button></div>';
     if (d.state === 'change_requested') h += '<div class="row"><button type="button" class="btn" id="vtBack"' + off + '>Send back with a note</button></div>';
     if (vt.noteOpen && (d.state === 'sent' || d.state === 'change_requested')) h += '<div style="margin-top:8px"><label for="vtNote" class="muted">Note for the brand (shown on its page, plain text, up to 200 characters)</label><textarea id="vtNote" maxlength="200" rows="3" style="width:100%">' + esc(vt.note) + '</textarea><div class="row"><button type="button" class="btn primary" id="vtSendNote"' + off + '>Send note</button><button type="button" class="btn" id="vtCancelNote">Cancel</button></div></div>';
     if (vt.msg) h += '<p role="status">' + esc(vt.msg) + '</p>';
-    if (d.state === 'sent' || d.state === 'confirmed' || d.state === 'change_requested') h += vtSlotsBox(esc);
+    if (d.visitNeeded !== false && (d.state === 'sent' || d.state === 'confirmed' || d.state === 'change_requested' || d.state === 'staff_changed')) h += vtSlotsBox(esc);
     return h + '</section>';
   }
   function vtPost(ctx, tail, body, done) {
@@ -1064,6 +1125,30 @@
     var on = function (sel, fn) { var el = root.querySelector(sel); if (el) el.addEventListener('click', fn); };
     var d = vt.data;
     on('#vtReload', function () { vt.state = 'idle'; ctx.rerender(); });
+    on('#veOpen', function () { ve.draft = JSON.parse(JSON.stringify(d.proposal)); ve.open = true; ve.msg = ''; ve.paths = []; ctx.rerender(); });
+    on('#veCancel', function () { ve.open = false; ve.draft = null; ve.msg = ''; ve.paths = []; ctx.rerender(); });
+    (root.querySelectorAll ? Array.prototype.slice.call(root.querySelectorAll('[data-vf]')) : []).forEach(function (el) {
+      var fn = function () { veSet(el.getAttribute('data-vf'), el.value); };
+      el.addEventListener('input', fn); el.addEventListener('change', fn);
+    });
+    (root.querySelectorAll ? Array.prototype.slice.call(root.querySelectorAll('[data-ve-addbrk]')) : []).forEach(function (el) {
+      el.addEventListener('click', function () { var g = ve.draft.hours.groups[el.getAttribute('data-ve-addbrk')]; if (g && g.breaks.length < 3) g.breaks.push({ start: '', end: '' }); ctx.rerender(); });
+    });
+    (root.querySelectorAll ? Array.prototype.slice.call(root.querySelectorAll('[data-ve-delbrk]')) : []).forEach(function (el) {
+      el.addEventListener('click', function () { var a = el.getAttribute('data-ve-delbrk').split('|'), g = ve.draft.hours.groups[a[0]]; if (g) g.breaks.splice(+a[1], 1); ctx.rerender(); });
+    });
+    on('#veSave', function () {
+      if (typeof confirm === 'function' && !confirm('Send these changes to the brand? They see them as "changed by Vively" and must accept before anything is live.')) return;
+      vt.busy = true; ve.msg = ''; ve.paths = []; ctx.rerender();
+      getJson(BASE + '/visit-hours', { method: 'PUT', headers: JSON_HEAD, body: JSON.stringify({ version: d.version, proposal: ve.draft }) }).then(function (r) {
+        vt.busy = false;
+        if (r.status === 200 && r.json.ok) { ve.open = false; ve.draft = null; vt.state = 'idle'; vt.slots = null; vt.msg = 'Sent to the brand as "changed by Vively". They need to accept it.'; ctx.rerender(); vtLoad(ctx); return; }
+        if (r.status === 409) { ve.open = false; ve.draft = null; vt.state = 'idle'; vt.msg = 'It changed in the meantime. Reloaded: open the form again.'; ctx.rerender(); return; }
+        ve.msg = r.status === 400 ? 'Some values are not valid.' : String(r.json.error || 'That did not work.').slice(0, 200);
+        ve.paths = (Array.isArray(r.json.errors) ? r.json.errors : []).slice(0, 10).map(function (e) { return String(e.path || '').slice(0, 80); });
+        ctx.rerender();
+      }).catch(function () { vt.busy = false; ve.msg = 'The dashboard server did not answer.'; ctx.rerender(); });
+    });
     on('#vtConfirm', function () { vtPost(ctx, '/confirm', { version: d.version }, 'Confirmed. Generate slots below when you are ready.'); });
     on('#vtBack', function () { vt.noteOpen = true; ctx.rerender(); });
     on('#vtCancelNote', function () { vt.noteOpen = false; ctx.rerender(); });

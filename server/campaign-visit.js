@@ -21,7 +21,13 @@
           +--send--> sent
 
      - brand send needs "open" or "returned"; anything else is 423
-     - brand request-change needs "sent" or "confirmed" (a repeat while change_requested is a harmless 200)
+     - brand request-change needs "sent", "confirmed" or "staff_changed" (a repeat while change_requested is a harmless 200)
+     - team EDIT (new) needs "sent", "change_requested", "confirmed" or "staff_changed": it replaces the proposal with the
+       team's values (same validator as the brand's) and moves to "staff_changed" = "changed by Vively, waiting for the brand".
+       The brand answers with accept (new, staff_changed only: becomes confirmed) or request-change. Brand send stays locked (423)
+       while staff_changed. Nothing the team edits is live until the brand accepts (or the team confirms a later proposal).
+     - "no offline visit needed" (new) is a flag on the document, NOT part of the proposal: visitNeeded (absent = true). The brand
+       sets it in any state; it needs no confirm cycle; it only changes what the team sees and stops the booking rule being derived.
      - team confirm needs "sent"; team return needs "sent" or "change_requested"
      - every write names the version the page last saw; the version and state check are ONE atomic update
      - the event row is written BEFORE each change; a failed write stops the change. Event rows hold
@@ -35,9 +41,10 @@ const crypto = require("crypto");
 const CV = require("./client-views.js");
 const V = require("./visit-hours.js");
 const S = require("./visit-slots.js");
+const BR = require("./visit-booking-rule.js");
 
-const STATES = ["open", "sent", "change_requested", "returned", "confirmed"];
-const BRAND_FIELDS = ["ok", "version", "state", "proposal", "staffNote", "changeMessage", "sentAt", "changeRequestedAt", "confirmedAt"];
+const STATES = ["open", "sent", "change_requested", "returned", "confirmed", "staff_changed"];
+const BRAND_FIELDS = ["ok", "version", "state", "proposal", "staffNote", "changeMessage", "sentAt", "changeRequestedAt", "confirmedAt", "visitNeeded", "staffChangedAt"];
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 /* The request address is kept only as an HMAC under a key derived (HKDF) from the existing link key
    (the same two-step key that signs brand links: nothing new to set, nothing printed). Without that key
@@ -55,6 +62,15 @@ function bodyParser(express) {
     res.status(tooBig ? 413 : 400).json({ error: tooBig ? "That request is too large." : "That request could not be read." });
   });
 }
+/* a short fingerprint of a proposal for the audit row (never the text itself) */
+const hashOf = (p) => crypto.createHash("sha256").update(JSON.stringify(p === undefined ? null : p)).digest("hex").slice(0, 16);
+/* The one reader for the sheet-sync soft warning: the confirmed proposal first, else one the brand sent or asked to change.
+   Documents where the brand said no offline visit is needed (visitNeeded === false) are skipped, and so are unaccepted team
+   edits (staff_changed): only what the brand itself stands behind is read. Open and returned documents carry no proposal. */
+function pickVisitDetails(docs) {
+  const list = Array.isArray(docs) ? docs.filter((d) => d && d.proposal && d.visitNeeded !== false) : [];
+  return list.find((d) => d.state === "confirmed") || list.find((d) => d.state === "sent" || d.state === "change_requested") || null;
+}
 const pick = (o, keys) => { const r = {}; keys.forEach((k) => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
 const ver = (v) => Number.isInteger(v) && v >= 0 && v <= 1e9;
 
@@ -67,6 +83,10 @@ function parseChange(body) {
   if (body.message.length > 600) return { ok: false };
   const message = V.clean(body.message, 200, true);
   return message ? { ok: true, version: body.version, message } : { ok: false, empty: true };
+}
+function parseFlag(body) {
+  if (!isObj(body) || Object.keys(body).some((k) => k !== "version" && k !== "noVisit") || !ver(body.version) || typeof body.noVisit !== "boolean") return { ok: false };
+  return { ok: true, version: body.version, noVisit: body.noVisit };
 }
 function parseVersionNote(body, needNote) {
   if (!isObj(body) || Object.keys(body).some((k) => k !== "version" && k !== "note") || !ver(body.version)) return { ok: false };
@@ -84,6 +104,9 @@ function brandView(doc) {
     ok: true,
     version: doc && Number.isInteger(doc.version) ? doc.version : 0,
     state,
+    /* absent on every document written before this field: a visit is needed */
+    visitNeeded: !(doc && doc.visitNeeded === false),
+    staffChangedAt: state === "staff_changed" ? doc.staffChangedAt || null : null,
     proposal: showProposal ? doc.proposal : null,
     staffNote: state === "returned" ? doc.staffNote || "" : null,
     changeMessage: state === "change_requested" ? doc.changeMessage || "" : null,
@@ -174,7 +197,8 @@ function createCampaignVisit(deps) {
     const { c, link, member, doc } = ctx;
     if (action === "request_change" && doc.state === "change_requested") return res.json({ ok: true, already: true, version: doc.version, state: doc.state });
     if (allowed.indexOf(doc.state) === -1) {
-      return res.status(action === "request_change" ? 409 : 423).json({ error: action === "request_change" ? "Nothing has been sent yet." : "This is locked. Ask Vively if you need to change it.", state: doc.state, version: doc.version });
+      const is409 = action === "request_change" || action === "accept";
+      return res.status(is409 ? 409 : 423).json({ error: action === "accept" ? "Nothing is waiting for your answer." : action === "request_change" ? "Nothing has been sent yet." : "This is locked. Ask Vively if you need to change it.", state: doc.state, version: doc.version });
     }
     if (parsed.version !== doc.version) return res.status(409).json({ error: "This changed in another window. Reload the page.", version: doc.version, state: doc.state });
     const built = build(doc);
@@ -226,7 +250,32 @@ function createCampaignVisit(deps) {
       if (!needJson(req, res)) return;
       const p = parseChange(req.body);
       if (!p.ok) return res.status(400).json({ error: p.empty ? "Write what you want to change." : "That request was not understood." });
-      return brandWrite(req, res, "request_change", p, ["sent", "confirmed"], () => ({ set: { state: "change_requested", changeMessage: p.message, changeRequestedAt: iso() } }));
+      return brandWrite(req, res, "request_change", p, ["sent", "confirmed", "staff_changed"], () => ({ set: { state: "change_requested", changeMessage: p.message, changeRequestedAt: iso() } }));
+    }, true));
+    /* the brand accepts what Vively changed: the proposal (already the team's values) becomes confirmed */
+    app.post("/api/client/:token/visit-hours/accept", json(async (req, res) => {
+      if (!needJson(req, res)) return;
+      const p = parseVersionNote(req.body, false);
+      if (!p.ok || p.note) return res.status(400).json({ error: "That request was not understood." });
+      return brandWrite(req, res, "accept", p, ["staff_changed"], () => ({ set: { state: "confirmed", confirmedAt: iso(), confirmedBy: "brand (accepted the change)", approvedDay: V.kstDay(now()), changeMessage: null, changeRequestedAt: null, previousProposal: null, previousState: null, previousAt: null } }));
+    }, true));
+    /* "no offline visit needed" on or off. Own route, own version check, event first, same limits as every brand write. */
+    app.post("/api/client/:token/visit-hours/no-visit", json(async (req, res) => {
+      if (!needJson(req, res)) return;
+      const p = parseFlag(req.body);
+      if (!p.ok) return res.status(400).json({ error: "That request was not understood." });
+      const ctx = await brandContext(req, res);
+      if (!ctx) return;
+      const { c, link, member, doc } = ctx;
+      if (p.version !== doc.version) return res.status(409).json({ error: "This changed in another window. Reload the page.", version: doc.version, state: doc.state });
+      const base = { linkId: link._id, campaignId: member.campaignId, by: "brand", action: p.noVisit ? "no_visit_on" : "no_visit_off", fromVersion: doc.version, fromState: doc.state, ipHash: ipHash(req), size: 0 };
+      if (!await event(c, Object.assign({ outcome: "attempt" }, base))) return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
+      if (!await step(c, doc, { state: doc.state, visitNeeded: !p.noVisit, visitNeededAt: iso() })) {
+        const again = await c.details.findOne({ _id: doc._id });
+        await event(c, Object.assign({ outcome: "refused" }, base, { nowState: again && again.state }));
+        return res.status(409).json({ error: "This changed in another window. Reload the page.", version: again ? again.version : doc.version, state: again ? again.state : doc.state });
+      }
+      return res.json({ ok: true, version: doc.version + 1, state: doc.state, visitNeeded: !p.noVisit });
     }, true));
   }
 
@@ -243,7 +292,9 @@ function createCampaignVisit(deps) {
   }
   function teamView(doc, active) {
     return Object.assign(brandView(doc), { hasLink: true, linkActive: active, staffNote: doc.staffNote || "", changeMessage: doc.changeMessage || "", changeRequestedAt: doc.changeRequestedAt || null,
-      confirmedAt: doc.confirmedAt || null, confirmedBy: doc.confirmedBy || "", approvedDay: doc.approvedDay || "", proposal: doc.proposal || null, sentAt: doc.sentAt || null });
+      confirmedAt: doc.confirmedAt || null, confirmedBy: doc.confirmedBy || "", approvedDay: doc.approvedDay || "", proposal: doc.proposal || null, sentAt: doc.sentAt || null,
+      staffChangedAt: doc.staffChangedAt || null, staffChangedBy: doc.staffChangedBy || "", visitNeededAt: doc.visitNeededAt || null,
+      previousProposal: doc.previousProposal || null, previousState: doc.previousState || null, previousAt: doc.previousAt || null });
   }
 
   function mountTeam(app) {
@@ -264,10 +315,10 @@ function createCampaignVisit(deps) {
     app.get("/api/campaign-dash/:id/visit-hours", wrap(async (req, res, c, found, id) => {
       const doc = await c.details.findOne({ _id: found.rid });
       const eligible = await eligibleFor(id);
-      if (!doc) return res.json({ ok: true, hasLink: true, linkActive: CV.linkStatus(found.link, now()) === "active", state: "open", version: 0, proposal: null, eligible });
+      if (!doc) return res.json({ ok: true, hasLink: true, linkActive: CV.linkStatus(found.link, now()) === "active", state: "open", version: 0, proposal: null, visitNeeded: true, eligible });
       const view = teamView(doc, CV.linkStatus(found.link, now()) === "active"); view.eligible = eligible;
       /* the same holiday warning the preview gives, shown before Confirm */
-      if (doc.proposal && (doc.state === "sent" || doc.state === "change_requested")) {
+      if (doc.proposal && (doc.state === "sent" || doc.state === "change_requested" || doc.state === "staff_changed")) {
         try { const g = S.generate(doc.proposal, { from: V.kstDay(now()), now: now() }); view.holidayWarnings = g.warnings.filter((w) => /^UNVERIFIED HOLIDAY/.test(w)); } catch (e) { view.holidayWarnings = []; }
       }
       return res.json(view);
@@ -292,16 +343,52 @@ function createCampaignVisit(deps) {
       return res.json(Object.assign({ ok: true, state: doc.state, proposalConfirmed: doc.state === "confirmed", windowDays: S.WINDOW_DAYS, maxTimed: S.MAX_TIMED }, out));
     }));
 
-    async function teamWrite(req, res, c, found, action, allowed, parsed, build) {
+    async function teamWrite(req, res, c, found, action, allowed, parsed, build, extraOf) {
       const doc = await c.details.findOne({ _id: found.rid });
       if (!doc || allowed.indexOf(doc.state) === -1) return res.status(409).json({ error: "That is not possible in the current state.", state: doc ? doc.state : "open", version: doc ? doc.version : 0 });
       if (parsed.version !== doc.version) return res.status(409).json({ error: "This changed in another window. Reload the page.", version: doc.version, state: doc.state });
-      const base = { linkId: found.link._id, campaignId: found.member.campaignId, by: actorOf(req), action, fromVersion: doc.version, fromState: doc.state };
+      const base = Object.assign({ linkId: found.link._id, campaignId: found.member.campaignId, by: actorOf(req), action, fromVersion: doc.version, fromState: doc.state }, extraOf ? extraOf(doc) : {});
       if (!await event(c, Object.assign({ outcome: "attempt" }, base))) return res.status(502).json({ error: "The change could not be recorded, so nothing was saved. Try again." });
       const set = build(doc);
       if (!await step(c, doc, set)) { await event(c, Object.assign({ outcome: "refused" }, base)); return res.status(409).json({ error: "The brand changed this at the same moment. Reload and try again." }); }
       return res.json({ ok: true, version: doc.version + 1, state: set.state });
     }
+    /* The team edits the brand's settings. Same validator as the brand's send (allow-list, ranges, clean()); the version and the
+       state are one atomic check; the event row is written first and holds no proposal text. The brand then sees
+       "changed by Vively" and answers it (accept or request change). Nothing is published by this. */
+    app.put("/api/campaign-dash/:id/visit-hours", wrap(async (req, res, c, found) => {
+      const p = parseSend(req.body);
+      if (!p.ok) return res.status(400).json({ error: "That request was not understood." });
+      const v = V.validate(p.proposal, now());
+      if (!v.ok) return res.status(400).json({ error: "Some values are not valid.", errors: v.errors.map((e) => ({ path: String(e.path).slice(0, 80) })) });
+      /* "was": the proposal this edit replaces is kept (one level) on the document, staff only. A second edit while the brand
+         has not answered keeps the brand's own values, not the first edit. The event row holds only short hashes (no text). */
+      const wasOf = (doc) => (doc.state === "staff_changed" ? { proposal: doc.previousProposal || null, state: doc.previousState || null, at: doc.previousAt || null } : { proposal: doc.proposal || null, state: doc.state, at: iso() });
+      return teamWrite(req, res, c, found, "staff_edit", ["sent", "change_requested", "confirmed", "staff_changed"], p, (doc) => {
+        const was = wasOf(doc);
+        return {
+          state: "staff_changed", proposal: v.value, staffChangedAt: iso(), staffChangedBy: actorOf(req),
+          previousProposal: was.proposal, previousState: was.state, previousAt: was.at,
+          staffNote: null, changeMessage: null, changeRequestedAt: null, confirmedAt: null, confirmedBy: null
+        };
+      }, (doc) => ({ wasHash: hashOf(wasOf(doc).proposal), newHash: hashOf(v.value) }));
+    }));
+    /* The booking schedule's rule and slots, DERIVED from the confirmed settings (server/visit-booking-rule.js). Read only: it
+       writes nothing; the staff page fills its draft from this and the Generate press stays manual. When the brand says no offline
+       visit is needed, nothing is derived. */
+    app.get("/api/campaign-dash/:id/visit-hours/booking-rule", wrap(async (req, res, c, found) => {
+      const doc = await c.details.findOne({ _id: found.rid });
+      if (doc && doc.visitNeeded === false) return res.status(409).json({ error: "The brand says no offline visit is needed, so there is no booking rule to generate.", offlineFree: true, version: doc.version, state: doc.state });
+      if (!doc || !doc.proposal || doc.state !== "confirmed") return res.status(409).json({ error: "Only confirmed visit settings can produce a booking rule.", state: doc ? doc.state : "open", version: doc ? doc.version : 0 });
+      const today = V.kstDay(now());
+      let from = typeof req.query.from === "string" ? req.query.from : "";
+      if (from && (!V.realDay(from) || from < today || from > V.addDays(today, 60))) return res.status(400).json({ error: "Pick a start day from today up to 60 days ahead." });
+      if (!from) from = today;
+      const n = req.query.days === undefined ? BR.DEFAULT_DAYS : Number(req.query.days);
+      if (!Number.isInteger(n) || n < 1 || n > BR.MAX_DAYS) return res.status(400).json({ error: "days must be 1 to " + BR.MAX_DAYS + "." });
+      const out = BR.derive(doc.proposal, { from, now: now(), days: n });
+      return res.json(Object.assign({ ok: true, sourceVersion: doc.version, from, days: n }, out));
+    }));
     app.post("/api/campaign-dash/:id/visit-hours/confirm", wrap(async (req, res, c, found) => {
       const p = parseVersionNote(req.body, false);
       if (!p.ok || p.note) return res.status(400).json({ error: "That request was not understood." });
@@ -335,4 +422,4 @@ function makeEligible({ loadCampaign, campaignType, experienceOf }) {
   };
 }
 
-module.exports = { createCampaignVisit, makeEligible, VISIT_LISTING_TYPES, bodyParser, ipKeyFrom, RETENTION_DAYS, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };
+module.exports = { pickVisitDetails, createCampaignVisit, makeEligible, VISIT_LISTING_TYPES, bodyParser, ipKeyFrom, RETENTION_DAYS, brandView, parseSend, parseChange, parseVersionNote, STATES, BRAND_FIELDS };
