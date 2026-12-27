@@ -749,13 +749,14 @@ test('page (browser): slots fill with the real pictures, a missing picture leave
     const foreign = []; page.on('request', (rq) => { const u = new URL(rq.url()); if (u.host !== '127.0.0.1:' + f.port) foreign.push(rq.url()); });
     await page.addInitScript(() => { window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); });
     await page.goto(base(f) + '/__open'); await page.waitForSelector('#tab-profiles'); await page.click('#tab-profiles'); await page.waitForSelector('.prof.rich');
-    const geo = () => page.evaluate(() => [...document.querySelectorAll('.prof.rich')].map((c) => { const r = c.getBoundingClientRect(); const m = c.querySelector('.mos'); const a = c.querySelector('.av'); return [Math.round(r.height), m ? Math.round(m.getBoundingClientRect().height) : -1, a ? Math.round(a.getBoundingClientRect().width) : -1]; }));
+    const geo = () => page.evaluate(() => [...document.querySelectorAll('.prof.rich')].map((c) => { const r = c.getBoundingClientRect(); const m = c.querySelector('.mos'); const a = c.querySelector('.av'); return [(/sample_mint/.test(c.textContent) ? 'dead' : 'ok'), Math.round(r.height), m ? Math.round(m.getBoundingClientRect().height) : -1, a ? Math.round(a.getBoundingClientRect().width) : -1]; }));
     const before = await geo(); const clsBefore = await page.evaluate(() => window.__cls);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForFunction(() => [...document.querySelectorAll('.prof.rich img')].length > 0 && [...document.querySelectorAll('.prof.rich img')].every((i) => i.complete), null, { timeout: 15000 });
     await page.waitForTimeout(600);
     const after = await geo();
-    assert.deepEqual(after, before, 'the cards do not change size when the pictures arrive');
+    assert.deepEqual(after.filter((x) => x[0] === 'ok'), before.filter((x) => x[0] === 'ok'), 'the cards do not change size when the pictures arrive');
+    assert.equal(before.filter((x) => x[0] === 'dead').length, 1); assert.ok(after.find((x) => x[0] === 'dead')[1] < before.find((x) => x[0] === 'dead')[1], 'the one creator whose keys lead nowhere gets a shorter card when the picture fails (round 2 rule), nothing else moves');
     const info = await page.evaluate(() => {
       const imgs = [...document.querySelectorAll('.prof.rich img')];
       return { n: imgs.length, loaded: imgs.filter((i) => i.naturalWidth > 0).length, attrs: imgs.map((i) => [i.getAttribute('alt'), i.getAttribute('loading'), !!i.getAttribute('width'), !!i.getAttribute('height'), /^\/api\/client\/[A-Za-z0-9_-]{8,128}\/img\/[a-z0-9]{8,40}$/.test(i.getAttribute('src'))]),
@@ -765,7 +766,7 @@ test('page (browser): slots fill with the real pictures, a missing picture leave
     assert.ok(info.n >= 8 && info.loaded === info.n, 'every inserted picture decoded: ' + JSON.stringify([info.n, info.loaded]));
     assert.ok(info.attrs.every((a) => a[0] === '' && a[1] === 'lazy' && a[2] && a[3] && a[4]), 'decorative alt, lazy, width and height set, same-origin path: ' + JSON.stringify(info.attrs.slice(0, 3)));
     const quill = info.cards.find((x) => /demo_quill/.test(x.h)); assert.deepEqual([quill.mos, quill.thumbImgs, quill.avImg, quill.slots], [true, 3, 1, 3]);
-    const mint = info.cards.find((x) => /sample_mint/.test(x.h)); assert.ok(mint.mos && mint.thumbImgs === 0 && mint.slots === 3, 'keys that lead nowhere: the picture removes itself, the tinted slots stay');
+    const mint = info.cards.find((x) => /sample_mint/.test(x.h)); assert.ok(!mint.mos && mint.thumbImgs === 0 && mint.slots === 0, 'keys that lead nowhere (round 2 rule): the slot goes with the picture, no grey tile is left');
     assert.ok(info.cards.some((x) => !x.mos && x.avImg === 0), 'a creator with no pictures shows no slots and keeps the initial circle');
     assert.ok(info.cls - clsBefore < 0.001, 'layout shift caused by the pictures: ' + (info.cls - clsBefore));
     assert.deepEqual(foreign, [], 'the page asked nobody else for anything');
@@ -796,4 +797,87 @@ test('page (static): the team door and the key rule: pictures are read from DATA
   const i = p.indexOf('const picsOk = '); const body = p.slice(i, i + 900);
   assert.match(body, /TEAM/); assert.match(body, /showPics/);
   assert.match(p, /pics: picsOk\(r\.pics\)/);
+});
+
+/* ================= round 2 (design review 343): the same fixture with and without picture keys, four visual rules ================= */
+const pageAt = async (b, f, w, tab, scheme) => {
+  const ctx = await b.newContext({ viewport: { width: w, height: w > 800 ? 900 : 844 }, colorScheme: scheme || 'light' });
+  const page = await ctx.newPage();
+  await page.goto(base(f) + '/__open'); await page.waitForSelector('#tab-' + tab); await page.click('#tab-' + tab);
+  await page.waitForSelector(tab === 'profiles' ? '.prof' : '.cards tbody tr'); await page.waitForTimeout(500);
+  await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 400) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } window.scrollTo(0, 0); });
+  await page.waitForTimeout(700);
+  return page;
+};
+
+test('round 2 (1): at 390 the Recent posts label is drawn only in a row that has pictures; a creator with none has no label and no empty cell', { skip: !hasChrome && 'Chrome not found' }, async () => {
+  const f = await startFixture({}); const b = await chrome();
+  try {
+    const page = await pageAt(b, f, 390, 'creators');
+    const r = await page.evaluate(() => [...document.querySelectorAll('.cards tbody tr')].map((tr) => { const td = tr.querySelector('td[data-label="Recent posts"]'); return { td: !!td, shown: !!td && getComputedStyle(td).display !== 'none', thumbs: !!(td && td.querySelector('.thumbs img')) }; }));
+    assert.ok(r.length >= 14, 'rows: ' + r.length);
+    assert.equal(r.filter((x) => x.shown && !x.thumbs).length, 0, 'a visible Recent posts cell with no pictures');
+    assert.ok(r.filter((x) => !x.thumbs).length >= 5 && r.filter((x) => x.thumbs).length >= 6, 'the fixture has both kinds of row: ' + JSON.stringify(r.map((x) => x.thumbs)));
+    assert.ok(r.filter((x) => x.thumbs).every((x) => x.shown), 'a row with pictures keeps its label');
+  } finally { await b.close(); stop(f); }
+});
+
+test('round 2 (2): the avatar ring is a circle on the avatar element (inset, neutral, black in light and white in dark); the square image has no outline', { skip: !hasChrome && 'Chrome not found' }, async () => {
+  const f = await startFixture({}); const b = await chrome();
+  try {
+    for (const [scheme, want] of [['light', /rgba\(0, 0, 0, 0\.1\)/], ['dark', /rgba\(255, 255, 255, 0\.1\)/]]) {
+      const page = await pageAt(b, f, 1440, 'creators', scheme);
+      const s = await page.evaluate(() => { const a = [...document.querySelectorAll('td .av[data-photo-slot]')].find((x) => x.querySelector('img')); const im = a.querySelector('img'); const c = getComputedStyle(a, '::after'), ci = getComputedStyle(im);
+        return { ring: c.boxShadow, radius: c.borderRadius, content: c.content, imOutline: ci.outlineStyle + ' ' + ci.outlineWidth, w: a.getBoundingClientRect().width, cw: parseFloat(c.width) }; });
+      assert.match(s.ring, want, scheme + ': ' + JSON.stringify(s)); assert.match(s.ring, /inset/); assert.equal(s.radius, '50%');
+      assert.ok(/^none /.test(s.imOutline) || /\b0px\b/.test(s.imOutline), 'no outline on the square image: ' + s.imOutline);
+      assert.ok(Math.abs(s.cw - s.w) < 0.6, 'the ring covers the whole avatar: ' + JSON.stringify(s));
+      await page.context().close();
+    }
+    const page = await pageAt(b, f, 1440, 'profiles');
+    const ring = await page.evaluate(() => [...document.querySelectorAll('.av')].filter((a) => !a.querySelector('img')).map((a) => getComputedStyle(a, '::after').content));
+    assert.ok(ring.length > 0 && ring.every((c) => c === 'none' || c === 'normal' || c === ''), 'no ring around a bare initial: ' + JSON.stringify(ring.slice(0, 3)));
+  } finally { await b.close(); stop(f); }
+});
+
+test('round 2 (3): in Profiles a card with no pictures beside collage cards does not stretch: no big empty block before the average', { skip: !hasChrome && 'Chrome not found' }, async () => {
+  const f = await startFixture({}); const b = await chrome();
+  try {
+    for (const w of [1440, 390]) {
+      const page = await pageAt(b, f, w, 'profiles');
+      const g = await page.evaluate(() => [...document.querySelectorAll('.prof.rich')].map((c) => { const dl = c.querySelector('dl').getBoundingClientRect(), pv = c.querySelector('.pavg').getBoundingClientRect(), r = c.getBoundingClientRect(); return { mos: !!c.querySelector('.mos'), gap: Math.round(pv.top - dl.bottom), h: Math.round(r.height) }; }));
+      const none = g.filter((x) => !x.mos), some = g.filter((x) => x.mos);
+      assert.ok(none.length >= 5 && some.length >= 5, w + ' both kinds: ' + JSON.stringify(g));
+      assert.ok(none.every((x) => x.gap <= 40), w + ' no hole in a no-picture card: ' + JSON.stringify(none));
+      assert.ok(Math.max(...none.map((x) => x.h)) < Math.min(...some.map((x) => x.h)), w + ' a no-picture card is shorter than a collage card: ' + JSON.stringify(g));
+      await page.context().close();
+    }
+  } finally { await b.close(); stop(f); }
+});
+
+test('round 2 (4): one rule for dead picture keys: a slot whose picture fails is removed, no grey tile; a set with all dead has no wrapper; a partial set has only its real pictures', { skip: !hasChrome && 'Chrome not found' }, async () => {
+  const f = await startFixture({}); const b = await chrome();
+  try {
+    for (const tab of ['profiles', 'creators']) {
+      const page = await pageAt(b, f, 1440, tab);
+      const d = await page.evaluate((sel) => { const all = [...document.querySelectorAll('.mos i, .thumbs i')];
+        return { empty: all.filter((i) => !i.querySelector('img')).length, tiles: all.length, wraps: [...document.querySelectorAll('.mos, .thumbs')].map((w) => [w.querySelectorAll('i').length, w.getAttribute('data-n')]),
+          mint: [...document.querySelectorAll(sel)].filter((x) => /sample_mint/.test(x.textContent)).map((x) => ({ wrap: !!x.querySelector('.mos, .thumbs'), cls: x.className })) }; }, tab === 'profiles' ? '.prof' : 'tbody tr[data-i]');
+      assert.equal(d.empty, 0, tab + ' every drawn slot holds a loaded picture: ' + JSON.stringify(d));
+      assert.ok(d.tiles >= 12 && d.wraps.some((w) => w[0] === 2), tab + ' partial sets show only their pictures: ' + JSON.stringify(d.wraps));
+      assert.ok(d.mint.length === 1 && !d.mint[0].wrap, tab + ' sample_mint (all keys dead): ' + JSON.stringify(d.mint));
+      if (tab === 'profiles') assert.match(d.mint[0].cls, /\bnopic\b/);
+      await page.context().close();
+    }
+  } finally { await b.close(); stop(f); }
+});
+
+test('round 2 (5): the same 15 creators with and without picture keys (NOKEYS=1 takes the keys away, nothing else): no image, no slot, no label', { skip: !hasChrome && 'Chrome not found' }, async () => {
+  const f = await startFixture({ NOKEYS: '1' }); const b = await chrome();
+  try {
+    const k = await keysOf(f); assert.ok(Object.values(k).filter((x) => x && typeof x === 'object').every((x) => (!x.avatarKey && x.thumbKeys.every((t) => !t))), 'no keys at all');
+    const page = await pageAt(b, f, 390, 'creators');
+    const n = await page.evaluate(() => ({ rows: document.querySelectorAll('tbody tr[data-i]').length, img: document.querySelectorAll('img').length, th: document.querySelectorAll('.thumbs, .mos').length, lab: [...document.querySelectorAll('td[data-label="Recent posts"]')].filter((t) => getComputedStyle(t).display !== 'none').length }));
+    assert.deepEqual([n.rows, n.img, n.th, n.lab], [15, 0, 0, 0]);
+  } finally { await b.close(); stop(f); }
 });

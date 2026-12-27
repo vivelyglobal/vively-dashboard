@@ -98,12 +98,13 @@ if (PICS_DEMO) {
   Object.entries(SPEC).forEach(([h, sl]) => {
     const e = ensure(h);
     if (h === "sample_old") e.readAt = "2026-10-01";
+    if (process.env.NOKEYS === "1") return;   /* NOKEYS=1: the same creators and readings with every picture key taken away (like-for-like shots) */
     if (sl.indexOf("a") >= 0) e.avatarKey = stored(h, "avatar");
     const th = ["", "", ""]; ["1", "2", "3"].forEach((n, i) => { if (sl.indexOf(n) >= 0) th[i] = stored(h, "t" + n); });
     if (th.some(Boolean)) e.thumbKeys = th;
   });
   /* keys that lead nowhere (the document is missing): the page must leave the tinted slots */
-  ensure("sample_mint").thumbKeys = [picsLib.newKey(), picsLib.newKey(), picsLib.newKey()];
+  if (process.env.NOKEYS !== "1") ensure("sample_mint").thumbKeys = [picsLib.newKey(), picsLib.newKey(), picsLib.newKey()];
   /* a picture that is still stored but no longer the creator's current one (a replaced picture before the sweep) */
   const orphan = stored("demo_quill", "t2");
   picApi = { picsLib, stored, orphan,
