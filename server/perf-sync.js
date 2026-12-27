@@ -178,13 +178,15 @@ function parseGviz(body) {
 }
 
 const COL_ID_RE = /^[A-Z]{1,3}$/;
-const gvizUrl = (sheetId, tab, query) =>
+/* headers=1 (reach tab only): row 1 is always the header. Without it Google GUESSES, and a tab whose cells are all text (a script
+   that writes every value as text) can come back with no labels at all, which looks like "column missing". */
+const gvizUrl = (sheetId, tab, query, headers) =>
   "https://" + GOOGLE_HOST + "/spreadsheets/d/" + sheetId + "/gviz/tq?tqx=out:json&sheet=" +
-  encodeURIComponent(tab) + "&tq=" + encodeURIComponent(query);
+  encodeURIComponent(tab) + "&tq=" + encodeURIComponent(query) + (headers ? "&headers=1" : "");
 
 async function gvizQuery(ctx, tab, query, kind) {
   ctx.queries.push({ tab, query });               // for the tests: proves what was asked
-  const obj = parseGviz(await googleGet(ctx.fetchImpl, gvizUrl(ctx.sheetId, tab, query)));
+  const obj = parseGviz(await googleGet(ctx.fetchImpl, gvizUrl(ctx.sheetId, tab, query, ctx.headers)));
   if (obj.status === "error" || !obj.table) {
     const reason = String(((obj.errors || [])[0] || {}).reason || "");
     if (kind === "discover" || /invalid|not_found|sheet|range/i.test(reason)) {
@@ -641,9 +643,9 @@ function createPerfSync(deps) {
   }
 
   /* the CreatorReach tab: allow-listed labels only, strict parsing in server/creator-reach.js */
-  async function readReachTab(ctx, raw) {
+  async function readReachTab(ctx, raw, known) {
     /* its own sheet file, never the campaign sheet; shares only the fetch function and the query log */
-    const rctx = { fetchImpl: ctx.fetchImpl, sheetId: d.reachSheetId, queries: ctx.queries };
+    const rctx = { fetchImpl: ctx.fetchImpl, sheetId: d.reachSheetId, queries: ctx.queries, headers: true };
     const found = await discover(rctx, creatorReach.TAB);
     const ids = pickColumns(found, creatorReach.TAB, creatorReach.LABELS);
     const cells = await fetchColumns(rctx, creatorReach.TAB, ids, maxRows);
@@ -654,7 +656,19 @@ function createPerfSync(deps) {
       const n = Number(i && i.followers);
       if (h && Number.isFinite(n) && n > 0 && (!i.platform || /instagram/i.test(i.platform))) followers.set(h, Math.max(followers.get(h) || 0, Math.floor(n)));
     });
-    return creatorReach.parseReachRows(cells, { today: now().toISOString().slice(0, 10), followers });
+    const out = creatorReach.parseReachRows(cells, { today: now().toISOString().slice(0, 10), followers });
+    /* kept rows whose handle is on no creator in the dashboard: a COUNT only (null when the dashboard has no creators list to compare with) */
+    out.unknownHandle = known ? out.entries.filter((e) => !known.has(e.handle)).length : null;
+    return out;
+  }
+
+  /* handles of the creators in the dashboard workspace, in the same shape the reach rows use; null when there is no list */
+  function knownHandles(db) {
+    const list = db && Array.isArray(db.creators) ? db.creators : null;
+    if (!list || !list.length) return null;
+    const set = new Set();
+    list.forEach((cr) => { const h = creatorReach.handleKey({ v: cr && cr.handle }); if (h) set.add(h); });
+    return set;
   }
 
   function entryBase(o) {
@@ -703,6 +717,8 @@ function createPerfSync(deps) {
       entry.newestReadingAt = snap.newestReadingAt; entry.checkedAt = snap.checkedAt;
       entry.queries = ctx.queries.length;
       snap.rev = crypto.randomBytes(8).toString("hex");   // lets a later match prove it is editing THIS snapshot
+      if (!d.reachTab) entry.reach = { state: "off" };
+      else if (dryRun) entry.reach = { state: "dry-run" };
       if (dryRun) {
         entry.needsMatch = snap.needsMatch;      // phase 0: counts and the unmatched list, nothing stored
       } else {
@@ -714,12 +730,18 @@ function createPerfSync(deps) {
               entry.reach = { error: "reach-sheet-unset", message: "The creator reach tab is switched on but PERF_REACH_SHEET_ID is not set (or is not a Google Sheet id). It must be a separate sheet file from the campaign data; nothing was read." };
               logger.error("Creator reach stays off: PERF_REACH_SHEET_ID is not set.");
             } else {
-              const reach = await readReachTab(ctx, raw);
+              const reach = await readReachTab(ctx, raw, knownHandles(ws.db));
               await d.store.writeReach({ checkedAt: snap.checkedAt, entries: reach.entries, dropped: reach.dropped });
-              entry.reach = { entries: reach.entries.length, dropped: reach.dropped, implausible: reach.implausible, stale: reach.stale };
+              /* counts only: no handle, no value, no sheet text (staff status screen reads this) */
+              entry.reach = { rowsRead: reach.rows, entries: reach.entries.length, dropped: reach.dropped, implausible: reach.implausible, stale: reach.stale,
+                reasons: reach.reasons, complete: reach.complete, incomplete: reach.incomplete, superseded: reach.superseded, truncated: reach.truncated, unknownHandle: reach.unknownHandle };
               if (reach.implausible || reach.stale) logger.error("Creator reach: ignored " + reach.implausible + " implausible and " + reach.stale + " stale row(s).");
             }
-          } catch (err) { entry.reach = { error: err instanceof PerfError ? err.code : "failed" }; }
+          } catch (err) {
+            /* our own messages only (they name a column or tab label from the allow-list, never a value); the reach sheet id and any URL are removed */
+            entry.reach = { error: err instanceof PerfError ? err.code : "failed" };
+            if (err instanceof PerfError) entry.reach.message = makeScrub(d.reachSheetId)(scrub(err.message));
+          }
         }
       }
       return await finish(entry, dryRun);
