@@ -1460,7 +1460,8 @@ table.tbl tbody tr:hover { background: var(--hov, var(--surface-2)); }
 
 /* motion: named transitions only, rise for menus, off for reduced motion */
 @keyframes vsRise { from { opacity: 0; transform: translateY(8px); } }
-@media (hover: hover) { .card-link:hover, .card[role="button"]:hover, .card[role="link"]:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); } }
+/* .card-link is the title link of a campaign card; its ::after covers the whole card. A transform on the link made it the box the ::after is sized from, so on hover the cover shrank to the title, the pointer fell off it, the lift undid itself and the cover grew back: the cursor flickered between hand and arrow (research/pm-next/295). The link must never move; only whole cards that are themselves the target lift. */
+@media (hover: hover) { .card[role="button"]:hover, .card[role="link"]:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); } }
 .card-link, .card[role="button"], .card[role="link"] { transition: transform 200ms cubic-bezier(.22,1,.36,1), box-shadow 200ms cubic-bezier(.22,1,.36,1); }
 @media (prefers-reduced-motion: reduce) { .acct-menu:not([hidden]) { animation: none; } .card-link, .card[role="button"], .card[role="link"] { transition: none; } }
 
@@ -19394,6 +19395,11 @@ function bookingBoard(mount, cp) {
   const brandAccepted = BOOKING.brandAccepted || [];
   const brandVisits = (BOOKING.brandVisits || []).slice().sort((a, b) =>
     String(a.visitDate || '').concat(a.visitTime || '').localeCompare(String(b.visitDate || '').concat(b.visitTime || '')));
+  /* Rows of the visit schedule (research/pm-next/295): upcoming visits nearest first, then past ones, then brand-accepted creators with no time yet.
+     Sorted when the board is drawn (open, Save, Refresh), never while someone types in a row. */
+  const portalKey = (h) => String(h || '').replace(/^@/, '').trim().toLowerCase();
+  const portalSlotOf = (a) => { const v = brandVisits.find((x) => portalKey(x.handle) === portalKey(a.handle)); return v ? String(v.visitDate || '') + 'T' + String(v.visitTime || '') : ''; };
+  const portalRows = vivelyVisitOrder(brandAccepted, portalSlotOf, (a) => a.handle);
 
   /* dates as rows, their times inside — a fortnight of slots is thirty
      rows if every time is one, and fourteen if the day is */
@@ -19414,7 +19420,7 @@ function bookingBoard(mount, cp) {
       <div class="card-head"><h3>Visit schedule · synced from brand portal</h3><span class="pill blue">Auto-sync</span></div>
       <p class="card-sub">Brand-confirmed creators sync here automatically. Admin edits are written back to the brand portal and take precedence.</p>
       ${brandAccepted.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Creator</th><th>Visit · KST</th><th>Admin notes / reason</th><th></th></tr></thead><tbody>
-        ${brandAccepted.map(a => { const h=String(a.handle||'').replace(/^@/,'').trim(), key=h.toLowerCase(); const v=brandVisits.find(x=>String(x.handle||'').replace(/^@/,'').trim().toLowerCase()===key); const slot=v?String(v.visitDate||'')+'T'+String(v.visitTime||''):''; const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===key); const name=p?.fullName||byCreator[p?.creatorId]?.name||''; return `<tr data-portal-row="${esc(h)}" data-current="${esc(slot)}" data-stored="${esc(String(a.slot||'').slice(0,16))}"><td>${/^[A-Za-z0-9_.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`:esc(h||'—')}${name?`<small style="display:block;color:var(--text-3)">${esc(name)}</small>`:''}</td><td><input type="datetime-local" data-portal-slot value="${esc(slot)}" style="min-width:190px;padding:6px 8px"/>${brandAnswerLine(a)}</td><td><input type="text" data-portal-reason placeholder="Required to reschedule or cancel" style="min-width:210px;padding:6px 8px"/></td><td style="white-space:nowrap"><button class="btn xs primary" data-portal-save>Save</button>${slot?` <button class="btn xs" data-portal-cancel>Cancel visit</button>`:''}<div data-portal-status role="status" aria-live="polite" style="margin-top:4px;white-space:normal">${PORTAL_STATUS[cp.id+'|'+key]||''}</div></td></tr>`; }).join('')}
+        ${portalRows.map(a => { const h=String(a.handle||'').replace(/^@/,'').trim(), key=h.toLowerCase(); const v=brandVisits.find(x=>String(x.handle||'').replace(/^@/,'').trim().toLowerCase()===key); const slot=v?String(v.visitDate||'')+'T'+String(v.visitTime||''):''; const p=DB.participants.find(x=>x.campaignId===cp.id&&normHandle(byCreator[x.creatorId]?.handle)===key); const name=p?.fullName||byCreator[p?.creatorId]?.name||''; return `<tr data-portal-row="${esc(h)}" data-current="${esc(slot)}" data-stored="${esc(String(a.slot||'').slice(0,16))}"><td>${/^[A-Za-z0-9_.]+$/.test(h)?`<a href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`:esc(h||'—')}${name?`<small style="display:block;color:var(--text-3)">${esc(name)}</small>`:''}</td><td><input type="datetime-local" data-portal-slot value="${esc(slot)}" style="min-width:190px;padding:6px 8px"/>${brandAnswerLine(a)}</td><td><input type="text" data-portal-reason placeholder="Required to reschedule or cancel" style="min-width:210px;padding:6px 8px"/></td><td style="white-space:nowrap"><button class="btn xs primary" data-portal-save>Save</button>${slot?` <button class="btn xs" data-portal-cancel>Cancel visit</button>`:''}<div data-portal-status role="status" aria-live="polite" style="margin-top:4px;white-space:normal">${PORTAL_STATUS[cp.id+'|'+key]||''}</div></td></tr>`; }).join('')}
       </tbody></table></div>` : '<p class="card-sub" style="margin-top:10px">No brand-accepted creators yet.</p>'}
     </div>
 
