@@ -1,5 +1,6 @@
 /* Creator reach: the numbers read from each creator's OWN last three posts, kept staff-side and
-   shown to a brand only through the default-off switch BRAND_SHOW_CREATOR_METRICS.
+   shown to a brand while the switch BRAND_SHOW_CREATOR_METRICS is on. It is ON by default (founder decision 2026-12-27);
+   only the values 0, false, off or no turn it off. With no readings stored, the brand page shows nothing of it.
 
    Pure functions, no network, no database, no settings: server/perf-sync.js reads the one sheet
    tab and hands cells here; server/client-views.js hands the stored entries here and sends what
@@ -175,4 +176,7 @@ function attachReach(rows, byHandle, today) {
   return { rows: out, any };
 }
 
-module.exports = { TAB, LABELS, MAX_ENTRIES, MAX_AGE_DAYS, MAX_VIEWS_ABSOLUTE, MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };
+/* The founder switch. ON unless the value is 0, false, off or no (case and spaces ignored). Unset or empty is ON. */
+const metricsSwitchOn = (v) => !/^(0|false|off|no)$/i.test(String(v == null ? "" : v).trim());
+
+module.exports = { metricsSwitchOn, TAB, LABELS, MAX_ENTRIES, MAX_AGE_DAYS, MAX_VIEWS_ABSOLUTE, MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };

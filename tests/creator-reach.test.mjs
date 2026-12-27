@@ -1,4 +1,4 @@
-/* Creator reach (feat/creator-visuals): strict sheet parsing, the importer on a fake sheet, and the default-off brand switch.
+/* Creator reach (feat/creator-visuals): strict sheet parsing, the importer on a fake sheet, and the brand switch (ON unless the founder sets BRAND_SHOW_CREATOR_METRICS to 0, false, off or no).
    Fixtures only: no real sheet, no real database, no real creator. Every handle below is invented. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -164,15 +164,16 @@ test('brand API: switch OFF sends no reach and no flag; switch ON sends allow-li
   } finally { on.child.kill(); }
 });
 
-test('wiring: server.js passes the default-off switch; client-views.js reads no setting itself; the page draws reach only when the server flag is on', () => {
+test('wiring (R7, was default-off): server.js passes the default-ON switch through creator-reach metricsSwitchOn; client-views.js reads no setting itself; the page draws reach only when the server flag is on', () => {
   const s = fs.readFileSync(ROOT + 'server.js', 'utf8');
-  assert.match(s, /showCreatorMetrics: \(\) => \/\^\(1\|true\|on\|yes\)\$\/i\.test\(String\(process\.env\.BRAND_SHOW_CREATOR_METRICS \|\| ""\)\.trim\(\)\)/);
+  assert.match(s, /showCreatorMetrics: \(\) => creatorReachLib\.metricsSwitchOn\(process\.env\.BRAND_SHOW_CREATOR_METRICS\)/);
+  assert.match(s, /creatorReachLib = require\("\.\/server\/creator-reach\.js"\)/);
   assert.ok(!/process\.env/.test(fs.readFileSync(ROOT + 'server/client-views.js', 'utf8')));
   const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.match(p, /DATA\.showMetrics !== true/);
   assert.ok(!/<img\b/.test(p.replace(/<!--[\s\S]*?-->/g, '')), 'no image element in the page: pictures wait for the reviewed CSP change');
   const rs = fs.readFileSync(ROOT + 'render.yaml', 'utf8');
-  assert.ok(!/BRAND_SHOW_CREATOR_METRICS/.test(rs), 'render.yaml is not touched; the switch stays unset (off)');
+  assert.ok(!/BRAND_SHOW_CREATOR_METRICS/.test(rs), 'render.yaml is not touched; the switch is not set there (the code default is ON)');
 });
 
 /* ---------- round 2 (security 316 F3, F4): plausibility, staleness, a separate sheet ---------- */
@@ -477,7 +478,7 @@ test('R5-3 overview ON: the Views by creator headline is short and has no comma 
 });
 
 /* ---------- round 6 (Korean review 327, design review 328 items 1 and 2) ---------- */
-test('R6-1 Korean words: the strings follow review 327 exactly (headline, 최신 not 최근 for one post, subtitle, growth sentences, note, 게시물 N개 order)', () => {
+test('R6-1 Korean words (R7: hBoth 의 and bound 게시물 1 대비 from review 331): the strings follow review 327 exactly (headline, 최신 not 최근 for one post, subtitle, growth sentences, note, 게시물 N개 order)', () => {
   const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
   const ko = p.slice(p.indexOf(' ko: {\n  other:'));
   const has = (s) => assert.ok(ko.includes(s), 'missing in the Korean block: ' + s);
@@ -485,8 +486,8 @@ test('R6-1 Korean words: the strings follow review 327 exactly (headline, 최신
   has("leads: (h, v, p) => '조회수 1위는 ' + h + '이며, ' + v + '회로 전체의 ' + p + '%입니다'");
   has("latest: '크리에이터별 최신 게시물', chg:");
   has("브랜드를 다룬 게시물이 아니라, 크리에이터 본인이 올린 게시물입니다.");
-  has("hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어, 증가율이 가장 높습니다.'");
-  has("hBoth: (a, p) => a + '는 평균 조회수가 가장 높고, 게시물 1 대비 ' + p + '% 늘어 증가율도 가장 높습니다.'");
+  has("hGrew: (a, p) => a + '의 조회수가 게시물 1 대비 ' + p + '% 늘어, 증가율이 가장 높습니다.'");
+  has("hBoth: (a, p) => a + '의 평균 조회수가 가장 높고, 게시물 1 대비 ' + p + '% 늘어 증가율도 가장 높습니다.'");
   has("Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터마다 눈금이 달라, 기울기가 아니라 숫자로 비교해 주세요.'");
   assert.ok(p.includes("avg3: '최근 게시물 3개 평균 조회수'"), 'column label (it sits above the Korean block)');
   has("h: '최근 게시물 3개 조회수'");
@@ -547,4 +548,45 @@ test('R6-3 "Latest post by creator": each row has a thin bar on one shared scale
       if (w === 1440) m.l3.slice(1).forEach((r, i) => assert.ok(r.h <= 56, 'row height ' + r.h));
     }
   } finally { f.child.kill(); }
+});
+
+/* ---------- R7: creator numbers ON by default (founder decision 2026-12-27) ---------- */
+test('R7-1 switch: ON when unset, empty or any other value; OFF only for 0, false, off, no (any case, spaces ignored)', () => {
+  assert.equal(typeof R.metricsSwitchOn, 'function');
+  for (const v of [undefined, null, '', '   ', '1', 'true', 'on', 'yes', 'ON', 'maybe', '2']) assert.equal(R.metricsSwitchOn(v), true, 'ON for ' + JSON.stringify(v));
+  for (const v of ['0', 'false', 'off', 'no', 'FALSE', 'Off', ' No ', ' 0 ']) assert.equal(R.metricsSwitchOn(v), false, 'OFF for ' + JSON.stringify(v));
+});
+
+test('R7-2 the gender donut keeps its own switch and stays default OFF', () => {
+  const s = fs.readFileSync(ROOT + 'server.js', 'utf8');
+  assert.match(s, /showGender: \(\) => \/\^\(1\|true\|on\|yes\)\$\/i\.test\(String\(process\.env\.BRAND_SHOW_GENDER/);
+});
+
+test('R7-3 no data at all (switch ON, empty store): the brand answer is today\'s payload, no flag, no reach, no crash', async () => {
+  const f = await startFixture({ METRICS: '1', GENDER: '0', EMPTY: '1' });
+  try {
+    const a = await brandApi(f); const j = JSON.parse(a.text);
+    assert.ok(!('showMetrics' in j), 'no flag without data');
+    assert.ok(j.rows.length > 0 && j.rows.every((r) => !('reach' in r)), 'rows carry no reach');
+    assert.ok(!/"v":\[|asOf/.test(a.text), 'no reading numbers anywhere');
+  } finally { f.child.kill(); }
+});
+
+test('R7-4 the store failing or answering nonsense never breaks the brand page or shows numbers', async () => {
+  const CV = require('../server/client-views.js');
+  assert.ok(CV && typeof CV.createClientViews === 'function');
+  const R2 = R.attachReach([{ handle: '@demo_quill' }], new Map(), '2026-12-27');
+  assert.equal(R2.any, 0); assert.ok(!('reach' in R2.rows[0]));
+  const R3 = R.attachReach([{ handle: '@demo_quill' }], new Map([['demo_quill', { views: 'x', readAt: 'nope' }]]), '2026-12-27');
+  assert.equal(R3.any, 0);
+});
+
+test('R7-5 Korean (review 331): non-breaking spaces bind 게시물 1 대비; hBoth uses 의, not 는', () => {
+  const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
+  const NB = '\u00a0';
+  assert.ok(p.includes('게시물' + NB + '1' + NB + '대비'), 'bound phrase present');
+  assert.ok(!/게시물 1 대비/.test(p), 'no breakable 게시물 1 대비 left');
+  assert.equal((p.match(new RegExp('게시물' + NB + '1' + NB + '대비', 'g')) || []).length, 3, 'hGrew, hBoth, chg');
+  assert.match(p, /hBoth: \(a, p\) => a \+ '의 평균 조회수가 가장 높고/);
+  assert.ok(!/hBoth: \(a, p\) => a \+ '는/.test(p));
 });

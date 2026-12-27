@@ -389,7 +389,7 @@ function createClientViews(deps) {
   const ttlDays = Math.min(365, Math.max(1, Math.floor(Number(deps.ttlDays)) || 90));
   /* the age range uses this clock; showGender is the Vively-only switch (default off) */
   const h = Object.assign({}, deps.helpers, { now, showGender: () => (typeof deps.showGender === "function" ? deps.showGender() === true : false) });
-  /* Vively-only switch BRAND_SHOW_CREATOR_METRICS (default OFF), handed in like showGender. Read on every request. */
+  /* Vively-only switch BRAND_SHOW_CREATOR_METRICS (default ON; 0, false, off or no turn it off), handed in like showGender. Read on every request. */
   const metricsOn = () => { try { return typeof deps.showCreatorMetrics === "function" && deps.showCreatorMetrics() === true; } catch (e) { return false; } };
   const writeTimeoutMs = deps.writeTimeoutMs || 4000;
 

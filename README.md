@@ -57,6 +57,8 @@ The brand door (`/c/<token>`, `server/client-views.js`) shows a creator's Instag
 
 **Gender is OFF by default.** The sign-up form tells creators gender is "Not shown to brands", so do not turn it on until that wording and the privacy page are changed (founder and counsel decision). The Vively-only switch is the server environment variable `BRAND_SHOW_GENDER` (`1`, `true`, `on` or `yes` turns it on; unset or anything else is off). To turn it on later: change the sign-up and privacy wording first, set `BRAND_SHOW_GENDER=1` on the server, restart, then press Rebuild on the campaign link (stored copies are built at save time). Turning it off needs only unset plus restart: gender is cut from every answer at read time.
 
+**Creator numbers (own last 3 posts) are ON by default** (founder decision 2026-12-27). Set the server variable `BRAND_SHOW_CREATOR_METRICS` to `0`, `false`, `off` or `no` and restart to hide them; it is read on every brand request. With no readings stored, the brand page shows none of it (no empty chart, no demo numbers). Gender is a separate switch and stays OFF.
+
 ## Important note for production
 
 Current user storage uses local file `data/users.json` (good for demo/dev).
