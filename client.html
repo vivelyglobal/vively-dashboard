@@ -1502,6 +1502,31 @@ const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
   email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
   submitted: TEAM ? str(r.submitted, 40) : ''
 }));
+/* visit-order:begin (research/pm-next/295; the same text sits in client.html because the brand page loads no outside script)
+   Order per-creator visit rows so nobody who booked is missed: upcoming visits first, nearest first; then visits already
+   past, most recent first; then people with no valid date (not booked yet), in the order they came. Times are Korea time
+   and are compared as real instants, never as strings. Equal times fall back to the handle (case-insensitive), then to the
+   original position. Pure: returns a new array, the rows themselves are untouched. */
+function vivelyVisitOrder(items, slotOf, handleOf, nowMs) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now(), KST = 9 * 3600000, DAY = 86400000;
+  const read = (v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](?:(\d{1,2}):(\d{2}))?)?/.exec(String(v == null ? '' : v).trim());
+    if (!m) return null;
+    const y = +m[1], mo = +m[2], d = +m[3], hasTime = m[4] !== undefined, h = hasTime ? +m[4] : 0, mi = hasTime ? +m[5] : 0;
+    const t = Date.UTC(y, mo - 1, d, h, mi), c = new Date(t);
+    if (mo < 1 || mo > 12 || h > 23 || mi > 59 || c.getUTCFullYear() !== y || c.getUTCMonth() !== mo - 1 || c.getUTCDate() !== d) return null;
+    return { t, past: hasTime ? t - KST < now : t - KST + DAY <= now };
+  };
+  const key = (it) => String((handleOf ? handleOf(it) : '') || '').replace(/^@/, '').trim().toLowerCase();
+  return (items || []).map((it, i) => ({ it, i, k: key(it), v: read(slotOf(it)) })).sort((a, b) => {
+    const ga = a.v ? (a.v.past ? 1 : 0) : 2, gb = b.v ? (b.v.past ? 1 : 0) : 2;
+    if (ga !== gb) return ga - gb;
+    if (ga !== 2 && a.v.t !== b.v.t) return ga === 0 ? a.v.t - b.v.t : b.v.t - a.v.t;
+    if (ga !== 2 && a.k !== b.k) return a.k < b.k ? -1 : 1;
+    return a.i - b.i;
+  }).map((x) => x.it);
+}
+/* visit-order:end */
 /* who visits when: the dashboard's rows, plus visits creators booked on the website (handle, date and
    time only). A dashboard date wins over a booked one; a booking fills a row that has no date. */
 const visitRows = () => {
@@ -2338,7 +2363,10 @@ function slotAnswerClick(btn) {
 function brandScheduleForm() {
   if (TEAM || !SEL || SEL.state !== 'sent') return '';
   const w = SLOT_WORD[lang] || SLOT_WORD.en, t = tt();
-  const mine = selRows().filter(a => a.choice === 'accept').map(a => ({ a, full: SEL.applicants.find(r => r.key === a.key) })).filter(x => x.full);
+  /* nearest visit first, then past visits, then people with no time yet (research/pm-next/295). Sorted here, when the tab is drawn
+     (open, after Save, after an answer): nothing re-sorts while someone is typing in a row. Both cards below keep this order. */
+  const accepted = vivelyVisitOrder(selRows().filter(a => a.choice === 'accept'), a => { const f = SEL.applicants.find(r => r.key === a.key); return f && f.slot || ''; }, a => a.handle);
+  const mine = accepted.map(a => ({ a, full: SEL.applicants.find(r => r.key === a.key) })).filter(x => x.full);
   const answerable = ({ full }) => !!(full.slot && full.slotBy === 'staff' && (full.slotState === 'awaiting_brand' || full.slotState === 'brand_requested'));
   /* card 1: only the times that need an answer, every row the same shape (name, time in words, note if any, buttons) */
   const need = mine.filter(answerable), other = mine.filter(x => !answerable(x));
@@ -2428,13 +2456,16 @@ async function saveBrandVisit(form) {
 /* the schedule is built in parts so the brand Scheduler tab can place them beside the visit-hours form; the team door still gets them in one column */
 function scheduleParts(t) {
   const list = visitRows(), by = {};
-  list.filter((r) => r.date).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')).forEach((r) => (by[r.date] = by[r.date] || []).push(r));
+  /* inside one day: earliest time first, a visit with no time last, same time by handle (research/pm-next/295) */
+  const hhmm = (t) => (/^\d:/.test(t || '') ? '0' + t : t || '99:99');
+  list.filter((r) => r.date).sort((a, b) => hhmm(a.time).localeCompare(hhmm(b.time)) || String(a.handle || '').toLowerCase().localeCompare(String(b.handle || '').toLowerCase())).forEach((r) => (by[r.date] = by[r.date] || []).push(r));
   if (picked && !by[picked]) picked = null;
   const [y, m] = scheduleDate.split('-').map(Number);
   const monthFrom = scheduleDate.slice(0, 7);
   const weekStart = shiftScheduleDay(scheduleDate, -((new Date(scheduleDate + 'T00:00:00Z').getUTCDay() + 6) % 7));
   const weekDates = Array.from({ length: 7 }, (_, i) => shiftScheduleDay(weekStart, i));
-  const dates = picked ? [picked] : Object.keys(by).filter((date) => date.startsWith(monthFrom + '-')).sort();
+  /* days still ahead (today included) first, nearest first; days already gone after them, most recent first (research/pm-next/295) */
+  const dates = picked ? [picked] : Object.keys(by).filter((date) => date.startsWith(monthFrom + '-')).sort((a, b) => (a >= TODAY) !== (b >= TODAY) ? (a >= TODAY ? -1 : 1) : a >= TODAY ? a.localeCompare(b) : b.localeCompare(a));
   const undated = list.filter((r) => !r.date);
   const group = (label, entries) => '<tbody class="visit-group">' + entries.map((r, i) => '<tr>' + (i === 0 ? '<th scope="rowgroup" rowspan="' + entries.length + '">' + label + '</th>' : '') +
     '<td><strong>' + esc(nameOf(r)) + '</strong>' + (TEAM && r.fullName ? ' <span class="muted visit-handle">(' + esc(r.handle) + ')</span>' : '') + '</td>' +

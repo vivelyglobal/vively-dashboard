@@ -1,4 +1,29 @@
 /* Staff dashboard. Brand decisions are a read-only overlay on the staff roster. */
+/* visit-order:begin (research/pm-next/295; the same text sits in client.html because the brand page loads no outside script)
+   Order per-creator visit rows so nobody who booked is missed: upcoming visits first, nearest first; then visits already
+   past, most recent first; then people with no valid date (not booked yet), in the order they came. Times are Korea time
+   and are compared as real instants, never as strings. Equal times fall back to the handle (case-insensitive), then to the
+   original position. Pure: returns a new array, the rows themselves are untouched. */
+function vivelyVisitOrder(items, slotOf, handleOf, nowMs) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now(), KST = 9 * 3600000, DAY = 86400000;
+  const read = (v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](?:(\d{1,2}):(\d{2}))?)?/.exec(String(v == null ? '' : v).trim());
+    if (!m) return null;
+    const y = +m[1], mo = +m[2], d = +m[3], hasTime = m[4] !== undefined, h = hasTime ? +m[4] : 0, mi = hasTime ? +m[5] : 0;
+    const t = Date.UTC(y, mo - 1, d, h, mi), c = new Date(t);
+    if (mo < 1 || mo > 12 || h > 23 || mi > 59 || c.getUTCFullYear() !== y || c.getUTCMonth() !== mo - 1 || c.getUTCDate() !== d) return null;
+    return { t, past: hasTime ? t - KST < now : t - KST + DAY <= now };
+  };
+  const key = (it) => String((handleOf ? handleOf(it) : '') || '').replace(/^@/, '').trim().toLowerCase();
+  return (items || []).map((it, i) => ({ it, i, k: key(it), v: read(slotOf(it)) })).sort((a, b) => {
+    const ga = a.v ? (a.v.past ? 1 : 0) : 2, gb = b.v ? (b.v.past ? 1 : 0) : 2;
+    if (ga !== gb) return ga - gb;
+    if (ga !== 2 && a.v.t !== b.v.t) return ga === 0 ? a.v.t - b.v.t : b.v.t - a.v.t;
+    if (ga !== 2 && a.k !== b.k) return a.k < b.k ? -1 : 1;
+    return a.i - b.i;
+  }).map((x) => x.it);
+}
+/* visit-order:end */
 const campaignUI = (() => {
   const snapshots = new Map(), listings = new Map(), cards = new Map(), overPicks = new Map();
   /* A /summary answer that left before a save and arrives after it is older than what the person just saved:
@@ -902,6 +927,8 @@ const campaignUI = (() => {
       const bv=sortKey==='followers'?Number(b.followers)||0:sortKey==='status'?b.label:sortKey==='visit'?b.slot:b.name||b.h;
       return (typeof av==='number'?av-bv:String(av).localeCompare(String(bv)))*sortDir;
     });
+    /* Visit sort (research/pm-next/295): upcoming visits nearest first, then past ones, then people with no date. Descending is that list reversed. */
+    if(sortKey==='visit'){const ordered=vivelyVisitOrder(rows,r=>r.slot,r=>r.h);rows=sortDir===1?ordered:ordered.slice().reverse();}
     const snap=snapshots.get(cp.id),sel=snap?.selection;
     const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.slot?esc(r.slot.replace('T',' ').trim()):r.brandAccepted?'<span class="pill amber">Not scheduled</span>':'<span class="pill grey" title="A visit date is available after acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
     const boardRows=allRows;
