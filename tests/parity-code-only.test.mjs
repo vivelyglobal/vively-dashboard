@@ -48,8 +48,8 @@ test('P1 Korean strings exist for the locked rows, note, More filters and the sk
   const r = await page(ROWS(), { showMetrics: true }, 'ko-KR');
   const h = run(r, 'rosterBrand(tt())');
   assert.ok(h.includes('필터 더 보기') && h.includes('국적') && h.includes('성별'));
-  assert.ok(h.includes('국적과 성별 필터는 크리에이터의 동의가 필요합니다. 켜는 시점은 Vively가 정합니다.'));
-  assert.equal((h.match(/크리에이터의 동의가 필요합니다\. 켜는 시점은 Vively가 정합니다\./g) || []).length, 3, 'two rows and the note share the sentence');
+  assert.ok(h.includes('국적·성별 필터는 크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.'));
+  assert.equal((h.match(/크리에이터 동의가 필요한 항목입니다\. 사용 시점은 Vively가 정합니다\./g) || []).length, 3, 'two rows and the note share the sentence');
   assert.ok(run(r, 'tt().skip') === '본문으로 건너뛰기');
 });
 
@@ -138,7 +138,7 @@ test('P3 drawer chart escapes: a handle with markup in it is never put in the ch
 test('P3 Korean drawer strings', async () => {
   const r = await page(ROWS(), { showMetrics: true }, 'ko-KR');
   const none = run(r, 'profileHtml(rows()[4], tt())');
-  assert.ok(none.includes('확인되지 않음. 읽을 수 있는 게시물이 3개 미만입니다.'));
+  assert.ok(none.includes('확인되지 않음. 조회수를 확인할 수 있는 게시물이 3개 미만입니다.'));
 });
 
 test('P4 skip link: first thing in the body, points at a focusable main, hidden until focused; click moves focus without changing the address', () => {
@@ -161,7 +161,7 @@ test('P4 "Nothing is waiting": the brand Scheduler says so when no visit time is
   assert.equal(run(r, 'brandScheduleForm()'), '', 'no sent list yet: nothing to wait for, nothing drawn (as before)');
   const ko = await page(ROWS(), { showMetrics: true }, 'ko-KR');
   run(ko, 'SEL = { state: "sent", applicants: [] }');
-  assert.ok(run(ko, 'brandScheduleForm()').includes('기다리는 항목이 없습니다'));
+  assert.ok(run(ko, 'brandScheduleForm()').includes('답변이 필요한 일정이 없습니다'));
 });
 
 test('P5 More filters: opens and closes from the button, Escape and a tap outside; its panel and popover only hold locked rows today (no invented options)', () => {

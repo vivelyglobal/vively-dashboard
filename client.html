@@ -1559,8 +1559,8 @@ const T = {
     hBoth: (a, p) => a + '의 평균 조회수가 가장 높고, 게시물 1 대비 ' + p + '% 늘어 증가율도 가장 높습니다.',
     foot: (d) => 'Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터마다 눈금이 달라, 기울기가 아니라 숫자로 비교해 주세요.',
     footL: (d) => 'Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '.',
-    sr: (v) => '최근 게시물 3개: ' + v.join(', '),
-    dH: '최근 게시물 3개 조회수', dNf: '확인되지 않음. 읽을 수 있는 게시물이 3개 미만입니다.',
+    sr: (v) => '최근 게시물 3개 조회수: ' + v.join(', '),
+    dH: '최근 게시물 3개 조회수', dNf: '확인되지 않음. 조회수를 확인할 수 있는 게시물이 3개 미만입니다.',
     latest: '크리에이터별 최신 게시물', chg: (p) => '게시물 1 대비 ' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%',
     gender: '성별', genderSub: '합계로만 표시됩니다', genderCreators: '명', genderFoot: '3명 미만인 그룹은 기타로 합쳐서, 특정 크리에이터를 알아볼 수 없습니다.',
     genderToo: ['표시하기에는 인원이 적습니다', '3명 이상이 응답하면 성별이 표시됩니다.'], female: '여성', male: '남성', other: '기타'
@@ -1585,7 +1585,7 @@ const T = {
   fol: { b1: '50,000 미만', b2: '50,000~149,999', b3: '150,000~299,999', b4: '300,000 이상', unk: '수치 없음' },
   /* parity items (research/pm-next/341). Korean: pending korean-language review */
   fAvgL: '평균 조회수', fAvgAll: '모든 조회수 구간', avgB: { a1: '15,000 미만', a2: '15,000~29,999', a3: '30,000~59,999', a4: '60,000 이상' },
-  moreF: '필터 더 보기', fNat: '국적', fGen: '성별', lockNote: '크리에이터의 동의가 필요합니다. 켜는 시점은 Vively가 정합니다.', consent: '국적과 성별 필터는 크리에이터의 동의가 필요합니다. 켜는 시점은 Vively가 정합니다.',
+  moreF: '필터 더 보기', fNat: '국적', fGen: '성별', lockNote: '크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.', consent: '국적·성별 필터는 크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.',
   skip: '본문으로 건너뛰기',
   sortBy: '정렬', sortDefault: '기본 순서', hi: '높은 순', lo: '낮은 순', newFirst: '최신순', oldFirst: '오래된 순',
   shownOf: (a, b) => '크리에이터 ' + b + '명 중 ' + a + '명',
@@ -2637,7 +2637,7 @@ const SLOT_WORD = {
   en: { nowait: ['Nothing is waiting', 'When the Vively team changes a visit time, it shows up here.'], waiting: 'Times changed by Vively', waitSub: 'Accept, or ask for a different time', accept: 'Accept', ask: 'Request change', edit: 'Edit request', send: 'Send', cancel: 'Cancel', newTime: 'New time',
     accepted: 'Accepted', reqTitle: 'Change requested', reqSub: 'Waiting for Vively', requested: 'Change requested. Waiting for Vively.', requestedTime: 'Requested time', agreed: 'Confirmed: the time you requested', setBy: 'Set by the Vively team',
     hint: 'Enter the time you want and press Send. Vively will answer here.', fail: 'Not saved. Try again.', stale: 'The time changed. Showing the latest.', window: 'Choose a time at least 24 hours ahead and within a year.', done: 'Your answer was saved', zone: ' KST' },
-  ko: { nowait: ['기다리는 항목이 없습니다', 'Vively 팀이 방문 시간을 변경하면 여기에 표시됩니다.'], waiting: 'Vively가 변경한 시간', waitSub: '수락하시거나 다른 시간을 요청해 주세요', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
+  ko: { nowait: ['답변이 필요한 일정이 없습니다', 'Vively 팀이 방문 시간을 변경하면 여기에 표시됩니다.'], waiting: 'Vively가 변경한 시간', waitSub: '수락하시거나 다른 시간을 요청해 주세요', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
     accepted: '수락했습니다', reqTitle: '변경 요청 중', reqSub: 'Vively의 답변을 기다리고 있습니다', requested: '변경을 요청했습니다. Vively의 답변을 기다리고 있습니다.', requestedTime: '요청 시간', agreed: '요청하신 시간으로 확정되었습니다', setBy: 'Vively가 정한 일정',
     hint: '원하는 시간을 입력하고 보내기를 눌러 주세요. Vively가 여기에서 답변합니다.', fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '지금부터 24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
 };
