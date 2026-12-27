@@ -57,6 +57,10 @@ button,select,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-radius:3px}
 svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* skip link: off screen until a keyboard user reaches it (parity: prototype line 769) */
+.skip{position:fixed;left:8px;top:8px;z-index:100;padding:12px 16px;border-radius:8px;background:var(--text);color:var(--surface);font-size:14px;font-weight:600;text-decoration:none;transform:translateY(-200%);transition-property:transform;transition-duration:150ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
+.skip:focus{transform:none}
+main:focus{outline:none}
 
 /* controls: small and quiet; one primary per view */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 10px;border:1px solid var(--edge-soft);border-radius:4px;background:var(--surface);font-weight:500;font-size:13px;white-space:nowrap;cursor:pointer;text-decoration:none;transition:background-color .12s ease-out}
@@ -1200,6 +1204,32 @@ form.ve>p{margin:0}
 .spark .sa{fill:var(--fill);stroke:none}
 .spark circle{fill:var(--accent)}
 .rvnote{margin-top:12px}
+/* More filters: a quiet button like the selects beside it; its panel holds locked rows only (Nationality and Gender need creator consent) */
+.rmorew{position:relative;display:inline-flex}
+.rmoreb{min-height:36px;padding:0 10px;border-color:transparent;background:transparent;font-weight:600;color:var(--text-2);transition-property:background-color,color;transition-duration:150ms;transition-timing-function:var(--ease)}
+.rmoreb:hover,.rmoreb[aria-expanded=true]{background-color:var(--fill);color:var(--text)}
+.rmoreb svg.i{width:16px;height:16px;transition-property:transform;transition-duration:150ms;transition-timing-function:var(--ease)}
+.rmoreb[aria-expanded=true] svg.i{transform:rotate(180deg)}
+.rpop{position:absolute;right:0;top:calc(100% + 4px);z-index:30;width:min(320px,calc(100vw - 32px));padding:8px 16px;border-radius:16px;background:var(--surface);border:1px solid var(--hair);box-shadow:var(--sh2)}
+.rpop[hidden]{display:none}
+@media (max-width:639px){.rtools{position:relative}.rmorew{position:static}.rpop{left:0;right:0;width:auto}}
+.lockrow{display:flex;align-items:flex-start;gap:12px;padding:12px 0;color:var(--text-2)}
+.lockrow+.lockrow{border-top:1px solid var(--hair)}
+.lockrow svg.i{flex:none;width:18px;height:18px;margin-top:2px;color:var(--text-3)}
+.lockrow strong{display:block;font-size:14px;font-weight:600;color:var(--text)}
+.lockrow small{display:block;margin-top:2px;font-size:13px;line-height:20px;color:var(--text-3);text-wrap:pretty}
+.fnote{margin:0 0 12px;font-size:13px;color:var(--text-3);text-wrap:pretty}
+/* drawer: the creator's own last 3 posts, one neutral line, the accent only on the newest post */
+.dcp{position:relative;height:120px;margin:12px 0 4px}
+.dcp svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.dcp line{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.dcp .dl{fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.dch .dot{background:var(--text-3);animation:none}
+.dch .dot.new{background:var(--accent)}
+.dcx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
+.dcx b{display:block;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.dcx small{display:block;font-size:13px;color:var(--text-3)}
+.db .nf{margin:0;color:var(--text-3)}
 /* profiles: one large and two small pictures above the card, the initial circle stays as the profile picture */
 .prof.rich .mos{display:grid;grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:152px;flex:none}
 .prof.rich .mos i{border-radius:10px;overflow:hidden;background:var(--t2)}
@@ -1278,6 +1308,7 @@ form.ve>p{margin:0}
 </style>
 </head>
 <body>
+<a class="skip" id="skipLink" href="#main">Skip to content</a>
 <!--LOGO-DEFS--><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><g id="vively-logo"><path d="M101.364 112.296C98.491 108.621 97.054 103.571 97.054 97.148C97.054 95.799 97.462 94.716 98.277 93.901C99.093 93.085 100.175 92.678 101.524 92.678C102.820 92.678 103.840 93.062 104.585 93.830C105.319 94.587 105.686 95.590 105.686 96.840L105.686 102.079C105.686 104.937 106.435 107.205 107.932 108.882C109.477 110.612 111.553 111.477 114.160 111.477C116.767 111.477 118.843 110.612 120.388 108.882C121.885 107.205 122.634 104.937 122.634 102.079L122.634 96.840C122.634 95.590 123.001 94.587 123.735 93.830C124.480 93.062 125.500 92.678 126.796 92.678C128.145 92.678 129.227 93.085 130.043 93.901C130.858 94.716 131.266 95.799 131.266 97.148C131.266 103.571 129.829 108.621 126.956 112.296C124.008 116.067 119.743 117.952 114.160 117.952C108.577 117.952 104.312 116.067 101.364 112.296M94.138 89.762C92.180 91.720 91.201 94.182 91.201 97.148C91.201 104.916 93.052 111.167 96.753 115.901C100.873 121.170 106.675 123.805 114.160 123.805C121.645 123.805 127.447 121.170 131.567 115.901C135.268 111.167 137.119 104.916 137.119 97.148C137.119 94.182 136.140 91.720 134.182 89.762C132.223 87.804 129.761 86.825 126.796 86.825C123.849 86.825 121.428 87.802 119.533 89.756C117.698 91.648 116.781 94.009 116.781 96.840L116.781 102.079C116.781 103.449 116.528 104.417 116.022 104.984C115.641 105.411 115.020 105.625 114.160 105.625C113.300 105.625 112.679 105.411 112.298 104.984C111.792 104.417 111.539 103.449 111.539 102.079L111.539 96.840C111.539 94.009 110.622 91.648 108.787 89.756C106.892 87.802 104.471 86.825 101.524 86.825C98.559 86.825 96.097 87.804 94.138 89.762"/><path d="M312.849 135.281C311.969 135.281 311.252 135.059 310.702 134.614C310.163 134.180 309.844 133.598 309.743 132.867C309.656 132.148 309.788 131.385 310.140 130.581L314.764 120.657L314.764 123.626L302.197 95.616C301.834 94.769 301.714 93.986 301.834 93.266C301.954 92.535 302.319 91.953 302.923 91.519C303.529 91.075 304.366 90.852 305.433 90.852C306.337 90.852 307.058 91.053 307.598 91.456C308.147 91.858 308.637 92.599 309.067 93.679L318.959 117.195L317.010 117.195L327.067 93.615C327.497 92.567 328.003 91.847 328.587 91.456C329.171 91.053 329.957 90.852 330.949 90.852C331.829 90.852 332.522 91.075 333.029 91.519C333.536 91.953 333.844 92.525 333.954 93.234C334.075 93.943 333.937 94.716 333.541 95.552L316.779 132.566C316.284 133.614 315.738 134.328 315.144 134.709C314.560 135.090 313.796 135.281 312.849 135.281M293.851 123.705C290.284 123.705 287.587 122.710 285.760 120.720C283.942 118.719 283.034 115.808 283.034 111.987L283.034 80.293C283.034 79.128 283.342 78.245 283.959 77.641C284.587 77.038 285.490 76.736 286.668 76.736C287.834 76.736 288.738 77.038 289.377 77.641C290.026 78.245 290.351 79.128 290.351 80.293L290.351 111.574C290.351 113.702 290.807 115.279 291.721 116.306C292.646 117.333 293.966 117.846 295.685 117.846C296.058 117.846 296.406 117.836 296.726 117.814C297.043 117.793 297.358 117.761 297.666 117.719C298.250 117.656 298.651 117.804 298.872 118.164C299.091 118.513 299.202 119.228 299.202 120.307C299.202 121.271 298.993 122.017 298.574 122.546C298.168 123.076 297.483 123.404 296.526 123.531C296.098 123.573 295.658 123.610 295.206 123.642C294.755 123.684 294.303 123.705 293.851 123.705M260.707 123.705C257.063 123.705 253.925 123.038 251.294 121.705C248.662 120.371 246.632 118.476 245.201 116.020C243.769 113.564 243.053 110.648 243.053 107.271C243.053 103.979 243.748 101.099 245.135 98.633C246.532 96.156 248.459 94.219 250.915 92.821C253.380 91.424 256.188 90.725 259.337 90.725C261.637 90.725 263.702 91.090 265.529 91.821C267.356 92.551 268.914 93.599 270.202 94.965C271.502 96.330 272.486 97.992 273.159 99.951C273.841 101.899 274.183 104.095 274.183 106.540C274.183 107.282 273.935 107.843 273.440 108.224C272.943 108.605 272.228 108.795 271.293 108.795L248.867 108.795L248.867 104.572L269.145 104.572L268.039 105.508C268.039 103.391 267.714 101.607 267.065 100.157C266.416 98.696 265.469 97.580 264.224 96.807C262.991 96.023 261.450 95.632 259.601 95.632C257.553 95.632 255.814 96.092 254.382 97.013C252.952 97.924 251.862 99.199 251.113 100.840C250.375 102.481 250.005 104.413 250.005 106.636L250.005 107.064C250.005 110.780 250.925 113.580 252.763 115.464C254.602 117.338 257.278 118.275 260.789 118.275C262.089 118.275 263.481 118.116 264.967 117.799C266.454 117.481 267.875 116.925 269.228 116.131C270.053 115.665 270.786 115.459 271.425 115.512C272.063 115.554 272.581 115.766 272.978 116.147C273.373 116.518 273.615 116.978 273.704 117.529C273.803 118.079 273.709 118.645 273.423 119.228C273.137 119.799 272.630 120.302 271.904 120.736C270.363 121.731 268.567 122.477 266.519 122.975C264.473 123.462 262.534 123.705 260.707 123.705M221.524 123.578C220.523 123.578 219.654 123.324 218.916 122.816C218.178 122.308 217.567 121.530 217.082 120.482L205.952 95.616C205.600 94.769 205.472 93.986 205.572 93.266C205.671 92.535 206.024 91.953 206.630 91.519C207.234 91.075 208.072 90.852 209.139 90.852C210.043 90.852 210.762 91.053 211.303 91.456C211.853 91.858 212.343 92.599 212.773 93.679L222.665 117.179L220.716 117.179L230.822 93.615C231.262 92.578 231.764 91.858 232.325 91.456C232.886 91.053 233.662 90.852 234.654 90.852C235.535 90.852 236.228 91.075 236.733 91.519C237.240 91.953 237.548 92.525 237.659 93.234C237.779 93.943 237.642 94.716 237.245 95.552L225.966 120.482C225.526 121.530 224.931 122.308 224.183 122.816C223.445 123.324 222.560 123.578 221.524 123.578M193.863 84.421C192.454 84.421 191.353 84.077 190.560 83.389C189.779 82.701 189.389 81.748 189.389 80.531C189.389 79.282 189.779 78.329 190.560 77.673C191.353 77.006 192.454 76.673 193.863 76.673C195.317 76.673 196.423 77.006 197.183 77.673C197.954 78.329 198.339 79.282 198.339 80.531C198.339 81.748 197.954 82.701 197.183 83.389C196.423 84.077 195.317 84.421 193.863 84.421M193.863 123.483C192.685 123.483 191.782 123.150 191.156 122.483C190.538 121.805 190.231 120.868 190.231 119.672L190.231 94.758C190.231 93.520 190.538 92.578 191.156 91.932C191.782 91.276 192.685 90.948 193.863 90.948C195.031 90.948 195.933 91.276 196.572 91.932C197.221 92.578 197.546 93.520 197.546 94.758L197.546 119.672C197.546 120.868 197.233 121.805 196.605 122.483C195.988 123.150 195.075 123.483 193.863 123.483M166.195 123.578C165.192 123.578 164.322 123.324 163.585 122.816C162.847 122.308 162.237 121.530 161.751 120.482L150.621 95.616C150.269 94.769 150.143 93.986 150.242 93.266C150.341 92.535 150.694 91.953 151.298 91.519C151.905 91.075 152.742 90.852 153.809 90.852C154.712 90.852 155.433 91.053 155.972 91.456C156.523 91.858 157.012 92.599 157.441 93.679L167.334 117.179L165.386 117.179L175.492 93.615C175.933 92.578 176.433 91.858 176.994 91.456C177.555 91.053 178.332 90.852 179.323 90.852C180.203 90.852 180.898 91.075 181.404 91.519C181.910 91.953 182.219 92.525 182.328 93.234C182.450 93.943 182.311 94.716 181.916 95.552L170.637 120.482C170.197 121.530 169.601 122.308 168.852 122.816C168.115 123.324 167.230 123.578 166.195 123.578"/></g></defs></svg><!--/LOGO-DEFS-->
 <div class="shell">
   <header>
@@ -1302,7 +1333,7 @@ form.ve>p{margin:0}
     <p class="wm"><svg class="logo" viewBox="88.2 73.67 248.8 64.61" role="img" aria-label="Vively"><use href="#vively-logo"/></svg><span class="muted" id="wm"></span></p>
     <div role="tablist" id="tabs" aria-label="Campaign sections"></div>
   </div>
-  <main>
+  <main id="main" tabindex="-1">
     <div class="ptitle" id="ovhead" hidden></div>
     <dl class="stats" id="stats" hidden></dl>
     <div id="panels"></div>
@@ -1405,6 +1436,7 @@ const T = {
     foot: (d) => 'Read by Vively from each creator\'s own last 3 posts' + (d ? ', as of ' + d : '') + '. Each small chart is scaled to that creator\'s own three posts, so compare the numbers, not the slopes.',
     footL: (d) => 'Read by Vively from each creator\'s own last 3 posts' + (d ? ', as of ' + d : '') + '.',
     sr: (v) => 'Last 3 posts: ' + v.join(', '),
+    dH: 'Views on the last 3 posts', dNf: 'Not found. Fewer than 3 posts could be read.',
     latest: 'Latest post by creator', chg: (p) => (p >= 0 ? 'Up ' : 'Down ') + Math.abs(p) + '% from Post 1',
     gender: 'Gender', genderSub: 'Shown as totals only', genderCreators: 'creators', genderFoot: 'Groups of fewer than 3 are combined into Other, so no single creator can be picked out.',
     genderToo: ['Too few creators to show', 'Gender is shown once at least 3 creators have answered.'], female: 'Female', male: 'Male', other: 'Other'
@@ -1427,6 +1459,10 @@ const T = {
   crSub: 'Open a creator to see their profile',
   fSearch: 'Search handle', fSearchLabel: 'Search creators', fFind: 'Find creators', fStatusL: 'Status', fFolL: 'Followers', fStatusAll: 'All statuses', fFolAll: 'All follower sizes',
   fol: { b1: 'Under 50,000', b2: '50,000 to 149,999', b3: '150,000 to 299,999', b4: '300,000 or more', unk: 'Count not known' },
+  /* parity items (research/pm-next/341): Avg views filter, More filters with locked rows, skip link */
+  fAvgL: 'Avg views', fAvgAll: 'All view ranges', avgB: { a1: 'Under 15,000', a2: '15,000 to 29,999', a3: '30,000 to 59,999', a4: '60,000 or more' },
+  moreF: 'More filters', fNat: 'Nationality', fGen: 'Gender', lockNote: 'Needs creator consent. Vively decides when it is on.', consent: 'Nationality and gender filters need creator consent. Vively decides when they are on.',
+  skip: 'Skip to content',
   sortBy: 'Sort by', sortDefault: 'Default order', hi: 'high to low', lo: 'low to high', newFirst: 'latest first', oldFirst: 'earliest first',
   shownOf: (a, b) => a + ' of ' + b + (b === 1 ? ' creator' : ' creators'),
   rmFilter: (l) => 'Remove filter: ' + l, clearAll: 'Clear all',
@@ -1523,7 +1559,8 @@ const T = {
     hBoth: (a, p) => a + '의 평균 조회수가 가장 높고, 게시물 1 대비 ' + p + '% 늘어 증가율도 가장 높습니다.',
     foot: (d) => 'Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '. 작은 그래프는 크리에이터마다 눈금이 달라, 기울기가 아니라 숫자로 비교해 주세요.',
     footL: (d) => 'Vively가 크리에이터 본인의 최근 게시물 3개를 확인한 수치입니다' + (d ? ' (' + d + ' 기준)' : '') + '.',
-    sr: (v) => '최근 게시물 3개: ' + v.join(', '),
+    sr: (v) => '최근 게시물 3개 조회수: ' + v.join(', '),
+    dH: '최근 게시물 3개 조회수', dNf: '확인되지 않음. 조회수를 확인할 수 있는 게시물이 3개 미만입니다.',
     latest: '크리에이터별 최신 게시물', chg: (p) => '게시물 1 대비 ' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%',
     gender: '성별', genderSub: '합계로만 표시됩니다', genderCreators: '명', genderFoot: '3명 미만인 그룹은 기타로 합쳐서, 특정 크리에이터를 알아볼 수 없습니다.',
     genderToo: ['표시하기에는 인원이 적습니다', '3명 이상이 응답하면 성별이 표시됩니다.'], female: '여성', male: '남성', other: '기타'
@@ -1546,6 +1583,10 @@ const T = {
   crSub: '크리에이터를 열면 프로필을 볼 수 있습니다',
   fSearch: '핸들 검색', fSearchLabel: '크리에이터 검색', fFind: '크리에이터 찾기', fStatusL: '상태', fFolL: '팔로워', fStatusAll: '모든 상태', fFolAll: '모든 팔로워 규모',
   fol: { b1: '50,000 미만', b2: '50,000~149,999', b3: '150,000~299,999', b4: '300,000 이상', unk: '수치 없음' },
+  /* parity items (research/pm-next/341). Korean: pending korean-language review */
+  fAvgL: '평균 조회수', fAvgAll: '모든 조회수 구간', avgB: { a1: '15,000 미만', a2: '15,000~29,999', a3: '30,000~59,999', a4: '60,000 이상' },
+  moreF: '필터 더 보기', fNat: '국적', fGen: '성별', lockNote: '크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.', consent: '국적·성별 필터는 크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.',
+  skip: '본문으로 건너뛰기',
   sortBy: '정렬', sortDefault: '기본 순서', hi: '높은 순', lo: '낮은 순', newFirst: '최신순', oldFirst: '오래된 순',
   shownOf: (a, b) => '크리에이터 ' + b + '명 중 ' + a + '명',
   rmFilter: (l) => '필터 해제: ' + l, clearAll: '모두 지우기',
@@ -2266,9 +2307,12 @@ async function doAsk() {
 
 /* ---------- brand Creators roster: search, filters, sort, mark rows, profile drawer, CSV dialog ----------
    Draws only what the brand answer already holds (handle, followers, status, visit, the campaign post and its numbers). The team door keeps its own table. */
-const roster = { q: '', st: '', fol: '', mark: false, picked: new Set() };
+const roster = { q: '', st: '', fol: '', av: '', mark: false, picked: new Set() };
 const FOL = [['b1', 0, 5e4], ['b2', 5e4, 15e4], ['b3', 15e4, 3e5], ['b4', 3e5, Infinity]];
 const folKey = (n) => n <= 0 ? 'unk' : FOL.find((b) => n >= b[1] && n < b[2])[0];
+/* Avg views ranges (the prototype's): only used while reach readings exist */
+const AV = [['a1', 0, 15e3], ['a2', 15e3, 3e4], ['a3', 3e4, 6e4], ['a4', 6e4, Infinity]], AV_KEYS = AV.map((b) => b[0]);
+const avKey = (n) => n == null ? '' : AV.find((b) => n >= b[1] && n < b[2])[0];
 const ST_KEYS = ['up', 'wait', 'before', 'undated'], FOL_KEYS = ['b1', 'b2', 'b3', 'b4', 'unk'], SORT_KEYS = ['followers', 'views', 'er', 'date'];
 const emptyCol = (k) => !rows().some((r) => plain(r, k, tt()));
 const rosterCols = () => {
@@ -2288,7 +2332,7 @@ const sortKeysNow = () => SORT_KEYS.concat(reachOn() ? ['avg3'] : []);
 const isNum = (k) => k === 'followers' || k === 'views' || k === 'er' || k === 'avg3';
 function rosterList(t) {
   const q = roster.q.trim().toLowerCase().replace(/^@/, '');
-  return sortedRows(t).filter((r) => (!q || r.handle.toLowerCase().replace(/^@/, '').indexOf(q) >= 0) && (!roster.st || statusKey(r) === roster.st) && (!roster.fol || folKey(r.followers) === roster.fol));
+  return sortedRows(t).filter((r) => (!q || r.handle.toLowerCase().replace(/^@/, '').indexOf(q) >= 0) && (!roster.st || statusKey(r) === roster.st) && (!roster.fol || folKey(r.followers) === roster.fol) && (!roster.av || !reachOn() || avKey(avg3(r)) === roster.av));
 }
 /* what Copy and Download CSV take: the marked rows if any are marked, otherwise the rows now shown */
 const exportList = (t) => roster.picked.size ? sortedRows(t).filter((r) => roster.picked.has(r.i)) : rosterList(t);
@@ -2320,9 +2364,14 @@ function rosterChips(t) {
   const c = [];
   if (roster.st) c.push(['st', t.fStatusL + ': ' + t[roster.st]]);
   if (roster.fol) c.push(['fol', t.fFolL + ': ' + folLabel(roster.fol, t)]);
+  if (roster.av && reachOn()) c.push(['av', t.fAvgL + ': ' + t.avgB[roster.av]]);
   return c.map(([k, l]) => '<button type="button" class="chipx" data-rk="' + k + '" aria-label="' + esc(t.rmFilter(l)) + '">' + esc(l) + icon('x') + '</button>').join('') + (c.length ? '<button type="button" class="lnk" id="rclear">' + esc(t.clearAll) + '</button>' : '');
 }
 const markBarHtml = (t) => '<span class="mbn" role="status">' + esc(t.marked(roster.picked.size)) + '</span><button type="button" class="btn" id="mbcsv">' + icon('down') + esc(t.csv) + '</button><button type="button" class="btn ghost" id="mbclear">' + esc(t.clearM) + '</button>';
+/* More filters: only filters that have data belong here. None do yet, so it holds the two locked rows (no options, no creator data: the brand page never receives nationality) */
+const lockRow = (label, t) => '<div class="lockrow">' + icon('lock') + '<span><strong>' + esc(label) + '</strong><small>' + esc(t.lockNote) + '</small></span></div>';
+const moreFilters = (t) => '<span class="rmorew"><button type="button" class="btn rmoreb" id="rmore" aria-expanded="false" aria-controls="rmorep" aria-haspopup="true">' + esc(t.moreF) + icon('chev') + '</button>' +
+  '<div class="rpop" id="rmorep" role="group" aria-label="' + esc(t.moreF) + '" hidden>' + lockRow(t.fNat, t) + lockRow(t.fGen, t) + '</div></span>';
 function rosterBrand(t) {
   const all = rows();
   if (!all.length) return empty(t.eCreators);
@@ -2333,12 +2382,14 @@ function rosterBrand(t) {
   const sortOpts = [['', t.sortDefault]].concat(...sortKeysNow().map((k) => ['descending', 'ascending'].map((o) => [k + ':' + o, sortLabel(k, o)])));
   if (curSort && !sortOpts.some((o) => o[0] === curSort)) sortOpts.push([curSort, sortLabel(creatorSort.key, creatorSort.order)]);
   const stOpts = [['', t.fStatusAll]].concat(ST_KEYS.map((k) => [k, t[k]])), folOpts = [['', t.fFolAll]].concat(FOL_KEYS.map((k) => [k, folLabel(k, t)]));
+  const avOpts = [['', t.fAvgAll]].concat(AV_KEYS.map((k) => [k, t.avgB[k]]));
   const sel = (id, label, opts, cur) => '<label class="sr" for="' + id + '">' + esc(label) + '</label><select class="input" id="' + id + '">' + opts.map((o) => opt(o[0], o[1], cur)).join('') + '</select>';
   return '<section class="card roster rch" aria-labelledby="h-roster"><div class="ch wrap"><div class="hd">' + chip('okc') + '<div><h2 id="h-roster">' + t.creators(all.length) + '</h2><p class="muted" id="copyMsg"><span class="hint">' + t.scrollHint(rosterCols().length) + '</span></p></div></div>' +
     '<div class="row"><button type="button" class="btn" id="copy">' + icon('copy') + t.copy + '</button><button type="button" class="btn" id="csv">' + icon('down') + t.csv + '</button></div></div>' +
     '<div class="rtools" role="search" aria-label="' + esc(t.fFind) + '"><div class="rsearch"><label class="sr" for="rq">' + esc(t.fSearchLabel) + '</label>' + icon('search') + '<input class="input" id="rq" type="search" autocomplete="off" maxlength="80" placeholder="' + esc(t.fSearch) + '" value="' + esc(roster.q) + '"></div>' +
-    '<div class="rfil">' + sel('rfs', t.fStatusL, stOpts, roster.st) + sel('rff', t.fFolL, folOpts, roster.fol) + '</div>' +
+    '<div class="rfil">' + sel('rfs', t.fStatusL, stOpts, roster.st) + sel('rff', t.fFolL, folOpts, roster.fol) + (reachOn() ? sel('rfv', t.fAvgL, avOpts, roster.av) : '') + moreFilters(t) + '</div>' +
     '<div class="rright">' + sel('rsort', t.sortBy, sortOpts, curSort) + '<button type="button" class="btn" id="rmark" aria-pressed="' + roster.mark + '">' + esc(roster.mark ? t.markDone : t.mark) + '</button></div></div>' +
+    '<p class="fnote" id="fnote">' + esc(t.consent) + '</p>' +
     '<div class="chips" id="rchips">' + rosterChips(t) + '</div>' +
     '<div class="selall" id="rall"' + (roster.mark ? '' : ' hidden') + '><label class="cb"><input type="checkbox" id="rmall" aria-label="' + esc(t.markAll) + '"' + (list.length && list.every((r) => roster.picked.has(r.i)) ? ' checked' : '') + '></label><span>' + esc(t.markAll) + '</span></div>' +
     '<p class="count" id="rcount" role="status" aria-live="polite">' + esc(t.shownOf(list.length, all.length)) + '</p>' +
@@ -2367,12 +2418,27 @@ function paintRoster() {
 const dialogOpen = (d) => { if (typeof d.showModal === 'function') d.showModal(); else if (d.setAttribute) d.setAttribute('open', ''); };
 const dialogClose = (d) => { if (typeof d.close === 'function') d.close(); else if (d.removeAttribute) d.removeAttribute('open'); };
 let drawerFrom = -1, csvList = [];
+/* the creator's own last 3 posts in the drawer: one neutral line on one scale from 0, the newest post carries the accent, values written under it */
+function postsChart(v, t) {
+  const max = niceMax(Math.max(...v)), x = (i) => (i + .5) / 3 * 100, y = (n) => 100 - n / max * 100, f = (n) => n.toFixed(2);
+  const p = v.map((n, i) => [x(i), y(n)]), clampY = (n) => Math.max(0, Math.min(100, n));
+  let d = 'M' + f(p[0][0]) + ' ' + f(p[0][1]);
+  for (let i = 0; i < 2; i++) {
+    const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+    d += 'C' + f(p1[0] + (p2[0] - p0[0]) / 6) + ' ' + f(clampY(p1[1] + (p2[1] - p0[1]) / 6)) + ' ' + f(p2[0] - (p3[0] - p1[0]) / 6) + ' ' + f(clampY(p2[1] - (p3[1] - p1[1]) / 6)) + ' ' + f(p2[0]) + ' ' + f(p2[1]);
+  }
+  return '<div class="dch" role="img" aria-label="' + esc(t.rv.sr(v.map(num))) + '"><div class="dcp"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
+    [0, 50, 100].map((g) => '<line x1="0" x2="100" y1="' + g + '" y2="' + g + '"/>').join('') + '<path class="dl" d="' + d + '"/></svg>' +
+    p.map((q, i) => '<i class="dot' + (i === 2 ? ' new' : '') + '" style="left:' + f(q[0]) + '%;top:' + f(q[1]) + '%"></i>').join('') + '</div>' +
+    '<div class="dcx" aria-hidden="true">' + v.map((n, i) => '<span><b>' + num(n) + '</b><small>' + esc(t.rv.post(i + 1)) + '</small></span>').join('') + '</div></div>';
+}
 function profileHtml(r, t) {
   const nm = COL_NAME[lang], kv = (l, v) => v ? '<div><dt>' + esc(l) + '</dt><dd>' + v + '</dd></div>' : '';
   const stat = (l, v) => '<div><span class="l">' + esc(l) + '</span><span class="v">' + v + '</span></div>';
   const offline = campaign().type === 'offline';
   return '<p>' + statusTag(r, t) + '</p>' +
     '<div class="fl">' + stat(nm.followers, esc(followersText(r.followers))) + stat(nm.views, r.m ? num(r.m.views) : '–') + stat(nm.er, pct(engagement(r.m))) + (r.rc && r.rc.v ? stat(nm.avg3, num(avg3(r))) : '') + '</div>' +
+    (reachOn() ? '<div><h3>' + esc(t.rv.dH) + '</h3>' + (r.rc && r.rc.v ? postsChart(r.rc.v, t) : '<p class="nf">' + esc(t.rv.dNf) + '</p>') + '</div>' : '') +
     '<div><h3>' + t.dPost + '</h3>' + (isPosted(r) ? '<dl class="kv">' + kv(t.posted, r.posted ? esc(day(r.posted)) : '') + (r.m ? KEYS.slice(1).map((k) => kv(t.m[k], num(r.m[k]))).join('') + kv(t.viral, pct(virality(r.m))) : '') + '</dl>' + (r.url ? '<p>' + link(r.url, t.view, r.handle) + '</p>' : '') : '<p class="muted">' + t.dNoPost + '</p>') + '</div>' +
     (offline || r.date ? '<div><h3>' + t.dVisit + '</h3><dl class="kv">' + kv(nm.date, r.date ? esc(day(r.date, { weekday: 'short' }) + (r.time ? ' ' + r.time : '')) : '') + kv(t.dPeople, r.people ? esc(t.people(r.people)) : '') + '</dl></div>' : '') +
     '<div><dl class="kv">' + kv(nm.ageRange, esc(plain(r, 'ageRange', t))) + (cols().indexOf('gender') >= 0 ? kv(nm.gender, esc(r.gender)) : '') + kv(nm.sns, esc(r.sns)) + kv(nm.type, esc(r.type)) + '</dl></div>' +
@@ -2419,6 +2485,7 @@ $('panels').addEventListener('change', (e) => {
   if (!el) return;
   if (el.id === 'rfs') { roster.st = ST_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
   else if (el.id === 'rff') { roster.fol = FOL_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
+  else if (el.id === 'rfv') { roster.av = AV_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
   else if (el.id === 'rsort') { const [k, o] = v.split(':'); if (SORT_KEYS.concat(Object.keys(COL_NAME.en)).indexOf(k) >= 0 && (o === 'ascending' || o === 'descending')) { creatorSort.key = k; creatorSort.order = o; } else { creatorSort.key = ''; creatorSort.order = ''; } paintRoster(); }
   else if (el.id === 'rmall') { rosterList(tt()).forEach((r) => { if (el.checked) roster.picked.add(r.i); else roster.picked.delete(r.i); }); paintRoster(); }
   else if (el.dataset && /^\d+$/.test(String(el.dataset.mark || ''))) { const i = Number(el.dataset.mark); if (el.checked) roster.picked.add(i); else roster.picked.delete(i); paintRoster(); }
@@ -2567,10 +2634,10 @@ function monthlyCalendar(t, by, year, month) {
 /* A time the Vively team set or changed: the brand answers it (accept, or ask for another time). The row changes at once; the save
    goes out behind it, one request at a time, each carrying the version of the last reply. A refusal puts the row back. */
 const SLOT_WORD = {
-  en: { waiting: 'Times changed by Vively', waitSub: 'Accept, or ask for a different time', accept: 'Accept', ask: 'Request change', edit: 'Edit request', send: 'Send', cancel: 'Cancel', newTime: 'New time',
+  en: { nowait: ['Nothing is waiting', 'When the Vively team changes a visit time, it shows up here.'], waiting: 'Times changed by Vively', waitSub: 'Accept, or ask for a different time', accept: 'Accept', ask: 'Request change', edit: 'Edit request', send: 'Send', cancel: 'Cancel', newTime: 'New time',
     accepted: 'Accepted', reqTitle: 'Change requested', reqSub: 'Waiting for Vively', requested: 'Change requested. Waiting for Vively.', requestedTime: 'Requested time', agreed: 'Confirmed: the time you requested', setBy: 'Set by the Vively team',
     hint: 'Enter the time you want and press Send. Vively will answer here.', fail: 'Not saved. Try again.', stale: 'The time changed. Showing the latest.', window: 'Choose a time at least 24 hours ahead and within a year.', done: 'Your answer was saved', zone: ' KST' },
-  ko: { waiting: 'Vively가 변경한 시간', waitSub: '수락하시거나 다른 시간을 요청해 주세요', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
+  ko: { nowait: ['답변이 필요한 일정이 없습니다', 'Vively 팀이 방문 시간을 변경하면 여기에 표시됩니다.'], waiting: 'Vively가 변경한 시간', waitSub: '수락하시거나 다른 시간을 요청해 주세요', accept: '수락', ask: '변경 요청', edit: '요청 수정', send: '보내기', cancel: '취소', newTime: '변경 희망 시간',
     accepted: '수락했습니다', reqTitle: '변경 요청 중', reqSub: 'Vively의 답변을 기다리고 있습니다', requested: '변경을 요청했습니다. Vively의 답변을 기다리고 있습니다.', requestedTime: '요청 시간', agreed: '요청하신 시간으로 확정되었습니다', setBy: 'Vively가 정한 일정',
     hint: '원하는 시간을 입력하고 보내기를 눌러 주세요. Vively가 여기에서 답변합니다.', fail: '저장하지 못했습니다. 다시 시도해 주세요.', stale: '일정이 바뀌었습니다. 최신 일정을 표시합니다.', window: '지금부터 24시간 이후, 1년 이내의 시간을 선택해 주세요.', done: '답변을 저장했습니다', zone: ' 한국 시간' }
 };
@@ -2660,10 +2727,12 @@ function brandScheduleForm() {
       <input type="datetime-local" lang="${lang === 'ko' ? 'ko' : 'en'}" required class="btn" value="${esc(slot)}"></label>
       <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
   }).join('');
-  if (!needHtml && !otherHtml) return '';
+  /* nothing needs an answer: say so, as the prototype does (the card used to be absent, which read as a missing feature) */
+  const c0 = needHtml ? '' : '<section class="card ans-card" aria-labelledby="h-nw">' + head('nw', w.nowait[0], w.nowait[1], false, 'okc') + '</section>';
+  if (!needHtml && !otherHtml) return c0;
   const c1 = needHtml ? '<section class="card ans-card" aria-labelledby="h-ans">' + head('ans', nWait ? w.waiting + ' · ' + nWait : w.reqTitle, nWait ? w.waitSub : w.reqSub, false, 'cal') + needHtml + '</section>' : '';
   const c2 = otherHtml ? '<section class="card ans-card" aria-labelledby="h-oth">' + head('oth', t.list, needHtml ? '' : t.agendaZone, false, 'cal') + otherHtml + '</section>' : '';
-  return c1 + c2;
+  return c0 + c1 + c2;
 }
 /* A request to change one creator's visit time (raised by Vively on the creator's behalf, or by Vively). The brand answers:
    accept the proposed time, decline (the time stays), or propose another time. Its answer is final. All text escaped. */
@@ -2939,8 +3008,9 @@ function onPanelClick(e) {
     creatorSort.order = creatorSort.key === key && creatorSort.order === 'ascending' ? 'descending' : 'ascending'; creatorSort.key = key;
     redo('[data-sort-key="' + key + '"]');
   } else if ((b = closest(e, '[data-open]'))) { openProfile(Number(b.dataset.open), b); }
-  else if ((b = closest(e, '[data-rk]'))) { if (b.dataset.rk === 'st') roster.st = ''; else if (b.dataset.rk === 'fol') roster.fol = ''; redo('#' + (b.dataset.rk === 'st' ? 'rfs' : 'rff')); }
-  else if (closest(e, '#rclear') || closest(e, '#rempty-clear')) { roster.q = ''; roster.st = ''; roster.fol = ''; redo('#rq'); }
+  else if ((b = closest(e, '[data-rk]'))) { if (b.dataset.rk === 'st') roster.st = ''; else if (b.dataset.rk === 'fol') roster.fol = ''; else if (b.dataset.rk === 'av') roster.av = ''; redo('#' + (b.dataset.rk === 'st' ? 'rfs' : b.dataset.rk === 'av' ? 'rfv' : 'rff')); }
+  else if (closest(e, '#rmore')) { const pp = $('rmorep'); if (pp) setMore(pp.hidden); }
+  else if (closest(e, '#rclear') || closest(e, '#rempty-clear')) { roster.q = ''; roster.st = ''; roster.fol = ''; roster.av = ''; redo('#rq'); }
   else if (closest(e, '#rmark')) { roster.mark = !roster.mark; if (!roster.mark) roster.picked.clear(); redo('#rmark'); }
   else if (closest(e, '#mbclear')) { roster.picked.clear(); redo('#rmark'); }
   else if (closest(e, '#mbcsv')) openCsv();
@@ -2975,6 +3045,12 @@ $('ctabs').addEventListener('click', (e) => {
   flushAll().then(() => { sendStep = false; selFilter = 'all'; selMsg = ''; selUndo = null; load(go); });
 });
 if (wide.addEventListener) wide.addEventListener('change', orient);
+/* skip link: move focus to the page content without putting #main in the address (the page reads its tab from the address) */
+$('skipLink').addEventListener('click', (e) => { e.preventDefault(); const m = $('main'); if (m && m.focus) m.focus(); });
+/* More filters: Escape or a tap outside closes it and gives focus back to its button (the button itself is handled in the panels click handler) */
+function setMore(open) { const b = $('rmore'), pp = $('rmorep'); if (!b || !pp) return; pp.hidden = !open; b.setAttribute('aria-expanded', String(open)); }
+document.addEventListener('keydown', (e) => { const pp = $('rmorep'); if (e.key === 'Escape' && pp && !pp.hidden) { setMore(false); $('rmore').focus(); } });
+document.addEventListener('click', (e) => { const pp = $('rmorep'), b = $('rmore'); if (pp && !pp.hidden && b && !pp.contains(e.target) && !b.contains(e.target)) setMore(false); });
 /* Message Vively: open and close only; Escape or a tap outside closes it and gives focus back to the button */
 (function () {
   const b = $('msgBtn'), p = $('msgPanel');
@@ -3041,6 +3117,7 @@ function render() {
   const sub = ready ? [TEAM && cp.brand ? cp.name : '', str(st, 40), cp.start ? day(cp.start) + (cp.end ? ' – ' + day(cp.end) : '') : '', updTxt ? t.updated + ' ' + updTxt : ''].filter(Boolean).join(' · ') : '';
   $('sub').innerHTML = sub ? '<span>' + esc(sub) + '</span>' + (TEAM ? '<span class="pill" lang="en">' + t.teamPill + '</span>' : '') : '';
   $('wm').textContent = t.wm;
+  $('skipLink').textContent = t.skip;
   /* Message Vively: texts only; the two hrefs are fixed in the markup and never built from page data */
   const mt = t.msg; $('msgWrap').hidden = TEAM || !!problem;
   $('msgTxt').textContent = mt.btn; $('msgBtn').setAttribute('aria-label', mt.btn); $('msgTitle').textContent = mt.title; $('msgNote').textContent = mt.note;
