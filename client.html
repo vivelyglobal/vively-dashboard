@@ -1194,6 +1194,15 @@ form.ve>p{margin:0}
 [data-photo-slot] img{display:block;width:100%;height:100%;object-fit:cover;outline:1px solid rgba(0,0,0,.1);outline-offset:-1px}
 :root[data-theme=dark] [data-photo-slot] img{outline-color:rgba(255,255,255,.1)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) [data-photo-slot] img{outline-color:rgba(255,255,255,.1)}}
+/* a profile picture lies over the initial circle (same size, same circle); if it cannot load it removes itself and the initial shows */
+.av[data-photo-slot]{position:relative;overflow:hidden}
+.av[data-photo-slot] img{position:absolute;left:0;top:0;outline:0}
+/* the ring is a circle on the avatar itself (an outline on the square image is cut to four dots by the round clip); only while a picture is there */
+.av[data-photo-slot]:has(img)::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);pointer-events:none}
+:root[data-theme=dark] .av[data-photo-slot]:has(img)::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .av[data-photo-slot]:has(img)::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}}
+/* a creator without a picture has no Recent posts cell on a phone card (no label over nothing); the desktop table keeps its column */
+@media (max-width:639px){.cards tbody td.rc-none,.rch tbody td.rc-none{display:none}}
 .rc-td{width:1%;white-space:nowrap}
 .avg3{display:inline-flex;align-items:center;justify-content:flex-end;gap:12px}
 .avg3{vertical-align:middle}
@@ -1234,6 +1243,12 @@ form.ve>p{margin:0}
 .prof.rich .mos{display:grid;grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:152px;flex:none}
 .prof.rich .mos i{border-radius:10px;overflow:hidden;background:var(--t2)}
 .prof.rich .mos .big{grid-row:1/3;background:var(--t1)}.prof.rich .mos .s2{background:var(--t3)}
+/* a picture that cannot load leaves no tile: with one or two left they share the height, nothing is drawn grey */
+.prof.rich .mos[data-n="1"]{grid-template-columns:1fr;grid-template-rows:1fr}
+.prof.rich .mos[data-n="2"]{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
+.prof.rich .mos:not([data-n="3"]) i{grid-row:auto;grid-column:auto}
+/* beside collage cards a card without pictures keeps its own height: no empty block before the average */
+.pgrid.hasp .prof.nopic{align-self:start}
 .pavg{display:grid;gap:4px;font-size:13px;margin-top:auto}
 .pavg .l,.pavg .nf{color:var(--text-3)}
 /* a card with no reading holds the same height as one with a chart, so the label and the row beside it line up */
@@ -1675,9 +1690,16 @@ const reachOk = (x) => {
   if (TEAM || !DATA || DATA.showMetrics !== true || !x || typeof x !== 'object') return null;
   const v = Array.isArray(x.v) && x.v.length === 3 && x.v.every((n) => Number.isInteger(n) && n > 0 && n <= 1e9) ? x.v.slice() : null;
   /* engagement rate is parked (needs likes and comments per post): no field is read, so the page cannot show one */
-  /* picture keys: the server sends none today (the page may not load images yet, research/pm-next/314); a key must have the shape of a real one before it counts */
-  const pics = Array.isArray(x.pics) ? x.pics.filter((k) => typeof k === 'string' && /^[a-z0-9]{8,40}$/.test(k)).slice(0, 3) : [];
-  return v ? { v, asOf: isoOk(x.asOf), pics } : null;
+  return v ? { v, asOf: isoOk(x.asOf) } : null;
+};
+/* creators' pictures (research/pm-next/337): brand door only, only while the server says its picture switch is on (DATA.showPics). The server
+   sends KEYS (never addresses): { a: avatar key, t: [3 keys, oldest post first, like reach.v] }. A key must have the shape of a real one or it is dropped. */
+const picsOk = (x) => {
+  if (TEAM || !DATA || DATA.showPics !== true || !x || typeof x !== 'object') return null;
+  const ok = (k) => typeof k === 'string' && /^[a-z0-9]{8,40}$/.test(k) ? k : '';
+  const t = Array.isArray(x.t) ? [ok(x.t[0]), ok(x.t[1]), ok(x.t[2])] : ['', '', ''];
+  const a = ok(x.a);
+  return a || t.some(Boolean) ? { a, t } : null;
 };
 const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
   i, handle: str(r.handle, 80), ig: str(r.igUrl, 300), followers: Math.max(0, Math.floor(whole(r.followers))),
@@ -1691,7 +1713,7 @@ const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
      The brand door does not even copy them, so a server mistake could not reach the screen. */
   fullName: TEAM ? str(r.fullName, 120) : '', nationality: TEAM ? str(r.nationality, 80) : '', gender: TEAM || (DATA && DATA.showGender === true) ? str(r.gender, 30) : '',
   ageRange: /^(Under 20|[2-9]0s)$/.test(String(r.ageRange || '')) ? String(r.ageRange) : '',
-  rc: reachOk(r.reach),
+  rc: reachOk(r.reach), pics: picsOk(r.pics),
   email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
   submitted: TEAM ? str(r.submitted, 40) : ''
 }));
@@ -1787,12 +1809,54 @@ const avg3 = (r) => r.rc && r.rc.v ? Math.round((r.rc.v[0] + r.rc.v[1] + r.rc.v[
 const reachDate = () => rows().map((r) => r.rc && r.rc.asOf).filter(Boolean).sort().pop() || '';
 /* tint of a picture slot: neutral steps, rotated by handle so a column of cards does not look stamped */
 const tintOf = (s) => String(s || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 3;
-/* Picture slots exist only for a creator that has picture keys. With none (today: always) nothing is drawn, so no empty grey boxes
-   that read as a page still loading (design review 315). When images arrive the slots appear by themselves, at their final size. */
-const hasPics = (r) => !!(r.rc && r.rc.pics && r.rc.pics.length);
-const thumbsHtml = (r) => hasPics(r) ? '<span class="thumbs k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i></i><i></i><i></i></span>' : '';
-/* one large and two small post pictures, plus the profile picture (the initial circle) kept in the card head */
-const mosaicHtml = (r) => hasPics(r) ? '<span class="mos k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true"><i class="big"></i><i class="s1"></i><i class="s2"></i></span>' : '';
+/* Picture slots exist only for a creator that has post-picture keys. With none nothing is drawn, so no empty grey boxes that read as a page
+   still loading (design review 315). The slots keep their final size; the markup carries only a checked key in data-pk and fillPics() below
+   makes the image element. A picture that cannot be had removes itself and the tinted slot shows. */
+const hasPics = (r) => !!(r.pics && r.pics.t.some(Boolean));
+const slot = (k, wh) => k ? '<i data-pk="' + k + '" data-wh="' + wh + '"></i>' : '';   /* one rule: a slot exists only for a picture that loaded; no key, no slot */
+/* the three post pictures left to right, oldest to newest: the same direction as the line beside them (t[0] is the post of reach.v[0]) */
+const thumbsHtml = (r) => hasPics(r) ? '<span class="thumbs k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true">' + slot(r.pics.t[0], '28x36') + slot(r.pics.t[1], '28x36') + slot(r.pics.t[2], '28x36') + '</span>' : '';
+/* one large (the newest post) and two small post pictures, plus the profile picture (the initial circle) kept in the card head */
+const mosaicHtml = (r) => hasPics(r) ? '<span class="mos k' + tintOf(r.handle) + '" data-n="' + r.pics.t.filter(Boolean).length + '" data-photo-slot aria-hidden="true">' +
+  (r.pics.t[2] ? '<i class="big" data-pk="' + r.pics.t[2] + '" data-wh="140x152"></i>' : '') +
+  (r.pics.t[1] ? '<i class="s1" data-pk="' + r.pics.t[1] + '" data-wh="100x73"></i>' : '') +
+  (r.pics.t[0] ? '<i class="s2" data-pk="' + r.pics.t[0] + '" data-wh="100x73"></i>' : '') + '</span>' : '';
+/* The one place an image element is made. Only a key that passes the shape check becomes a request, always to our own path with this page's
+   link; the key is set with setAttribute, never concatenated into markup. width and height are set so the slot never changes size. */
+/* one rule for a picture that cannot be had: its slot is removed (no grey tile). A bare initial circle keeps its initial. When no slot is left
+   the wrapper goes too, the table cell is marked so a phone card draws no label over nothing, and a profile card stops stretching. */
+function dropSlot(im) {
+  const el = im.parentNode; im.remove();
+  if (!el || !el.classList || el.classList.contains('av')) return;
+  const wrap = el.parentNode; el.remove();
+  if (!wrap || !wrap.querySelectorAll) return;
+  const left = wrap.querySelectorAll('i').length;
+  if (left) { wrap.setAttribute('data-n', String(left)); return; }
+  const td = wrap.closest('td'), card = wrap.closest('.prof');
+  wrap.remove();
+  if (td) td.classList.add('rc-none');
+  if (card) card.classList.add('nopic');
+}
+function fillPics(root) {
+  if (TEAM || !DATA || DATA.showPics !== true || !root || !root.querySelectorAll) return;
+  const list = root.matches && root.matches('[data-pk]') ? [root] : [];
+  root.querySelectorAll('[data-pk]').forEach((e) => list.push(e));
+  list.forEach((el) => {
+    const k = el.getAttribute('data-pk'), wh = String(el.getAttribute('data-wh') || '28x28').split('x');
+    el.removeAttribute('data-pk');
+    if (!/^[a-z0-9]{8,40}$/.test(k || '') || !/^[A-Za-z0-9_-]{8,128}$/.test(KEY)) return;
+    const im = document.createElement('img');
+    im.setAttribute('src', '/api/client/' + KEY + '/img/' + k);
+    im.setAttribute('alt', '');
+    im.setAttribute('loading', 'lazy');
+    im.setAttribute('decoding', 'async');
+    im.setAttribute('width', String(parseInt(wh[0], 10) || 28));
+    im.setAttribute('height', String(parseInt(wh[1], 10) || 28));
+    im.addEventListener('error', () => dropSlot(im));
+    el.appendChild(im);
+  });
+}
+if (typeof MutationObserver === 'function' && document.documentElement && document.documentElement.nodeType === 1) new MutationObserver((ms) => { ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) fillPics(n); })); }).observe(document.documentElement, { childList: true, subtree: true });
 /* a small line through the three posts, drawn to that creator's own range, with a dot on the newest */
 function spark(v, w, h) {
   const lo = Math.min(...v), hi = Math.max(...v), pad = 4, rg = hi - lo;
@@ -1828,8 +1892,9 @@ const P = {
   moon: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'
 };
 const TAB_ICON = { overview: 'grid', creators: 'person', profiles: 'badge', visit: 'info', schedule: 'cal', content: 'link', edit: 'pencil' };
-/* initial of a handle in a soft circle (handle only: no photos are held for brands) */
-const av = (s) => '<i class="av" aria-hidden="true">' + esc(String(s == null ? '' : s).replace(/^@/, '').charAt(0).toUpperCase()) + '</i>';
+/* initial of a handle in a soft circle; with a profile-picture key (second argument, already checked by picsOk) the picture is laid over the initial,
+   and if it cannot load it removes itself so the initial shows */
+const av = (s, key, px) => '<i class="av"' + (key ? ' data-photo-slot data-pk="' + key + '" data-wh="' + (px || 28) + 'x' + (px || 28) + '"' : '') + ' aria-hidden="true">' + esc(String(s == null ? '' : s).replace(/^@/, '').charAt(0).toUpperCase()) + '</i>';
 const chip = (n) => '<i class="chip" aria-hidden="true">' + icon(n) + '</i>';
 const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
 const igLink = (url, who, t) => !igHref(url) ? '' : '<a class="igtxt" href="' + esc(igHref(url)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(t.igView + ', ' + who + ' ' + t.newTab) + '">' + esc(t.igView) + icon('ext') + '</a>';
@@ -2339,7 +2404,7 @@ const exportList = (t) => roster.picked.size ? sortedRows(t).filter((r) => roste
 const rosterHead = (t) => '<tr>' + rosterCols().map((k) => k === 'recent' ? '<th scope="col" class="rc-th">' + esc(COL_NAME[lang].recent) + '</th>'
   : sortHeader(k, k === 'ig' ? t.creatorName : COL_NAME[lang][k], (isNum(k) ? 'n ' : '') + (k === 'ig' ? 'pin' : '')).replace(/class=" ?"/, '')).join('') + '</tr>';
 function rosterCell(r, k, t) {
-  if (k === 'ig') return '<span class="who-cell">' + (roster.mark ? '<label class="cb"><input type="checkbox" data-mark="' + r.i + '"' + (roster.picked.has(r.i) ? ' checked' : '') + ' aria-label="' + esc(t.markRow(r.handle)) + '"></label>' : '') + av(r.handle) +
+  if (k === 'ig') return '<span class="who-cell">' + (roster.mark ? '<label class="cb"><input type="checkbox" data-mark="' + r.i + '"' + (roster.picked.has(r.i) ? ' checked' : '') + ' aria-label="' + esc(t.markRow(r.handle)) + '"></label>' : '') + av(r.handle, r.pics && r.pics.a) +
     '<button type="button" class="rowbtn" data-open="' + r.i + '" aria-haspopup="dialog" title="' + esc(t.openProfile(r.handle)) + '"><span class="t">' + esc(r.handle) + '</span></button>' +
     (igHref(r.ig) ? '<a class="igl" href="' + esc(igHref(r.ig)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(t.viewIg(r.handle) + ' ' + t.newTab) + '">' + icon('ext') + '</a>' : '') + '</span>';
   if (k === 'followers') return followersText(r.followers);
@@ -2355,7 +2420,7 @@ function rosterCell(r, k, t) {
 function rosterBody(list, t) {
   const names = COL_NAME[lang], ks = rosterCols();
   return list.map((r) => '<tr data-i="' + r.i + '"' + (roster.picked.has(r.i) ? ' class="is-sel"' : '') + '>' + ks.map((k) => {
-    const v = rosterCell(r, k, t), cl = [isNum(k) ? 'n' : '', k === 'ig' ? 'pin first' : '', k === 'recent' ? 'rc-td' : '', v === '–' ? 'nil' : ''].filter(Boolean).join(' ');
+    const v = rosterCell(r, k, t), cl = [isNum(k) ? 'n' : '', k === 'ig' ? 'pin first' : '', k === 'recent' ? 'rc-td' + (v ? '' : ' rc-none') : '', v === '–' ? 'nil' : ''].filter(Boolean).join(' ');
     return '<td' + (cl ? ' class="' + cl + '"' : '') + (k === 'ig' ? '' : ' data-label="' + esc(names[k]) + '"') + '>' + v + '</td>';
   }).join('') + '</tr>').join('');
 }
@@ -2502,13 +2567,13 @@ function creators(t) {
 function profiles(t) {
   const list = rows(), names = COL_NAME[lang];
   if (!list.length) return empty(t.eCreators);
-  const rich = reachOn();
+  const rich = reachOn(), anyPics = rich && list.some(hasPics);
   const line = (label, v) => v ? '<div><dt>' + esc(label) + '</dt><dd>' + v + '</dd></div>' : '';
   /* switch on: a row that any card has is on EVERY card (a dash where this one has none), so rows line up across a grid row */
   const rowLine = (label, f, r) => { const v = f(r); return v ? line(label, v) : (rich && list.some((x) => f(x)) ? line(label, '<span class="muted">–</span>') : ''); };
   const fFol = (r) => r.followers > 0 ? esc(followersText(r.followers)) : '', fSns = (r) => esc(TEAM ? r.snsText : r.sns), fType = (r) => esc(r.type), fDate = (r) => r.date ? esc(day(r.date)) : '';
   /* brand door: the whole card is the link (one real link, stretched by CSS, so keyboard and screen readers see one control per card; same https-only rule and rel as every other link) */
-  return '<div class="pgrid' + (rich ? ' rich' : '') + '">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig); return '<article class="card prof' + (open ? ' lk' : '') + (rich ? ' rich' : '') + '" aria-label="' + esc(nameOf(r)) + '">' + (rich ? mosaicHtml(r) : '') + '<div class="who-cell">' + av(nameOf(r)) + '<div><strong>' + (open ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
+  return '<div class="pgrid' + (rich ? ' rich' : '') + (anyPics ? ' hasp' : '') + '">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig); return '<article class="card prof' + (open ? ' lk' : '') + (rich ? ' rich' : '') + (anyPics && !hasPics(r) ? ' nopic' : '') + '" aria-label="' + esc(nameOf(r)) + '">' + (rich ? mosaicHtml(r) : '') + '<div class="who-cell">' + av(nameOf(r), r.pics && r.pics.a, 40) + '<div><strong>' + (open ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
     (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '<p>' + statusTag(r, t) + '</p></div></div><dl>' +
     rowLine(TEAM ? names.followers : t.folS, fFol, r) + rowLine(names.sns, fSns, r) + rowLine(names.type, fType, r) +
     rowLine(names.date, fDate, r) + '</dl>' +
@@ -2527,7 +2592,7 @@ function confirmedTable(t) {
   const names = COL_NAME[lang], pinned = TEAM ? 'fullName' : 'ig';
   const cls = (k) => [k === 'followers' ? 'n' : '', k === pinned ? 'pin' : ''].join(' ').trim();
   const cell = (r, k) => k === 'url' ? (r.url ? link(r.url, t.view, r.handle) : '–')
-    : k === 'ig' ? '<span class="who-cell">' + av(r.handle) + link(r.ig, r.handle, 'Instagram') + '</span>'
+    : k === 'ig' ? '<span class="who-cell">' + av(r.handle, r.pics && r.pics.a) + link(r.ig, r.handle, 'Instagram') + '</span>'
     : k === 'followers' ? followersText(r.followers)
     : k === 'status' ? statusTag(r, t)
     : k === 'date' ? (r.date ? day(r.date) : '–')
@@ -2860,7 +2925,7 @@ function content(t) {
     '<div><dt>' + t.socReach + '</dt><dd class="na">' + t.notAvail + '</dd><dd class="cmp">' + t.reachNote + '</dd></div></dl>';
   const tr = (r) => {
     const sub = [platformOf(r.url), r.posted ? day(r.posted) : ''].filter(Boolean).join(' · ');
-    return '<tr><td class="first"><span class="who-cell">' + av(r.handle) + '<span class="wh"><strong>' + esc(nameOf(r)) + '</strong>' + (sub ? '<span class="muted">' + esc(sub) + '</span>' : '') + '</span></span></td>' +
+    return '<tr><td class="first"><span class="who-cell">' + av(r.handle, r.pics && r.pics.a) + '<span class="wh"><strong>' + esc(nameOf(r)) + '</strong>' + (sub ? '<span class="muted">' + esc(sub) + '</span>' : '') + '</span></span></td>' +
       (r.m ? KEYS.map((k) => '<td class="n" data-label="' + esc(t.m[k]) + '">' + num(r.m[k]) + '</td>').join('') + '<td class="n" data-label="' + esc(t.er) + '">' + pct(engagement(r.m)) + '</td><td class="n" data-label="' + esc(t.viral) + '">' + pct(virality(r.m)) + '</td>'
         : '<td colspan="' + (KEYS.length + 2) + '" class="muted">' + t.noNum[0] + '</td>') +
       '<td class="n" data-label="' + esc(t.post) + '">' + (safeUrl(r.url) ? link(r.url, t.view, r.handle) : '–') + '</td></tr>';

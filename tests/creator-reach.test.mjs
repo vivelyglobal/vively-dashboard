@@ -142,12 +142,15 @@ async function brandApi(f) {
   const r = await fetch('http://127.0.0.1:' + f.port + '/api/client/' + t);
   return { text: await r.text(), csp: r.headers.get('content-security-policy') };
 }
-test('brand API: switch OFF sends no reach and no flag; switch ON sends allow-listed numbers only; the CSP is unchanged (no img-src)', async () => {
+/* feat/creator-pictures (research/pm-next/337 section 5): the brand-page CSP is now this exact string, img-src 'self' appended and nothing else changed.
+   The two old assertions that said "no img-src" are replaced by a pin of the whole string. */
+const BRAND_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self'";
+test('brand API: switch OFF sends no reach and no flag; switch ON sends allow-listed numbers only; the CSP is the pinned string (img-src self only)', async () => {
   const off = await startFixture({ METRICS: '0', GENDER: '0' });
   try {
     const a = await brandApi(off); const j = JSON.parse(a.text);
     assert.ok(!('showMetrics' in j) && j.rows.every((r) => !('reach' in r)), 'OFF is today\'s payload');
-    assert.ok(!/img-src/.test(a.csp) && /default-src 'none'/.test(a.csp), 'CSP untouched: ' + a.csp);
+    assert.equal(a.csp, BRAND_CSP, 'CSP is exactly the pinned string');
   } finally { off.child.kill(); }
   const on = await startFixture({ METRICS: '1', GENDER: '0' });
   try {
@@ -160,7 +163,7 @@ test('brand API: switch OFF sends no reach and no flag; switch ON sends allow-li
       assert.equal(r.reach.v.length, 3); assert.ok(r.reach.v.every(Number.isInteger));
     }
     assert.ok(!/"er"|thumbKeys|avatarKey|readAt|posts"/.test(a.text.replace(/"posts"/g, '')), 'no staff-side field names in the brand answer');
-    assert.ok(!/img-src/.test(a.csp));
+    assert.equal(a.csp, BRAND_CSP);
   } finally { on.child.kill(); }
 });
 
@@ -171,7 +174,7 @@ test('wiring (R7, was default-off): server.js passes the default-ON switch throu
   assert.ok(!/process\.env/.test(fs.readFileSync(ROOT + 'server/client-views.js', 'utf8')));
   const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.match(p, /DATA\.showMetrics !== true/);
-  assert.ok(!/<img\b/.test(p.replace(/<!--[\s\S]*?-->/g, '')), 'no image element in the page: pictures wait for the reviewed CSP change');
+  assert.ok(!/<img\b/.test(p.replace(/<!--[\s\S]*?-->/g, '')), 'no image element is written into the page markup: pictures are made one at a time by fillPics from checked keys');
   const rs = fs.readFileSync(ROOT + 'render.yaml', 'utf8');
   assert.ok(!/BRAND_SHOW_CREATOR_METRICS/.test(rs), 'render.yaml is not touched; the switch is not set there (the code default is ON)');
 });

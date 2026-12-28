@@ -1349,6 +1349,9 @@ if (!perfOff) {
     dryRun: perfCfg.dryRun,
     reachTab: perfCfg.reachTab,
     reachSheetId: perfCfg.reachSheetId,
+    /* creator pictures (research/pm-next/337): fetched at sync time only, only for creators on an open brand link; ON unless PERF_REACH_PICS is 0, false, off or no */
+    reachPics: perfCfg.reachPics,
+    picHandles: () => (clientViews ? clientViews.activeHandles() : Promise.resolve(new Set())),
     loadWorkspace: async () => {
       const doc = await loadWorkspaceDoc();
       return doc ? { db: doc.db } : null;
@@ -2121,6 +2124,10 @@ clientViews = clientViewsLib.createClientViews({
   /* Vively switch, default ON (founder 2026-12-27; set BRAND_SHOW_CREATOR_METRICS to 0, false, off or no to hide): creators' own last-3-post numbers on the brand page.
      Numbers only, cut to an allow-list on every read. Read from the staff-side CreatorReach document. See server/creator-reach.js. */
   showCreatorMetrics: () => creatorReachLib.metricsSwitchOn(process.env.BRAND_SHOW_CREATOR_METRICS),
+  /* Vively switch, default ON (set BRAND_SHOW_CREATOR_PICS to 0, false, off or no to hide): the creators' pictures on the brand page. It also needs the numbers
+     switch. Read on every request, so turning it off stops the pictures at once. The pictures are our own stored copies, served from our own origin. */
+  showCreatorPics: () => creatorReachLib.picsSwitchOn(process.env.BRAND_SHOW_CREATOR_PICS),
+  creatorPics: { get: (key) => perfSyncLib.makeMongoStore(() => getMongoClient(), MONGODB_DB).getPic(key) },
   /* read from the store on EVERY brand request, on purpose (security 316 F7): no cache. One single-document read, already behind the
      per-IP and per-token limiters; a cache would keep a withdrawn or expired reading visible for as long as it lives. The age limit is
      judged at read time in server/creator-reach.js. */
