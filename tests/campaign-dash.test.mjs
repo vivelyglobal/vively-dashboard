@@ -91,6 +91,8 @@ test('FIELDS: brand region groups under 5 are combined; a combined group still u
     out.forEach((x) => assert.ok(x[1] >= 5, 'a group under 5 was shown: ' + JSON.stringify(c)));
   }
   assert.equal(F.regionOf('United States'), 'am'); assert.equal(F.regionOf('Indian'), 'sa');
+  for (const [n, k] of [['Australia', 'oc'], ['New Zealander', 'oc'], ['Türkiye', 'me'], ['Turkish', 'me'], ['UAE', 'me'], ['Saudi', 'me'], ['Nigerian', 'af'], ['South Africa', 'af'], ['Egypt', 'af'], ['Kazakhstan', 'other'], ['Exampleland', 'other']]) assert.equal(F.regionOf(n), k, n);
+  assert.deepEqual([...F.REGION_KEYS], ['ea', 'sea', 'eu', 'am', 'sa', 'oc', 'me', 'af', 'other']);
 });
 
 test('FIELDS: other SNS text gives platform NAMES only (never a handle, link or number), formats come from a fixed list', () => {
