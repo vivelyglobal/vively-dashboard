@@ -480,7 +480,7 @@ test('PROJECTION: server.js calls afterSave only after the compare-and-set write
   assert.match(src.slice(a, a + 160), /catch \(e\)/);
 });
 
-test('ISOLATION: the brand routes never read the workspace, the revision, or any collection but their two', async () => {
+test('ISOLATION: the brand routes never read the workspace, the revision, or any collection but their two (plus the read-only daily aggregates)', async () => {
   const h = await harness();
   try {
     const a = await h.create();
@@ -490,7 +490,7 @@ test('ISOLATION: the brand routes never read the workspace, the revision, or any
     await h.brand('/api/client/' + 'q'.repeat(32));
     await h.brand('/c/' + a.json.token);
     assert.deepEqual(h.counts, afterCreate, 'brand routes called loadWorkspaceDoc / getWorkspaceRevision');
-    assert.ok([...h.m.spy.touched].every((n) => n === 'client_links' || n === 'client_views'), [...h.m.spy.touched].join());
+    assert.ok([...h.m.spy.touched].every((n) => n === 'client_links' || n === 'client_views' || n === 'client_view_history'), [...h.m.spy.touched].join());
     assert.ok(!h.m.spy.ops.some((o) => /insertOne|deleteOne/.test(o)), 'a brand read must not create or delete rows');
     /* afterSave works from the db it is handed, not by re-reading the workspace */
     const before = { ...h.counts };
@@ -1292,4 +1292,20 @@ test('KOREAN: the export-failed message in the Korean block is Korean, and the E
   assert.match(tEn, /exportFailed: 'The export could not be recorded/);
   assert.match(tKo, /exportFailed: '내보내기 기록을 남기지 못해 아무것도 내보내지 않았습니다\. 잠시 후 다시 시도해 주세요\.'/);
   assert.doesNotMatch(tKo, /exportFailed: '[A-Za-z]/);
+});
+
+test('HISTORY: a rebuild keeps one counts-only aggregate per link, campaign and day; a brand read writes nothing and shows no change figure without an old one', async () => {
+  const h = await harness();
+  try {
+    const a = await h.create();
+    await h.cv.afterSave(h.getDb(), 6, 'x');
+    await h.cv.afterSave(h.getDb(), 7, 'y');
+    const docs = [...h.m.cols.client_view_history.docs.values()];
+    assert.equal(docs.length, 1, 'one per day');
+    assert.deepEqual(Object.keys(docs[0]).sort(), ['_id', 'campaignId', 'day', 'expireAt', 'fol', 'linkId', 'n', 'posted']);
+    h.m.spy.ops.length = 0;
+    const r = await h.brand('/api/client/' + a.json.token);
+    assert.equal(r.json.history, undefined, 'a snapshot made today is not a month old');
+    assert.ok(!h.m.spy.ops.some((o) => /insertOne|deleteOne/.test(o)), 'the read wrote nothing');
+  } finally { h.close(); }
 });

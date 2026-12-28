@@ -772,7 +772,7 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
 .stats dd.cmp{margin:-8px 0 0;font-size:13px;line-height:20px;font-weight:400;letter-spacing:0;color:var(--text-3)}
 .perf>.ch{margin:8px 0 12px}
 @media (max-width:640px){.stats,.stats.kp{grid-template-columns:repeat(2,minmax(0,1fr))}.stats>:last-child:nth-child(odd){grid-column:1/-1}}
-@media (min-width:720px){.ov>.vbc,.ov>.perf{grid-column:span 12}}
+@media (min-width:720px){.ov>.vbc,.ov>.perf,.ov>.wkc{grid-column:span 12}}
 @media (min-width:1024px){.ov>.col{grid-template-rows:auto 1fr}}
 /* views by creator: a headline that states the finding, ranking bars (the leader in the accent), the latest posts beside them */
 .vbc-body{display:grid;gap:24px 40px;grid-template-columns:minmax(0,1fr)}
@@ -1215,6 +1215,7 @@ form.ve>p{margin:0}
 .rvnote{margin-top:12px}
 /* More filters: a quiet button like the selects beside it; its panel holds locked rows only (Nationality and Gender need creator consent) */
 .rmorew{position:relative;display:inline-flex}
+.natrow{display:grid;gap:6px;padding:4px 0 8px}.natrow strong{font-size:13px}
 .rmoreb{min-height:36px;padding:0 10px;border-color:transparent;background:transparent;font-weight:600;color:var(--text-2);transition-property:background-color,color;transition-duration:150ms;transition-timing-function:var(--ease)}
 .rmoreb:hover,.rmoreb[aria-expanded=true]{background-color:var(--fill);color:var(--text)}
 .rmoreb svg.i{width:16px;height:16px;transition-property:transform;transition-duration:150ms;transition-timing-function:var(--ease)}
@@ -1409,6 +1410,8 @@ const COL_NAME = {
 const BRAND_COLS = ['status', 'ig', 'followers', 'ageRange', 'date', 'url', 'sns', 'type'];
 /* gender is a brand column only when the server says its switch is on (BRAND_SHOW_GENDER); the page never decides that alone */
 const BRAND_COLS_GENDER = ['status', 'ig', 'followers', 'ageRange', 'gender', 'date', 'url', 'sns', 'type'];
+/* nationality (founder 2026-12-28): a brand column only while the server says its switch is on (DATA.showNationality), straight after the followers */
+const withNat = (l) => l.slice(0, l.indexOf('followers') + 1).concat(['nationality'], l.slice(l.indexOf('followers') + 1));
 const TEAM_COLS = ['submitted', 'url', 'status', 'fullName', 'nationality', 'date', 'ig', 'followers', 'sns', 'contact', 'email', 'gender', 'type'];
 const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', sns: 'text', contact: 'hash', email: 'text', gender: 'select', ageRange: 'select', type: 'select', views: 'hash', er: 'hash', recent: 'image', avg3: 'hash' };
 const KEYS = ['views', 'likes', 'comments', 'shares'];
@@ -1423,8 +1426,8 @@ const T = {
   left: 'Time left', days: (n) => n > 1 ? n + ' days' : n === 1 ? '1 day' : n === 0 ? 'Ends today' : 'Ended',
   ofDays: (n, end) => 'of ' + n + ' days, ends ' + end, noDates: 'Dates not set',
   overTime: 'Visits and posts over time', overSub: 'Running totals since the start', visitsS: 'Visits', postsS: 'Posts', arrows: 'Use left and right arrow keys.',
-  regions: 'Creators by region', regionsSub: 'Confirmed creators', regionName: { ea: 'East Asia', sea: 'Southeast Asia', eu: 'Europe', other: 'Other regions' },
-  regionRule: 'Groups under 3 people are combined.', regionTeam: 'Team view shows every group. The brand link combines groups under 3.',
+  regions: 'Creators by region', regionsSub: 'Confirmed creators', regionName: { ea: 'East Asia', sea: 'Southeast Asia', eu: 'Europe', am: 'Americas', sa: 'South Asia', other: 'Other regions' },
+  regionRule: 'Groups under 5 people are combined.', regionTeam: 'Team view shows every group. The brand link combines groups under 5.',
   tooFew: ['Too few creators to show regions', 'Regions appear when groups are large enough to stay anonymous.'],
   noTime: ['Not enough dates yet', 'This chart appears once visit or post dates are in.'],
   eng: 'Engagement by post', engSub: 'In order of posting', er: 'Engagement rate', postN: (d) => 'Posted ' + d, postNo: (n) => 'Post ' + n,
@@ -1472,12 +1475,14 @@ const T = {
   withEr: (p) => p + ' engagement', fromN: (a, b) => 'From ' + a + ' of ' + b + (b === 1 ? ' post' : ' posts'),
   noLive: ['No videos are live yet', 'Views, likes and comments appear here once creators post'], openSocial: 'Open Social',
   perf: 'Performance', perfSub: 'Totals across posts with numbers',
+  wk: 'Views by week', wkSub: 'Views of the campaign posts, added up by the week each post went live.', wkOf: (d) => 'Week of ' + d,
+  dUp: (n) => 'Up ' + n + ' vs a month ago', dDown: (n) => 'Down ' + n + ' vs a month ago', dSame: 'Same as a month ago',
   crSub: 'Open a creator to see their profile',
   fSearch: 'Search handle', fSearchLabel: 'Search creators', fFind: 'Find creators', fStatusL: 'Status', fFolL: 'Followers', fStatusAll: 'All statuses', fFolAll: 'All follower sizes',
   fol: { b1: 'Under 50,000', b2: '50,000 to 149,999', b3: '150,000 to 299,999', b4: '300,000 or more', unk: 'Count not known' },
   /* parity items (research/pm-next/341): Avg views filter, More filters with locked rows, skip link */
   fAvgL: 'Avg views', fAvgAll: 'All view ranges', avgB: { a1: 'Under 15,000', a2: '15,000 to 29,999', a3: '30,000 to 59,999', a4: '60,000 or more' },
-  moreF: 'More filters', fNat: 'Nationality', fGen: 'Gender', lockNote: 'Needs creator consent. Vively decides when it is on.', consent: 'Nationality and gender filters need creator consent. Vively decides when they are on.',
+  moreF: 'More filters', fNat: 'Nationality', fNatAll: 'All nationalities', fGen: 'Gender', consentG: 'The gender filter needs creator consent. Vively decides when it is on.', lockNote: 'Needs creator consent. Vively decides when it is on.', consent: 'Nationality and gender filters need creator consent. Vively decides when they are on.',
   skip: 'Skip to content',
   sortBy: 'Sort by', sortDefault: 'Default order', hi: 'high to low', lo: 'low to high', newFirst: 'latest first', oldFirst: 'earliest first',
   shownOf: (a, b) => a + ' of ' + b + (b === 1 ? ' creator' : ' creators'),
@@ -1547,8 +1552,8 @@ const T = {
   left: '남은 기간', days: (n) => n > 0 ? n + '일' : n === 0 ? '오늘 종료' : '종료',
   ofDays: (n, end) => '총 ' + n + '일, ' + end + ' 종료', noDates: '기간 미정',
   overTime: '방문과 게시 추이', overSub: '캠페인 시작 이후 누적', visitsS: '방문', postsS: '게시', arrows: '좌우 방향키를 사용하세요.',
-  regions: '지역별 크리에이터', regionsSub: '확정 크리에이터', regionName: { ea: '동아시아', sea: '동남아시아', eu: '유럽', other: '기타 지역' },
-  regionRule: '3명 미만 그룹은 합쳐서 표시합니다.', regionTeam: 'Team view shows every group. The brand link combines groups under 3.',
+  regions: '지역별 크리에이터', regionsSub: '확정 크리에이터', regionName: { ea: '동아시아', sea: '동남아시아', eu: '유럽', am: '아메리카', sa: '남아시아', other: '기타 지역' },
+  regionRule: '5명 미만 그룹은 합쳐서 표시합니다.', regionTeam: 'Team view shows every group. The brand link combines groups under 5.',
   tooFew: ['인원이 적어 지역을 표시하지 않습니다', '개인을 알 수 없을 만큼 모이면 표시됩니다.'],
   noTime: ['날짜가 아직 충분하지 않습니다', '방문일이나 게시일이 입력되면 그래프가 표시됩니다.'],
   eng: '게시물별 참여', engSub: '게시 순서대로', er: '참여율', postN: (d) => d + ' 게시', postNo: (n) => '게시물 ' + n,
@@ -1596,12 +1601,14 @@ const T = {
   withEr: (p) => '참여율 ' + p, fromN: (a, b) => '게시물 ' + b + '개 중 ' + a + '개 기준',
   noLive: ['아직 게시된 영상이 없습니다', '크리에이터가 게시하면 조회수, 좋아요, 댓글이 여기에 표시됩니다'], openSocial: '게시물 탭 열기',
   perf: '성과', perfSub: '수치가 있는 게시물 합계',
+  wk: '주간 조회수', wkSub: '캠페인 게시물 조회수를 게시된 주 기준으로 합산했습니다.', wkOf: (d) => d + ' 주간',
+  dUp: (n) => '한 달 전보다 ' + n + ' 늘었습니다', dDown: (n) => '한 달 전보다 ' + n + ' 줄었습니다', dSame: '한 달 전과 같습니다',
   crSub: '크리에이터를 열면 프로필을 볼 수 있습니다',
   fSearch: '핸들 검색', fSearchLabel: '크리에이터 검색', fFind: '크리에이터 찾기', fStatusL: '상태', fFolL: '팔로워', fStatusAll: '모든 상태', fFolAll: '모든 팔로워 규모',
   fol: { b1: '50,000 미만', b2: '50,000~149,999', b3: '150,000~299,999', b4: '300,000 이상', unk: '수치 없음' },
   /* parity items (research/pm-next/341). Korean: pending korean-language review */
   fAvgL: '평균 조회수', fAvgAll: '모든 조회수 구간', avgB: { a1: '15,000 미만', a2: '15,000~29,999', a3: '30,000~59,999', a4: '60,000 이상' },
-  moreF: '필터 더 보기', fNat: '국적', fGen: '성별', lockNote: '크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.', consent: '국적·성별 필터는 크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.',
+  moreF: '필터 더 보기', fNat: '국적', fNatAll: '모든 국적', fGen: '성별', consentG: '성별 필터는 크리에이터 동의가 필요합니다. 사용 시점은 Vively가 정합니다.', lockNote: '크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.', consent: '국적·성별 필터는 크리에이터 동의가 필요한 항목입니다. 사용 시점은 Vively가 정합니다.',
   skip: '본문으로 건너뛰기',
   sortBy: '정렬', sortDefault: '기본 순서', hi: '높은 순', lo: '낮은 순', newFirst: '최신순', oldFirst: '오래된 순',
   shownOf: (a, b) => '크리에이터 ' + b + '명 중 ' + a + '명',
@@ -1702,6 +1709,8 @@ const picsOk = (x) => {
   const a = ok(x.a);
   return a || t.some(Boolean) ? { a, t } : null;
 };
+/* change against about a month ago: the server sends one aggregate it kept itself (counts only), and only when it holds one 25 to 45 days old */
+const histOk = () => { const x = DATA && DATA.history; return x && typeof x === 'object' && [x.n, x.fol, x.posted].every((v) => Number.isInteger(v) && v >= 0 && v < 1e11) && isoOk(x.asOf) ? x : null; };
 const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
   i, handle: str(r.handle, 80), ig: str(r.igUrl, 300), followers: Math.max(0, Math.floor(whole(r.followers))),
   date: isoOk(r.visitDate), time: /^\d{1,2}:\d{2}$/.test(String(r.visitTime || '')) ? String(r.visitTime) : '', people: Math.max(0, Math.floor(whole(r.people))),
@@ -1712,7 +1721,7 @@ const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
   m: r.metrics && KEYS.every((k) => Number.isFinite(Number(r.metrics[k]))) ? { views: Number(r.metrics.views), likes: Number(r.metrics.likes), comments: Number(r.metrics.comments), shares: Number(r.metrics.shares) } : null,
   /* team door only: the server sends these to a signed-in team member and to nobody else.
      The brand door does not even copy them, so a server mistake could not reach the screen. */
-  fullName: TEAM ? str(r.fullName, 120) : '', nationality: TEAM ? str(r.nationality, 80) : '', gender: TEAM || (DATA && DATA.showGender === true) ? str(r.gender, 30) : '',
+  fullName: TEAM ? str(r.fullName, 120) : '', nationality: TEAM || (DATA && DATA.showNationality === true) ? str(r.nationality, 80) : '', gender: TEAM || (DATA && DATA.showGender === true) ? str(r.gender, 30) : '',
   ageRange: /^(Under 20|[2-9]0s)$/.test(String(r.ageRange || '')) ? String(r.ageRange) : '',
   rc: reachOk(r.reach), pics: picsOk(r.pics),
   email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
@@ -1789,7 +1798,7 @@ const crowdedSlots = (list) => {
 const isPosted = (r) => r.bucket === 'posted' || !!r.posted;
 const statusKey = (r) => isPosted(r) ? 'up' : r.bucket === 'waiting' ? 'wait' : !r.date ? 'undated' : r.date < TODAY ? 'wait' : 'before';
 const nameOf = (r) => (TEAM && r.fullName) ? r.fullName : r.handle;
-const groups = () => ((DATA && DATA.regions) || []).map((g) => [['ea', 'sea', 'eu', 'other'].indexOf(g.key) >= 0 ? g.key : 'other', Math.max(0, Math.floor(whole(g.count)))]).filter((g) => g[1] > 0);
+const groups = () => ((DATA && DATA.regions) || []).map((g) => [['ea', 'sea', 'eu', 'am', 'sa', 'other'].indexOf(g.key) >= 0 ? g.key : 'other', Math.max(0, Math.floor(whole(g.count)))]).filter((g) => g[1] > 0);
 
 /* ---------- small helpers ---------- */
 const day = (iso, o) => new Date(iso + 'T00:00:00Z').toLocaleDateString(locale(), Object.assign({ timeZone: 'UTC', month: 'short', day: 'numeric' }, o));
@@ -1802,7 +1811,8 @@ const has = (m) => !!m && KEYS.every((k) => Number.isFinite(m[k]));
 const engagement = (m) => has(m) && m.views ? (m.likes + m.comments + m.shares) / m.views * 100 : null;
 const virality = (m) => has(m) && m.views ? m.shares / m.views * 100 : null;
 const total = (list) => list.length ? Object.fromEntries(KEYS.map((k) => [k, list.reduce((a, r) => a + r.m[k], 0)])) : null;
-const cols = () => TEAM ? TEAM_COLS : (DATA && DATA.showGender === true ? BRAND_COLS_GENDER : BRAND_COLS);
+const natOn = () => !TEAM && !!DATA && DATA.showNationality === true;
+const cols = () => { if (TEAM) return TEAM_COLS; const b = DATA && DATA.showGender === true ? BRAND_COLS_GENDER : BRAND_COLS; return natOn() ? withNat(b) : b; };
 
 /* ---------- creators' own last 3 posts (Creators, Profiles and Overview; nothing here draws unless reachOn()) ---------- */
 const reachOn = () => !TEAM && !!DATA && DATA.showMetrics === true && rows().some((r) => r.rc);
@@ -2047,6 +2057,14 @@ function overview(t) {
   const perf = !okEng ? '' : '<section class="perf" aria-labelledby="h-perf"><div class="ch"><div class="hd"><div><h2 id="h-perf">' + t.perf + '</h2><p class="muted">' + t.perfSub + '</p></div></div></div><dl class="stats kp">' +
     [['eye', t.m.views, sum.views], ['heart', t.m.likes, sum.likes], ['chat', t.m.comments, sum.comments]].map(([ic, l, v]) => '<div class="card"><dt>' + chip(ic) + '<span>' + l + '</span></dt><dd class="xl2"' + (v > 0 ? ' data-count="' + v + '"' : '') + '>' + num(v) + '</dd><dd class="cmp">' + esc(t.fromN(measured.length, posted.length)) + '</dd></div>').join('') + '</dl></section>';
 
+  /* views by week: the campaign posts' views added up by the Monday of the week each was posted; only real posts with numbers, newest 8 weeks */
+  const weekOf = (d) => { const x = new Date(d + 'T00:00:00Z'), k = (x.getUTCDay() + 6) % 7; return new Date(x.getTime() - k * 86400000).toISOString().slice(0, 10); };
+  const wmap = {}; measured.forEach((r) => { if (r.posted) { const w = weekOf(r.posted); wmap[w] = (wmap[w] || 0) + r.m.views; } });
+  const wks = Object.keys(wmap).sort().slice(-8), wmax = Math.max(1, ...wks.map((w) => wmap[w]));
+  const wkCard = !okEng || !wks.length ? '' : '<section class="card wkc" aria-labelledby="h-wk">' + head('wk', t.wk, t.wkSub, true, 'trend') + body('wk',
+    '<ul class="vbars">' + wks.map((w) => '<li><div class="vi"><strong class="who">' + esc(t.wkOf(day(w))) + '</strong></div><span class="bar" aria-hidden="true"><i style="width:' + Math.max(2, wmap[w] / wmax * 100) + '%"></i></span><span class="v"><span class="sr">' + esc(t.m.views) + ': </span>' + num(wmap[w]) + '</span></li>').join('') + '</ul>',
+    tableHtml(t.wk, [t.period, t.m.views], wks.map((w) => [esc(t.wkOf(day(w))), num(wmap[w])]))) + '</section>';
+
   /* 2. Time left and next visit (supporting) */
   let time;
   if (cp.start && cp.end) {
@@ -2099,7 +2117,7 @@ function overview(t) {
     const none = '<section class="card nolive" aria-labelledby="h-nolive"><div class="inset"><strong id="h-nolive">' + t.noLive[0] + '</strong><span class="muted">' + t.noLive[1] + '</span></div><div class="foot"><button type="button" class="lnk" data-go="content">' + t.openSocial + icon('right') + '</button></div></section>';
     return '<div class="ov nl' + (l3 ? ' rv' : '') + (gd ? ' gd' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + none + l3 + regBlock + '</div>';
   }
-  return '<div class="ov' + (l3 ? ' rv' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + views + (l3 ? l3 + regBlock + eng : eng + regBlock) + perf + '</div>';
+  return '<div class="ov' + (l3 ? ' rv' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + views + (l3 ? l3 + regBlock + eng : eng + regBlock) + perf + wkCard + '</div>';
 }
 
 /* ---------- creators table and export ---------- */
@@ -2373,7 +2391,8 @@ async function doAsk() {
 
 /* ---------- brand Creators roster: search, filters, sort, mark rows, profile drawer, CSV dialog ----------
    Draws only what the brand answer already holds (handle, followers, status, visit, the campaign post and its numbers). The team door keeps its own table. */
-const roster = { q: '', st: '', fol: '', av: '', mark: false, picked: new Set() };
+const roster = { q: '', st: '', fol: '', av: '', nat: '', mark: false, picked: new Set() };
+const natKey = (v) => String(v || '').trim().toLowerCase();
 const FOL = [['b1', 0, 5e4], ['b2', 5e4, 15e4], ['b3', 15e4, 3e5], ['b4', 3e5, Infinity]];
 const folKey = (n) => n <= 0 ? 'unk' : FOL.find((b) => n >= b[1] && n < b[2])[0];
 /* Avg views ranges (the prototype's): only used while reach readings exist */
@@ -2398,7 +2417,7 @@ const sortKeysNow = () => SORT_KEYS.concat(reachOn() ? ['avg3'] : []);
 const isNum = (k) => k === 'followers' || k === 'views' || k === 'er' || k === 'avg3';
 function rosterList(t) {
   const q = roster.q.trim().toLowerCase().replace(/^@/, '');
-  return sortedRows(t).filter((r) => (!q || r.handle.toLowerCase().replace(/^@/, '').indexOf(q) >= 0) && (!roster.st || statusKey(r) === roster.st) && (!roster.fol || folKey(r.followers) === roster.fol) && (!roster.av || !reachOn() || avKey(avg3(r)) === roster.av));
+  return sortedRows(t).filter((r) => (!q || r.handle.toLowerCase().replace(/^@/, '').indexOf(q) >= 0) && (!roster.st || statusKey(r) === roster.st) && (!roster.fol || folKey(r.followers) === roster.fol) && (!roster.av || !reachOn() || avKey(avg3(r)) === roster.av) && (!roster.nat || !natOn() || natKey(r.nationality) === roster.nat));
 }
 /* what Copy and Download CSV take: the marked rows if any are marked, otherwise the rows now shown */
 const exportList = (t) => roster.picked.size ? sortedRows(t).filter((r) => roster.picked.has(r.i)) : rosterList(t);
@@ -2431,13 +2450,16 @@ function rosterChips(t) {
   if (roster.st) c.push(['st', t.fStatusL + ': ' + t[roster.st]]);
   if (roster.fol) c.push(['fol', t.fFolL + ': ' + folLabel(roster.fol, t)]);
   if (roster.av && reachOn()) c.push(['av', t.fAvgL + ': ' + t.avgB[roster.av]]);
+  if (roster.nat && natOn()) { const hit = rows().find((r) => natKey(r.nationality) === roster.nat); c.push(['nat', t.fNat + ': ' + (hit ? hit.nationality : roster.nat)]); }
   return c.map(([k, l]) => '<button type="button" class="chipx" data-rk="' + k + '" aria-label="' + esc(t.rmFilter(l)) + '">' + esc(l) + icon('x') + '</button>').join('') + (c.length ? '<button type="button" class="lnk" id="rclear">' + esc(t.clearAll) + '</button>' : '');
 }
 const markBarHtml = (t) => '<span class="mbn" role="status">' + esc(t.marked(roster.picked.size)) + '</span><button type="button" class="btn" id="mbcsv">' + icon('down') + esc(t.csv) + '</button><button type="button" class="btn ghost" id="mbclear">' + esc(t.clearM) + '</button>';
 /* More filters: only filters that have data belong here. None do yet, so it holds the two locked rows (no options, no creator data: the brand page never receives nationality) */
 const lockRow = (label, t) => '<div class="lockrow">' + icon('lock') + '<span><strong>' + esc(label) + '</strong><small>' + esc(t.lockNote) + '</small></span></div>';
+const natOptions = () => { const seen = new Map(); rows().forEach((r) => { const k = natKey(r.nationality); if (k && !seen.has(k)) seen.set(k, r.nationality); }); return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], locale())); };
+const natSelect = (t) => '<label class="sr" for="rfn">' + esc(t.fNat) + '</label><select class="input" id="rfn"><option value="">' + esc(t.fNatAll) + '</option>' + natOptions().map(([k, l]) => '<option value="' + esc(k) + '"' + (k === roster.nat ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
 const moreFilters = (t) => '<span class="rmorew"><button type="button" class="btn rmoreb" id="rmore" aria-expanded="false" aria-controls="rmorep" aria-haspopup="true">' + esc(t.moreF) + icon('chev') + '</button>' +
-  '<div class="rpop" id="rmorep" role="group" aria-label="' + esc(t.moreF) + '" hidden>' + lockRow(t.fNat, t) + lockRow(t.fGen, t) + '</div></span>';
+  '<div class="rpop" id="rmorep" role="group" aria-label="' + esc(t.moreF) + '" hidden>' + (natOn() ? '<div class="natrow"><strong>' + esc(t.fNat) + '</strong>' + natSelect(t) + '</div>' : lockRow(t.fNat, t)) + lockRow(t.fGen, t) + '</div></span>';
 function rosterBrand(t) {
   const all = rows();
   if (!all.length) return empty(t.eCreators);
@@ -2455,7 +2477,7 @@ function rosterBrand(t) {
     '<div class="rtools" role="search" aria-label="' + esc(t.fFind) + '"><div class="rsearch"><label class="sr" for="rq">' + esc(t.fSearchLabel) + '</label>' + icon('search') + '<input class="input" id="rq" type="search" autocomplete="off" maxlength="80" placeholder="' + esc(t.fSearch) + '" value="' + esc(roster.q) + '"></div>' +
     '<div class="rfil">' + sel('rfs', t.fStatusL, stOpts, roster.st) + sel('rff', t.fFolL, folOpts, roster.fol) + (reachOn() ? sel('rfv', t.fAvgL, avOpts, roster.av) : '') + moreFilters(t) + '</div>' +
     '<div class="rright">' + sel('rsort', t.sortBy, sortOpts, curSort) + '<button type="button" class="btn" id="rmark" aria-pressed="' + roster.mark + '">' + esc(roster.mark ? t.markDone : t.mark) + '</button></div></div>' +
-    '<p class="fnote" id="fnote">' + esc(t.consent) + '</p>' +
+    '<p class="fnote" id="fnote">' + esc(natOn() ? t.consentG : t.consent) + '</p>' +
     '<div class="chips" id="rchips">' + rosterChips(t) + '</div>' +
     '<div class="selall" id="rall"' + (roster.mark ? '' : ' hidden') + '><label class="cb"><input type="checkbox" id="rmall" aria-label="' + esc(t.markAll) + '"' + (list.length && list.every((r) => roster.picked.has(r.i)) ? ' checked' : '') + '></label><span>' + esc(t.markAll) + '</span></div>' +
     '<p class="count" id="rcount" role="status" aria-live="polite">' + esc(t.shownOf(list.length, all.length)) + '</p>' +
@@ -2552,6 +2574,7 @@ $('panels').addEventListener('change', (e) => {
   if (el.id === 'rfs') { roster.st = ST_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
   else if (el.id === 'rff') { roster.fol = FOL_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
   else if (el.id === 'rfv') { roster.av = AV_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
+  else if (el.id === 'rfn') { roster.nat = natOn() && natOptions().some((o) => o[0] === v) ? v : ''; paintRoster(); }
   else if (el.id === 'rsort') { const [k, o] = v.split(':'); if (SORT_KEYS.concat(Object.keys(COL_NAME.en)).indexOf(k) >= 0 && (o === 'ascending' || o === 'descending')) { creatorSort.key = k; creatorSort.order = o; } else { creatorSort.key = ''; creatorSort.order = ''; } paintRoster(); }
   else if (el.id === 'rmall') { rosterList(tt()).forEach((r) => { if (el.checked) roster.picked.add(r.i); else roster.picked.delete(r.i); }); paintRoster(); }
   else if (el.dataset && /^\d+$/.test(String(el.dataset.mark || ''))) { const i = Number(el.dataset.mark); if (el.checked) roster.picked.add(i); else roster.picked.delete(i); paintRoster(); }
@@ -3111,9 +3134,9 @@ function onPanelClick(e) {
     creatorSort.order = creatorSort.key === key && creatorSort.order === 'ascending' ? 'descending' : 'ascending'; creatorSort.key = key;
     redo('[data-sort-key="' + key + '"]');
   } else if ((b = closest(e, '[data-open]'))) { openProfile(Number(b.dataset.open), b); }
-  else if ((b = closest(e, '[data-rk]'))) { if (b.dataset.rk === 'st') roster.st = ''; else if (b.dataset.rk === 'fol') roster.fol = ''; else if (b.dataset.rk === 'av') roster.av = ''; redo('#' + (b.dataset.rk === 'st' ? 'rfs' : b.dataset.rk === 'av' ? 'rfv' : 'rff')); }
+  else if ((b = closest(e, '[data-rk]'))) { if (b.dataset.rk === 'st') roster.st = ''; else if (b.dataset.rk === 'fol') roster.fol = ''; else if (b.dataset.rk === 'av') roster.av = ''; else if (b.dataset.rk === 'nat') roster.nat = ''; redo('#' + (b.dataset.rk === 'st' ? 'rfs' : b.dataset.rk === 'av' ? 'rfv' : 'rff')); }
   else if (closest(e, '#rmore')) { const pp = $('rmorep'); if (pp) setMore(pp.hidden); }
-  else if (closest(e, '#rclear') || closest(e, '#rempty-clear')) { roster.q = ''; roster.st = ''; roster.fol = ''; roster.av = ''; redo('#rq'); }
+  else if (closest(e, '#rclear') || closest(e, '#rempty-clear')) { roster.q = ''; roster.st = ''; roster.fol = ''; roster.av = ''; roster.nat = ''; redo('#rq'); }
   else if (closest(e, '#rmark')) { roster.mark = !roster.mark; if (!roster.mark) roster.picked.clear(); redo('#rmark'); }
   else if (closest(e, '#mbclear')) { roster.picked.clear(); redo('#rmark'); }
   else if (closest(e, '#mbcsv')) openCsv();
@@ -3180,7 +3203,7 @@ function confirmedCount() {
   return list.length + selRows().filter((a) => a.confirmed && !seen.has(key(a.handle))).length;
 }
 /* Overview title (both doors) and the stat cards of an open campaign (brand door). Every card is a label, a figure and what it is measured against.
-   Nothing is compared with an earlier month: the page keeps no history, so no change figure is drawn. */
+   A change figure against about a month ago is drawn only when the server holds its own aggregate that old (DATA.history). */
 function drawStats() {
   const t = tt(), ok = !!DATA && !problem && !LOCKED && current === 'overview', show = ok && !TEAM, hd = $('ovhead');
   hd.hidden = !ok;
@@ -3190,13 +3213,16 @@ function drawStats() {
   const list = rows(), cp = campaign(), s = t.sel, need = cp.target, conf = confirmedCount();
   const dated = list.filter((r) => r.date), done = dated.filter((r) => r.date < TODAY).length;
   const known = list.filter((r) => r.followers > 0), fol = known.reduce((a, r) => a + r.followers, 0), posted = list.filter(isPosted).length;
-  const card = (ic, label, fig, cmp, raw) => '<div class="card"><dt>' + chip(ic) + '<span>' + label + '</span></dt><dd class="xl2"' + (raw > 0 ? ' data-count="' + raw + '"' : '') + '>' + esc(fig) + '</dd>' + (cmp ? '<dd class="cmp">' + esc(cmp) + '</dd>' : '') + '</div>';
+  const hs = histOk(), nowN = list.length, nowFol = list.reduce((a, r) => a + (r.followers > 0 ? r.followers : 0), 0), nowPosted = list.filter(isPosted).length;
+  const dlt = (now, then, pctMode) => { if (!hs) return ''; const d = now - then; if (d === 0) return t.dSame; const n = pctMode ? (then > 0 ? (Math.abs(d) / then * 100).toFixed(1) + '%' : '') : String(Math.abs(d)); return !n ? '' : d > 0 ? t.dUp(n) : t.dDown(n); };
+  const dl = (x) => x ? '<dd class="cmp dlt">' + esc(x) + '</dd>' : '';
+  const card = (ic, label, fig, cmp, raw, delta) => '<div class="card"><dt>' + chip(ic) + '<span>' + label + '</span></dt><dd class="xl2"' + (raw > 0 ? ' data-count="' + raw + '"' : '') + '>' + esc(fig) + '</dd>' + (cmp ? '<dd class="cmp">' + esc(cmp) + '</dd>' : '') + dl(delta) + '</div>';
   const cards = [];
   if (SEL) cards.push(card('person', s.stat.applied, String(selRows().length), t.pickedOnly(selCounts(selRows()).accept), selRows().length));
-  cards.push(card('okc', s.stat.confirmed, String(conf), need ? t.ofNeeded(need) : '', conf));
+  cards.push(card('okc', s.stat.confirmed, String(conf), need ? t.ofNeeded(need) : '', conf, dlt(nowN, hs && hs.n)));
   if (cp.type === 'offline') cards.push(card('cal', t.visitsDone, String(done), dated.length ? t.visitsOf(dated.length) : t.visitsNone, done));
-  cards.push(card('heart', t.folAll, known.length ? num(fol) : '–', known.length ? t.folKnown(known.length, list.length) : t.folNone, fol));
-  cards.push(card('film', t.postsLive, String(posted), posted ? t.postsOf(list.length) : t.postsNone, posted));
+  cards.push(card('heart', t.folAll, known.length ? num(fol) : '–', known.length ? t.folKnown(known.length, list.length) : t.folNone, fol, dlt(nowFol, hs && hs.fol, true)));
+  cards.push(card('film', t.postsLive, String(posted), posted ? t.postsOf(list.length) : t.postsNone, posted, dlt(nowPosted, hs && hs.posted)));
   $('stats').innerHTML = cards.join('');
 }
 
@@ -4224,7 +4250,7 @@ function loadTeamScript() {
 async function load(tab) {
   if (typeof tab === 'string' && TAB_OK.test(tab)) TAB = tab;
   problem = ''; DATA = null; SEL = null; selFail = false; LOCKED = false; VH.reset();
-  roster.q = ''; roster.st = ''; roster.fol = ''; roster.mark = false; roster.picked.clear();
+  roster.q = ''; roster.st = ''; roster.fol = ''; roster.nat = ''; roster.mark = false; roster.picked.clear();
   render();
   /* the team door needs its script next: fetch it beside the data, not after it (the brand door never does) */
   const teamNow = TEAM ? loadTeamScript() : null;
