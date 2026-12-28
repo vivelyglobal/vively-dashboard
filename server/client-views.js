@@ -261,6 +261,24 @@ function ttPair(handle, followers) {
   return { tiktok: h, tiktokFollowers: h ? ttFollowers(followers) : 0 };
 }
 
+/* The website pre-fills the application text "Other active SNS" as "TikTok: <what the creator gave at sign-up>, YouTube: ...", and older
+   applications carry no separate TikTok field, so the account may exist ONLY in that text. Reads one TikTok account out of it: a
+   tiktok.com/@handle link anywhere, or "TikTok" followed by a colon, equals or dash (or by a space and "@") and then a handle. A bare
+   platform name ("TikTok, YouTube") gives "". The candidate must still pass ttHandle. */
+function ttFromText(text) {
+  const s = typeof text === "string" ? text.replace(INVISIBLE_RE, " ").slice(0, 600) : "";
+  if (!s) return "";
+  let m = s.match(/(?:^|[^A-Za-z0-9.])(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([A-Za-z0-9._]{1,24})(?![A-Za-z0-9._])/i);
+  if (m && ttHandle(m[1])) return ttHandle(m[1]);
+  m = s.match(/(?:tik\s*tok|틱톡)\s*(?:[:：=\-–]\s*|(?=@))@?([A-Za-z0-9._]{1,24})(?=\s*(?:[,;|\n]|$))/i);
+  return m && !/^(none|no|na|n\.a|null|nil|yes|private|unknown)$/i.test(m[1]) ? ttHandle(m[1]) : "";
+}
+/* the account for a website application: its own TikTok field when that is a valid handle or profile link, else the one in the free text */
+function ttPairOf(r) {
+  const rr = r || {};
+  return ttPair(ttHandle(rr.tiktok) || ttFromText(rr.otherSns), rr.tiktokFollowers);
+}
+
 /* A post link: https or http, one of three platforms, no credentials, port,
    fragment or query. The path must match that platform's post shape and is
    REBUILT from the matched id, never passed through, so text cannot ride
@@ -1269,7 +1287,7 @@ function createClientViews(deps) {
 
 module.exports = {
   createClientViews, buildClientView, mergeConfirmed, statsOf, pickBaseline, regionsOf, natLabel, CLIENT_NATIONALITY_FIELD, linkStatus, sha256Hex,
-  brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, ttHandle, ttFollowers, ttPair, plainText, isoDay, clean,
+  brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, ttHandle, ttFollowers, ttPair, ttFromText, ttPairOf, plainText, isoDay, clean,
   membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
   ageRangeOf, rowFields, CLIENT_GENDER_FIELD,
   CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_REGION_FIELDS, CLIENT_TOP_FIELDS,

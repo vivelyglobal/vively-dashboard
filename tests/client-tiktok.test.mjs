@@ -162,3 +162,28 @@ test("PAGE: the count is sorted as a number, blanks last", async () => {
   vm.runInContext("creatorSort.order = 'ascending';", run.ctx);
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("sortedRows(tt()).map((r) => r.tiktok)", run.ctx))), ["sample_a", "sample_b", "sample_c"]);
 });
+
+/* Real contract shape (website admin-service-people.js and apply-form.js prefill): an application carries `tiktok` from the profile
+   (what the creator typed at sign-up, often a profile link) and `tiktokFollowers` only for newer sign-ups; older ones hold the account
+   only inside the free text otherSns, written as "TikTok: <value>, YouTube: <value>". Fixtures use made-up names. */
+test("ttFromText: reads the account out of the real pre-filled text, never from a bare platform name", () => {
+  const ok = { "TikTok: sample_tt": "sample_tt", "TikTok: @sample_tt, YouTube: yt_sample": "sample_tt", "TikTok: https://www.tiktok.com/@sample_tt, YouTube: https://www.youtube.com/@yt": "sample_tt",
+    "Instagram only, tiktok.com/@sample_tt?lang=en": "sample_tt", "tiktok @sample_tt": "sample_tt", "TikTok = sample_tt": "sample_tt", "틱톡: sample_tt": "sample_tt" };
+  Object.keys(ok).forEach((k) => assert.equal(CV.ttFromText(k), ok[k], k));
+  ["", null, 5, "TikTok, YouTube", "TikTok YouTube", "TikTok: two words", "TikTok: none", "TikTok: n/a", "TikTok: https://evil.test/@x", "TikTok: a@b.co", "TikTok: 0123456789", "see https://tiktok.com.evil.test/@x", "nottiktok.com/@x"].forEach((b) =>
+    assert.equal(CV.ttFromText(b), "", "dropped: " + JSON.stringify(b)));
+});
+
+test("brandItem: account only in the otherSns text is found; followers come only from the count field; a valid own field wins", () => {
+  const ids = ["a", "b", "c", "d"].map((c) => c.repeat(24));
+  const base = (i, x) => Object.assign({ id: ids[i], status: "approved", instagram: "https://www.instagram.com/sample_ig" + i, instagramFollowers: 100 }, x);
+  const list = SEL.buildBrandApplicants([
+    base(0, { otherSns: "TikTok: https://www.tiktok.com/@sample_text, YouTube: yt" }),
+    base(1, { otherSns: "TikTok: @from_text", tiktok: "own_field", tiktokFollowers: 700 }),
+    base(2, { otherSns: "TikTok, YouTube" }),
+    base(3, { otherSns: "TikTok: @with_count", tiktokFollowers: 1234 })
+  ], "salt");
+  const got = list.map((a) => [a.tiktok, a.tiktokFollowers]);
+  assert.deepEqual(got, [["sample_text", 0], ["own_field", 700], ["", 0], ["with_count", 1234]]);
+  assert.deepEqual(list[0].otherSns.sort(), ["TikTok", "YouTube"]);
+});
