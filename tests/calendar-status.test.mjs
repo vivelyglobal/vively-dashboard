@@ -99,9 +99,15 @@ test('staff calendars use the helper; client.html has no calendar-status code', 
   const ui = read('campaign-ui.js'), idx = read('index.html'), client = read('client.html');
   assert.ok(/calStatus\(cp,p\)/.test(ui) && /calStatus\(cp,parts/.test(ui) && idx.includes('attach.calStatus('), 'calendars A, C and D call the shared helper');
   assert.equal((ui.match(/calLegend\(\)/g)||[]).length >= 3, true);
-  assert.ok(!/statusBucket|calStatus|calLegend|data-st=|cal-stl|cal-legend|cs-accepted|cs-notsent|--cal-(ok|wait|undec)/.test(client), 'client.html carries no calendar-status code');
+  assert.ok(!/statusBucket|calStatus|calLegend|data-st=|cal-stl|cal-legend|cs-accepted|cs-notsent|--(cal-(ok|wait|undec)|pal-(green|yellow|rose|lavender|neutral))/.test(client), 'client.html carries no calendar-status code');
 });
 test('a synthetic brand-set visit entry (id brand:...) is green without a flag, as on Home', () => {
   const {bucket} = load();
   assert.equal(bucket({id:'brand:x:c1',campaignId:'x',creatorId:'b'},[]),'green');
+});
+test('pastel palette tokens are defined once, with the founder hex values (2026-12-28)', () => {
+  const css = fs.readFileSync(new URL('../campaign-ui.css',import.meta.url),'utf8');
+  for (const hex of ['#CDEBD6','#3F8F5B','#FBEBB5','#B8890E','#F8D0D4','#C45A66','#DCD2F4','#7E67C2','#E6E9EF','#8A93A6','#9AD5B0','#EBD58A','#EFA9B1','#C3B4EE','#5B6577','#98A2B5'])
+    assert.ok(css.includes(hex), hex);
+  assert.ok(!/--cal-ok-ink|rgba\(111,206,111/.test(css), 'old status colours are gone');
 });

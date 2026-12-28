@@ -607,17 +607,41 @@ html body .cp-outline-action:hover,html body #cpDelete:hover,html body .cv-card 
 @media(prefers-reduced-motion:reduce){.ss-card .btn,.ss-ghead::after{transition:none}.ss-card .btn:active:not(:disabled){transform:none}}
 
 /* ---- Calendar status colours (research/pm-next/365, 366): tint + left edge + glyph + label, never colour alone ---- */
-:root{--cal-ok-ink:var(--success);--cal-ok-bg:rgba(111,206,111,.14);--cal-wait-ink:var(--warn-ink);--cal-wait-bg:rgba(250,178,25,.18);--cal-undec-ink:var(--danger);--cal-undec-bg:rgba(220,76,76,.12);--cal-other-ink:var(--text-2);--cal-other-mark:var(--text-2);--cal-other-bg:color-mix(in srgb,var(--text-3) 10%,transparent)}
-:root[data-theme="light"]{--cal-ok-bg:rgba(12,163,12,.12);--cal-wait-bg:rgba(234,161,0,.13);--cal-undec-bg:rgba(197,34,31,.09)}
-[data-st="accepted"]{--st-ink:var(--cal-ok-ink);--st-bg:var(--cal-ok-bg);--st-line:var(--cal-ok-ink)}
-[data-st="pending"]{--st-ink:var(--cal-wait-ink);--st-bg:var(--cal-wait-bg);--st-line:var(--cal-wait-ink)}
-[data-st="notsent"]{--st-ink:var(--cal-undec-ink);--st-bg:var(--cal-undec-bg);--st-line:var(--cal-undec-ink);--st-edge:dashed}
-.cal-st{width:14px;height:14px;flex:none;color:var(--st-ink,var(--cal-other-mark))}
-[data-st="other"] .cal-st,.cal-legend [data-st="other"] .cal-st{color:var(--cal-other-mark)}
+/* Soft pastel palette (founder 2026-12-28). fill / ring; glyph is the ring, or a darker mark where the ring is under 3:1 on its own fill.
+   Light: ring on white is 3.0 or better; glyph on fill is 3.1 or better; label ink is --text. Dark: the fill token is mixed 28% into the surface (a quiet chip), ring and glyph are the light token, label ink is --text. */
+:root{
+  --pal-green-fill:#9AD5B0;--pal-green-ring:#CDEBD6;--pal-green-mark:#CDEBD6;
+  --pal-yellow-fill:#EBD58A;--pal-yellow-ring:#FBEBB5;--pal-yellow-mark:#FBEBB5;
+  --pal-rose-fill:#EFA9B1;--pal-rose-ring:#F8D0D4;--pal-rose-mark:#F8D0D4;
+  --pal-lavender-fill:#C3B4EE;--pal-lavender-ring:#DCD2F4;--pal-lavender-mark:#DCD2F4;
+  --pal-neutral-fill:#5B6577;--pal-neutral-ring:#98A2B5;--pal-neutral-mark:#98A2B5;
+  --pal-chip-mix:28%;
+  --cal-ok-bg:color-mix(in srgb,var(--pal-green-fill) var(--pal-chip-mix),var(--surface));
+  --cal-wait-bg:color-mix(in srgb,var(--pal-yellow-fill) var(--pal-chip-mix),var(--surface));
+  --cal-undec-bg:color-mix(in srgb,var(--pal-rose-fill) var(--pal-chip-mix),var(--surface));
+  --cal-visited-bg:color-mix(in srgb,var(--pal-lavender-fill) var(--pal-chip-mix),var(--surface));
+  --cal-other-bg:color-mix(in srgb,var(--pal-neutral-fill) var(--pal-chip-mix),var(--surface));
+}
+:root[data-theme="light"]{
+  --pal-green-fill:#CDEBD6;--pal-green-ring:#3F8F5B;--pal-green-mark:#3F8F5B;
+  --pal-yellow-fill:#FBEBB5;--pal-yellow-ring:#B8890E;--pal-yellow-mark:#997205;
+  --pal-rose-fill:#F8D0D4;--pal-rose-ring:#C45A66;--pal-rose-mark:#B8505C;
+  --pal-lavender-fill:#DCD2F4;--pal-lavender-ring:#7E67C2;--pal-lavender-mark:#7E67C2;
+  --pal-neutral-fill:#E6E9EF;--pal-neutral-ring:#8A93A6;--pal-neutral-mark:#6E788E;
+  --pal-chip-mix:100%;
+}
+[data-st="accepted"]{--st-ink:var(--pal-green-mark);--st-bg:var(--cal-ok-bg);--st-line:var(--pal-green-ring)}
+[data-st="pending"]{--st-ink:var(--pal-yellow-mark);--st-bg:var(--cal-wait-bg);--st-line:var(--pal-yellow-ring)}
+[data-st="notsent"]{--st-ink:var(--pal-rose-mark);--st-bg:var(--cal-undec-bg);--st-line:var(--pal-rose-ring);--st-edge:dashed}
+[data-st="visited"]{--st-ink:var(--pal-lavender-mark);--st-bg:var(--cal-visited-bg);--st-line:var(--pal-lavender-ring)}
+[data-st="other"]{--st-ink:var(--pal-neutral-mark);--st-bg:var(--cal-other-bg);--st-line:var(--pal-neutral-ring)}
+.cal-st{width:14px;height:14px;flex:none;color:var(--st-ink,var(--pal-neutral-mark))}
+.cal-legend [data-st]{background:none}
+.cal-legend [data-st] .cal-st{border-radius:50%}
 html body :is(.cal-item,.hm-week button,.cv-event)[data-st]{--st-edge:solid;display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;background:var(--st-bg,transparent);border:0;border-left:3px var(--st-edge) var(--st-line,var(--line-strong));border-radius:4px 8px 8px 4px;transition-property:box-shadow;transition-duration:150ms;transition-timing-function:ease-out}
 html body :is(.cal-item,.hm-week button,.cv-event)[data-st="notsent"]{--st-edge:dashed}
 html body :is(.cal-item,.hm-week button,.cv-event)[data-st]:hover{background:var(--st-bg,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--st-ink,var(--text-3)) 45%,transparent)}
-.cal-stl{flex-basis:100%;padding-left:20px;font-size:12px;line-height:16px;color:var(--st-ink,var(--cal-other-ink));text-wrap:pretty}
+.cal-stl{flex-basis:100%;padding-left:20px;font-size:12px;line-height:16px;color:var(--text);text-wrap:pretty}
 .cal-item[data-st] .vmis.ok{display:none}
 .cv-event>*,.hm-week-event>*{pointer-events:none}
 .hm-week-event small{flex-basis:100%;padding-left:20px;margin-top:0}
@@ -643,4 +667,6 @@ html body .hm-week .is-today{background:var(--surface-2);box-shadow:inset 0 0 0 
 .cv-calendar .tbl{min-width:1010px}
 .cal-item[data-st] .cal-name{flex:1 1 0;min-width:0}
 .cal-item[data-st] .pill{flex:none}
-@media(max-width:820px){html body .cal-item.cal-item.cal-item[data-st="other"]{background:var(--cal-other-bg);box-shadow:inset 0 0 0 1px var(--line-strong)}}
+@media(max-width:820px){html body .cal-item.cal-item.cal-item[data-st="other"]{background:var(--cal-other-bg);box-shadow:inset 0 0 0 1px var(--pal-neutral-ring)}}
+
+.cal-item[data-st] .cal-time{color:var(--text-2)}
