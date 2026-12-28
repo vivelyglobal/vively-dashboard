@@ -5,7 +5,7 @@
    free-text or loosely typed workspace field into something with a FIXED
    vocabulary, so a brand never receives text a person typed:
 
-     regionOf        nationality text  -> one of four region keys
+     regionOf        nationality text  -> one of the region keys (East Asia, Southeast Asia, Europe, Americas, South Asia, Oceania, Middle East, Africa, other)
      brandRegions    region counts     -> groups of 5 or more only
      snsPlatforms    "TikTok: @name"   -> ["TikTok"]  (platform names only)
      contentFormats  "Reel, stories"   -> ["Reel", "Story"]
@@ -17,7 +17,7 @@
    (it merges into the larger anonymous group).
    =================================================================== */
 
-const REGION_KEYS = ["ea", "sea", "eu", "am", "sa", "other"];
+const REGION_KEYS = ["ea", "sea", "eu", "am", "sa", "oc", "me", "af", "other"];
 /* a brand sees a region group only when it holds at least this many creators (the prototype's minimum, founder 2026-12-28; was 3) */
 const BRAND_MIN_GROUP = 5;
 
@@ -39,12 +39,24 @@ const EUROPE = ["uk", "united kingdom", "great britain", "britain", "british", "
 const AMERICAS = ["usa", "us", "u s", "u s a", "united states", "united states of america", "american", "america", "canada", "canadian", "mexico", "mexican", "brazil", "brazilian",
   "argentina", "argentinian", "chile", "chilean", "colombia", "colombian", "peru", "peruvian"];
 const SOUTH_ASIA = ["india", "indian", "pakistan", "pakistani", "bangladesh", "bangladeshi", "nepal", "nepali", "nepalese", "sri lanka", "sri lankan", "bhutan", "maldives"];
+/* founder 2026-12-28: Oceania, Middle East and Africa are their own groups; Turkey sits in the Middle East; "other" is only for what matches nothing.
+   Standard country names and the way people write their nationality; nothing here comes from creator data. */
+const OCEANIA = ["australia", "australian", "aussie", "new zealand", "new zealander", "kiwi", "fiji", "fijian", "papua new guinea", "samoa", "samoan", "tonga", "tongan", "guam", "호주", "뉴질랜드"];
+const MIDDLE_EAST = ["uae", "u a e", "united arab emirates", "emirati", "saudi arabia", "saudi", "qatar", "qatari", "kuwait", "kuwaiti", "bahrain", "bahraini", "oman", "omani",
+  "israel", "israeli", "jordan", "jordanian", "lebanon", "lebanese", "iran", "iranian", "iraq", "iraqi", "syria", "syrian", "yemen", "yemeni", "palestine", "palestinian",
+  "turkey", "turkiye", "türkiye", "turkish", "튀르키예", "터키", "아랍에미리트", "사우디아라비아"];
+const AFRICA = ["nigeria", "nigerian", "south africa", "south african", "kenya", "kenyan", "ghana", "ghanaian", "ethiopia", "ethiopian", "egypt", "egyptian", "morocco", "moroccan",
+  "algeria", "algerian", "tunisia", "tunisian", "uganda", "ugandan", "tanzania", "tanzanian", "senegal", "senegalese", "cameroon", "cameroonian", "zimbabwe", "zimbabwean",
+  "rwanda", "rwandan", "ivory coast", "cote d ivoire", "zambia", "zambian", "angola", "angolan", "congo", "congolese", "남아프리카공화국", "이집트", "나이지리아"];
 const LOOKUP = new Map();
 EAST_ASIA.forEach((k) => LOOKUP.set(k, "ea"));
 SOUTHEAST_ASIA.forEach((k) => LOOKUP.set(k, "sea"));
 EUROPE.forEach((k) => LOOKUP.set(k, "eu"));
 AMERICAS.forEach((k) => LOOKUP.set(k, "am"));
 SOUTH_ASIA.forEach((k) => LOOKUP.set(k, "sa"));
+OCEANIA.forEach((k) => LOOKUP.set(k, "oc"));
+MIDDLE_EAST.forEach((k) => LOOKUP.set(k, "me"));
+AFRICA.forEach((k) => LOOKUP.set(k, "af"));
 
 function regionOf(nationality) {
   return LOOKUP.get(norm(nationality)) || "other";
