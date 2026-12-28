@@ -647,14 +647,14 @@ const allowContact = (t) => t.split('brands@vivelyglobal.com').join('').split('h
 test('FILES: the contact allowance is exact (a different email or link is still caught)', () => {
   const bad = allowContact('mailto:other@vivelyglobal.com https://pf.kakao.com/_Other https://example.com');
   assert.match(bad, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
-  assert.match(bad, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i);
+  assert.match(bad, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|www\.tiktok\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i);
   assert.equal(allowContact('brands@vivelyglobal.com https://pf.kakao.com/_YnDxfX?from=qr').trim(), '');
 });
 test('FILES: the public pages and new server files hold no email address and no hard-coded site address', () => {
   for (const f of ['client.html', 'campaign-team.js', 'server/campaign-dash.js', 'server/campaign-fields.js']) {
     const t = allowContact(fs.readFileSync(ROOT + f, 'utf8'));
     assert.doesNotMatch(t, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, f + ' has an email-like string');
-    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, f + ' has a hard-coded address');
+    assert.doesNotMatch(t, /https?:\/\/(?!www\.w3\.org|www\.instagram\.com|www\.tiktok\.com|res\.cloudinary\.com)[a-z0-9.-]+\.(com|kr|app|io|net|co)/i, f + ' has a hard-coded address');
   }
   const page = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.doesNotMatch(page, /example\.(com|test)|sample_|SERVICE_KEY|Bearer /i, 'no sample or secret text in the shipped page');

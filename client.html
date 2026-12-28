@@ -835,6 +835,9 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
  .rch :is(th,td):first-child{padding-left:4px}
  .rch .creator-sort{text-align:inherit}
 }
+.ttc{display:flex;flex-direction:column;align-items:flex-start;min-width:0}.ttc .link{min-height:20px}.ttc .link .t{max-width:176px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:639px){.ttc .link .t{max-width:100%;overflow:visible;white-space:normal;overflow-wrap:anywhere}}
+.ttc small{font-size:12px;line-height:16px;color:var(--text-3);font-variant-numeric:tabular-nums}
 @media (max-width:639px){.rch tbody td.nil{display:block}}   /* a phone card keeps every cell (a dash where empty), so Status and Visit date sit in the same place on every card */
 .rch .swrap::after{content:"";position:absolute;top:0;right:0;bottom:0;width:48px;pointer-events:none;opacity:0;transition:opacity 150ms var(--ease);z-index:4;background:linear-gradient(to right,transparent,var(--surface))}
 .rch .swrap[data-more="1"]::after{opacity:1}
@@ -1445,8 +1448,8 @@ const TODAY = todayKst();
 
 /* ---------- words ---------- */
 const COL_NAME = {
-  en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', ageRange: 'Age range', type: 'Type of content', views: 'Campaign post views', er: 'Post engagement', recent: 'Recent posts', avg3: 'Avg views, last 3 posts' },
-  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형', views: '캠페인 게시물 조회수', er: '게시물 참여율', recent: '최근 게시물', avg3: '최근 게시물 3개 평균 조회수' }
+  en: { submitted: 'Submission time', url: 'Content link', status: 'Status', fullName: 'Full name', nationality: 'Nationality', date: 'Visit date', ig: 'Instagram link', followers: 'Instagram followers', tiktok: 'TikTok / followers', sns: 'Other active SNS', contact: 'Phone / Kakao', email: 'Email address', gender: 'Gender', ageRange: 'Age range', type: 'Type of content', views: 'Campaign post views', er: 'Post engagement', recent: 'Recent posts', avg3: 'Avg views, last 3 posts' },
+  ko: { submitted: '신청 시간', url: '콘텐츠 링크', status: '상태', fullName: '이름', nationality: '국적', date: '방문일', ig: '인스타그램 링크', followers: '인스타그램 팔로워', tiktok: '틱톡 / 팔로워', sns: '기타 SNS', contact: '전화번호 / 카카오톡', email: '이메일', gender: '성별', ageRange: '연령대', type: '콘텐츠 유형', views: '캠페인 게시물 조회수', er: '게시물 참여율', recent: '최근 게시물', avg3: '최근 게시물 3개 평균 조회수' }
 };
 /* the brand sees these columns and no others: handles and public numbers only */
 const BRAND_COLS = ['status', 'ig', 'followers', 'ageRange', 'date', 'url', 'sns', 'type'];
@@ -1455,7 +1458,7 @@ const BRAND_COLS_GENDER = ['status', 'ig', 'followers', 'ageRange', 'gender', 'd
 /* nationality (founder 2026-12-28): a brand column only while the server says its switch is on (DATA.showNationality), straight after the followers */
 const withNat = (l) => l.slice(0, l.indexOf('followers') + 1).concat(['nationality'], l.slice(l.indexOf('followers') + 1));
 const TEAM_COLS = ['submitted', 'url', 'status', 'fullName', 'nationality', 'date', 'ig', 'followers', 'sns', 'contact', 'email', 'gender', 'type'];
-const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', sns: 'text', contact: 'hash', email: 'text', gender: 'select', ageRange: 'select', type: 'select', views: 'hash', er: 'hash', recent: 'image', avg3: 'hash' };
+const COL_ICON = { submitted: 'clock', url: 'link', status: 'select', fullName: 'text', nationality: 'text', date: 'cal', ig: 'link', followers: 'hash', tiktok: 'link', sns: 'text', contact: 'hash', email: 'text', gender: 'select', ageRange: 'select', type: 'select', views: 'hash', er: 'hash', recent: 'image', avg3: 'hash' };
 const KEYS = ['views', 'likes', 'comments', 'shares'];
 
 const T = {
@@ -1770,6 +1773,8 @@ const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
      The brand door does not even copy them, so a server mistake could not reach the screen. */
   fullName: TEAM ? str(r.fullName, 120) : '', nationality: TEAM || (DATA && DATA.showNationality === true) ? str(r.nationality, 80) : '', gender: TEAM || (DATA && DATA.showGender === true) ? str(r.gender, 30) : '',
   ageRange: /^(Under 20|[2-9]0s)$/.test(String(r.ageRange || '')) ? String(r.ageRange) : '',
+  /* TikTok account and its follower count: brand door only, handle re-checked here; a count without a valid account is dropped */
+  tiktok: TEAM ? '' : ttName(r.tiktok), ttFol: TEAM || !ttName(r.tiktok) ? 0 : Math.max(0, Math.min(1e9, Math.floor(whole(r.tiktokFollowers)))),
   rc: reachOk(r.reach), pics: picsOk(r.pics),
   email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
   submitted: TEAM ? str(r.submitted, 40) : ''
@@ -1859,7 +1864,11 @@ const engagement = (m) => has(m) && m.views ? (m.likes + m.comments + m.shares) 
 const virality = (m) => has(m) && m.views ? m.shares / m.views * 100 : null;
 const total = (list) => list.length ? Object.fromEntries(KEYS.map((k) => [k, list.reduce((a, r) => a + r.m[k], 0)])) : null;
 const natOn = () => !TEAM && !!DATA && DATA.showNationality === true;
-const cols = () => { if (TEAM) return TEAM_COLS; const b = DATA && DATA.showGender === true ? BRAND_COLS_GENDER : BRAND_COLS; return natOn() ? withNat(b) : b; };
+/* TikTok (founder 2026-12-28): ONE brand column, straight after Instagram followers, and only when at least one row holds a valid account; otherwise the column is not there at all */
+const ttName = (v) => { const s = String(v == null ? '' : v).replace(/^@/, ''); return /^[A-Za-z0-9._]{1,24}$/.test(s) ? s : ''; };
+const ttOn = () => !TEAM && !!DATA && Array.isArray(DATA.rows) && DATA.rows.some((r) => r && ttName(r.tiktok));
+const withTt = (l) => l.slice(0, l.indexOf('followers') + 1).concat(['tiktok'], l.slice(l.indexOf('followers') + 1));
+const cols = () => { if (TEAM) return TEAM_COLS; let b = DATA && DATA.showGender === true ? BRAND_COLS_GENDER : BRAND_COLS; if (natOn()) b = withNat(b); return ttOn() ? withTt(b) : b; };
 
 /* ---------- creators' own last 3 posts (Creators, Profiles and Overview; nothing here draws unless reachOn()) ---------- */
 const reachOn = () => !TEAM && !!DATA && DATA.showMetrics === true && rows().some((r) => r.rc);
@@ -2263,6 +2272,8 @@ function overview(t) {
 /* ---------- creators table and export ---------- */
 function plain(r, k, t) {
   if (k === 'followers') return r.followers > 0 ? r.followers : '';
+  /* CSV and copy: the profile link, then the count in brackets when known (same number format as the screen) */
+  if (k === 'tiktok') return r.tiktok ? 'https://www.tiktok.com/@' + r.tiktok + (r.ttFol > 0 ? ' (' + num(r.ttFol) + ')' : '') : '';
   if (k === 'status') return t[statusKey(r)];
   if (k === 'url') return safeUrl(r.url);
   if (k === 'ig') return safeUrl(r.ig);
@@ -2275,7 +2286,7 @@ function sortedRows(t) {
   const list = rows();
   if (!creatorSort.key) return list;
   const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
-  const val = (r) => creatorSort.key === 'followers' ? r.followers : creatorSort.key === 'views' ? (r.m ? r.m.views : null) : creatorSort.key === 'er' ? engagement(r.m)
+  const val = (r) => creatorSort.key === 'followers' ? r.followers : creatorSort.key === 'tiktok' ? (r.ttFol > 0 ? r.ttFol : null) : creatorSort.key === 'views' ? (r.m ? r.m.views : null) : creatorSort.key === 'er' ? engagement(r.m)
     : creatorSort.key === 'avg3' ? avg3(r) : plain(r, creatorSort.key, t);
   return list.slice().sort((a, b) => {
     const x = val(a), y = val(b);
@@ -2541,16 +2552,19 @@ const avKey = (n) => n == null ? '' : AV.find((b) => n >= b[1] && n < b[2])[0];
 const ST_KEYS = ['up', 'wait', 'before', 'undated'], FOL_KEYS = ['b1', 'b2', 'b3', 'b4', 'unk'], SORT_KEYS = ['followers', 'views', 'er', 'date'];
 const emptyCol = (k) => !rows().some((r) => plain(r, k, tt()));
 const rosterCols = () => {
-  const base = ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status'].indexOf(k) < 0));
+  const base = ['ig', 'followers', 'views', 'er', 'status'].concat(cols().filter((k) => ['ig', 'followers', 'status', 'tiktok'].indexOf(k) < 0));
   /* switch on or off: the table is wider than the page, so what a brand reads first comes first. Visit date and Content link follow Status,
      and a column with no value on any row (Age range today) is left out; the rest keeps its order and scrolls. Only which columns are drawn
      changes: the rows the brand receives are the same. */
   const rest = base.slice(5).filter((k) => !emptyCol(k)), first = ['date', 'url'].filter((k) => rest.indexOf(k) >= 0);
   base.length = 5; Array.prototype.push.apply(base, first.concat(rest.filter((k) => first.indexOf(k) < 0)));
-  if (!reachOn()) return base;
-  /* Recent posts after the creator, then the last-3-post figures after followers; the rate only when staff have not hidden it */
-  if (rows().some(hasPics)) base.splice(1, 0, 'recent');
-  base.splice(base.indexOf('followers') + 1, 0, 'avg3');   /* a rate column would go right after 'avg3' when the founder picks a method */
+  if (reachOn()) {
+    /* Recent posts after the creator, then the last-3-post figures after followers; the rate only when staff have not hidden it */
+    if (rows().some(hasPics)) base.splice(1, 0, 'recent');
+    base.splice(base.indexOf('followers') + 1, 0, 'avg3');   /* a rate column would go right after 'avg3' when the founder picks a method */
+  }
+  /* TikTok sits right beside Instagram followers, ahead of the last-3-post figures (cols() has it only when some row holds an account) */
+  if (cols().indexOf('tiktok') >= 0) base.splice(base.indexOf('followers') + 1, 0, 'tiktok');
   return base;
 };
 const sortKeysNow = () => SORT_KEYS.concat(reachOn() ? ['avg3'] : []);
@@ -2568,6 +2582,8 @@ function rosterCell(r, k, t) {
     '<button type="button" class="rowbtn" data-open="' + r.i + '" aria-haspopup="dialog" title="' + esc(t.openProfile(r.handle)) + '"><span class="t">' + esc(r.handle) + '</span></button>' +
     (igHref(r.ig) ? '<a class="igl" href="' + esc(igHref(r.ig)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(t.viewIg(r.handle) + ' ' + t.newTab) + '">' + icon('ext') + '</a>' : '') + '</span>';
   if (k === 'followers') return followersText(r.followers);
+  /* TikTok: the account as a link (https://www.tiktok.com/@ + the checked handle, new tab, noopener noreferrer) and its count under it; a quiet dash with no account */
+  if (k === 'tiktok') return !r.tiktok ? '–' : '<span class="ttc"><a class="link" href="https://www.tiktok.com/@' + esc(r.tiktok) + '" target="_blank" rel="noopener noreferrer" title="@' + esc(r.tiktok) + '" aria-label="' + esc('TikTok @' + r.tiktok + ' ' + t.newTab) + '"><span class="t">@' + esc(r.tiktok) + '</span>' + icon('ext') + '</a>' + (r.ttFol > 0 ? '<small>' + esc(num(r.ttFol)) + '</small>' : '') + '</span>';
   if (k === 'views') return r.m ? num(r.m.views) : '–';
   if (k === 'er') return pct(engagement(r.m));
   if (k === 'recent') return thumbsHtml(r);
