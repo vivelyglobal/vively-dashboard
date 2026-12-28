@@ -473,13 +473,13 @@ body.auth-locked .auth-close { display: none; }
   width: 15px; height: 15px; border-radius: 50%; margin-left: 5px;
   font-size: 10.5px; font-weight: 700; line-height: 1; cursor: help;
   vertical-align: middle; flex-shrink: 0;
-  color: var(--warning);
-  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warn-ink);
+  background: color-mix(in srgb, var(--warn-ink) 18%, transparent);
 }
 .vmis.ok { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .cal-item.has-answer { flex-wrap: wrap; }
 .cal-answer { flex-basis: 100%; padding-left: 13px; font-size: 10.5px; line-height: 14px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cal-answer.ask { color: var(--warning); }
+.cal-answer.ask { color: var(--warn-ink); }
 .vmis-note {
   display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
   font-size: 12.5px; color: var(--text-2);
@@ -4715,7 +4715,7 @@ function loadBrandVisits() {
 /* the one line under a calendar entry: where the brand stands on a time the team set */
 function calAnswer(v) {
   const b = v && v.brand; if (!b) return '';
-  if (b.slotState === 'brand_accepted') return '<span class="cal-answer">Accepted by brand</span>';
+  /* "Accepted by brand" is now the status label on the chip itself, so it is not repeated as a second line */
   if (b.slotState === 'brand_requested' && b.slotProposed) return '<span class="cal-answer ask">Brand requested change: ' + esc(b.slotProposed.slice(5).replace('T', ' ')) + '</span>';
   return '';
 }
@@ -4781,6 +4781,7 @@ function renderCampaignCalendar(view, scope, allowedCampaignIds) {
       </select>`}
     </div>
 
+    ${total ? campaignUI.attach.calLegend() : ''}
     ${!total ? `<div class="note" style="margin-bottom:14px">
       <strong>No visit dates booked yet.</strong> They appear here as soon as a creator picks a slot in the
       campaign's Notion form. If your form has a “Date &amp; Time Availability” question and nothing is showing,
@@ -4802,9 +4803,12 @@ function renderCampaignCalendar(view, scope, allowedCampaignIds) {
             ${list.map((v) => {
               const vSlot = visitSlotOf(v.p)||v.p.arrivingDate||'';
               const time = /\d{1,2}:\d{2}/.test(vSlot) ? vSlot.slice(-5) : '';
-              return `<div class="cal-item${calAnswer(v) ? ' has-answer' : ''}" title="${esc(v.cr.handle)} · ${esc(v.cp.brand)} — ${esc(vSlot)}${visitSlotMoved(v.p) ? ` (moved from ${esc(v.p.visitAt)})` : ''}" data-pid="${esc(v.p.id)}">
-                <span class="cal-dot" style="background:${avColor(v.cr.handle)}"></span>${visitMismatchMark(v.p)}${brandMarks(v)}
-                <span class="cal-name">${time ? `<span class="cal-time">${time}</span> ` : ''}${esc(v.cr.handle)}</span>${calAnswer(v)}
+              const st = campaignUI.attach.calStatus(v.cp, v.p, { brandSet: String(v.p.id).startsWith('brand:') });
+              /* everything the phone layout hides (name, label, marks) stays readable here */
+              const said = [time + ' ' + v.cr.handle, v.cp.brand, st.long, v.brand && v.brand.slotState === 'brand_requested' ? 'brand requested a change' : '', v.differs ? 'brand list time differs from Notion' : '', v.clash ? 'more than one visit this day' : '', visitSlotMoved(v.p) ? 'time differs from Notion' : ''].filter(Boolean).join(', ');
+              return `<div class="cal-item${calAnswer(v) ? ' has-answer' : ''}" data-st="${st.key}" role="button" tabindex="0" title="${esc(said)} — ${esc(vSlot)}${visitSlotMoved(v.p) ? ` (moved from ${esc(v.p.visitAt)})` : ''}" aria-label="${esc(said)}" data-pid="${esc(v.p.id)}">
+                ${campaignUI.attach.calGlyph(st.key)}${visitMismatchMark(v.p)}${brandMarks(v)}
+                <span class="cal-name">${time ? `<span class="cal-time">${time}</span> ` : ''}${esc(v.cr.handle)}</span><span class="cal-stl">${st.label}</span>${calAnswer(v)}
               </div>`;
             }).join('')}
 
@@ -4826,7 +4830,11 @@ function renderCampaignCalendar(view, scope, allowedCampaignIds) {
     state.calSeededFor=null;
     refreshCampaigns(calSync);
   });
-  $$('.cal-item', view).forEach((el) => el.addEventListener('click', () => (String(el.dataset.pid).startsWith('brand:') ? window.open('/campaign/' + encodeURIComponent(String(el.dataset.pid).split(':')[1]), '_blank', 'noopener') : campaignUI.openReminder(el.dataset.pid))));
+  $$('.cal-item', view).forEach((el) => {
+    const open = () => (String(el.dataset.pid).startsWith('brand:') ? window.open('/campaign/' + encodeURIComponent(String(el.dataset.pid).split(':')[1]), '_blank', 'noopener') : campaignUI.openReminder(el.dataset.pid));
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
 }
 
 /* the same calendar, locked to one campaign */
