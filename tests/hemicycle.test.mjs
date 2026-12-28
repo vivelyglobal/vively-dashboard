@@ -82,6 +82,8 @@ test('PAGE: the progress card is a hemicycle with an aria summary of the counts;
   /* big number is the confirmed count, small caption says of N */
   assert.match(out, /<text class="hn" data-count="4"[^>]*>4<\/text>/);
   assert.ok(out.includes('of 5 creators confirmed'));
+  const ko = (await runPage({ path: '/c/abcdefgh12345678', payload: payload(), lang: 'ko-KR' })).out();
+  assert.ok(ko.includes('모집 5명 중 확정') && !ko.includes('/ 모집'), 'Korean caption');
   /* one dot per place in the drawing (5 places) plus one swatch per legend item (5) */
   const svg = out.slice(out.indexOf('class="hemi"'), out.indexOf('</svg>', out.indexOf('class="hemi"')));
   assert.equal((svg.match(/class="seat"/g) || []).length, 5);
@@ -95,7 +97,7 @@ test('PAGE: the progress card is a hemicycle with an aria summary of the counts;
 
 test('PAGE: Korean summary is used with the Korean language (draft wording, awaiting review)', async () => {
   const out = (await runPage({ path: '/c/abcdefgh12345678', payload: payload(), lang: 'ko-KR' })).out();
-  assert.equal(label(out), '캠페인 진행 현황, 점 하나는 한 자리입니다. 전체 5자리 중 4명 확정. 업로드 완료 1, 업로드 대기 1, 방문 전 2, 날짜 미정 0, 남은 자리 1.');
+  assert.equal(label(out), '캠페인 진행 현황. 점 하나는 한 자리입니다. 전체 5자리 중 4명 확정. 업로드 완료 1명, 업로드 대기 1명, 방문 전 2명, 날짜 미정 0명, 남은 자리 1.');
 });
 
 test('PAGE: edge data: nobody confirmed, no places, over the target, a huge target', async () => {
@@ -110,6 +112,39 @@ test('PAGE: edge data: nobody confirmed, no places, over the target, a huge targ
   const huge = (await runPage({ path: '/c/abcdefgh12345678', payload: payload({ campaign: { name: 'N', start: '2026-12-01', end: '', status: { key: 'live', en: 'Live', ko: '진행 중' }, headcount: 99999, type: 'offline' } }) })).out();
   assert.match(label(huge), /4 of 99999 places confirmed/);
   assert.ok((huge.match(/class="seat"/g) || []).length <= 5, 'a huge target draws no dots (only the legend swatches)');
+});
+
+test('SECURITY: a huge headcount never allocates or loops per place (assignStages and the page finish fast)', async () => {
+  const lay = H.hemicycleLayout(30);
+  for (const big of [1e7, 1e9, Number.MAX_SAFE_INTEGER]) {
+    const t0 = Date.now();
+    const st = H.assignStages(lay.dots, [0, 0, 0, 0, big]);
+    assert.equal(st.length, 30);
+    assert.ok(st.every((k) => k === 'open'));
+    assert.equal(H.assignStages([], [big, big, big, big, big]).length, 0);
+    assert.ok(Date.now() - t0 < 200, 'slow for ' + big);
+  }
+  for (const big of [1e9, Number.MAX_SAFE_INTEGER]) {
+    const t0 = Date.now();
+    const out = (await runPage({ path: '/c/abcdefgh12345678', payload: payload({ campaign: { name: 'N', start: '2026-12-01', end: '', status: { key: 'live', en: 'Live', ko: '진행 중' }, headcount: big, type: 'offline' } }) })).out();
+    assert.ok(out.includes('class="hemi"') && !/NaN|Infinity/.test(out));
+    assert.ok((out.match(/class="seat"/g) || []).length <= 5, 'no dots drawn for a huge target');
+    assert.ok(Date.now() - t0 < 1500, 'page slow for ' + big);
+  }
+});
+
+test('LAYOUT: the hole is sized from the number, so the digits keep clear of the first row of dots', () => {
+  for (const [n, total] of [[0, 30], [30, 30], [12, 30], [100, 100], [1234, 1300 > 400 ? 400 : 1300]]) {
+    const digits = String(n).length, fs = digits <= 2 ? 22 : digits === 3 ? 19 : 15;
+    const need = Math.hypot(digits * fs * 0.65 / 2, fs * 0.84) + 16 / 2 + 8;
+    const lay = H.hemicycleLayout(total, { minInner: need });
+    assert.ok(lay.inner >= need - 1e-6, 'inner ' + lay.inner + ' need ' + need);
+    /* the nearest dot centre is at least (corner + dot radius + 8) away from the number's top corner */
+    const cx = lay.width / 2, cy = lay.height - lay.dot / 2 - fs * 0.12 - 0 , halfW = digits * fs * 0.65 / 2;
+    for (const corner of [[cx - halfW, cy - fs * 0.72], [cx + halfW, cy - fs * 0.72], [cx - halfW, cy], [cx + halfW, cy]]) {
+      lay.dots.forEach((d) => assert.ok(Math.hypot(d.x - corner[0], d.y - corner[1]) >= lay.dot / 2 + 4, 'digit corner touches a dot at ' + n + ' of ' + total));
+    }
+  }
 });
 
 test('CSS: the five stage dots have a ring of the same hue, the tokens exist for light and dark, and motion is switched off for reduced motion and phones', () => {
