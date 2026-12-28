@@ -1349,7 +1349,7 @@ if (!perfOff) {
     dryRun: perfCfg.dryRun,
     reachTab: perfCfg.reachTab,
     reachSheetId: perfCfg.reachSheetId,
-    /* creator pictures (research/pm-next/337): fetched at sync time only, only for creators on an open brand link; OFF unless PERF_REACH_PICS is set */
+    /* creator pictures (research/pm-next/337): fetched at sync time only, only for creators on an open brand link; ON unless PERF_REACH_PICS is 0, false, off or no */
     reachPics: perfCfg.reachPics,
     picHandles: () => (clientViews ? clientViews.activeHandles() : Promise.resolve(new Set())),
     loadWorkspace: async () => {

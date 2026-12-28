@@ -20,7 +20,7 @@
    ENGAGEMENT RATE IS PARKED (founder decision 2026-12-27): no er field, no er column in the sheet, nothing here reads or sends one.
    It needs likes and comments for each of the three posts (or another method the founder chooses) before it comes back.
 
-   WHAT THE SHEET MAY CARRY (allow-list): handle, views_1..3, posts_measured, read_date, and (only while PERF_REACH_PICS is on)
+   WHAT THE SHEET MAY CARRY (allow-list): handle, views_1..3, posts_measured, read_date, and (unless PERF_REACH_PICS is switched off)
    avatar_url, thumb_url_1..3: one https picture address each, kept OUT of the entry (see picUrls below) and never stored or sent.
    There is no note column and none is ever read. Text cells lose leading = + - @ tab CR before
    anything else; numbers are parsed strictly; a row that fails any rule is dropped, not repaired.
@@ -49,7 +49,7 @@ const MAX_VIEWS_PER_FOLLOWER = 50;    /* when followers ARE known, views above 5
 const MIN_VIEWS_CAP = 100000;         /* ... but a small account is never held below this (a small account can go viral) */
 const MAX_FUTURE_DAYS = 1;            /* a read day more than one day ahead of today (time zones) is not trusted */
 const KEY_RE = /^[a-z0-9]{8,40}$/;                 /* shape of a picture key; nothing else may become one (the page checks the same shape) */
-const PIC_LABELS = ["avatar_url", "thumb_url_1", "thumb_url_2", "thumb_url_3"];   /* optional columns after LABELS; read only when PERF_REACH_PICS is on */
+const PIC_LABELS = ["avatar_url", "thumb_url_1", "thumb_url_2", "thumb_url_3"];   /* optional columns after LABELS; read unless PERF_REACH_PICS is switched off */
 const MAX_PIC_URL = 1200;
 
 /* a text cell loses every leading formula character (and the blanks around them) */
@@ -75,9 +75,15 @@ function readCount(cell) {
 const dayNumber = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : NaN; };
 
 /* "@Demo_Quill" or "demo_quill" -> "demo_quill"; anything that is not an Instagram handle -> "" */
+const IG_RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct", "about", "web"]);
+const IG_PROFILE_URL = /^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?(?:[?#][^\s]*)?$/i;
 function handleKey(cell) {
   if (!cell || cell.v == null || typeof cell.v === "object") return "";
-  let s = String(cell.v).trim().slice(0, 60);
+  let s = String(cell.v).trim().slice(0, 200);
+  /* a plain Instagram profile link (a bot may paste one) is reduced to its handle: no credentials, no port, no deeper path, no post link */
+  const u = IG_PROFILE_URL.exec(s);
+  if (u) { if (IG_RESERVED.has(u[1].toLowerCase())) return ""; s = u[1]; }
+  else s = s.slice(0, 60);
   if (s.charAt(0) === "@") s = s.slice(1);            /* the one @ a handle may carry; the rest is stripped below */
   s = stripLead(s).toLowerCase();
   return /^[a-z0-9._]{1,30}$/.test(s) && !/^\.|\.$|\.\./.test(s) ? s : "";
@@ -90,7 +96,9 @@ function strictCount(cell) {
   if (typeof cell.v === "number") n = cell.v;
   else if (typeof cell.v === "string") {
     const s = cell.v.trim();
-    if (/^\d{1,10}$/.test(s) || /^\d{1,3}(,\d{3}){1,3}$/.test(s)) n = Number(s.replace(/,/g, ""));
+    /* plain digits, thousands commas, or a whole number written with a trailing .0 (a spreadsheet or script may add it); never k/M, spaces or other decimals */
+    const w = /^(\d{1,10}|\d{1,3}(?:,\d{3}){1,3})(?:\.0+)?$/.exec(s);
+    if (w) n = Number(w[1].replace(/,/g, ""));
     else return null;
   } else return null;
   return Number.isInteger(n) && n >= 1 && n <= MAX_COUNT ? n : null;
@@ -104,7 +112,7 @@ function dayOf(cell) {
   let y, m, d;
   let x = s.match(DATE_CELL);
   if (x) { y = +x[1]; m = +x[2] + 1; d = +x[3]; }                 /* gviz months are zero-based */
-  else if ((x = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+Z?)?$/))) { y = +x[1]; m = +x[2]; d = +x[3]; }
+  else if ((x = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/))) { y = +x[1]; m = +x[2]; d = +x[3]; }
   else return "";
   const t = Date.UTC(y, m - 1, d);
   const back = new Date(t);
@@ -116,9 +124,14 @@ function dayOf(cell) {
    opts.today     "YYYY-MM-DD", the day the sync runs; with it, rows older than MAX_AGE_DAYS are ignored
    opts.followers Map of lower-case handle -> follower count (from the campaign sheet); with it, views above the follower cap are rejected
    opts.picLabels the picture labels that sit in cells 6.. of each row (a subset of PIC_LABELS, in column order); without it no address is read
-   Returns { entries, picUrls, dropped, implausible, stale }: the three counts are COUNTS, never content (implausible and stale are part of dropped).
    picUrls: Map handle -> { a, t: [u1, u2, u3] } from the row that won, plain text or "" (t[0] belongs to views_1, the newest post). The
-   addresses are checked later, by server/pic-fetch.js; they never enter an entry, so they are never stored with the numbers. */
+   addresses are checked later, by server/pic-fetch.js; they never enter an entry, so they are never stored with the numbers.
+   Returns { entries, picUrls, dropped, implausible, stale, rows, reasons, complete, incomplete, superseded, truncated }: everything except entries is a COUNT, never content.
+     implausible and stale are part of dropped (implausible = badNumber + overCap + future, kept for the run log of 2026-12-27).
+     reasons: one count per rule, each row counted under the FIRST rule it fails, checked in this order:
+       badHandle, badNumber (text, negative, fractional), overCap, badDate, noViews (all three blank or 0), future, stale
+     complete: kept entries with all three views (the only ones a brand can see); incomplete: kept with one or two
+     superseded: older readings replaced by a newer row for the same handle; truncated: handles beyond MAX_ENTRIES */
 function parseReachRows(rows, opts) {
   const o = opts || {};
   const todayN = dayNumber(o.today);
@@ -126,26 +139,31 @@ function parseReachRows(rows, opts) {
   const byHandle = new Map(), urlsByHandle = new Map();
   const picLabels = Array.isArray(o.picLabels) ? o.picLabels.filter((l) => PIC_LABELS.indexOf(l) >= 0) : [];
   const urlCell = (cell) => { const v = cell && typeof cell.v === "string" ? cell.v.trim() : ""; return /^https:\/\//i.test(v) && v.length <= MAX_PIC_URL ? v : ""; };
-  let dropped = 0, implausible = 0, stale = 0;
-  (Array.isArray(rows) ? rows : []).forEach((cells) => {
+  const reasons = { badHandle: 0, badNumber: 0, overCap: 0, badDate: 0, noViews: 0, future: 0, stale: 0 };
+  let dropped = 0, implausible = 0, stale = 0, accepted = 0;
+  const list = Array.isArray(rows) ? rows : [];
+  list.forEach((cells) => {
     const c = Array.isArray(cells) ? cells : [];
     const handle = handleKey(c[0]);
-    if (!handle) { dropped++; return; }
+    if (!handle) { dropped++; reasons.badHandle++; return; }
     const reads = [readCount(c[1]), readCount(c[2]), readCount(c[3])];
     const f = followers && followers.get(handle);
     const cap = f > 0 ? Math.min(Math.max(f * MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP), MAX_VIEWS_ABSOLUTE) : MAX_VIEWS_ABSOLUTE;
-    if (reads.some((r) => r.state === "bad" || (r.state === "ok" && r.n > cap))) { dropped++; implausible++; return; }
+    if (reads.some((r) => r.state === "bad")) { dropped++; implausible++; reasons.badNumber++; return; }
+    if (reads.some((r) => r.state === "ok" && r.n > cap)) { dropped++; implausible++; reasons.overCap++; return; }
     const views = reads.map((r) => (r.state === "ok" ? r.n : null));
     const counted = views.filter((v) => v != null).length;
     const declared = strictCount(c[4]);                           /* 1..3 only; blank means "use the count" */
     const posts = declared != null && declared <= 3 ? Math.min(declared, counted) : counted;
     const readAt = dayOf(c[5]);
-    if (!readAt || !counted) { dropped++; return; }
+    if (!readAt) { dropped++; reasons.badDate++; return; }
+    if (!counted) { dropped++; reasons.noViews++; return; }
     if (Number.isFinite(todayN)) {
       const age = todayN - dayNumber(readAt);
-      if (age < -MAX_FUTURE_DAYS) { dropped++; implausible++; return; }
-      if (age > MAX_AGE_DAYS) { dropped++; stale++; return; }
+      if (age < -MAX_FUTURE_DAYS) { dropped++; implausible++; reasons.future++; return; }
+      if (age > MAX_AGE_DAYS) { dropped++; stale++; reasons.stale++; return; }
     }
+    accepted++;
     const entry = { handle, views, posts, readAt, thumbKeys: [], avatarKey: "" };
     const cur = byHandle.get(handle);
     if (!cur || entry.readAt >= cur.readAt) {                              /* latest reading only */
@@ -157,9 +175,12 @@ function parseReachRows(rows, opts) {
       }
     }
   });
-  const entries = [...byHandle.values()].sort((a, b) => (a.handle < b.handle ? -1 : 1)).slice(0, MAX_ENTRIES);
+  const all = [...byHandle.values()].sort((a, b) => (a.handle < b.handle ? -1 : 1));
+  const entries = all.slice(0, MAX_ENTRIES);
   const picUrls = new Map(entries.filter((e) => urlsByHandle.has(e.handle)).map((e) => [e.handle, urlsByHandle.get(e.handle)]));
-  return { entries, picUrls, dropped, implausible, stale };
+  const complete = entries.filter((e) => e.views.every((v) => v != null)).length;
+  return { entries, picUrls, dropped, implausible, stale, rows: list.length, reasons, complete, incomplete: entries.length - complete,
+    superseded: accepted - byHandle.size, truncated: all.length - entries.length };
 }
 
 /* the answer for one brand row, or null when there is nothing safe to show.
@@ -239,4 +260,4 @@ const metricsSwitchOn = (v) => !/^(0|false|off|no)$/i.test(String(v == null ? ""
 /* The picture switch BRAND_SHOW_CREATOR_PICS: same rule (ON unless 0, false, off or no), read on every request. It only matters while the numbers switch is on too. */
 const picsSwitchOn = metricsSwitchOn;
 
-module.exports = { metricsSwitchOn, picsSwitchOn, PIC_LABELS, entryFresh, brandPics, attachPics, TAB, LABELS, MAX_ENTRIES, MAX_AGE_DAYS, MAX_VIEWS_ABSOLUTE, MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };
+module.exports = { metricsSwitchOn, picsSwitchOn, PIC_LABELS, entryFresh, brandPics, attachPics, IG_RESERVED, TAB, LABELS, MAX_ENTRIES, MAX_AGE_DAYS, MAX_VIEWS_ABSOLUTE, MAX_VIEWS_PER_FOLLOWER, MIN_VIEWS_CAP, BRAND_REACH_FIELDS, KEY_RE, stripLead, handleKey, strictCount, dayOf, parseReachRows, brandReach, attachReach };

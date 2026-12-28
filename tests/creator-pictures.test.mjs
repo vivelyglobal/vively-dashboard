@@ -470,11 +470,11 @@ async function sync(opts) {
   return { entry: entryOut, log, get reach() { return reach; }, pics, fetched };
 }
 
-test('sync: PERF_REACH_PICS is its own switch, default off, read like the other reach switches', () => {
+test('sync: PERF_REACH_PICS is its own switch, default ON (founder decision 2026-12-28), off only for 0, false, off or no', () => {
   const cfg = P().parseConfig;
-  assert.equal(cfg({}).reachPics, false);
-  for (const v of ['1', 'true', 'on', 'yes', 'ON']) assert.equal(cfg({ PERF_REACH_PICS: v }).reachPics, true, v);
-  for (const v of ['0', 'off', 'no', '', 'maybe']) assert.equal(cfg({ PERF_REACH_PICS: v }).reachPics, false, v);
+  assert.equal(cfg({}).reachPics, true);
+  for (const v of ['', '1', 'true', 'on', 'yes', 'ON', 'maybe']) assert.equal(cfg({ PERF_REACH_PICS: v }).reachPics, true, v);
+  for (const v of ['0', 'false', 'off', 'no', ' OFF ', 'No']) assert.equal(cfg({ PERF_REACH_PICS: v }).reachPics, false, v);
 });
 
 test('sync: switch off asks for the six number columns only and fetches nothing; switch on asks for the four picture columns too', async () => {

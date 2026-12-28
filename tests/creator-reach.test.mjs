@@ -496,7 +496,7 @@ test('R6-1 Korean words (R7: hBoth 의 and bound 게시물 1 대비 from review 
   has("h: '최근 게시물 3개 조회수'");
   has("hOne: (a, n) => a + '의 최근 게시물 3개 평균 조회수는 ' + n + '회입니다.'");
   has("hLead: (a) => '최근 게시물 3개 평균 조회수 1위는 ' + a + '입니다.'");
-  has("sr: (v) => '최근 게시물 3개: '");
+  has("sr: (v) => '최근 게시물 3개 조회수: '");
   assert.ok(!/최근 3개 게시물/.test(p), 'no old word order left');
   assert.ok(!/한국어 문구는 검수 전/.test(p), 'the "unreviewed" code comment is updated');
   assert.ok(!/크리에이터별 최근 게시물/.test(ko), 'one post is 최신 everywhere');
