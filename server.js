@@ -1351,6 +1351,10 @@ if (!perfOff) {
     reachSheetId: perfCfg.reachSheetId,
     /* creator pictures (research/pm-next/337): fetched at sync time only, only for creators on an open brand link; ON unless PERF_REACH_PICS is 0, false, off or no */
     reachPics: perfCfg.reachPics,
+    /* avatars from the public Instagram profile page (research/pm-next/359); ON unless PERF_IG_PROFILE_PICS is 0, false, off or no; needs reachPics */
+    igProfilePics: perfCfg.igProfilePics,
+    igProfileMax: perfCfg.igProfileMax,
+    igProfileDelayMs: perfCfg.igProfileDelayMs,
     picHandles: () => (clientViews ? clientViews.activeHandles() : Promise.resolve(new Set())),
     loadWorkspace: async () => {
       const doc = await loadWorkspaceDoc();

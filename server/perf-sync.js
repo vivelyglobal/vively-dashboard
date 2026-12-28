@@ -38,6 +38,7 @@
 const crypto = require("crypto");
 const creatorReach = require("./creator-reach.js");
 const creatorPics = require("./creator-pics.js");
+const igProfile = require("./ig-profile.js");
 
 const GOOGLE_HOST = "docs.google.com";
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -91,6 +92,11 @@ function parseConfig(env) {
     /* creator pictures (research/pm-next/337, default ON by founder decision 2026-12-28): ON unless PERF_REACH_PICS is 0, false, off or no. The reach step then reads the four picture
        address columns and fetch the pictures. The brand-page switch BRAND_SHOW_CREATOR_PICS is separate and read per request. */
     reachPics: !/^(0|false|off|no)$/i.test(String(e.PERF_REACH_PICS == null ? "" : e.PERF_REACH_PICS).trim()),
+    /* creator avatars from the public Instagram profile page (research/pm-next/359): ON unless PERF_IG_PROFILE_PICS is 0, false, off or no; it also
+       needs PERF_REACH_PICS on. At most PERF_IG_PROFILE_MAX profile fetches per run (default 15), PERF_IG_PROFILE_DELAY_MS between them (default 1500). */
+    igProfilePics: !/^(0|false|off|no)$/i.test(String(e.PERF_IG_PROFILE_PICS == null ? "" : e.PERF_IG_PROFILE_PICS).trim()),
+    igProfileMax: (() => { const s = String(e.PERF_IG_PROFILE_MAX == null ? "" : e.PERF_IG_PROFILE_MAX).trim(); const n = Number(s); return s !== "" && Number.isInteger(n) && n >= 0 && n <= 100 ? n : 15; })(),
+    igProfileDelayMs: (() => { const s = String(e.PERF_IG_PROFILE_DELAY_MS == null ? "" : e.PERF_IG_PROFILE_DELAY_MS).trim(); const n = Number(s); return s !== "" && Number.isFinite(n) && n >= 0 && n <= 60000 ? Math.round(n) : 1500; })(),
     /* the reach tab must live in its OWN Google Sheet file (security 305 and 316 F3), so its id has its own setting and never
        falls back to PERF_SHEET_ID. Unset or invalid: the reach step says so in the sync log and reads nothing. */
     reachSheetId: SHEET_ID_RE.test(reachRaw) ? reachRaw : "",
@@ -698,7 +704,8 @@ function createPerfSync(deps) {
     if (runStep) {
       try {
         const handles = d.reachPics && typeof d.picHandles === "function" ? await d.picHandles() : new Set();
-        const r = await creatorPics.runPicStep({ entries, picUrls: d.reachPics ? reach.picUrls : new Map(), prevEntries, store, handles, fetchPic: d.fetchPic, logger, now });
+        const r = await creatorPics.runPicStep({ entries, picUrls: d.reachPics ? reach.picUrls : new Map(), prevEntries, store, handles, fetchPic: d.fetchPic, logger, now,
+          ig: { enabled: !!(d.reachPics && d.igProfilePics), max: d.igProfileMax, delayMs: d.igProfileDelayMs, sleep: d.igSleep, fetchProfile: d.igFetchProfile || igProfile.fetchProfileOgImage } });
         entries = r.entries; stats = r.stats;
       } catch (e) { stepOk = false; entries = creatorPics.carryKeys(entries, prevEntries); stats = { error: "failed" }; }
     }
