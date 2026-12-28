@@ -19135,7 +19135,8 @@ function wireHome(reg) {
    loader, and a render that draws whatever the cache currently holds.
    ============================================================ */
 const BOOKING = { campaignId: null, schedule: null, slots: [], bookings: [], invites: [],
-                  at: null, error: null, loading: false, openDates: {} };
+                  at: null, error: null, loading: false, openDates: {}, autoInviting: false,
+                  autoInviteError: null, inviteProgress: null };
 
 /* The booking collections own the confirmed time; every other part of
    the dashboard reads it off the participant as confirmedVisitAt. The
@@ -19203,11 +19204,18 @@ async function loadBooking(campaignId, force) {
 }
 
 async function bookingCall(path, body, method) {
-  const res = await fetch(path, {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let res;
+  try { res = await fetch(path, {
     method: method || (body ? 'POST' : 'GET'),
     headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined
-  });
+    body: body ? JSON.stringify(body) : undefined,
+    signal: controller.signal
+  }); } catch (err) {
+    if (err.name === 'AbortError') throw new Error('The booking service did not respond within 15 seconds. Please retry; any links already created will be reused.');
+    throw err;
+  } finally { clearTimeout(timer); }
   let json = {};
   try { json = await res.json(); } catch (e) { /* nothing useful came back */ }
   if (!res.ok) { const e = new Error(json.error || 'That did not work.'); e.status = res.status; e.body = json; throw e; }
@@ -20644,6 +20652,7 @@ function bookingShareCard(cp) {
       ${safeScope ? '<span>unconfirmed creators are left out</span>' : ''}
       <button class="btn xs" id="bkAdvanced">${BOOKING.inviteAdvanced ? 'Hide' : 'Who gets a link'}</button>
     </div>
+    ${BOOKING.inviteProgress?.campaignId === cp.id ? `<p class="card-sub" role="status">Creating booking links… ${BOOKING.inviteProgress.done} / ${BOOKING.inviteProgress.total}</p>` : ''}
     ${!safeScope ? `<div class="note warn" style="margin-top:8px">
       <strong>Override on — unconfirmed creators are included.</strong>
       <button class="btn xs" id="bkScopeReset" style="margin-left:6px">Back to confirmed only</button>
@@ -20670,8 +20679,10 @@ function bookingShareCard(cp) {
           <button class="btn xs" data-copyinvite="${esc(i._id)}" title="Copy just the link">Link</button>
         </div>
       </div>`;
-    }).join('')}</div>` : `<p class="card-sub" style="margin:10px 0 0">${toInvite.length
-      ? 'Making links…' : 'Links appear here when creators are confirmed on the roster.'}</p>`}
+    }).join('')}</div>` : `<p class="card-sub" style="margin:10px 0 0">${BOOKING.inviteProgress?.campaignId === cp.id
+      ? `Creating booking links… ${BOOKING.inviteProgress.done} / ${BOOKING.inviteProgress.total}`
+      : BOOKING.autoInviteError === cp.id ? 'Some links could not be created. Retry the remaining creators below.'
+      : toInvite.length ? 'Preparing booking links…' : 'Links appear here when creators are confirmed on the roster.'}</p>`}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
       ${toInvite.length && (!safeScope || BOOKING.autoInviteError === cp.id)
         ? `<button class="btn sm" id="bkInviteAll">Make links for ${toInvite.length} more</button>` : ''}
@@ -20987,6 +20998,31 @@ function wireBookingAvailability(cp) {
   }));
 }
 
+async function createBookingInvites(cp, participants) {
+  const list = participants.slice();
+  const state = { campaignId: cp.id, total: list.length, done: 0, failed: [] };
+  BOOKING.inviteProgress = state;
+  if (BOOKING.campaignId === cp.id) render();
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(5, list.length) }, async () => {
+    while (cursor < list.length) {
+      const p = list[cursor++];
+      try {
+        await bookingCall('/api/booking/invite', { campaignId: cp.id, participantId: p.id,
+          creatorId: p.creatorId, handle: (byCreator[p.creatorId] || {}).handle, name: p.fullName });
+      } catch (err) { state.failed.push({ participantId: p.id, message: err.message }); }
+      state.done++;
+      if (BOOKING.campaignId === cp.id) render();
+    }
+  });
+  await Promise.all(workers);
+  await loadBooking(cp.id, true);
+  BOOKING.inviteProgress = null;
+  if (state.failed.length) BOOKING.autoInviteError = cp.id;
+  else if (BOOKING.autoInviteError === cp.id) BOOKING.autoInviteError = null;
+  return state;
+}
+
 function wireBookingShare(cp) {
   const sc = BOOKING.schedule;
   const copy2 = $('#bkCopy');
@@ -21039,13 +21075,9 @@ function wireBookingShare(cp) {
     const list = bookableParticipants(cp);
     inviteAll.disabled = true; inviteAll.textContent = 'Inviting…';
     try {
-      for (const p of list) {
-        await bookingCall('/api/booking/invite', { campaignId: cp.id, participantId: p.id,
-          creatorId: p.creatorId, handle: (byCreator[p.creatorId] || {}).handle, name: p.fullName });
-      }
-      await loadBooking(cp.id, true);
-      if (BOOKING.autoInviteError === cp.id) BOOKING.autoInviteError = null;
-      toast(`${list.length} invite link${list.length === 1 ? '' : 's'} ready to copy`);
+      const result = await createBookingInvites(cp, list);
+      toast(result.failed.length ? `${result.total - result.failed.length} links ready; ${result.failed.length} failed. Retry is available.`
+        : `${list.length} invite link${list.length === 1 ? '' : 's'} ready to copy`);
       render();
     } catch (err) { toast(err.message); inviteAll.disabled = false; }
   });
@@ -21059,13 +21091,9 @@ function wireBookingShare(cp) {
     BOOKING.autoInviting = true;
     (async () => {
       try {
-        for (const p of owed) {
-          await bookingCall('/api/booking/invite', { campaignId: cp.id, participantId: p.id,
-            creatorId: p.creatorId, handle: (byCreator[p.creatorId] || {}).handle, name: p.fullName });
-        }
-        await loadBooking(cp.id, true);
-        if (bookableParticipants(cp).length) BOOKING.autoInviteError = cp.id;
-      } catch (err) { BOOKING.autoInviteError = cp.id; }
+        const result = await createBookingInvites(cp, owed);
+        if (result.failed.length) toast(`${result.failed.length} booking link${result.failed.length === 1 ? '' : 's'} need a retry.`);
+      } catch (err) { BOOKING.autoInviteError = cp.id; toast(err.message); }
       BOOKING.autoInviting = false;
       if (BOOKING.campaignId === cp.id) render();
     })();

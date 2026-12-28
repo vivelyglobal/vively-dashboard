@@ -118,10 +118,12 @@
 .cv-status-column[data-board-status="applied"]>header strong::before,
 .cv-status-column[data-board-status="vively"]>header strong::before,
 .cv-status-column[data-board-status="brand"]>header strong::before,
+.cv-status-column[data-board-status="uploaded"]>header strong::before,
 .cv-status-column[data-board-status="rejected"]>header strong::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:1px}
 .cv-status-column[data-board-status="applied"]>header strong::before{background:#d79b00}
 .cv-status-column[data-board-status="vively"]>header strong::before{background:#15965b}
 .cv-status-column[data-board-status="brand"]>header strong::before{background:#0b63f6}
+.cv-status-column[data-board-status="uploaded"]>header strong::before{background:#0f9f91}
 .cv-status-column[data-board-status="rejected"]>header strong::before{background:#d94444}
 
 /* The hamburger controls the filter panel; keep its hit area but remove its box. */
@@ -169,7 +171,8 @@ body .icon-btn:not(#panelToggle):hover{background:var(--blue-hi);border-color:va
 .cv-status-board-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
 .cv-status-board-head h3{margin:0;font-size:16px;color:var(--text)}
 .cv-status-board-head p{margin:4px 0 0;color:var(--text-3);font-size:12px}
-.cv-status-board{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:4px}
+.cv-status-board{display:grid;grid-template-columns:repeat(5,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:4px}
+.cv-roster-search input{min-height:32px;width:170px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
 .cv-status-column{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);overflow:hidden;transition:border-color .15s,background .15s}
 .cv-status-column>header{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
 .cv-status-column>header strong{font-size:13px;color:var(--text)}

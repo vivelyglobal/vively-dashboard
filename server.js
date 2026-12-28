@@ -2941,7 +2941,12 @@ bookingApi = bookingRoutes.mountBookingRoutes(app, {
     const db = doc && doc.db;
     const p = db && Array.isArray(db.participants) ? db.participants.find((row) => row.id === participantId && row.campaignId === campaignId) : null;
     const cr = p && db.creators && db.creators.find((row) => row.id === p.creatorId);
-    return !!(cr && campaignSelect && await campaignSelect.isAcceptedHandle(campaignId, cr.handle));
+    if (!p || !cr) return false;
+    const imported = String(p.importedStatus || '').trim().toLowerCase();
+    const localBrandAccepted = p.adminDecision === 'brand-accepted' || p.stage === 'brand-accepted' ||
+      ['accepted', 'brand accepted', 'uploaded', 'updated', 'posted', 'live'].includes(imported);
+    if (localBrandAccepted) return true;
+    return !!(campaignSelect && await campaignSelect.isAcceptedHandle(campaignId, cr.handle));
   }
 });
 

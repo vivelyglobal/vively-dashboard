@@ -308,10 +308,11 @@ const campaignUI = (() => {
       const pick=p?.adminDecision?null:(decision || decisions.find(matches));
       const booking=booked.find(matches);
       const status=String(p?.adminDecision ? (p.importedStatus || p.adminDecision) : a?.status || p?.importedStatus || p?.stage || '').toLowerCase();
+      const hasUpload=/\b(uploaded|posted|live)\b/.test(status)||(p?uploaded(p):false);
       const removed=['withdrawn','cancelled','canceled'].includes(status) || /withdraw|cancel|ghost|no show/i.test(p?.dropReason||'');
       const decisionState=importedDecision(p);
       const rejected=/reject|declin/.test(status) || decisionState==='rejected' || (!a && p?.stage==='dropped' && /reject|declin/i.test(p.dropReason||''));
-      const confirmed=['approved','confirmed','done','vively confirmed','brand accepted','accepted'].includes(status) || decisionState==='accepted';
+      const confirmed=['approved','confirmed','done','vively confirmed','brand accepted','accepted','uploaded','updated','posted','live'].includes(status) || decisionState==='accepted' || hasUpload;
       const acceptanceStep=p?.adminDecision==='vively-accepted'||/vively\s*(?:confirmed|accepted)/.test(status)?'vively':
         p?.adminDecision==='brand-accepted'||pick?.choice==='accept'||booking||confirmed?'brand':'';
       let label='Applied',group='';
@@ -321,13 +322,14 @@ const campaignUI = (() => {
       else if(pick?.choice==='accept'){label='Brand accepted';group='accepted';}
       else if(pick?.choice==='optional')label='Backup';
       else if(pick || a?.sent)label='Awaiting brand';
+      else if(hasUpload){label='Uploaded';group='accepted';}
       else if(confirmed){label=acceptanceStep==='vively'?'Vively accepted':'Brand accepted';group='accepted';}
       else if(p?.stage==='dropped')label='Dropped';
-      const brandAccepted=pick?.choice==='accept' || !!booking || confirmed;
+      const brandAccepted=hasUpload || pick?.choice==='accept' || !!booking || confirmed;
       const slot=participantSlot(p) || normalizeVisit(pick?.slot) || normalizeVisit(booking&&booking.visitDate+'T'+(booking.visitTime||'')) ||
         normalizeVisit(a?.visitDate && a.visitDate+'T'+(a.visitTime||'')) || '';
       const name=a?.fullName || p?.fullName || cr.name || cr.fullName || '';
-      rows.push({h,name,followers:a?.followers??cr.followers,label,group,slot,p,blocked:cr.flag==='blocked',brandAccepted,acceptanceStep,applicationId:a?.id||p?.applicationId||''});
+      rows.push({h,name,nationality:a?.nationality||p?.nationality||cr.nationality||cr.country||'',followers:a?.followers??cr.followers,label,group,slot,p,blocked:cr.flag==='blocked',brandAccepted,uploaded:hasUpload,acceptanceStep,applicationId:a?.id||p?.applicationId||''});
       if(key)used.add(key);
     }
     for(const a of extra.rows||[]){
@@ -753,10 +755,10 @@ const campaignUI = (() => {
     draw();
   }
   /* ---- Creator status board: columns, one move, many moves (research/pm-next/289) ---- */
-  const BOARD_COLUMNS=[['applied','Applied'],['vively','Vively accepted'],['brand','Brand accepted'],['rejected','Rejected']];
+  const BOARD_COLUMNS=[['applied','Applied'],['vively','Vively accepted'],['brand','Brand accepted'],['uploaded','Uploaded'],['rejected','Rejected']];
   const BOARD_NAMES=Object.fromEntries(BOARD_COLUMNS);
   const BULK_MAX=50;   /* one bulk move: at most this many creators */
-  const boardStatus=r=>r.group==='rejected'||/rejected|dropped/i.test(r.label)?'rejected':r.acceptanceStep==='vively'?'vively':r.acceptanceStep==='brand'?'brand':'applied';
+  const boardStatus=r=>r.group==='rejected'||/rejected|dropped/i.test(r.label)?'rejected':r.uploaded?'uploaded':r.acceptanceStep==='vively'?'vively':r.acceptanceStep==='brand'?'brand':'applied';
   const boardKey=(r,i)=>normHandle(r.h)||('row-'+i);
   /* The ticked creators. cap is the most that may be ticked at once. */
   function boardSelection(cap){
@@ -797,7 +799,7 @@ const campaignUI = (() => {
      normHandle (letters, digits, dots, underscores, 30 at most): anything else is refused, never stored. Null when there is
      no record and none may be made. A handle written another way (@, capitals, trailing dot, a profile link) finds the
      record that is already there, so a second move never makes a second record. */
-  const ACCEPTING=['vively','brand','accepted'];
+  const ACCEPTING=['vively','brand','uploaded','accepted'];
   const HANDLE_OK=/^(?=.*[a-z0-9_])[a-z0-9._]{1,30}$/;
   /* Security review 292 (R1): a name that exists on every JavaScript object (constructor, __proto__, toString, hasOwnProperty ...)
      passes HANDLE_OK but can break code that keys a plain object by handle. Refused here, never stored, never matched. */
@@ -845,6 +847,10 @@ const campaignUI = (() => {
     p.adminDecision=next;
     if(next==='brand'){
       p.adminDecision='brand-accepted';p.importedStatus='Brand accepted';p.stage='confirmed';p.dropReason=null;
+      if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
+      else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
+    }else if(next==='uploaded'){
+      p.adminDecision='brand-accepted';p.importedStatus='Uploaded';p.stage='confirmed';p.dropReason=null;
       if(typeof applyStageDates==='function')applyStageDates(p,'confirmed',cp);
       else if(!p.confirmedAt)p.confirmedAt=cp.start||new Date().toISOString().slice(0,10);
     }else if(next==='vively'){
@@ -916,12 +922,13 @@ const campaignUI = (() => {
   function workflow(el,cp,extra){
     let rows=applicants(cp,extra);
     const allRows=rows;
-    const statusFilter=extra.rosterStatus||'all',scheduleFilter=extra.rosterSchedule||'all',sortKey=extra.rosterSort||'name',sortDir=extra.rosterDir||1;
+    const statusFilter=extra.rosterStatus||'all',scheduleFilter=extra.rosterSchedule||'all',sortKey=extra.rosterSort||'name',sortDir=extra.rosterDir||1,search=String(extra.rosterSearch||'').trim().toLowerCase();
     rows=rows.filter(r=>{
       const statusOk=statusFilter==='all'||(statusFilter==='applied'&&['Applied','Awaiting brand','Backup'].includes(r.label))||
-        (statusFilter==='vively'&&r.acceptanceStep==='vively')||(statusFilter==='brand'&&r.acceptanceStep==='brand')||(statusFilter==='rejected'&&r.group==='rejected');
+        (statusFilter==='vively'&&r.acceptanceStep==='vively')||(statusFilter==='brand'&&r.acceptanceStep==='brand'&&!r.uploaded)||(statusFilter==='uploaded'&&r.uploaded)||(statusFilter==='rejected'&&r.group==='rejected');
       const scheduleOk=scheduleFilter==='all'||(scheduleFilter==='scheduled'&&!!r.slot)||(scheduleFilter==='unscheduled'&&!r.slot);
-      return statusOk&&scheduleOk;
+      const searchOk=!search||String(r.h||'').toLowerCase().includes(search)||String(r.name||'').toLowerCase().includes(search);
+      return statusOk&&scheduleOk&&searchOk;
     }).sort((a,b)=>{
       const av=sortKey==='followers'?Number(a.followers)||0:sortKey==='status'?a.label:sortKey==='visit'?a.slot:a.name||a.h;
       const bv=sortKey==='followers'?Number(b.followers)||0:sortKey==='status'?b.label:sortKey==='visit'?b.slot:b.name||b.h;
@@ -930,7 +937,7 @@ const campaignUI = (() => {
     /* Visit sort (research/pm-next/295): upcoming visits nearest first, then past ones, then people with no date. Descending is that list reversed. */
     if(sortKey==='visit'){const ordered=vivelyVisitOrder(rows,r=>r.slot,r=>r.h);rows=sortDir===1?ordered:ordered.slice().reverse();}
     const snap=snapshots.get(cp.id),sel=snap?.selection;
-    const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.slot?esc(r.slot.replace('T',' ').trim()):r.brandAccepted?'<span class="pill amber">Not scheduled</span>':'<span class="pill grey" title="A visit date is available after acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
+    const tableRows=rows.map(r=>`<tr class="${r.brandAccepted&&!r.slot?'cv-unscheduled':''}"><td>${esc(r.name||'—')}</td><td>${esc(r.nationality||'—')}</td><td>${ig(r.h)}</td><td>${r.followers==null?'—':num(r.followers)}</td><td>${esc(r.label)}</td><td>${r.slot?esc(r.slot.replace('T',' ').trim()):r.brandAccepted?'<span class="pill amber">Not scheduled</span>':'<span class="pill grey" title="A visit date is available after acceptance">Locked</span>'}${r.brandAccepted&&!r.slot?` <a class="btn xs" href="#/campaigns/${esc(cp.id)}/booking">Open Schedule</a>`:''}</td></tr>`);
     const boardRows=allRows;
     /* Multi-select (research/pm-next/289). The picked set lives in `extra`, which is made per Creators tab mount, so it never
        outlives the board. Keys are the creator's handle, not the row number, so a late applicants answer cannot move a tick. */
@@ -946,8 +953,9 @@ const campaignUI = (() => {
       <button class="btn sm" data-copy>Copy brand link</button>
       <button class="btn primary sm" data-send ${!sel||sel.state!=='open'?'disabled':''}>Send confirmed list to brand</button></div></div>
       <p>Confirm creators first. Sending updates the brand portal. Share the link separately.</p>
-      <div class="cv-roster-tools"><strong>All applicants · ${rows.length}</strong><label>Status<select data-roster-status><option value="all" ${statusFilter==='all'?'selected':''}>All</option><option value="applied" ${statusFilter==='applied'?'selected':''}>Applied</option><option value="vively" ${statusFilter==='vively'?'selected':''}>Vively accepted</option><option value="brand" ${statusFilter==='brand'?'selected':''}>Brand accepted</option><option value="rejected" ${statusFilter==='rejected'?'selected':''}>Rejected</option></select></label><label>Schedule<select data-roster-schedule><option value="all" ${scheduleFilter==='all'?'selected':''}>All</option><option value="scheduled" ${scheduleFilter==='scheduled'?'selected':''}>Scheduled</option><option value="unscheduled" ${scheduleFilter==='unscheduled'?'selected':''}>Not scheduled</option></select></label><label>Sort by<select data-roster-sort><option value="name" ${sortKey==='name'?'selected':''}>Name</option><option value="followers" ${sortKey==='followers'?'selected':''}>Followers</option><option value="status" ${sortKey==='status'?'selected':''}>Status</option><option value="visit" ${sortKey==='visit'?'selected':''}>Visit · KST</option></select></label><button class="btn xs" data-roster-dir>${sortDir===1?'Ascending ↑':'Descending ↓'}</button></div><span role="status">${esc(extra.notice||'')}</span>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr>${['Name','Instagram','Followers','Status','Visit · KST'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tableRows.join('')||'<tr><td colspan="5"><div class="empty">No applicants match these filters.</div></td></tr>'}</tbody></table></div>${boardHtml}</div>`;
+      <div class="cv-roster-tools"><strong>All applicants · ${rows.length}</strong><label class="cv-roster-search">Search<input type="search" data-roster-search value="${esc(extra.rosterSearch||'')}" placeholder="Name or Instagram handle"/></label><label>Status<select data-roster-status><option value="all" ${statusFilter==='all'?'selected':''}>All</option><option value="applied" ${statusFilter==='applied'?'selected':''}>Applied</option><option value="vively" ${statusFilter==='vively'?'selected':''}>Vively accepted</option><option value="brand" ${statusFilter==='brand'?'selected':''}>Brand accepted</option><option value="uploaded" ${statusFilter==='uploaded'?'selected':''}>Uploaded</option><option value="rejected" ${statusFilter==='rejected'?'selected':''}>Rejected</option></select></label><label>Schedule<select data-roster-schedule><option value="all" ${scheduleFilter==='all'?'selected':''}>All</option><option value="scheduled" ${scheduleFilter==='scheduled'?'selected':''}>Scheduled</option><option value="unscheduled" ${scheduleFilter==='unscheduled'?'selected':''}>Not scheduled</option></select></label><label>Sort by<select data-roster-sort><option value="name" ${sortKey==='name'?'selected':''}>Name</option><option value="followers" ${sortKey==='followers'?'selected':''}>Followers</option><option value="status" ${sortKey==='status'?'selected':''}>Status</option><option value="visit" ${sortKey==='visit'?'selected':''}>Visit · KST</option></select></label><button class="btn xs" data-roster-dir>${sortDir===1?'Ascending ↑':'Descending ↓'}</button></div><span role="status">${esc(extra.notice||'')}</span>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr>${['Name','Nationality','Instagram','Followers','Status','Visit · KST'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tableRows.join('')||'<tr><td colspan="6"><div class="empty">No applicants match these filters.</div></td></tr>'}</tbody></table></div>${boardHtml}</div>`;
+    el.querySelector('[data-roster-search]').oninput=e=>{extra.rosterSearch=e.target.value;const cursor=e.target.selectionStart;workflow(el,cp,extra);const input=el.querySelector('[data-roster-search]');input.focus();input.setSelectionRange(cursor,cursor);};
     el.querySelector('[data-roster-status]').onchange=e=>{extra.rosterStatus=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-schedule]').onchange=e=>{extra.rosterSchedule=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-sort]').onchange=e=>{extra.rosterSort=e.target.value;workflow(el,cp,extra);};
