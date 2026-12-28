@@ -61,7 +61,9 @@ const DAY = 86400000;
    residence; gender only behind the BRAND_SHOW_GENDER switch (below). Since 2026-12-28 (founder) nationality is also a row field, behind the
    BRAND_SHOW_NATIONALITY switch (default ON, below); it also feeds the region counts. */
 const CLIENT_ROW_FIELDS = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl",
-  "followers", "postedDate", "otherSns", "contentTypes", "metrics", "ageRange"];
+  "followers", "postedDate", "otherSns", "contentTypes", "metrics", "ageRange",
+  /* TikTok account and its follower count (founder 2026-12-28, public handle and count): exactly these two, both pass ttHandle / ttFollowers */
+  "tiktok", "tiktokFollowers"];
 /* Founder decision 2026-12-26: a brand sees a ROUGH AGE (a decade such as "20s", worked out at
    sync time; the birth date and exact age are never stored or sent) and, only while the
    Vively-only switch BRAND_SHOW_GENDER is on, gender. Default OFF: the sign-up form tells creators
@@ -223,6 +225,31 @@ function igHandle(raw) {
   return s;
 }
 
+/* TikTok handle for a brand row (founder 2026-12-28). Letters, digits, dots, underscores, 1 to 24. A leading @ is stripped; a bare
+   tiktok.com/@handle profile link is reduced to its handle (nothing after it). Anything else returns "": a name with a space, an
+   email, any other link, text with a query, a phone number (7 or more digits once dots and underscores are ignored), a handle that
+   ends in a dot. */
+const TT_HANDLE_RE = /^[A-Za-z0-9._]{1,24}$/;
+function ttHandle(raw) {
+  let s = typeof raw === "string" ? raw.replace(INVISIBLE_RE, "").trim() : "";
+  if (!s || s.length > 300) return "";
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([A-Za-z0-9._]{1,24})\/?$/i);
+  if (m) s = m[1];
+  s = s.replace(/^@/, "");
+  if (!TT_HANDLE_RE.test(s) || !/[A-Za-z0-9]/.test(s) || /\.$/.test(s) || /\d{7,}/.test(s.replace(/[._]/g, ""))) return "";
+  return s;
+}
+/* a follower count: a whole number from 1 to 1e9 (anything else is "not known" = 0, never clamped to a made-up figure) */
+function ttFollowers(v) {
+  const n = typeof v === "number" || (typeof v === "string" && /^\d{1,12}$/.test(v.trim())) ? Number(v) : NaN;
+  return Number.isInteger(n) && n > 0 && n <= 1e9 ? n : 0;
+}
+/* the pair a brand row may carry: followers only travel with a valid account */
+function ttPair(handle, followers) {
+  const h = ttHandle(handle);
+  return { tiktok: h, tiktokFollowers: h ? ttFollowers(followers) : 0 };
+}
+
 /* A post link: https or http, one of three platforms, no credentials, port,
    fragment or query. The path must match that platform's post shape and is
    REBUILT from the matched id, never passed through, so text cannot ride
@@ -317,7 +344,9 @@ function collectItems(db, campaignId, h) {
         postedDate: posted,
         otherSns: fields.snsPlatforms(p.otherSns || cr.otherSns),
         contentTypes: fields.contentFormats(rec && rec.format),
-        metrics: fields.metricsOf(rec)
+        metrics: fields.metricsOf(rec),
+        /* the workspace holds no TikTok account or count: empty here. The website applicant's pair is added by mergeConfirmed. */
+        tiktok: "", tiktokFollowers: 0
       }
     };
   }).filter(Boolean);
@@ -381,15 +410,26 @@ function mergeConfirmed(rows, extra, fieldList) {
   const key = (v) => String(v || "").replace(/^@/, "").trim().toLowerCase();
   const have = new Set(rows.map((r) => key(r && r.handle)));
   const out = rows.slice();
+  const ttOk = Array.isArray(fieldList) && fieldList.indexOf("tiktok") !== -1;
   (Array.isArray(extra) ? extra : []).forEach((a) => {
-    if (!a || typeof a.handle !== "string" || !a.handle || have.has(key(a.handle))) return;
+    if (!a || typeof a.handle !== "string" || !a.handle) return;
+    if (have.has(key(a.handle))) {
+      /* already a workspace row: it holds no TikTok data, so the applicant's account and count are added to that row (only these two fields) */
+      const i = ttOk ? out.findIndex((r) => r && key(r.handle) === key(a.handle)) : -1;
+      if (i !== -1 && !ttHandle(out[i].tiktok)) {
+        const tp = ttPair(a.tiktok, a.tiktokFollowers);
+        if (tp.tiktok) out[i] = Object.assign({}, out[i], tp);
+      }
+      return;
+    }
     have.add(key(a.handle));
     const visit = /^\d{4}-\d{2}-\d{2}$/.test(String(a.visitDate || ""));
     out.push(pick({
       handle: a.handle, igUrl: a.igUrl || "", bucket: "confirmed",
       visitDate: visit ? a.visitDate : "", visitTime: visit && /^\d{1,2}:\d{2}$/.test(String(a.visitTime || "")) ? a.visitTime : "",
       people: visit ? 1 : 0, contentUrl: "", followers: Number(a.followers) > 0 ? Math.floor(Number(a.followers)) : 0, postedDate: "",
-      otherSns: Array.isArray(a.otherSns) ? a.otherSns : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes : [], metrics: null, ageRange: "", nationality: natLabel(a.nationality)
+      otherSns: Array.isArray(a.otherSns) ? a.otherSns : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes : [], metrics: null, ageRange: "", nationality: natLabel(a.nationality),
+      tiktok: ttPair(a.tiktok, a.tiktokFollowers).tiktok, tiktokFollowers: ttPair(a.tiktok, a.tiktokFollowers).tiktokFollowers
     }, fieldList));
   });
   return out;
@@ -675,7 +715,7 @@ function createClientViews(deps) {
         let booked = [];
         if (deps.bookedVisits) { try { booked = await deps.bookedVisits(m.campaignId); } catch (e) { log.error("booked visits not read:", e && e.message); } }
         /* a view stored before regions existed has none: an empty list, not an error */
-        let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h), natOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; });
+        let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h), natOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); if ("tiktok" in o || "tiktokFollowers" in o) Object.assign(o, ttPair(o.tiktok, o.tiktokFollowers)); return o; });
         /* creators Vively confirmed on this brand's list who have no workspace record (website applicants): added as roster rows so
            Overview, Creators and Profiles agree with the choose list. A creator already in the workspace rows is not added twice. */
         if (deps.confirmedApplicants) {
@@ -1218,7 +1258,7 @@ function createClientViews(deps) {
 
 module.exports = {
   createClientViews, buildClientView, mergeConfirmed, statsOf, pickBaseline, regionsOf, natLabel, CLIENT_NATIONALITY_FIELD, linkStatus, sha256Hex,
-  brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
+  brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, ttHandle, ttFollowers, ttPair, plainText, isoDay, clean,
   membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
   ageRangeOf, rowFields, CLIENT_GENDER_FIELD,
   CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_REGION_FIELDS, CLIENT_TOP_FIELDS,

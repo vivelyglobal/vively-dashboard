@@ -181,7 +181,11 @@ function brandItem(r) {
     vivelyConfirmed: CONFIRMED_STATUSES.indexOf(r.status) !== -1,
     /* nationality as typed by the creator (founder 2026-12-28: brands get nationality). Kept in the stored list for the brand roster and region counts;
        it is NOT in BRAND_APPLICANT_FIELDS, so the choose list payload never carries it. Contact-like text is dropped. */
-    nationality: natText(r.nationality)
+    nationality: natText(r.nationality),
+    /* TikTok account and follower count (founder 2026-12-28: public handle and count). Same rule: kept in the stored list for the brand roster,
+       NOT in BRAND_APPLICANT_FIELDS, so the choose list payload never carries them. A bad handle is dropped and takes the count with it. */
+    tiktok: CV.ttPair(r.tiktok, r.tiktokFollowers).tiktok,
+    tiktokFollowers: CV.ttPair(r.tiktok, r.tiktokFollowers).tiktokFollowers
   });
 }
 
@@ -1113,7 +1117,7 @@ function createCampaignSelect(deps) {
     const items = labelled(visible(await c.shortlist.findOne({ _id: campaignId })).map((e) => e.item));
     return items.filter((a) => a.vivelyConfirmed).slice(0, 500).map((a) => ({
       handle: a.handle, igUrl: a.igUrl || "", followers: a.followers > 0 ? a.followers : 0,
-      visitDate: day(a.visitDate), visitTime: hhmm(a.visitTime), nationality: natText(a.nationality),
+      visitDate: day(a.visitDate), visitTime: hhmm(a.visitTime), nationality: natText(a.nationality), tiktok: a.tiktok, tiktokFollowers: a.tiktokFollowers,
       otherSns: Array.isArray(a.otherSns) ? a.otherSns.slice(0, 8) : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes.slice(0, 8) : []
     }));
   }

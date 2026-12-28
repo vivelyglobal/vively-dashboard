@@ -1,0 +1,152 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { createRequire } from "node:module";
+import { runPage } from "./helpers/client-page.mjs";
+const require = createRequire(import.meta.url);
+const CV = require("../server/client-views.js");
+const SEL = require("../server/campaign-select.js");
+
+/* TikTok column for brands (founder 2026-12-28): account (link) and follower count, public data only. Fixtures only, no real handles. */
+
+test("ttHandle: letters, digits, dot, underscore, 1 to 24; @ stripped; a bare profile link is reduced; everything else is dropped", () => {
+  assert.equal(CV.ttHandle("@sample_tt.one"), "sample_tt.one");
+  assert.equal(CV.ttHandle("sample_tt"), "sample_tt");
+  assert.equal(CV.ttHandle("https://www.tiktok.com/@sample_tt"), "sample_tt");
+  assert.equal(CV.ttHandle("tiktok.com/@sample_tt/"), "sample_tt");
+  assert.equal(CV.ttHandle("a".repeat(24)), "a".repeat(24));
+  const bad = ["", null, undefined, 5, {}, [], "a".repeat(25), "two words", "a@b.co", "@a@b", "https://evil.test/@x", "https://www.tiktok.com/@x/video/123456789",
+    "https://www.tiktok.com/@x?ref=1", "javascript:alert(1)", "//evil.test", "x/y", "sample.", "...", "___", "<b>x</b>", "x\"y", "01012345678", "010.1234.5678", "kim 민지", "민지", "@"];
+  bad.forEach((b) => assert.equal(CV.ttHandle(b), "", "dropped: " + JSON.stringify(b)));
+});
+
+test("ttFollowers: whole numbers 1 to 1e9 (numeric strings coerced); anything else is unknown (0), never a made-up figure", () => {
+  assert.equal(CV.ttFollowers(12345), 12345);
+  assert.equal(CV.ttFollowers("12345"), 12345);
+  assert.equal(CV.ttFollowers(1e9), 1e9);
+  for (const b of [0, -1, 1.5, NaN, Infinity, 1e9 + 1, 1e12, "12.5", "1e3", "-4", "abc", "", null, undefined, {}, [5], true]) assert.equal(CV.ttFollowers(b), 0, JSON.stringify(b));
+});
+
+test("ttPair: the count travels only with a valid account", () => {
+  assert.deepEqual(CV.ttPair("@sample_tt", 900), { tiktok: "sample_tt", tiktokFollowers: 900 });
+  assert.deepEqual(CV.ttPair("bad handle", 900), { tiktok: "", tiktokFollowers: 0 });
+  assert.deepEqual(CV.ttPair("", 900), { tiktok: "", tiktokFollowers: 0 });
+  assert.deepEqual(CV.ttPair("sample_tt", null), { tiktok: "sample_tt", tiktokFollowers: 0 });
+});
+
+const FIELDS = CV.CLIENT_ROW_FIELDS;
+const app = (o) => Object.assign({ handle: "@sample_a", igUrl: "https://www.instagram.com/sample_a/", followers: 1200, visitDate: "2026-12-30", visitTime: "14:00", otherSns: ["TikTok"], contentTypes: ["Reel"] }, o);
+
+test("the brand row field list gains exactly two fields, tiktok and tiktokFollowers", () => {
+  const before = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl", "followers", "postedDate", "otherSns", "contentTypes", "metrics", "ageRange"];
+  assert.deepEqual(FIELDS.filter((k) => before.indexOf(k) < 0), ["tiktok", "tiktokFollowers"]);
+  assert.deepEqual(before.filter((k) => FIELDS.indexOf(k) < 0), []);
+  [false, true].forEach((g) => [false, true].forEach((n) => assert.ok(CV.rowFields(g, n).includes("tiktok") && CV.rowFields(g, n).includes("tiktokFollowers"))));
+});
+
+test("website applicant rows: account and count added; bad values dropped; no other new field", () => {
+  const out = CV.mergeConfirmed([], [
+    app({ tiktok: "@sample_tt", tiktokFollowers: 4321 }),
+    app({ handle: "@sample_b", tiktok: "https://evil.test/x", tiktokFollowers: 99 }),
+    app({ handle: "@sample_c", tiktok: "sample_c_tt", tiktokFollowers: 1e12 }),
+    app({ handle: "@sample_d" })
+  ], FIELDS);
+  assert.deepEqual([out[0].tiktok, out[0].tiktokFollowers], ["sample_tt", 4321]);
+  assert.deepEqual([out[1].tiktok, out[1].tiktokFollowers], ["", 0], "URL-like account dropped, and its count with it");
+  assert.deepEqual([out[2].tiktok, out[2].tiktokFollowers], ["sample_c_tt", 0], "an absurd count is not shown");
+  assert.deepEqual([out[3].tiktok, out[3].tiktokFollowers], ["", 0]);
+  const plantedAll = CV.mergeConfirmed([], [app({ tiktok: "sample_tt", tiktokFollowers: 5, tiktokUrl: "https://x.test", youtube: "yt", email: "a@b.co", fullName: "X Y", kakao: "k" })], FIELDS);
+  assert.deepEqual(Object.keys(plantedAll[0]).filter((k) => FIELDS.indexOf(k) < 0), []);
+  const old = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl", "followers", "postedDate", "otherSns", "contentTypes", "metrics", "ageRange", "nationality"];
+  assert.deepEqual(Object.keys(CV.mergeConfirmed([], [app()], FIELDS.concat(["nationality"]))[0]).filter((k) => old.indexOf(k) < 0).sort(), ["tiktok", "tiktokFollowers"]);
+});
+
+test("a creator already in the workspace rows gets the applicant's TikTok pair, and nothing else changes on that row", () => {
+  const row = { handle: "@Sample_A", bucket: "posted", followers: 77 };
+  const out = CV.mergeConfirmed([row], [app({ tiktok: "sample_tt", tiktokFollowers: 800, followers: 5 })], FIELDS);
+  assert.equal(out.length, 1);
+  assert.deepEqual(out[0], { handle: "@Sample_A", bucket: "posted", followers: 77, tiktok: "sample_tt", tiktokFollowers: 800 });
+  assert.equal(row.tiktok, undefined, "the input row is not mutated");
+  const without = CV.mergeConfirmed([row], [app({ tiktok: "bad handle" })], FIELDS);
+  assert.deepEqual(without[0], row);
+  const off = CV.mergeConfirmed([row], [app({ tiktok: "sample_tt" })], ["handle", "bucket"]);
+  assert.deepEqual(off[0], row, "a field list without TikTok adds nothing");
+});
+
+/* the stored brand list item (campaign-select) */
+const website = (o) => Object.assign({ id: "a".repeat(24), status: "approved", instagram: "@sample_a", instagramFollowers: 1000 }, o);
+
+test("brandItem path: the stored item holds the checked pair; the choose list payload still has neither field", () => {
+  const list = SEL.buildBrandApplicants([website({ tiktok: "@sample_tt", tiktokFollowers: 250 }), website({ id: "b".repeat(24), tiktok: "x y z", tiktokFollowers: 250 })], "salt");
+  assert.deepEqual([list[0].tiktok, list[0].tiktokFollowers], ["sample_tt", 250]);
+  assert.deepEqual([list[1].tiktok, list[1].tiktokFollowers], ["", 0]);
+  assert.equal(SEL.BRAND_APPLICANT_FIELDS.includes("tiktok") || SEL.BRAND_APPLICANT_FIELDS.includes("tiktokFollowers"), false);
+  const sel = SEL.brandSelection({ items: list.map((a) => Object.assign({}, a, { vivelyConfirmed: true })) }, { choices: {}, state: "open" }, 3);
+  JSON.stringify(sel.applicants).includes("sample_tt") && assert.fail("the choose list carried the TikTok account");
+  sel.applicants.forEach((a) => assert.ok(!("tiktok" in a) && !("tiktokFollowers" in a)));
+});
+
+/* ---- the page ---- */
+const payload = (rows, over) => Object.assign({ ok: true, updatedAt: "2026-12-09T01:00:00Z",
+  campaign: { name: "Fixture", start: "2026-12-01", end: "2026-12-31", status: { key: "live", en: "Live", ko: "진행 중" }, headcount: 4, type: "offline" },
+  counts: { confirmed: rows.length, waiting: 0, posted: 0, total: rows.length }, regions: [],
+  rows: rows.map((r, i) => Object.assign({ handle: "@sample_" + i, igUrl: "https://www.instagram.com/sample_" + i + "/", bucket: "confirmed", visitDate: "2026-12-20", visitTime: "11:00", people: 1, contentUrl: "", followers: 1000 * (i + 1), postedDate: "", otherSns: [], contentTypes: [], metrics: null }, r)) }, over || {});
+
+const FIX = [{ tiktok: "sample_tt0", tiktokFollowers: 12345 }, { tiktok: "sample_tt1", tiktokFollowers: 0 }, {}, { tiktok: "x\"><img src=x onerror=alert(1)>", tiktokFollowers: 5 }];
+
+test("PAGE: the TikTok column sits beside Instagram followers, shows a linked account and the count, a dash where there is none", async () => {
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload(FIX) });
+  const cols = vm.runInContext("rosterCols()", run.ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(cols)).slice(0, 4), ["ig", "followers", "tiktok", "views"]);
+  const t = run.out();
+  assert.ok(t.includes("TikTok / followers"));
+  assert.ok(t.includes('href="https://www.tiktok.com/@sample_tt0"'));
+  assert.ok(/<a class="link" href="https:\/\/www\.tiktok\.com\/@sample_tt0" target="_blank" rel="noopener noreferrer"/.test(t));
+  assert.ok(t.includes("<small>12,345</small>"), "same number format as Instagram followers");
+  assert.ok(t.includes('href="https://www.tiktok.com/@sample_tt1"') && !t.includes("<small>0</small>"), "account without a count: link, no count");
+  assert.ok(!t.includes("onerror") && !t.includes("<img src=x"), "a hostile handle never reaches the page");
+  assert.equal((t.match(/https:\/\/www\.tiktok\.com\/@/g) || []).length >= 2, true);
+  /* the two rows without a valid account carry a dash cell, marked quiet */
+  const rows = JSON.parse(JSON.stringify(vm.runInContext("rows().map((r) => rosterCell(r, 'tiktok', tt()))", run.ctx)));
+  assert.equal(rows[2], "–");
+  assert.equal(rows[3], "–");
+});
+
+test("PAGE: no row has an account, so the column is not there at all", async () => {
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload([{}, {}]) });
+  assert.ok(!JSON.parse(JSON.stringify(vm.runInContext("rosterCols()", run.ctx))).includes("tiktok"));
+  assert.ok(!run.out().includes("TikTok / followers"));
+  const m = JSON.parse(JSON.stringify(vm.runInContext("matrix()", run.ctx)));
+  assert.ok(!m[0].includes("TikTok / followers"));
+});
+
+test("PAGE: Copy and CSV hold the column (link and count), same number format, no names; Korean label", async () => {
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload(FIX) });
+  const m = JSON.parse(JSON.stringify(vm.runInContext("matrix()", run.ctx)));
+  assert.deepEqual(m[0].slice(0, 3), ["Status", "Instagram link", "Instagram followers"]);
+  const i = m[0].indexOf("TikTok / followers");
+  assert.equal(i, 3, "straight after Instagram followers");
+  assert.equal(m[1][i], "https://www.tiktok.com/@sample_tt0 (12,345)");
+  assert.equal(m[2][i], "https://www.tiktok.com/@sample_tt1");
+  assert.equal(m[3][i], "");
+  assert.equal(m[4][i], "", "an unsafe account is not exported");
+  assert.ok(!JSON.stringify(m).includes("onerror"));
+  const ko = await runPage({ path: "/c/abcdefgh12345678", payload: payload(FIX), lang: "ko-KR" });
+  assert.ok(ko.out().includes("틱톡 / 팔로워"));
+});
+
+test("PAGE: the brand door has the TikTok column, the team door column list does not", async () => {
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload(FIX) });
+  assert.equal(vm.runInContext("TEAM", run.ctx), false);
+  assert.equal(vm.runInContext("cols().indexOf('tiktok')", run.ctx) > 0, true);
+  assert.equal(vm.runInContext("TEAM_COLS.indexOf('tiktok')", run.ctx), -1);
+});
+
+test("PAGE: the count is sorted as a number, blanks last", async () => {
+  const rowsIn = [{ tiktok: "sample_a", tiktokFollowers: 900 }, { tiktok: "sample_b", tiktokFollowers: 12000 }, { tiktok: "sample_c" }];
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload(rowsIn) });
+  vm.runInContext("creatorSort.key = 'tiktok'; creatorSort.order = 'descending';", run.ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("sortedRows(tt()).map((r) => r.tiktok)", run.ctx))), ["sample_b", "sample_a", "sample_c"]);
+  vm.runInContext("creatorSort.order = 'ascending';", run.ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("sortedRows(tt()).map((r) => r.tiktok)", run.ctx))), ["sample_a", "sample_b", "sample_c"]);
+});
