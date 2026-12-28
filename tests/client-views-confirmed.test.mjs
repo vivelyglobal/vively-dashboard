@@ -51,3 +51,47 @@ test("the picture route and the picture sync both count the added website applic
   const sync = src.slice(src.indexOf("async function activeHandles"), src.indexOf("async function activeHandles") + 1800);
   assert.match(sync, /deps\.confirmedApplicants/);
 });
+
+/* ---- nationality for brands (founder 2026-12-28) ---- */
+const FIELDS_NAT = FIELDS.concat(["nationality"]);
+
+test("nationality: a website applicant row carries it only when the field list has it; contact-like text is dropped", () => {
+  const withNat = CV.mergeConfirmed([], [app({ nationality: "Japanese" })], FIELDS_NAT);
+  assert.equal(withNat[0].nationality, "Japanese");
+  const off = CV.mergeConfirmed([], [app({ nationality: "Japanese" })], FIELDS);
+  assert.equal("nationality" in off[0], false, "switch off: the field is not a row field at all");
+  for (const bad of ["a@b.co", "https://x.test", "010 1234 5678", "<b>x</b>:y"]) {
+    assert.equal(CV.mergeConfirmed([], [app({ nationality: bad })], FIELDS_NAT)[0].nationality || "", "", bad);
+  }
+  assert.ok(CV.natLabel("x".repeat(100)).length <= 40);
+});
+
+test("nationality: rowFields adds it only when the switch is on; gender stays separate", () => {
+  assert.equal(CV.rowFields(false, false).includes("nationality"), false);
+  assert.equal(CV.rowFields(false, true).includes("nationality"), true);
+  assert.equal(CV.rowFields(false, true).includes("gender"), false);
+  assert.equal(CV.rowFields(true, false).includes("gender"), true);
+});
+
+test("regions are counted from the rows the brand sees, five or more per group, small groups pooled", () => {
+  const mk = (n, nat) => Array.from({ length: n }, () => ({ nationality: nat }));
+  /* ea 6, am 5, eu 1: the lone creator is pooled with the smallest shown group (5), so it cannot be read off */
+  assert.deepEqual(CV.regionsOf(mk(6, "Korean").concat(mk(5, "American"), mk(1, "French"))), [{ key: "ea", count: 6 }, { key: "other", count: 6 }]);
+  assert.deepEqual(CV.regionsOf(mk(6, "Korean").concat(mk(5, "American"), mk(5, "Thai"))), [{ key: "ea", count: 6 }, { key: "sea", count: 5 }, { key: "am", count: 5 }]);
+  assert.deepEqual(CV.regionsOf(mk(4, "Korean").concat(mk(3, "American"), [{ nationality: "" }, {}])), [], "no group of 5, and creators without a nationality are not counted");
+});
+
+/* ---- change against last month: our own daily aggregates, nothing invented ---- */
+test("history: statsOf counts creators, followers and posted rows; nothing personal is kept", () => {
+  assert.deepEqual(CV.statsOf([{ followers: 1000, bucket: "posted" }, { followers: 0 }, { followers: 250.9, postedDate: "2026-12-01" }, null]), { n: 4, fol: 1250, posted: 2 });
+  assert.deepEqual(CV.statsOf(null), { n: 0, fol: 0, posted: 0 });
+});
+
+test("history: a baseline is used only when a snapshot is 25 to 45 days old; the one nearest 30 days wins; none means no figure", () => {
+  const s = (day, n) => ({ day, n, fol: n, posted: n });
+  assert.equal(CV.pickBaseline([s("2026-12-20", 1), s("2027-01-01", 2)], "2027-01-10"), null, "too recent");
+  assert.equal(CV.pickBaseline([s("2026-10-01", 1)], "2027-01-10"), null, "too old");
+  assert.equal(CV.pickBaseline([s("2026-12-01", 1), s("2026-12-11", 9)], "2027-01-10").n, 9, "30 days old beats 40 days old");
+  assert.equal(CV.pickBaseline([], "2027-01-10"), null);
+  assert.equal(CV.pickBaseline([{ day: "bad", n: 1 }], "2027-01-10"), null);
+});

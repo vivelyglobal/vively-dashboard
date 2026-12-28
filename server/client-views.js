@@ -58,8 +58,8 @@ const DAY = 86400000;
 /* ---- what a brand may receive ------------------------------------- */
 /* A creator is identified to a brand by an Instagram handle ONLY (founder
    decision, 2026-12-09), plus a rough age range (2026-12-26). Never a name, email, phone, Kakao,
-   nationality or residence; gender only behind the BRAND_SHOW_GENDER switch (below). Nationality is used server-side to count regions
-   and is not a field of any row. */
+   residence; gender only behind the BRAND_SHOW_GENDER switch (below). Since 2026-12-28 (founder) nationality is also a row field, behind the
+   BRAND_SHOW_NATIONALITY switch (default ON, below); it also feeds the region counts. */
 const CLIENT_ROW_FIELDS = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl",
   "followers", "postedDate", "otherSns", "contentTypes", "metrics", "ageRange"];
 /* Founder decision 2026-12-26: a brand sees a ROUGH AGE (a decade such as "20s", worked out at
@@ -70,7 +70,11 @@ const CLIENT_ROW_FIELDS = ["handle", "igUrl", "bucket", "visitDate", "visitTime"
    gender from stored copies at once. */
 const CLIENT_GENDER_FIELD = "gender";
 /* The switch is handed in (deps.showGender, wired in server.js from BRAND_SHOW_GENDER): this file reads no setting itself. */
-const rowFields = (genderOn) => (genderOn === true ? CLIENT_ROW_FIELDS.concat(CLIENT_GENDER_FIELD) : CLIENT_ROW_FIELDS.slice());
+/* Founder decision 2026-12-28: brands get each creator's nationality (it lifts the 2026-12-09 handle-only rule for nationality only). Visible by default;
+   the Vively-only switch BRAND_SHOW_NATIONALITY (0, false, off or no turn it off) is handed in as deps.showNationality and read on every request. */
+const CLIENT_NATIONALITY_FIELD = "nationality";
+const rowFields = (genderOn, natOn) => CLIENT_ROW_FIELDS.concat(genderOn === true ? [CLIENT_GENDER_FIELD] : [], natOn === true ? [CLIENT_NATIONALITY_FIELD] : []);
+const natOnFor = (h) => !!(h && typeof h.showNationality === "function" && h.showNationality() === true);
 const genderOnFor = (h) => !!(h && typeof h.showGender === "function" && h.showGender() === true);
 
 /* The age label comes from server/creator-age.js: a decade stored on the creator at sync time ("Under 20", "20s" ...).
@@ -347,6 +351,31 @@ function regionCounts(items, merge) {
   return fields.regionGroups(c, merge).map(([key, count]) => ({ key, count }));
 }
 
+/* One small aggregate per link, campaign and day (counts only: creators, followers, posts; no handle, no name), so the brand page can say how the totals moved
+   against about a month ago. Written the first time a brand reads that day; nothing is invented: with no snapshot 25 to 45 days old, there is no change figure. */
+const DAYMS = 86400000;
+const dayNum = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s)) ? Date.parse(s + "T00:00:00Z") / DAYMS : NaN);
+function statsOf(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  return { n: list.length, fol: list.reduce((a, r) => a + (Number(r && r.followers) > 0 ? Math.floor(Number(r.followers)) : 0), 0), posted: list.filter((r) => r && (r.bucket === "posted" || r.postedDate)).length };
+}
+function pickBaseline(snaps, today) {
+  const t = dayNum(today);
+  let best = null;
+  (Array.isArray(snaps) ? snaps : []).forEach((s) => {
+    const age = t - dayNum(s && s.day);
+    if (!Number.isFinite(age) || age < 25 || age > 45) return;
+    if (!best || Math.abs(age - 30) < Math.abs(t - dayNum(best.day) - 30)) best = s;
+  });
+  return best ? { asOf: best.day, n: best.n, fol: best.fol, posted: best.posted } : null;
+}
+
+/* a nationality label for a brand row: plain text, short, nothing contact-like (same rule as the website list) */
+const natLabel = (v) => {
+  const t = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>"\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  return !t || /[@:\/]/.test(t) || /\d{7,}/.test(t.replace(/[\s\-().+]/g, "")) ? "" : t;
+};
+
 /* Add website-applicant rows the workspace does not hold. Pure. Same allow-list as every other row; handle compared without "@" and in lower case. */
 function mergeConfirmed(rows, extra, fieldList) {
   const key = (v) => String(v || "").replace(/^@/, "").trim().toLowerCase();
@@ -360,10 +389,17 @@ function mergeConfirmed(rows, extra, fieldList) {
       handle: a.handle, igUrl: a.igUrl || "", bucket: "confirmed",
       visitDate: visit ? a.visitDate : "", visitTime: visit && /^\d{1,2}:\d{2}$/.test(String(a.visitTime || "")) ? a.visitTime : "",
       people: visit ? 1 : 0, contentUrl: "", followers: Number(a.followers) > 0 ? Math.floor(Number(a.followers)) : 0, postedDate: "",
-      otherSns: Array.isArray(a.otherSns) ? a.otherSns : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes : [], metrics: null, ageRange: ""
+      otherSns: Array.isArray(a.otherSns) ? a.otherSns : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes : [], metrics: null, ageRange: "", nationality: natLabel(a.nationality)
     }, fieldList));
   });
   return out;
+}
+
+/* region groups for the rows a brand is shown; creators with no nationality are not counted */
+function regionsOf(rows) {
+  const c = {};
+  rows.forEach((r) => { if (r && r.nationality) { const k = fields.regionOf(r.nationality); c[k] = (c[k] || 0) + 1; } });
+  return fields.regionGroups(c, true).map(([key, count]) => ({ key, count }));
 }
 
 function buildClientView(db, campaignId, h) {
@@ -371,10 +407,11 @@ function buildClientView(db, campaignId, h) {
   if (!got) return null;
   const { cp, items } = got;
   const nowMs = typeof h.now === "function" ? h.now() : Date.now();
-  const fieldsNow = rowFields(genderOnFor(h));
+  const fieldsNow = rowFields(genderOnFor(h), natOnFor(h));
   const rows = items.map((it) => pick(Object.assign({}, it.row, {
     ageRange: creatorAge.storedAgeLabel(it.cr, nowMs),
-    gender: clean(it.cr.gender, 30)
+    gender: clean(it.cr.gender, 30),
+    nationality: natLabel(it.cr.nationality || it.p.nationality)
   }), fieldsNow));
   const counts = { confirmed: 0, waiting: 0, posted: 0, total: rows.length };
   rows.forEach((r) => { counts[r.bucket]++; });
@@ -407,7 +444,8 @@ function createClientViews(deps) {
   const log = deps.log || console;
   const ttlDays = Math.min(365, Math.max(1, Math.floor(Number(deps.ttlDays)) || 90));
   /* the age range uses this clock; showGender is the Vively-only switch (default off) */
-  const h = Object.assign({}, deps.helpers, { now, showGender: () => (typeof deps.showGender === "function" ? deps.showGender() === true : false) });
+  const h = Object.assign({}, deps.helpers, { now, showGender: () => (typeof deps.showGender === "function" ? deps.showGender() === true : false),
+    showNationality: () => (typeof deps.showNationality === "function" ? deps.showNationality() === true : false) });
   /* Vively-only switch BRAND_SHOW_CREATOR_METRICS (default ON; 0, false, off or no turn it off), handed in like showGender. Read on every request. */
   const metricsOn = () => { try { return typeof deps.showCreatorMetrics === "function" && deps.showCreatorMetrics() === true; } catch (e) { return false; } };
   /* Vively-only switch BRAND_SHOW_CREATOR_PICS (default ON; 0, false, off or no turn it off), same shape. Pictures also need the numbers switch. Read on every request. */
@@ -432,9 +470,11 @@ function createClientViews(deps) {
       try {
         await links.createIndex({ tokenHash: 1 }, { unique: true });
         await links.createIndex({ campaignId: 1 }, { unique: true });
+        await d.collection("client_view_history").createIndex({ linkId: 1, campaignId: 1 });
+        await d.collection("client_view_history").createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 });
       } catch (e) { indexed = false; log.error("client_links index not ensured:", e && e.message); }
     }
-    return { links, views, events: d.collection("client_link_events") };
+    return { links, views, events: d.collection("client_link_events"), history: d.collection("client_view_history") };
   }
 
   /* One append-only row per change of who can see what, and per Copy (which reveals a link).
@@ -469,6 +509,18 @@ function createClientViews(deps) {
     }
   }
 
+  /* one aggregate per link, campaign and day (counts only), the first rebuild of the day wins. Counted on the same rows the brand is shown: the workspace rows plus the
+     website applicants Vively confirmed. A failure is logged and never fails the rebuild. */
+  async function keepDaily(c, l, m, built) {
+    try {
+      let rs = Array.isArray(built.rows) ? built.rows : [];
+      if (deps.confirmedApplicants) rs = mergeConfirmed(rs, await deps.confirmedApplicants(m.campaignId), CLIENT_ROW_FIELDS);
+      const today = new Date(now()).toISOString().slice(0, 10), cur = statsOf(rs);
+      await c.history.insertOne({ _id: String(l._id) + "|" + m.campaignId + "|" + today, linkId: String(l._id), campaignId: m.campaignId, day: today, n: cur.n, fol: cur.fol, posted: cur.posted, expireAt: new Date(now() + 400 * DAYMS) })
+        .catch((e) => { if (!(e && e.code === 11000)) throw e; });
+    } catch (e) { log.error("client daily aggregate not kept:", e && e.message); }
+  }
+
   /* Rebuild every live link's view from `db` (the workspace as just saved,
      or as just read by Rebuild). Dead links lose their view. */
   async function rebuildFromDb(db, revision, savedAt, opts) {
@@ -491,7 +543,7 @@ function createClientViews(deps) {
           built.campaignId = m.campaignId;
           let ahead = false;
           if (reset) { const old = await c.views.findOne({ _id: vid }); ahead = !!(old && old.builtRevision > revision); }
-          if (await writeView(c.views, vid, built, revision, savedAt, force, reset)) { out.written++; if (ahead) out.reset++; }
+          if (await writeView(c.views, vid, built, revision, savedAt, force, reset)) { out.written++; if (ahead) out.reset++; await keepDaily(c, l, m, built); }
           else out.skipped++;                               /* a newer view is already stored */
         }
       } catch (err) { out.failed++; }
@@ -623,11 +675,11 @@ function createClientViews(deps) {
         let booked = [];
         if (deps.bookedVisits) { try { booked = await deps.bookedVisits(m.campaignId); } catch (e) { log.error("booked visits not read:", e && e.message); } }
         /* a view stored before regions existed has none: an empty list, not an error */
-        let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; });
+        let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h), natOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; });
         /* creators Vively confirmed on this brand's list who have no workspace record (website applicants): added as roster rows so
            Overview, Creators and Profiles agree with the choose list. A creator already in the workspace rows is not added twice. */
         if (deps.confirmedApplicants) {
-          try { outRows = mergeConfirmed(outRows, await deps.confirmedApplicants(m.campaignId), rowFields(genderOnFor(h))); }
+          try { outRows = mergeConfirmed(outRows, await deps.confirmedApplicants(m.campaignId), rowFields(genderOnFor(h), natOnFor(h))); }
           catch (e) { log.error("confirmed applicants not read:", e && e.message); }
         }
         /* creators' own last-3-post numbers: only while the switch is on, from the staff-side store at read time (never from the stored copy),
@@ -643,12 +695,22 @@ function createClientViews(deps) {
             if (picsOn()) { const b = reachLib.attachPics(outRows, map, new Date(now()).toISOString().slice(0, 10)); outRows = b.rows; picsAny = b.any; }
           } catch (e) { log.error("creator reach not read:", e && e.message); }
         }
+        /* change against about a month ago, from our own daily aggregates (counts only, written when the view is rebuilt, never by this read).
+           A failure just means no change figure. */
+        let history = null;
+        try {
+          const today = new Date(now()).toISOString().slice(0, 10);
+          history = pickBaseline((await c.history.find({ linkId: String(link._id), campaignId: m.campaignId }).toArray()) || [], today);
+        } catch (e) { log.error("client history not read:", e && e.message); }
         return res.json({ ok: true, updatedAt: view.builtAt || null,
           campaign: p.campaign, counts: p.counts,
           /* cut to the CURRENT allow-list on every read: a stored copy built while gender was on loses it the moment the switch is off */
           rows: outRows,
-          regions: Array.isArray(p.regions) ? p.regions : [],
+          /* switch on and the rows carry nationality: the groups are counted here from the rows the brand is shown (workspace and website creators together), with the 5-person rule */
+          regions: natOnFor(h) && outRows.some((r) => r && r.nationality) ? regionsOf(outRows) : (Array.isArray(p.regions) ? p.regions : []).filter((g) => g && Number(g.count) >= fields.BRAND_MIN_GROUP),
           ...(genderOnFor(h) ? { showGender: true } : {}),
+          ...(natOnFor(h) ? { showNationality: true } : {}),
+          ...(history ? { history } : {}),
           ...(reachAny ? { showMetrics: true } : {}),
           ...(picsAny ? { showPics: true } : {}),
           ...(booked.length ? { booked } : {}), tab: m.tab, tabs: tabsFor(p.campaign && p.campaign.name) });
@@ -1155,7 +1217,7 @@ function createClientViews(deps) {
 }
 
 module.exports = {
-  createClientViews, buildClientView, mergeConfirmed, linkStatus, sha256Hex,
+  createClientViews, buildClientView, mergeConfirmed, statsOf, pickBaseline, regionsOf, natLabel, CLIENT_NATIONALITY_FIELD, linkStatus, sha256Hex,
   brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
   membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
   ageRangeOf, rowFields, CLIENT_GENDER_FIELD,

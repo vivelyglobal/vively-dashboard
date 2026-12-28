@@ -8,7 +8,8 @@
    writes to the website or sends an email (the team confirms later).
 
    Small collections of its own. None is the workspace document and none
-   holds a name, email, phone, Kakao, gender, nationality or address:
+   holds a name, email, phone, Kakao, gender or address (nationality is kept
+     as typed since 2026-12-28, for the brand roster and region counts; it never reaches the choose list):
 
      campaign_pool         one per campaign: the brand-safe fields of every
                            applicant, kept when staff load the applicants, so
@@ -146,6 +147,12 @@ function applicantKey(salt, applicationId) {
 
 const brandEligible = (r) => !!r && r.isTest !== true && r.campaignRemoved !== true && (OPEN_STATUSES.indexOf(r.status) !== -1 || CONFIRMED_STATUSES.indexOf(r.status) !== -1);
 
+/* free text from the creator: plain letters only, short, nothing that looks like an email, a link or a phone number */
+const natText = (v) => {
+  const t = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>"\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  return !t || /[@:\/]/.test(t) || /\d{7,}/.test(t.replace(/[\s\-().+]/g, "")) ? "" : t;
+};
+
 function platformNames(item) {
   const names = F.snsPlatforms(item.otherSns);
   if (item.tiktok && names.indexOf("TikTok") === -1) names.push("TikTok");
@@ -171,7 +178,10 @@ function brandItem(r) {
     contentTypes: F.contentFormats(types),
     secondaryUsage: typeof r.secondaryUsage === "boolean" ? r.secondaryUsage : null,
     otherSns: platformNames(r),
-    vivelyConfirmed: CONFIRMED_STATUSES.indexOf(r.status) !== -1
+    vivelyConfirmed: CONFIRMED_STATUSES.indexOf(r.status) !== -1,
+    /* nationality as typed by the creator (founder 2026-12-28: brands get nationality). Kept in the stored list for the brand roster and region counts;
+       it is NOT in BRAND_APPLICANT_FIELDS, so the choose list payload never carries it. Contact-like text is dropped. */
+    nationality: natText(r.nationality)
   });
 }
 
@@ -1103,7 +1113,7 @@ function createCampaignSelect(deps) {
     const items = labelled(visible(await c.shortlist.findOne({ _id: campaignId })).map((e) => e.item));
     return items.filter((a) => a.vivelyConfirmed).slice(0, 500).map((a) => ({
       handle: a.handle, igUrl: a.igUrl || "", followers: a.followers > 0 ? a.followers : 0,
-      visitDate: day(a.visitDate), visitTime: hhmm(a.visitTime),
+      visitDate: day(a.visitDate), visitTime: hhmm(a.visitTime), nationality: natText(a.nationality),
       otherSns: Array.isArray(a.otherSns) ? a.otherSns.slice(0, 8) : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes.slice(0, 8) : []
     }));
   }

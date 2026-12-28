@@ -2121,6 +2121,8 @@ clientViews = clientViewsLib.createClientViews({
   ttlDays: process.env.CLIENT_LINK_TTL_DAYS || PARTNER_LINK_TTL_DAYS,
   /* Vively-only switch, default OFF: show creator gender on the brand board. Read on every build and read. See README. */
   showGender: () => /^(1|true|on|yes)$/i.test(String(process.env.BRAND_SHOW_GENDER || "").trim()),
+  /* Vively switch, default ON (founder 2026-12-28; set BRAND_SHOW_NATIONALITY to 0, false, off or no to hide): each creator's nationality, the nationality filter and the region chart groups on the brand page. */
+  showNationality: () => !/^(0|false|off|no)$/i.test(String(process.env.BRAND_SHOW_NATIONALITY == null ? "" : process.env.BRAND_SHOW_NATIONALITY).trim()),
   /* Vively switch, default ON (founder 2026-12-27; set BRAND_SHOW_CREATOR_METRICS to 0, false, off or no to hide): creators' own last-3-post numbers on the brand page.
      Numbers only, cut to an allow-list on every read. Read from the staff-side CreatorReach document. See server/creator-reach.js. */
   showCreatorMetrics: () => creatorReachLib.metricsSwitchOn(process.env.BRAND_SHOW_CREATOR_METRICS),

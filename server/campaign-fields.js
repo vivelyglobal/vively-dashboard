@@ -6,7 +6,7 @@
    vocabulary, so a brand never receives text a person typed:
 
      regionOf        nationality text  -> one of four region keys
-     brandRegions    region counts     -> groups of 3 or more only
+     brandRegions    region counts     -> groups of 5 or more only
      snsPlatforms    "TikTok: @name"   -> ["TikTok"]  (platform names only)
      contentFormats  "Reel, stories"   -> ["Reel", "Story"]
      metricsOf       a post record     -> four whole numbers, or null
@@ -17,7 +17,9 @@
    (it merges into the larger anonymous group).
    =================================================================== */
 
-const REGION_KEYS = ["ea", "sea", "eu", "other"];
+const REGION_KEYS = ["ea", "sea", "eu", "am", "sa", "other"];
+/* a brand sees a region group only when it holds at least this many creators (the prototype's minimum, founder 2026-12-28; was 3) */
+const BRAND_MIN_GROUP = 5;
 
 /* lower-case, letters and spaces only, so "South-Korea", "korean." and
    "KOREA " all land on the same key */
@@ -34,10 +36,15 @@ const EUROPE = ["uk", "united kingdom", "great britain", "britain", "british", "
   "finland", "finnish", "poland", "polish", "czechia", "czech republic", "czech", "hungary", "hungarian", "romania", "romanian",
   "greece", "greek", "ukraine", "ukrainian", "russia", "russian", "serbia", "croatia", "bulgaria", "slovakia", "slovenia",
   "lithuania", "latvia", "estonia", "iceland", "luxembourg", "영국", "프랑스", "독일", "스페인", "이탈리아"];
+const AMERICAS = ["usa", "us", "u s", "u s a", "united states", "united states of america", "american", "america", "canada", "canadian", "mexico", "mexican", "brazil", "brazilian",
+  "argentina", "argentinian", "chile", "chilean", "colombia", "colombian", "peru", "peruvian"];
+const SOUTH_ASIA = ["india", "indian", "pakistan", "pakistani", "bangladesh", "bangladeshi", "nepal", "nepali", "nepalese", "sri lanka", "sri lankan", "bhutan", "maldives"];
 const LOOKUP = new Map();
 EAST_ASIA.forEach((k) => LOOKUP.set(k, "ea"));
 SOUTHEAST_ASIA.forEach((k) => LOOKUP.set(k, "sea"));
 EUROPE.forEach((k) => LOOKUP.set(k, "eu"));
+AMERICAS.forEach((k) => LOOKUP.set(k, "am"));
+SOUTH_ASIA.forEach((k) => LOOKUP.set(k, "sa"));
 
 function regionOf(nationality) {
   return LOOKUP.get(norm(nationality)) || "other";
@@ -46,8 +53,8 @@ function regionOf(nationality) {
 /* counts: { ea: n, sea: n, eu: n, other: n } for the creators shown.
    Returns [[key, n], ...], largest first.
    TEAM view: every group as it is (zeros dropped).
-   BRAND view (merge = true): a group under 3 people is pooled into "other";
-   if the pooled group is still under 3, the smallest group left joins it, so
+   BRAND view (merge = true): a group under BRAND_MIN_GROUP (5) people is pooled into "other";
+   if the pooled group is still under 5, the smallest group left joins it, so
    nobody can work a small group out by subtracting from the total. When
    nothing is large enough, nothing is shown. */
 function regionGroups(counts, merge) {
@@ -55,9 +62,9 @@ function regionGroups(counts, merge) {
     .filter((g) => g[1] > 0)
     .sort((a, b) => b[1] - a[1] || REGION_KEYS.indexOf(a[0]) - REGION_KEYS.indexOf(b[0]));
   if (!merge) return groups;
-  const shown = groups.filter((g) => g[1] >= 3).map((g) => [g[0], g[1]]);
-  let rest = groups.filter((g) => g[1] < 3).reduce((s, g) => s + g[1], 0);
-  if (rest > 0 && rest < 3 && shown.length) rest += shown.pop()[1];
+  const shown = groups.filter((g) => g[1] >= BRAND_MIN_GROUP).map((g) => [g[0], g[1]]);
+  let rest = groups.filter((g) => g[1] < BRAND_MIN_GROUP).reduce((s, g) => s + g[1], 0);
+  if (rest > 0 && rest < BRAND_MIN_GROUP && shown.length) rest += shown.pop()[1];
   if (!shown.length) return [];
   if (!rest) return shown;
   const at = shown.findIndex((g) => g[0] === "other");
@@ -110,4 +117,4 @@ function virality(m) {
   return m && Number.isFinite(m.views) && m.views > 0 && Number.isFinite(m.shares) ? m.shares / m.views * 100 : null;
 }
 
-module.exports = { REGION_KEYS, regionOf, regionGroups, snsPlatforms, contentFormats, metricsOf, virality, METRIC_KEYS };
+module.exports = { REGION_KEYS, BRAND_MIN_GROUP, regionOf, regionGroups, snsPlatforms, contentFormats, metricsOf, virality, METRIC_KEYS };

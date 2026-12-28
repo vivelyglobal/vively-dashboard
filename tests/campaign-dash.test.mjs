@@ -70,23 +70,27 @@ test('FIELDS: a nationality becomes one of four region keys, and anything unknow
   assert.equal(F.regionOf('<script>'), 'other');
 });
 
-test('FIELDS: brand region groups under 3 are combined; a combined group still under 3 takes the smallest shown group; too few shows nothing', () => {
+test('FIELDS: brand region groups under 5 are combined; a combined group still under 5 takes the smallest shown group; too few shows nothing', () => {
   const g = (c, merge) => F.regionGroups(c, merge);
-  assert.deepEqual(g({ ea: 5, sea: 3, eu: 1, other: 1 }, true), [['ea', 5], ['other', 5]],
-    'the rest is 2, under 3, so the smallest shown group (3) joins it: nobody can subtract a small group out');
-  assert.deepEqual(g({ ea: 5, sea: 4, eu: 2, other: 1 }, true), [['ea', 5], ['sea', 4], ['other', 3]], 'a pooled group of 3 is shown as it is');
-  assert.deepEqual(g({ ea: 2, sea: 1 }, true), [], 'nothing is large enough');
+  assert.equal(F.BRAND_MIN_GROUP, 5);
+  assert.deepEqual(g({ ea: 7, sea: 5, eu: 1, other: 1 }, true), [['ea', 7], ['other', 7]],
+    'the rest is 2, under 5, so the smallest shown group (5) joins it: nobody can subtract a small group out');
+  assert.deepEqual(g({ ea: 7, sea: 6, eu: 3, other: 1 }, true), [['ea', 7], ['other', 10]]);
+  assert.deepEqual(g({ ea: 7, sea: 6, eu: 3, other: 2 }, true), [['ea', 7], ['sea', 6], ['other', 5]], 'a pooled group of 5 is shown as it is');
+  assert.deepEqual(g({ ea: 4, sea: 1 }, true), [], 'nothing is large enough');
   assert.deepEqual(g({ ea: 6 }, true), [['ea', 6]]);
-  assert.deepEqual(g({ ea: 3, other: 4, eu: 1 }, true), [['other', 8]], 'a small group joins an existing "other", never a second "other" row');
-  assert.deepEqual(g({ ea: 4, other: 4, eu: 1 }, true), [['ea', 4], ['other', 5]], 'a lone creator is pooled with the smallest shown group, so it cannot be read off');
+  assert.deepEqual(g({ ea: 3, other: 6, eu: 1 }, true), [], 'everything pooled into one group says nothing, so nothing is shown');
+  assert.deepEqual(g({ ea: 8, other: 6, eu: 1 }, true), [['ea', 8], ['other', 7]], 'a small group joins an existing "other", never a second "other" row');
+  assert.deepEqual(g({ ea: 5, other: 4, eu: 1 }, true), [['ea', 5], ['other', 5]]);
   /* the team sees every group as it is */
   assert.deepEqual(g({ ea: 5, sea: 3, eu: 1, other: 1 }, false), [['ea', 5], ['sea', 3], ['eu', 1], ['other', 1]]);
   /* the sum always equals the input total, so nothing is lost or invented */
-  for (const c of [{ ea: 5, sea: 3, eu: 1, other: 1 }, { ea: 4, sea: 1, eu: 1, other: 1 }, { ea: 3, sea: 3, eu: 2, other: 2 }]) {
+  for (const c of [{ ea: 7, sea: 5, eu: 1, other: 1 }, { ea: 6, sea: 1, eu: 1, other: 1 }, { ea: 5, sea: 5, eu: 2, other: 2 }, { ea: 3, sea: 3 }]) {
     const total = Object.values(c).reduce((a, b) => a + b, 0), out = g(c, true);
     if (out.length) assert.equal(out.reduce((a, x) => a + x[1], 0), total, JSON.stringify(c));
-    out.forEach((x) => assert.ok(x[1] >= 3, 'a group under 3 was shown: ' + JSON.stringify(c)));
+    out.forEach((x) => assert.ok(x[1] >= 5, 'a group under 5 was shown: ' + JSON.stringify(c)));
   }
+  assert.equal(F.regionOf('United States'), 'am'); assert.equal(F.regionOf('Indian'), 'sa');
 });
 
 test('FIELDS: other SNS text gives platform NAMES only (never a handle, link or number), formats come from a fixed list', () => {
@@ -152,9 +156,8 @@ test('REGIONS (brand): counted server-side with the small-group rule; no row car
   const db = fixture();
   /* 3 Korea, 1 Japan (ea = 4), 1 Philippines + 1 Thailand (sea = 2), 1 France (eu = 1) */
   const brand = CV.buildClientView(db, CAMP, helpers);
-  assert.deepEqual(brand.regions, [{ key: 'ea', count: 4 }, { key: 'other', count: 3 }], 'sea (2) + eu (1) combine to 3');
-  assert.equal(brand.regions.reduce((a, g) => a + g.count, 0), 7);
-  brand.regions.forEach((g) => assert.ok(g.count >= 3, 'a group under 3 reached the brand'));
+  assert.deepEqual(brand.regions, [], 'ea 4, sea 2, eu 1: no group reaches 5, so nothing is shown');
+  brand.regions.forEach((g) => assert.ok(g.count >= 5, 'a group under 5 reached the brand'));
   brand.rows.forEach((r) => { assert.ok(!('region' in r) && !('nationality' in r)); });
   /* the team gets every group */
   const team = CD.buildTeamView(db, CAMP, helpers);
@@ -496,7 +499,7 @@ test('PAGE (brand door): regions come only from the server list; a small group i
   const p = brandPayload(); p.regions = [{ key: 'ea', count: 4 }, { key: 'other', count: 3 }];
   const t = (await runPage({ path: '/c/abcdefgh12345678', payload: p })).out();
   assert.ok(t.includes('East Asia') && t.includes('Other regions') && !t.includes('Southeast Asia'));
-  assert.ok(t.includes('Groups under 3 people are combined.'));
+  assert.ok(t.includes('Groups under 5 people are combined.'));
   p.regions = [];
   assert.ok((await runPage({ path: '/c/abcdefgh12345678', payload: p })).out().includes('Too few creators to show regions'));
 });

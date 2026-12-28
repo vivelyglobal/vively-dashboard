@@ -184,6 +184,8 @@ async function harness(opts) {
 }
 const json = (x) => JSON.stringify(x);
 const leaked = (x) => { const t = typeof x === 'string' ? x : json(x); return SENT.filter((s) => t.includes(s)); };
+/* the stored lists and the pure list keep a creator's nationality as typed (founder 2026-12-28, for the brand roster and region counts); the brand's choose-list payload never does */
+const leakedStored = (x) => leaked(x).filter((s) => !/^SENT_nat/.test(s));
 const NO_PERSONAL = ['fullName', 'name', 'email', 'phone', 'contact', 'kakao', 'kakaoId', 'gender', 'nationality', 'address', 'residence', 'tiktok', 'youtube', 'id', 'applicationId', 'appliedAt', 'submitted'];
 const keysDeep = (x, out = new Set()) => { if (Array.isArray(x)) x.forEach((v) => keysDeep(v, out)); else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { out.add(k); keysDeep(v, out); } return out; };
 
@@ -202,9 +204,10 @@ test('BRAND LIST (pure): handles and public numbers only, nothing else; test, re
   const items = sampleApps().concat([app(9, { campaignRemoved: true }), app(1)]);   /* a removed one, and a duplicate id */
   const list = SEL.buildBrandApplicants(items, 'salt');
   assert.deepEqual(list.map((a) => a.handle), ['@sample_handle1', '@sample_handle2', '@sample_handle3', '@sample_handle7', 'Applicant 5'], 'unreadable handle becomes a numbered label, duplicates dropped');
-  list.forEach((a) => { assert.deepEqual(Object.keys(a).sort(), SEL.BRAND_APPLICANT_FIELDS.filter((k) => k !== 'choice').sort()); });
-  assert.deepEqual(leaked(list), [], 'no personal sentinel reached the brand list');
-  const keys = keysDeep(list); NO_PERSONAL.forEach((k) => assert.ok(!keys.has(k), 'personal key on the brand list: ' + k));
+  list.forEach((a) => { assert.deepEqual(Object.keys(a).sort(), SEL.BRAND_APPLICANT_FIELDS.filter((k) => k !== 'choice').concat(['nationality']).sort()); });
+  assert.deepEqual(leakedStored(list), [], 'no personal sentinel reached the brand list (nationality is kept server-side only)');
+  assert.ok(list[0].nationality.startsWith('SENT_nat'), 'nationality is kept for the roster');
+  const keys = keysDeep(list); NO_PERSONAL.filter((k) => k !== 'nationality').forEach((k) => assert.ok(!keys.has(k), 'personal key on the brand list: ' + k));
   assert.deepEqual(list[0].otherSns.sort(), ['TikTok', 'YouTube'], 'other SNS is platform names only');
   assert.deepEqual(list[0].contentTypes, ['Reel', 'Story']);
   assert.equal(list[0].secondaryUsage, false); assert.equal(list[1].secondaryUsage, true);
@@ -405,9 +408,9 @@ test('REFRESH: the stored list is the brand-safe list (sentinels absent from eve
     assert.equal(r.json.count, 4);
     const stored = [...h.m.cols.campaign_shortlist.docs.values(), ...h.m.cols.campaign_pool.docs.values()];
     assert.equal(stored.length, 2);
-    assert.deepEqual(leaked(stored), [], 'no personal sentinel in the stored lists');
-    const keys = keysDeep(stored); NO_PERSONAL.filter((k) => k !== 'id').forEach((k) => assert.ok(!keys.has(k), 'personal key stored: ' + k));
-    for (const col of Object.values(h.m.cols)) assert.deepEqual(leaked([...col.docs.values()]).filter((s) => !/SENT_brand/.test(s)), [], col.name + ' holds personal data');
+    assert.deepEqual(leakedStored(stored), [], 'no personal sentinel in the stored lists (nationality aside)');
+    const keys = keysDeep(stored); NO_PERSONAL.filter((k) => k !== 'id' && k !== 'nationality').forEach((k) => assert.ok(!keys.has(k), 'personal key stored: ' + k));
+    for (const col of Object.values(h.m.cols)) assert.deepEqual(leakedStored([...col.docs.values()]).filter((s) => !/SENT_brand/.test(s)), [], col.name + ' holds personal data');
     const first = stored[0].entries.map((e) => e.id);
     await h.refresh();
     assert.deepEqual([...h.m.cols.campaign_shortlist.docs.values()][0].entries.map((e) => e.id), first, 'the sent list survives a second check');
