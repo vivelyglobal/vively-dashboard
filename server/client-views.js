@@ -347,6 +347,25 @@ function regionCounts(items, merge) {
   return fields.regionGroups(c, merge).map(([key, count]) => ({ key, count }));
 }
 
+/* Add website-applicant rows the workspace does not hold. Pure. Same allow-list as every other row; handle compared without "@" and in lower case. */
+function mergeConfirmed(rows, extra, fieldList) {
+  const key = (v) => String(v || "").replace(/^@/, "").trim().toLowerCase();
+  const have = new Set(rows.map((r) => key(r && r.handle)));
+  const out = rows.slice();
+  (Array.isArray(extra) ? extra : []).forEach((a) => {
+    if (!a || typeof a.handle !== "string" || !a.handle || have.has(key(a.handle))) return;
+    have.add(key(a.handle));
+    const visit = /^\d{4}-\d{2}-\d{2}$/.test(String(a.visitDate || ""));
+    out.push(pick({
+      handle: a.handle, igUrl: a.igUrl || "", bucket: "confirmed",
+      visitDate: visit ? a.visitDate : "", visitTime: visit && /^\d{1,2}:\d{2}$/.test(String(a.visitTime || "")) ? a.visitTime : "",
+      people: visit ? 1 : 0, contentUrl: "", followers: Number(a.followers) > 0 ? Math.floor(Number(a.followers)) : 0, postedDate: "",
+      otherSns: Array.isArray(a.otherSns) ? a.otherSns : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes : [], metrics: null, ageRange: ""
+    }, fieldList));
+  });
+  return out;
+}
+
 function buildClientView(db, campaignId, h) {
   const got = collectItems(db, campaignId, h);
   if (!got) return null;
@@ -605,6 +624,12 @@ function createClientViews(deps) {
         if (deps.bookedVisits) { try { booked = await deps.bookedVisits(m.campaignId); } catch (e) { log.error("booked visits not read:", e && e.message); } }
         /* a view stored before regions existed has none: an empty list, not an error */
         let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); return o; });
+        /* creators Vively confirmed on this brand's list who have no workspace record (website applicants): added as roster rows so
+           Overview, Creators and Profiles agree with the choose list. A creator already in the workspace rows is not added twice. */
+        if (deps.confirmedApplicants) {
+          try { outRows = mergeConfirmed(outRows, await deps.confirmedApplicants(m.campaignId), rowFields(genderOnFor(h))); }
+          catch (e) { log.error("confirmed applicants not read:", e && e.message); }
+        }
         /* creators' own last-3-post numbers: only while the switch is on, from the staff-side store at read time (never from the stored copy),
            numbers only (engagement rate is parked: none is read or sent) */
         let reachAny = 0, picsAny = 0;
@@ -665,6 +690,11 @@ function createClientViews(deps) {
           ((view && view.payload && Array.isArray(view.payload.rows)) ? view.payload.rows : []).forEach((r) => {
             if (r && typeof r.handle === "string" && r.handle.charAt(0) === "@") mine.add(r.handle.slice(1).toLowerCase());
           });
+          /* the same website applicants the page adds to its rows (mergeConfirmed): their pictures are this link's too */
+          if (deps.confirmedApplicants) {
+            try { (await deps.confirmedApplicants(m.campaignId) || []).forEach((a) => { if (a && typeof a.handle === "string" && a.handle.charAt(0) === "@") mine.add(a.handle.slice(1).toLowerCase()); }); }
+            catch (e) { /* not readable: only the stored rows count, the request fails closed */ }
+          }
         }
         if (!mine.size) return miss();
         const doc = await deps.creatorPics.get(key);
@@ -1111,6 +1141,11 @@ function createClientViews(deps) {
         ((view && view.payload && Array.isArray(view.payload.rows)) ? view.payload.rows : []).forEach((r) => {
           if (r && typeof r.handle === "string" && r.handle.charAt(0) === "@") out.add(r.handle.slice(1).toLowerCase());
         });
+        /* website applicants Vively confirmed on this brand's list: the page lists them (mergeConfirmed), so their pictures are fetched too */
+        if (deps.confirmedApplicants) {
+          try { (await deps.confirmedApplicants(m.campaignId) || []).forEach((a) => { if (a && typeof a.handle === "string" && a.handle.charAt(0) === "@") out.add(a.handle.slice(1).toLowerCase()); }); }
+          catch (e) { /* not readable this run: the next run tries again */ }
+        }
       }
     }
     return out;
@@ -1120,7 +1155,7 @@ function createClientViews(deps) {
 }
 
 module.exports = {
-  createClientViews, buildClientView, linkStatus, sha256Hex,
+  createClientViews, buildClientView, mergeConfirmed, linkStatus, sha256Hex,
   brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, plainText, isoDay, clean,
   membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
   ageRangeOf, rowFields, CLIENT_GENDER_FIELD,

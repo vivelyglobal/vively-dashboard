@@ -1093,6 +1093,21 @@ function createCampaignSelect(deps) {
       .map((a) => ({ handle: a.handle, igUrl: a.igUrl || "", visitDate: a.visitDate, visitTime: hhmm(a.visitTime) }));
   }
 
+  /* The creators Vively has confirmed on THIS brand's sent list, as roster rows for the brand page (Overview, Creators, Profiles).
+     A creator who applied on the website has no record in the dashboard workspace, so the workspace rows are empty for them while the
+     brand's choose list already shows them as "Confirmed by Vively". Only fields the brand already holds on its choose list:
+     handle, Instagram link, followers, platforms, content types and the booked visit. No name, nationality, gender or age. */
+  async function confirmedRows(campaignId) {
+    const c = await cols();
+    if (!c) return [];
+    const items = labelled(visible(await c.shortlist.findOne({ _id: campaignId })).map((e) => e.item));
+    return items.filter((a) => a.vivelyConfirmed).slice(0, 500).map((a) => ({
+      handle: a.handle, igUrl: a.igUrl || "", followers: a.followers > 0 ? a.followers : 0,
+      visitDate: day(a.visitDate), visitTime: hhmm(a.visitTime),
+      otherSns: Array.isArray(a.otherSns) ? a.otherSns.slice(0, 8) : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes.slice(0, 8) : []
+    }));
+  }
+
   /* an approve / reject made from this dashboard reaches the brand list at once */
   async function onDecision(applicationId, status) {
     const c = await cols();
@@ -1174,7 +1189,7 @@ function createCampaignSelect(deps) {
     if (c) await c.applicants.deleteOne({ _id: rid });
   }
 
-  return { mountBrand, picks, bookedVisits, cardSelections, visitsOverview, visitsScan, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, inviteTarget, syncFor, markSynced, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
+  return { mountBrand, picks, bookedVisits, confirmedRows, cardSelections, visitsOverview, visitsScan, summary, isAcceptedHandle, adminSchedule, slotChange, visitFor, inviteTarget, syncFor, markSynced, keyring, sync, refreshCheck, setSent, sentIds, onDecision, clearList, reopen, onLinkGone, moveData, parse: { parseChange, parseVersionOnly } };
 }
 
 module.exports = {

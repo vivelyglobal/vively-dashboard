@@ -499,7 +499,7 @@ footer{margin-top:40px;color:var(--text-3);font-size:13px}
 .vh .kv dd{margin:2px 0 0}
 .vh .sdays{list-style:none;margin:0;padding:0}
 .vh .sdays li{padding:8px 0}
-.vh .sdays .row{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:4px 16px;align-items:start}
+.vh .sdays .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:4px 16px;align-items:start}
 /* confirm dialog */
 .vh .ovl{position:fixed;inset:0;z-index:10;display:grid;place-items:end center;background:rgba(0,0,0,.4)}
 .vh .dlg{width:100%;max-width:420px;background:var(--surface);border-radius:8px 8px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom))}
@@ -1302,6 +1302,7 @@ form.ve>p{margin:0}
  .ov.nl>.rcol{grid-column:1/-1}
  .ov.nl.rv>.rcol{grid-column:span 5}
  .ov.nl.rv>.l3{grid-column:span 7}
+ .ov.nl.rv:not(.gd)>.l3{grid-column:1/-1}   /* no gender card beside it: the last-3-posts card runs the full width, not 7 of 12 columns with a gap */
 }
 /* switch on, wide: the last-3-posts card runs the full width at its own height (rows one height, no empty band); Creators by region and Engagement by post sit side by side under it */
 @media (min-width:1024px){
@@ -2096,7 +2097,7 @@ function overview(t) {
   const l3 = reachOn() ? reach3(t) : '', gd = genderCard(t), regBlock = gd ? '<div class="rcol">' + gd + reg + '</div>' : reg;
   if (!okEng) {
     const none = '<section class="card nolive" aria-labelledby="h-nolive"><div class="inset"><strong id="h-nolive">' + t.noLive[0] + '</strong><span class="muted">' + t.noLive[1] + '</span></div><div class="foot"><button type="button" class="lnk" data-go="content">' + t.openSocial + icon('right') + '</button></div></section>';
-    return '<div class="ov nl' + (l3 ? ' rv' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + none + l3 + regBlock + '</div>';
+    return '<div class="ov nl' + (l3 ? ' rv' : '') + (gd ? ' gd' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + none + l3 + regBlock + '</div>';
   }
   return '<div class="ov' + (l3 ? ' rv' : '') + '">' + hero + '<div class="col">' + time + next + '</div>' + views + (l3 ? l3 + regBlock + eng : eng + regBlock) + perf + '</div>';
 }
