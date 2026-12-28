@@ -295,7 +295,7 @@ test('page: picture slots render only when picture keys exist; figures never wra
   const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.match(p, /const hasPics = /, 'a single test for "do pictures exist"');
   assert.match(p, /const thumbsHtml = \(r\) => hasPics\(r\)/);
-  assert.match(p, /const mosaicHtml = \(r\) => hasPics\(r\)/);
+  assert.ok(!/const mosaicHtml/.test(p), 'card option A (370): the Profiles card has one profile photo, no post collage');
   assert.match(p, /\.avg3 \.fig\{[^}]*white-space:nowrap[^}]*tabular-nums|\.avg3 \.fig\{[^}]*tabular-nums[^}]*white-space:nowrap/);
   assert.ok(!/hLead: \(a\) => a \+ ' leads on views\.'/.test(p), 'the 3-post chart no longer says "leads on views"');
   assert.match(p, /has the highest average over its last 3 posts/); assert.match(p, /leads with ' \+ v \+ ' views \(' \+ p \+ '% of all\)/);   /* round 5: shorter, no comma chain */
@@ -372,7 +372,7 @@ test('S2 sparklines: neutral line and area, the accent only on the newest dot', 
 test('S3 profiles: the same rows on every card (a dash where one has none), and "Not found" is as tall as a chart', () => {
   const p = fs.readFileSync(ROOT + 'client.html', 'utf8');
   assert.match(p, /const rowLine = \(label, f, r\) =>/);
-  assert.match(p, /rich && list\.some\(\(x\) => f\(x\)\)/);
+  assert.match(p, /list\.some\(\(x\) => f\(x\)\)/);   /* 370: on every card, switch on or off */
   assert.match(p, /\.pavg \.nf\{[^}]*min-height:28px/);
   assert.match(p, /\.pavg \.avg3\{[^}]*min-height:28px/);
 });

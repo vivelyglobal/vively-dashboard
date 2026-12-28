@@ -648,7 +648,6 @@ main :is(.usage-text.declined,.creator-status[data-status=reject],.creator-statu
 .in .pgrid>:nth-child(2){animation-delay:60ms}.in .pgrid>:nth-child(3){animation-delay:120ms}.in .pgrid>:nth-child(n+4){animation-delay:180ms}
 .prof{gap:16px;padding:20px}
 .prof strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.prof .who-cell>div{min-width:0}
 .prof dl{display:grid;gap:8px;margin:0}
 .prof dl div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
 .prof dt{color:var(--text-3)}
@@ -890,15 +889,11 @@ dialog.dlg h2{margin-bottom:8px}
 /* profiles: five across on a wide screen, the whole card is the Instagram link, the hint shows on hover and focus */
 .pgrid{grid-template-columns:repeat(auto-fill,minmax(248px,1fr))}   /* four across at 1440 so a whole handle fits */
 .prof strong{white-space:normal}.prof strong a.link .t{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}   /* a long handle wraps instead of being cut: it is the identity */
-@media (max-width:639px){.prof strong,.prof strong a.link .t{font-size:13px}}   /* two cards across at 390: 13px keeps a whole handle on one line; a longer one wraps */
 .prof{position:relative;transition-property:transform,box-shadow;transition-duration:200ms;transition-timing-function:var(--ease)}
-.prof .av{width:40px;height:40px;font-size:15px}
-.prof .who-cell{align-items:flex-start}
-.prof .who-cell>div{display:flex;flex-direction:column;gap:4px;min-width:0}
-.prof .who-cell p{margin:0}
-.prof.lk a.link::after{content:"";position:absolute;inset:0;border-radius:20px}
-.prof.lk a.link:focus-visible{outline:0}
-.prof.lk:has(a.link:focus-visible){outline:2px solid var(--focus);outline-offset:3px}
+.prof.lk .igtxt{position:static}   /* the one link on a brand card is View on Instagram; its ::after stretches over the whole card, so the card is one control (the handle is plain text) */
+.prof.lk .igtxt::after{content:"";position:absolute;inset:0;border-radius:20px}
+.prof.lk .igtxt:focus-visible{outline:0}
+.prof.lk:has(.igtxt:focus-visible){outline:2px solid var(--focus);outline-offset:3px}
 .igtxt{position:relative;z-index:1;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0;font-size:13px;font-weight:500;color:var(--text-3);text-decoration:none;text-underline-offset:3px;text-decoration-thickness:1px;transition-property:color;transition-duration:150ms;transition-timing-function:var(--ease)}
 .igtxt:hover{color:var(--accent-ink);text-decoration:underline}
 .igtxt:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
@@ -906,7 +901,7 @@ dialog.dlg h2{margin-bottom:8px}
 .prof .igtxt{margin-top:auto;margin-bottom:-12px}
 .ohint{margin-top:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:20px;font-weight:600;color:var(--accent-ink);opacity:0;transition-property:opacity;transition-duration:150ms;transition-timing-function:var(--ease)}
 .ohint svg.i{width:14px;height:14px}
-.prof.lk:hover .ohint,.prof.lk:has(a.link:focus-visible) .ohint{opacity:1}
+.prof.lk:hover .ohint,.prof.lk:has(.igtxt:focus-visible) .ohint{opacity:1}
 @media (hover:hover){.prof.lk:hover{transform:translateY(-2px);box-shadow:var(--sh2)}}
 @media (hover:none){.ohint{display:none}}
 @media (prefers-reduced-motion:reduce){.prof.lk:hover{transform:none}}
@@ -1096,12 +1091,9 @@ header{position:relative}
 .ov.nl>.nolive,.ov.nl>.reg{grid-column:1/-1}
 .nolive .inset{display:block;padding:8px 0 0}
 .nolive .inset strong{display:block;margin-bottom:4px}
-/* profiles: two across on a phone, as in the prototype */
+/* profiles: one card per row on a phone (card option A, research/pm-next/360 and 370) */
 @media (max-width:639px){
- .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
- .prof{padding:14px}
- .prof .who-cell{flex-direction:column;align-items:flex-start;gap:8px}
- .prof dl div{flex-direction:column;align-items:flex-start;gap:0}
+ .pgrid{grid-template-columns:minmax(0,1fr);gap:16px}
 }
 .vh .linkbtn,.ib[aria-pressed=true]{color:var(--text)}
 @media (max-width:640px){.msgpanel{top:64px}}
@@ -1223,16 +1215,6 @@ form.ve>p{margin:0}
 .dcx b{display:block;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .dcx small{display:block;font-size:13px;color:var(--text-3)}
 .db .nf{margin:0;color:var(--text-3)}
-/* profiles: one large and two small pictures above the card, the initial circle stays as the profile picture */
-.prof.rich .mos{display:grid;grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:152px;flex:none}
-.prof.rich .mos i{border-radius:10px;overflow:hidden;background:var(--t2)}
-.prof.rich .mos .big{grid-row:1/3;background:var(--t1)}.prof.rich .mos .s2{background:var(--t3)}
-/* a picture that cannot load leaves no tile: with one or two left they share the height, nothing is drawn grey */
-.prof.rich .mos[data-n="1"]{grid-template-columns:1fr;grid-template-rows:1fr}
-.prof.rich .mos[data-n="2"]{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
-.prof.rich .mos:not([data-n="3"]) i{grid-row:auto;grid-column:auto}
-/* beside collage cards a card without pictures keeps its own height: no empty block before the average */
-.pgrid.hasp .prof.nopic{align-self:start}
 .pavg{display:grid;gap:4px;font-size:13px;margin-top:auto}
 .pavg .l,.pavg .nf{color:var(--text-3)}
 /* a card with no reading holds the same height as one with a chart, so the label and the row beside it line up */
@@ -1302,9 +1284,43 @@ form.ve>p{margin:0}
  .pavg .avg3,.pavg .nf{min-height:52px}.pavg .nf{align-items:flex-start}   /* 28 line + 4 gap + 20 number: "Not found" holds the same height */
  .l3plot,.l3x{--lw:116px;gap:4px}
  .endl3{font-size:11px}.endl3 .ev{display:none}   /* the figure is in the list under the chart */
- .prof.rich .mos{height:116px}
  .avg3{gap:8px}
 }
+/* ===== Profiles card, option A (research/pm-next/360, 370): a big round photo, the handle in a two-line slot, a status chip, a quiet list of facts. Later rules win on purpose. =====
+   Photo 120px (drawer 96px, Creators table 40px). With no photo the initial letter fills the same circle, so no card jumps. The picture file is whatever the server holds
+   for the creator (the route takes no size), so a sharp picture needs a stored file of about twice the shown size. */
+.pgrid .prof{align-items:stretch;gap:0;padding:24px;text-align:center}
+.prof .av{width:120px;height:120px;margin:0 auto 16px;font-size:48px;font-weight:600}
+.prof .phd{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:48px;min-width:0;text-align:center}   /* two lines are reserved, so the facts start at the same height on every card */
+.prof .phd strong{display:block;overflow:visible;max-width:100%;font-size:16px;line-height:24px;font-weight:600;white-space:normal;overflow-wrap:break-word;text-wrap:balance}
+.prof .phd strong a.link{justify-content:center;max-width:100%}
+.prof .phd .muted{font-size:13px;line-height:20px}
+.prof .pst{display:flex;justify-content:center;margin:8px 0 0}
+.pgrid .prof .status{gap:6px;min-height:24px;padding:0 10px;border-radius:999px;background:var(--fill);color:var(--text-2);font-size:12px;line-height:16px;font-weight:600}   /* the words and an icon say the status; colour only tints the icon */
+.pgrid .prof .status svg.i{width:14px;height:14px}
+.pgrid .prof .status.up svg.i{color:var(--green)}.pgrid .prof .status.wait svg.i{color:var(--amber)}
+.prof dl{margin:20px 0 0;gap:0;text-align:left}
+.prof dl div{align-items:baseline;padding:10px 0;border-top:1px solid var(--hair);line-height:20px}
+.prof .pavg{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;margin-top:0;padding:10px 0;border-top:1px solid var(--hair);text-align:left}
+.prof .pavg .avg3,.prof .pavg .nf{flex-direction:row;align-items:center;min-height:28px;gap:12px}
+.prof .pavg .l{flex:none;white-space:nowrap}
+.prof .pavg .avg3{justify-content:flex-end;gap:8px}
+.prof .igtxt{align-self:center;margin:auto 0 -12px}
+/* phone: a 96px photo so cards are not one per screen (120px from 640px up) */
+@media (max-width:639px){
+ .prof .av{width:96px;height:96px;font-size:40px;margin-bottom:12px}
+ .prof dl{margin-top:16px}
+}
+/* drawer: four figures sit two by two, none alone on a row */
+.db .fl{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* drawer: the same photo, 96px, centered, the status chip under it */
+.dtop{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.dtop p{margin:0}
+.dtop .av{width:96px;height:96px;font-size:40px;font-weight:600}
+.dtop .status{min-height:24px}
+/* Creators table: the avatar is 40px in a 56px row */
+.roster .av{width:40px;height:40px;font-size:15px}
+
 /* ===== Campaign progress hemicycle (one dot per place) and the redrawn trend. Stage colours match the staff calendar: green = confirmed, light purple = visited. ===== */
 .hero{container-type:inline-size}
 .halves{display:grid;gap:24px;margin-top:20px}
@@ -1522,7 +1538,7 @@ const T = {
   cancel: 'Cancel', download: 'Download',
   profile: 'Creator profile', dClose: 'Close profile', dPost: 'Campaign post', dNoPost: 'No post yet. Numbers appear after the creator posts', dVisit: 'Visit', dPeople: 'People',
   dPriv: 'Handles and public numbers only. Contact details are never shown to brands', igView: 'View on Instagram',
-  openProfile: (h) => 'Open profile: ' + h, viewIg: (h) => 'View on Instagram, ' + h,
+  openProfile: (h) => 'Open profile: ' + h, photoOf: (h) => 'Profile photo of ' + h, viewIg: (h) => 'View on Instagram, ' + h,
   folS: 'Followers', profSub: 'Each card opens the creator\'s Instagram profile',
   socSub: 'Nothing to link, no login. Vively adds post numbers after each post is up',
   socReach: 'Reach', notAvail: 'Not available', reachNote: 'Vively does not report reach here',
@@ -1651,7 +1667,7 @@ const T = {
   cancel: '취소', download: '내려받기',
   profile: '크리에이터 프로필', dClose: '프로필 닫기', dPost: '캠페인 게시물', dNoPost: '아직 게시물이 없습니다. 게시 후 수치가 표시됩니다', dVisit: '방문', dPeople: '인원',
   dPriv: '핸들과 공개 수치만 표시합니다. 연락처는 브랜드에 제공되지 않습니다', igView: '인스타그램 프로필 보기',
-  openProfile: (h) => '프로필 열기: ' + h, viewIg: (h) => '인스타그램 프로필 보기, ' + h,
+  openProfile: (h) => '프로필 열기: ' + h, photoOf: (h) => h + ' 프로필 사진', viewIg: (h) => '인스타그램 프로필 보기, ' + h,
   folS: '팔로워', profSub: '인스타그램 프로필이 열립니다',
   socSub: '연결하거나 로그인할 필요가 없습니다. 게시물이 올라오면 Vively가 수치를 기록합니다',
   socReach: '도달 수', notAvail: '제공되지 않음', reachNote: '여기에서는 도달 수를 제공하지 않습니다',
@@ -1858,15 +1874,10 @@ const hasPics = (r) => !!(r.pics && r.pics.t.some(Boolean));
 const slot = (k, wh) => k ? '<i data-pk="' + k + '" data-wh="' + wh + '"></i>' : '';   /* one rule: a slot exists only for a picture that loaded; no key, no slot */
 /* the three post pictures left to right, oldest to newest: the same direction as the line beside them (t[0] is the post of reach.v[0]) */
 const thumbsHtml = (r) => hasPics(r) ? '<span class="thumbs k' + tintOf(r.handle) + '" data-photo-slot aria-hidden="true">' + slot(r.pics.t[0], '28x36') + slot(r.pics.t[1], '28x36') + slot(r.pics.t[2], '28x36') + '</span>' : '';
-/* one large (the newest post) and two small post pictures, plus the profile picture (the initial circle) kept in the card head */
-const mosaicHtml = (r) => hasPics(r) ? '<span class="mos k' + tintOf(r.handle) + '" data-n="' + r.pics.t.filter(Boolean).length + '" data-photo-slot aria-hidden="true">' +
-  (r.pics.t[2] ? '<i class="big" data-pk="' + r.pics.t[2] + '" data-wh="140x152"></i>' : '') +
-  (r.pics.t[1] ? '<i class="s1" data-pk="' + r.pics.t[1] + '" data-wh="100x73"></i>' : '') +
-  (r.pics.t[0] ? '<i class="s2" data-pk="' + r.pics.t[0] + '" data-wh="100x73"></i>' : '') + '</span>' : '';
 /* The one place an image element is made. Only a key that passes the shape check becomes a request, always to our own path with this page's
    link; the key is set with setAttribute, never concatenated into markup. width and height are set so the slot never changes size. */
 /* one rule for a picture that cannot be had: its slot is removed (no grey tile). A bare initial circle keeps its initial. When no slot is left
-   the wrapper goes too, the table cell is marked so a phone card draws no label over nothing, and a profile card stops stretching. */
+   the wrapper goes too and the table cell is marked so a phone card draws no label over nothing. */
 function dropSlot(im) {
   const el = im.parentNode; im.remove();
   if (!el || !el.classList || el.classList.contains('av')) return;
@@ -1874,10 +1885,9 @@ function dropSlot(im) {
   if (!wrap || !wrap.querySelectorAll) return;
   const left = wrap.querySelectorAll('i').length;
   if (left) { wrap.setAttribute('data-n', String(left)); return; }
-  const td = wrap.closest('td'), card = wrap.closest('.prof');
+  const td = wrap.closest('td');
   wrap.remove();
   if (td) td.classList.add('rc-none');
-  if (card) card.classList.add('nopic');
 }
 function fillPics(root) {
   if (TEAM || !DATA || DATA.showPics !== true || !root || !root.querySelectorAll) return;
@@ -1889,7 +1899,7 @@ function fillPics(root) {
     if (!/^[a-z0-9]{8,40}$/.test(k || '') || !/^[A-Za-z0-9_-]{8,128}$/.test(KEY)) return;
     const im = document.createElement('img');
     im.setAttribute('src', '/api/client/' + KEY + '/img/' + k);
-    im.setAttribute('alt', '');
+    im.setAttribute('alt', String(el.getAttribute('data-alt') || ''));   /* a big profile photo is named (data-alt, set by av()); post thumbnails stay decorative */
     im.setAttribute('loading', 'lazy');
     im.setAttribute('decoding', 'async');
     im.setAttribute('width', String(parseInt(wh[0], 10) || 28));
@@ -1936,7 +1946,9 @@ const P = {
 const TAB_ICON = { overview: 'grid', creators: 'person', profiles: 'badge', visit: 'info', schedule: 'cal', content: 'link', edit: 'pencil' };
 /* initial of a handle in a soft circle; with a profile-picture key (second argument, already checked by picsOk) the picture is laid over the initial,
    and if it cannot load it removes itself so the initial shows */
-const av = (s, key, px) => '<i class="av"' + (key ? ' data-photo-slot data-pk="' + key + '" data-wh="' + (px || 28) + 'x' + (px || 28) + '"' : '') + ' aria-hidden="true">' + esc(String(s == null ? '' : s).replace(/^@/, '').charAt(0).toUpperCase()) + '</i>';
+/* a big profile photo (alt given, and only when a picture key exists) is named for a screen reader and its initial is hidden from it; the bare initial circle stays decorative */
+const av = (s, key, px, alt) => { const ini = esc(String(s == null ? '' : s).replace(/^@/, '').charAt(0).toUpperCase()), named = !!(key && alt);
+  return '<i class="av"' + (key ? ' data-photo-slot data-pk="' + key + '" data-wh="' + (px || 28) + 'x' + (px || 28) + '"' + (named ? ' data-alt="' + esc(alt) + '"' : '') : '') + (named ? '>' : ' aria-hidden="true">') + (named ? '<span aria-hidden="true">' + ini + '</span>' : ini) + '</i>'; };
 const chip = (n) => '<i class="chip" aria-hidden="true">' + icon(n) + '</i>';
 const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + P[n] + '"/></svg>';
 const igLink = (url, who, t) => !igHref(url) ? '' : '<a class="igtxt" href="' + esc(igHref(url)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(t.igView + ', ' + who + ' ' + t.newTab) + '">' + esc(t.igView) + icon('ext') + '</a>';
@@ -2552,7 +2564,7 @@ const exportList = (t) => roster.picked.size ? sortedRows(t).filter((r) => roste
 const rosterHead = (t) => '<tr>' + rosterCols().map((k) => k === 'recent' ? '<th scope="col" class="rc-th">' + esc(COL_NAME[lang].recent) + '</th>'
   : sortHeader(k, k === 'ig' ? t.creatorName : COL_NAME[lang][k], (isNum(k) ? 'n ' : '') + (k === 'ig' ? 'pin' : '')).replace(/class=" ?"/, '')).join('') + '</tr>';
 function rosterCell(r, k, t) {
-  if (k === 'ig') return '<span class="who-cell">' + (roster.mark ? '<label class="cb"><input type="checkbox" data-mark="' + r.i + '"' + (roster.picked.has(r.i) ? ' checked' : '') + ' aria-label="' + esc(t.markRow(r.handle)) + '"></label>' : '') + av(r.handle, r.pics && r.pics.a) +
+  if (k === 'ig') return '<span class="who-cell">' + (roster.mark ? '<label class="cb"><input type="checkbox" data-mark="' + r.i + '"' + (roster.picked.has(r.i) ? ' checked' : '') + ' aria-label="' + esc(t.markRow(r.handle)) + '"></label>' : '') + av(r.handle, r.pics && r.pics.a, 40) +
     '<button type="button" class="rowbtn" data-open="' + r.i + '" aria-haspopup="dialog" title="' + esc(t.openProfile(r.handle)) + '"><span class="t">' + esc(r.handle) + '</span></button>' +
     (igHref(r.ig) ? '<a class="igl" href="' + esc(igHref(r.ig)) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(t.viewIg(r.handle) + ' ' + t.newTab) + '">' + icon('ext') + '</a>' : '') + '</span>';
   if (k === 'followers') return followersText(r.followers);
@@ -2652,7 +2664,7 @@ function profileHtml(r, t) {
   const nm = COL_NAME[lang], kv = (l, v) => v ? '<div><dt>' + esc(l) + '</dt><dd>' + v + '</dd></div>' : '';
   const stat = (l, v) => '<div><span class="l">' + esc(l) + '</span><span class="v">' + v + '</span></div>';
   const offline = campaign().type === 'offline';
-  return '<p>' + statusTag(r, t) + '</p>' +
+  return '<div class="dtop">' + av(r.handle, r.pics && r.pics.a, 96, t.photoOf(r.handle)) + '<p>' + statusTag(r, t) + '</p></div>' +
     '<div class="fl">' + stat(nm.followers, esc(followersText(r.followers))) + stat(nm.views, r.m ? num(r.m.views) : '–') + stat(nm.er, pct(engagement(r.m))) + (r.rc && r.rc.v ? stat(nm.avg3, num(avg3(r))) : '') + '</div>' +
     (reachOn() ? '<div><h3>' + esc(t.rv.dH) + '</h3>' + (r.rc && r.rc.v ? postsChart(r.rc.v, t) : '<p class="nf">' + esc(t.rv.dNf) + '</p>') + '</div>' : '') +
     '<div><h3>' + t.dPost + '</h3>' + (isPosted(r) ? '<dl class="kv">' + kv(t.posted, r.posted ? esc(day(r.posted)) : '') + (r.m ? KEYS.slice(1).map((k) => kv(t.m[k], num(r.m[k]))).join('') + kv(t.viral, pct(virality(r.m))) : '') + '</dl>' + (r.url ? '<p>' + link(r.url, t.view, r.handle) + '</p>' : '') : '<p class="muted">' + t.dNoPost + '</p>') + '</div>' +
@@ -2719,19 +2731,25 @@ function creators(t) {
 function profiles(t) {
   const list = rows(), names = COL_NAME[lang];
   if (!list.length) return empty(t.eCreators);
-  const rich = reachOn(), anyPics = rich && list.some(hasPics);
+  const rich = reachOn();
   const line = (label, v) => v ? '<div><dt>' + esc(label) + '</dt><dd>' + v + '</dd></div>' : '';
-  /* switch on: a row that any card has is on EVERY card (a dash where this one has none), so rows line up across a grid row */
-  const rowLine = (label, f, r) => { const v = f(r); return v ? line(label, v) : (rich && list.some((x) => f(x)) ? line(label, '<span class="muted">–</span>') : ''); };
-  const fFol = (r) => r.followers > 0 ? esc(followersText(r.followers)) : '', fSns = (r) => esc(TEAM ? r.snsText : r.sns), fType = (r) => esc(r.type), fDate = (r) => r.date ? esc(day(r.date)) : '';
-  /* brand door: the whole card is the link (one real link, stretched by CSS, so keyboard and screen readers see one control per card; same https-only rule and rel as every other link) */
-  return '<div class="pgrid' + (rich ? ' rich' : '') + (anyPics ? ' hasp' : '') + '">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig); return '<article class="card prof' + (open ? ' lk' : '') + (rich ? ' rich' : '') + (anyPics && !hasPics(r) ? ' nopic' : '') + '" aria-label="' + esc(nameOf(r)) + '">' + (rich ? mosaicHtml(r) : '') + '<div class="who-cell">' + av(nameOf(r), r.pics && r.pics.a, 40) + '<div><strong>' + (open ? link(r.ig, nameOf(r), 'Instagram') : esc(nameOf(r))) + '</strong>' +
-    (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '<p>' + statusTag(r, t) + '</p></div></div><dl>' +
-    rowLine(TEAM ? names.followers : t.folS, fFol, r) + rowLine(names.sns, fSns, r) + rowLine(names.type, fType, r) +
+  /* a row that any card has is on EVERY card (a dash where this one has none), so the facts line up across a grid row */
+  const rowLine = (label, f, r) => { const v = f(r); return v ? line(label, v) : (list.some((x) => f(x)) ? line(label, '<span class="muted">–</span>') : ''); };
+  const fFol = (r) => r.followers > 0 ? esc(followersText(r.followers)) : '', fNat = (r) => natOn() ? esc(r.nationality) : '', fSns = (r) => esc(TEAM ? r.snsText : r.sns), fType = (r) => esc(r.type), fDate = (r) => r.date ? esc(day(r.date)) : '';
+  /* a handle may break after an underscore (a long one then wraps at a natural place, not mid-word) */
+  const wbr = (s) => esc(s).replace(/_/g, '_<wbr>');
+  /* card option A (research/pm-next/360, 370): the round photo (initial letter when there is none) centered, the handle in a two-line slot, the status chip,
+     then a quiet list of facts. Brand door: the whole card is the link (one real link, stretched by CSS, so keyboard and screen readers see one control per card;
+     same https-only rule and rel as every other link). The handle is the only name a brand sees. */
+  return '<div class="pgrid' + (rich ? ' rich' : '') + '">' + list.map((r) => { const open = !TEAM && !!igHref(r.ig), who = nameOf(r); return '<article class="card prof' + (open ? ' lk' : '') + (rich ? ' rich' : '') + '" aria-label="' + esc(who) + '">' +
+    av(who, r.pics && r.pics.a, 120, t.photoOf(who)) + '<div class="phd"><strong>' + wbr(who) + '</strong>' +
+    (TEAM && r.fullName ? '<span class="muted">' + esc(r.handle) + '</span>' : '') + '</div><p class="pst">' + statusTag(r, t) + '</p><dl>' +
+    rowLine(TEAM ? names.followers : t.folS, fFol, r) + rowLine(names.nationality, fNat, r) + rowLine(names.sns, fSns, r) + rowLine(names.type, fType, r) +
     rowLine(names.date, fDate, r) + '</dl>' +
-    (rich ? '<div class="pavg"><span class="l">' + esc(names.avg3) + '</span>' + (r.rc && r.rc.v ? avg3Cell(r, 112) : '<span class="nf">' + esc(t.rv.notFound) + '</span>') + '</div>' : '') +
+    (rich ? '<div class="pavg"><span class="l">' + esc(t.fAvgL) + '</span>' + (r.rc && r.rc.v ? avg3Cell(r, 72) : '<span class="nf">' + esc(t.rv.notFound) + '</span>') + '</div>' : '') +
     (TEAM && safeUrl(r.ig) ? '<p>' + link(r.ig, r.handle, 'Instagram') + '</p>' : '') +
-    (open ? igLink(r.ig, nameOf(r), t) : '') + '</article>'; }).join('') + '</div>';
+    (open ? igLink(r.ig, who, t) : '') + '</article>'; }).join('') + '</div>' +
+    (rich ? '<p class="muted foot rvnote">' + esc(t.rv.foot(reachDate() ? day(reachDate()) : '')) + '</p>' : '');   /* each line is scaled to its own card: the same note as the Creators table */
 }
 
 /* ---------- confirmed creators table and export ---------- */
