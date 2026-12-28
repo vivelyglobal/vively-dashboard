@@ -5,7 +5,7 @@
    free-text or loosely typed workspace field into something with a FIXED
    vocabulary, so a brand never receives text a person typed:
 
-     regionOf        nationality text  -> one of four region keys
+     regionOf        nationality text  -> one of the region keys (East Asia, Southeast Asia, Europe, Americas, South Asia, Oceania, Middle East, Africa, other)
      brandRegions    region counts     -> groups of 5 or more only
      snsPlatforms    "TikTok: @name"   -> ["TikTok"]  (platform names only)
      contentFormats  "Reel, stories"   -> ["Reel", "Story"]
