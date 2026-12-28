@@ -21,6 +21,10 @@
  --ink:#14213d;--ink-on:#fff;--acc-soft:rgba(217,51,42,.09);
  --sh:0 1px 2px rgba(20,33,61,.04),0 10px 28px rgba(20,33,61,.06);--sh2:0 2px 4px rgba(20,33,61,.05),0 16px 36px rgba(20,33,61,.10);
  --s2:#5f6a88;--s3:#aeb6cc;--s4:#d0d7e8;--line2:#8a94b0;
+ /* Pastel stage palette for the progress dots and the visits line. The staff calendar uses the same values (keep both in step).
+    green = confirmed / Not visited yet, lavender = visited (Uploaded, Waiting for upload), neutral = Date not set (solid) and Open places (faint fill, dashed ring).
+    Every dot has a ring of the same hue (3:1 or more against the surface, checked). Yellow and rose are for the calendar and unused here. */
+ --pa-ok-fill:#CDEBD6;--pa-ok-line:#3F8F5B;--pa-yel-fill:#FBEBB5;--pa-yel-line:#B8890E;--pa-rose-fill:#F8D0D4;--pa-rose-line:#C45A66;--pa-done-fill:#DCD2F4;--pa-done-line:#7E67C2;--pa-none-fill:#E6E9EF;--pa-none-line:#8A93A6;--pa-tick:#7E67C2;--pa-post:#14213d;--pa-visit:#7E67C2;--pa-fillop:.32;
  --warn:#14213d;--danger:#b3261e;--tip:#14213d;--tip-ink:#fff;
  --amber:#b7791f;--gray-bg:#e8edf8;--gray:#3a4666;--green-bg:#dbeddb;--green:#1c4a2c;--yellow-bg:#fbecc2;--yellow:#5c4400;--red-bg:#ffe2dd;--red:#7a1f16;--blue-bg:#d9ebf6;--blue:#14415e}
 /* Dark tokens are written twice (the device setting, and the Dark theme button through data-theme) because one CSS block cannot serve a media query and an attribute. Keep both in step. */
@@ -31,6 +35,7 @@
  --ink:#e9edf7;--ink-on:#151c2f;--acc-soft:rgba(255,122,110,.13);
  --sh:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.28);--sh2:0 2px 4px rgba(0,0,0,.35),0 16px 36px rgba(0,0,0,.38);
  --s2:#919bb6;--s3:#5f6a8c;--s4:#3a4768;--line2:#919bb6;
+ --pa-ok-fill:#9AD5B0;--pa-ok-line:#CDEBD6;--pa-yel-fill:#EBD58A;--pa-yel-line:#FBEBB5;--pa-rose-fill:#EFA9B1;--pa-rose-line:#F8D0D4;--pa-done-fill:#C3B4EE;--pa-done-line:#DCD2F4;--pa-none-fill:#5B6577;--pa-none-line:#98A2B5;--pa-tick:#151c2f;--pa-post:#98A2B5;--pa-visit:#B7A4F2;--pa-fillop:.1;
  --warn:#e9edf7;--danger:#ff9a91;--tip:#2a3659;--tip-ink:#fff;
  --amber:#c9972f;--gray-bg:#232d47;--gray:#cbd3e6;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}}
 :root[data-theme=light]{color-scheme:light}
@@ -41,6 +46,7 @@
  --ink:#e9edf7;--ink-on:#151c2f;--acc-soft:rgba(255,122,110,.13);
  --sh:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.28);--sh2:0 2px 4px rgba(0,0,0,.35),0 16px 36px rgba(0,0,0,.38);
  --s2:#919bb6;--s3:#5f6a8c;--s4:#3a4768;--line2:#919bb6;
+ --pa-ok-fill:#9AD5B0;--pa-ok-line:#CDEBD6;--pa-yel-fill:#EBD58A;--pa-yel-line:#FBEBB5;--pa-rose-fill:#EFA9B1;--pa-rose-line:#F8D0D4;--pa-done-fill:#C3B4EE;--pa-done-line:#DCD2F4;--pa-none-fill:#5B6577;--pa-none-line:#98A2B5;--pa-tick:#151c2f;--pa-post:#98A2B5;--pa-visit:#B7A4F2;--pa-fillop:.1;
  --warn:#e9edf7;--danger:#ff9a91;--tip:#2a3659;--tip-ink:#fff;
  --amber:#c9972f;--gray-bg:#232d47;--gray:#cbd3e6;--green-bg:#243d30;--green:#b4e0c4;--yellow-bg:#473a1c;--yellow:#f1dc9d;--red-bg:#4e2a27;--red:#ffc1ba;--blue-bg:#1f3a4c;--blue:#bcdcf2}
 *{box-sizing:border-box}
@@ -163,13 +169,6 @@ main{grid-area:main;min-width:0}
  .ov>.col{grid-column:span 4;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:24px}}
 
 /* hero: campaign progress */
-.kpi{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
-.kpi span:last-child{font-size:16px;line-height:24px;color:var(--text-2)}
-.places{display:flex;gap:4px;height:32px;margin:16px 0 24px}
-.places i{flex:1 1 0;min-width:0;border-radius:4px}
-.places.cont{gap:2px;height:16px}.places.cont i{border-radius:2px}
-.k-up{background:var(--accent)}.k-wait{background:var(--s2)}.k-before{background:var(--s3)}.k-undated{background:var(--s4)}
-.k-open{background:var(--track);box-shadow:inset 0 0 0 1px var(--edge-soft)}
 .stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0}
 @media (min-width:640px){.stages{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .stages dt{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:20px;color:var(--text-2)}
@@ -624,17 +623,12 @@ main :is(.status.wait,.creator-status[data-status=optional],.creator-status-text
 main .status.before{background:none;color:var(--blue)}
 main :is(.usage-text.declined,.creator-status[data-status=reject],.creator-status-text[data-status=reject]){background:none;color:var(--red)}
 .pill{background:var(--fill);color:var(--text-2)}
-/* progress places: rounded; places not filled yet are hatched */
-.places i{border-radius:6px}
-.places.cont i{border-radius:4px}
-.k-undated,.k-open{background:repeating-linear-gradient(135deg,var(--edge-soft) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--edge-soft)}
 .bar{height:8px;border-radius:999px}
 .bar i{border-radius:999px;background:linear-gradient(90deg,var(--accent-ink),var(--accent));transform-origin:left}
 .in .bar i{animation:vsGrow 700ms var(--ease) backwards}
 @keyframes vsGrow{from{transform:scaleX(0)}}
 .meter{border-radius:999px}
 /* line chart: smooth curves, soft fill, end dots, faint grid, draws in once */
-.area .fill{fill:url(#vsFill)}
 .area path{stroke-linecap:round}
 .area line{stroke-dasharray:2 5}
 .dot{width:10px;height:10px;margin:-5px 0 0 -5px;box-shadow:0 0 0 3px var(--surface)}
@@ -715,19 +709,10 @@ td a.link:hover svg,.prof a.link:hover svg{opacity:.8}
 @media (min-width:1024px){[role=tab][aria-selected=true]{background:#fdecec}}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) [role=tab][aria-selected=true],:root:not([data-theme=light]) [role=tab][aria-selected=true]:hover{background:var(--acc-soft)}}
 :root[data-theme=dark] [role=tab][aria-selected=true],:root[data-theme=dark] [role=tab][aria-selected=true]:hover{background:var(--acc-soft)}
-/* progress: thin tiles, five-up legend that wraps cleanly */
-.places{height:12px;gap:4px;margin:16px 0 20px}
-.places.cont{height:12px;gap:3px}
-.places i,.places.cont i{border-radius:6px}
 .stages{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 @media (min-width:640px){.stages{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}}
 .bar{height:10px}
 .bar i,.meter i{background:linear-gradient(90deg,var(--accent),var(--accent-ink))}
-/* line chart: end labels and a second soft fill */
-.area .fill.f2{fill:url(#vsFill2)}
-.endl{position:absolute;z-index:1;transform:translate(-100%,-135%);font-size:12px;line-height:16px;font-weight:600;white-space:nowrap;pointer-events:none;padding-right:6px}
-.endl.e1{color:var(--accent-ink)}.endl.e2{color:var(--text-2)}
-.endl.low{transform:translate(-100%,35%)}
 /* Visit schedule: the Korean form is one panel; the answer rows are one panel with a header */
 .vh-wrap{background:var(--surface);border-radius:20px;padding:24px;box-shadow:0 1px 2px rgba(20,33,61,.03),0 4px 16px rgba(20,33,61,.03);margin-top:16px}
 .vh-wrap .vh{padding-bottom:0}
@@ -1080,8 +1065,6 @@ header{position:relative}
 .bar.lead i,.vbars li.lead .bar i{background:var(--accent)}
 .tl .bar i,.meter:not(.over) i{background:var(--ink)}
 .bar.neutral i{background:var(--s3)}
-/* the progress places: a navy to grey ramp (done is darkest), not red tiles */
-.k-up{background:var(--ink)}.k-wait{background:var(--s2)}.k-before{background:var(--s3)}
 /* gridlines are solid hairlines; the region radar is one neutral series with its largest region in the accent */
 .area line{stroke-dasharray:none}
 .radar .gr{stroke-dasharray:none;stroke:var(--hair)}
@@ -1337,6 +1320,50 @@ form.ve>p{margin:0}
 .dtop .status{min-height:24px}
 /* Creators table: the avatar is 40px in a 56px row */
 .roster .av{width:40px;height:40px;font-size:15px}
+
+/* ===== Campaign progress hemicycle (one dot per place) and the redrawn trend. Stage colours match the staff calendar: green = confirmed, light purple = visited. ===== */
+.hero{container-type:inline-size}
+.halves{display:grid;gap:24px;margin-top:20px}
+.half{min-width:0}
+.half+.half{border-top:1px solid var(--hair);padding-top:24px}
+@container (min-width:600px){
+ .halves{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0}
+ .half:first-child{padding-right:32px}
+ .half+.half{border-top:0;padding-top:0;border-left:1px solid var(--hair);padding-left:32px}
+}
+.hemi svg{display:block;width:100%;height:auto;margin:0 auto;overflow:visible}
+.hemi .hn{fill:var(--text);font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cap{margin:12px 0 0;text-align:center;font-size:14px;line-height:20px;color:var(--text-2);text-wrap:balance}
+.dotkey{margin:4px 0 0;text-align:center;font-size:13px;line-height:20px;color:var(--text-3)}
+.seat{transform-box:fill-box;transform-origin:center}
+.st-up{fill:var(--pa-done-fill);stroke:var(--pa-done-line);stroke-width:1.5}
+.st-wait{fill:var(--pa-done-fill);fill-opacity:.45;stroke:var(--pa-done-line);stroke-width:1.5}
+.st-before{fill:var(--pa-ok-fill);stroke:var(--pa-ok-line);stroke-width:1.5}
+.st-undated{fill:var(--pa-none-fill);stroke:var(--pa-none-line);stroke-width:1.5}
+.st-open{fill:var(--pa-none-fill);fill-opacity:.35;stroke:var(--pa-none-line);stroke-width:1.5}
+.tick{fill:none;stroke:var(--pa-tick);stroke-linecap:round;stroke-linejoin:round}
+@keyframes vsSeat{from{opacity:0;transform:scale(.4)}}
+.in .hemi .seat{animation:vsSeat 320ms var(--ease) backwards;animation-delay:var(--dl,0ms)}
+.hero .stages{display:block;margin:20px 0 0}
+.hero .stages>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--hair)}
+.hero .stages dt{align-items:center}
+.hero .stages dd{margin:0;font-size:14px;line-height:20px;font-weight:500;color:var(--text)}
+.hero .stages svg.sw{width:16px;height:16px;margin-top:0;border-radius:0}
+.hero .inset strong{display:block;margin-bottom:2px}
+.hero .gap{margin-top:16px}
+.hero .subhd{margin-bottom:12px}
+.hero .subhd h3{font-size:14px;line-height:20px}
+.hero .area{margin-right:78px}
+.hero .xax{margin-right:78px}
+.hero .area{height:200px}
+.hero .yax{height:216px}
+.hero .area .fill{fill:var(--pa-done-fill);fill-opacity:var(--pa-fillop);stroke:none}
+.hero .area .l2{stroke:var(--pa-visit);stroke-width:2.5}
+.hero .area .l1{stroke:var(--pa-post);stroke-width:2}
+.hero .dot{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:2px;background:var(--pa-post)}
+.hero .dot.d2{border-radius:50%;background:var(--pa-visit)}
+.hero .endl{position:absolute;z-index:1;margin:-10px 0 0 14px;font-size:13px;line-height:20px;font-weight:600;color:var(--text);white-space:nowrap;pointer-events:none}
+@media (max-width:820px){.in .hemi .seat{animation:none!important}}
 </style>
 </head>
 <body>
@@ -1438,6 +1465,8 @@ const T = {
   tabs: { edit: 'Edit', overview: 'Overview', creators: 'Creators', profiles: 'Profiles', visit: 'Visit info', schedule: 'Scheduler', content: 'Social' },
   progress: 'Campaign progress', progressSub: 'Where each place stands today', ofWanted: (n) => 'of ' + n + ' creators confirmed', confirmedN: 'creators confirmed',
   openP: 'Open places', status: 'Status',
+  dotKey: 'Each dot is one place', noPlaces: ['No places set yet', 'Places appear once the campaign has a number of creators wanted.'],
+  dotsLabel: (n, total, c, open) => 'Campaign progress, each dot is one place. ' + n + ' of ' + total + ' places confirmed. Uploaded ' + c.up + ', waiting for upload ' + c.wait + ', not visited yet ' + c.before + ', date not set ' + c.undated + ', open places ' + open + '.',
   left: 'Time left', days: (n) => n > 1 ? n + ' days' : n === 1 ? '1 day' : n === 0 ? 'Ends today' : 'Ended',
   ofDays: (n, end) => 'of ' + n + ' days, ends ' + end, noDates: 'Dates not set',
   overTime: 'Visits and posts over time', overSub: 'Running totals since the start', visitsS: 'Visits', postsS: 'Posts', arrows: 'Use left and right arrow keys.',
@@ -1562,8 +1591,11 @@ const T = {
   other: 'English', otherLabel: '영어로 보기', wm: '캠페인 대시보드',
   msg: { btn: 'Vively에 문의하기', title: 'Vively 팀에 문의하기', note: '아래 연락처로 문의해 주세요. 이 페이지 안에서 대화하는 채팅 창이 아닙니다.', kakao: '카카오톡 채널', mail: '이메일' },
   tabs: { edit: '편집', overview: '개요', creators: '크리에이터', profiles: '프로필', visit: '방문 정보', schedule: '방문 일정', content: '게시물' },
-  progress: '캠페인 진행 현황', progressSub: '오늘 기준 자리별 상태', ofWanted: (n) => '/ 모집 ' + n + '명 확정', confirmedN: '명 확정',
+  progress: '캠페인 진행 현황', progressSub: '오늘 기준 자리별 상태', ofWanted: (n) => '모집 ' + n + '명 중 확정', confirmedN: '명 확정',
   openP: '남은 자리', status: '상태',
+  /* DRAFT Korean, not yet reviewed by the korean-language agent (research/pm-next/369) */
+  dotKey: '점 하나는 한 자리입니다', noPlaces: ['아직 설정된 자리가 없습니다', '모집 인원이 정해지면 자리가 표시됩니다.'],
+  dotsLabel: (n, total, c, open) => '캠페인 진행 현황. 점 하나는 한 자리입니다. 전체 ' + total + '자리 중 ' + n + '명 확정. 업로드 완료 ' + c.up + '명, 업로드 대기 ' + c.wait + '명, 방문 전 ' + c.before + '명, 날짜 미정 ' + c.undated + '명, 남은 자리 ' + open + '.',
   left: '남은 기간', days: (n) => n > 0 ? n + '일' : n === 0 ? '오늘 종료' : '종료',
   ofDays: (n, end) => '총 ' + n + '일, ' + end + ' 종료', noDates: '기간 미정',
   overTime: '방문과 게시 추이', overSub: '캠페인 시작 이후 누적', visitsS: '방문', postsS: '게시', arrows: '좌우 방향키를 사용하세요.',
@@ -1932,28 +1964,126 @@ const head = (id, title, sub, withTable, ic) => '<div class="ch"><div class="hd"
 const body = (id, viz, tables) => '<div class="viz"' + (tv.has(id) ? ' hidden' : '') + '>' + viz + '</div><div class="tv"' + (tv.has(id) ? '' : ' hidden') + '>' + tables + '</div>';
 const tableHtml = (caption, hd, data) => '<div class="scroll" role="region" tabindex="0" aria-label="' + esc(caption) + '"><table><caption class="sr">' + esc(caption) + '</caption><thead><tr>' + hd.map((h, i) => '<th scope="col"' + (i ? ' class="n"' : '') + '>' + h + '</th>').join('') + '</tr></thead><tbody>' + data.map((r) => '<tr>' + r.map((c, i) => i ? '<td class="n">' + c + '</td>' : '<th scope="row">' + c + '</th>').join('') + '</tr>').join('') + '</tbody></table></div>';
 
-/* a = visits (neutral line), b = posts (accent line with a light fill) */
+/* ---------- progress hemicycle: one dot per place (pure functions; tests/hemicycle.test.mjs cuts this page between the two marker comments) ---------- */
+/* HEMI-START */
+const HEMI_CAP = 400;   /* more places than this are not drawn as dots (the numbers and the legend still say everything) */
+/* Rows are concentric half-circle arcs, evenly spaced from the inner to the outer radius. Seats per row are shared out by arc length
+   (largest remainder, so the sum is exactly `total`). Seat j of an n-seat row sits at angle PI - j*PI/(n-1). Seats are then sorted by angle,
+   left to right (ties: inner row first), so stage colours sweep like wedges. The dot is the largest that does not overlap, at most maxDot;
+   with few seats the whole hemicycle stays small instead of spreading out. Pixels; (0,0) is the top left; the baseline is y = height - dot/2. */
+function hemicycleLayout(total, opt) {
+  const o = Object.assign({ maxRadius: 100, maxDot: 16, minDot: 4, fill: 0.8, holeRatio: 0.45, minHole: 26 }, opt || {});
+  const N = Math.max(0, Math.floor(Number(total) || 0));
+  if (!N) return { dots: [], dot: 0, outer: 0, inner: 0, rows: 0, width: 0, height: 0, counts: [] };
+  const innerMin = Math.max(o.minHole + o.maxDot / 2, Number(o.minInner) || 0), rowsMax = Math.min(N, 40);
+  function build(R, r) {
+    const Rin = Math.max(o.holeRatio * R, innerMin);
+    if (r === 1 ? R < Rin : R - Rin < 1) return null;
+    const radii = Array.from({ length: r }, (_, i) => r === 1 ? R : Rin + i * (R - Rin) / (r - 1));
+    const sum = radii.reduce((a, b) => a + b, 0), raw = radii.map((x) => N * x / sum), counts = raw.map(Math.floor);
+    let left = N - counts.reduce((a, b) => a + b, 0);
+    raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { counts[i]++; left--; } });
+    const gap = r > 1 ? (R - Rin) / (r - 1) : Infinity;
+    let pitch = Infinity;
+    radii.forEach((x, i) => { if (counts[i] > 1) pitch = Math.min(pitch, Math.PI * x / (counts[i] - 1)); });
+    const dot = Math.max(o.minDot, Math.min(o.maxDot, o.fill * Math.min(gap, pitch)));
+    return { R, Rin: radii[0], radii, counts, dot, rows: r };
+  }
+  function best(R) {
+    let b = null;
+    for (let r = 1; r <= rowsMax; r++) { const c = build(R, r); if (c && (!b || c.dot > b.dot + 1e-9)) b = c; }
+    return b;
+  }
+  let lo = innerMin, hi = Math.max(innerMin, o.maxRadius), pick;
+  const bLo = best(lo), bHi = best(hi);
+  if (bLo && bLo.dot >= o.maxDot) pick = bLo;
+  else if (!bHi || bHi.dot < o.maxDot) pick = bHi || bLo;
+  else {
+    for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2, b = best(mid); if (b && b.dot >= o.maxDot) hi = mid; else lo = mid; }
+    pick = best(hi);
+  }
+  const d = pick.dot, cx = pick.R + d / 2, cy = pick.R + d / 2, dots = [];
+  pick.radii.forEach((r, i) => {
+    const n = pick.counts[i];
+    for (let j = 0; j < n; j++) {
+      const th = n === 1 ? Math.PI / 2 : Math.PI - j * Math.PI / (n - 1);
+      dots.push({ row: i, theta: th, r, x: cx + r * Math.cos(th), y: cy - r * Math.sin(th) });
+    }
+  });
+  dots.sort((a, b) => Math.abs(a.theta - b.theta) < 1e-9 ? a.r - b.r : b.theta - a.theta);
+  return { dots, dot: d, outer: pick.R, inner: pick.Rin, rows: pick.rows, width: 2 * pick.R + d, height: pick.R + d, counts: pick.counts };
+}
+/* stage keys in sweep order; counts = [uploaded, waiting, not visited yet, date not set, open] */
+const HEMI_ORDER = ['up', 'wait', 'before', 'undated', 'open'];
+function assignStages(dots, counts) {
+  /* never builds more keys than there are dots, so a huge count (a typo in the headcount) cannot allocate */
+  const keys = [], cap = dots.length;
+  HEMI_ORDER.forEach((k, i) => { for (let j = 0; j < counts[i] && keys.length < cap; j++) keys.push(k); });
+  return dots.map((_, i) => keys[i] || 'open');
+}
+/* one dot as SVG (diameter d at x, y). Uploaded: solid with a tick. Waiting: ring with a pale fill. Not visited yet: solid green.
+   Date not set: solid grey. Open: empty ring (dashed from 15 px). The tick and the dashes drop out when the dot is small. */
+function hemiSeat(kind, x, y, d, delay) {
+  const r = d / 2, X = x.toFixed(1), Y = y.toFixed(1), at = delay == null ? '' : ' style="--dl:' + delay + 'ms"';
+  let inner;
+  if (kind === 'up') {
+    inner = '<circle class="st-up" cx="' + X + '" cy="' + Y + '" r="' + (r - .75).toFixed(2) + '"/>' +
+      (d >= 14 ? '<path class="tick" stroke-width="' + Math.max(1.5, d * 0.1).toFixed(1) + '" d="M' + (x - .22 * d).toFixed(1) + ' ' + (y + .02 * d).toFixed(1) + 'L' + (x - .06 * d).toFixed(1) + ' ' + (y + .17 * d).toFixed(1) + 'L' + (x + .23 * d).toFixed(1) + ' ' + (y - .15 * d).toFixed(1) + '"/>' : '');
+  } else if (kind === 'wait' || kind === 'open') {
+    const rr = r - .75, c = 2 * Math.PI * rr, dash = d >= 15 && kind === 'open' ? ' stroke-dasharray="' + (c / 24).toFixed(2) + ' ' + (c / 24).toFixed(2) + '"' : '';
+    inner = '<circle class="st-' + kind + '" cx="' + X + '" cy="' + Y + '" r="' + rr.toFixed(2) + '"' + dash + '/>';
+  } else inner = '<circle class="st-' + kind + '" cx="' + X + '" cy="' + Y + '" r="' + (r - .75).toFixed(2) + '"/>';
+  return '<g class="seat"' + at + '>' + inner + '</g>';
+}
+/* HEMI-END */
+const hemiSwatch = (kind) => '<svg class="sw" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + hemiSeat(kind, 8, 8, 16) + '</svg>';
+/* the whole drawing: dots, then the confirmed number in the hole. counts = [up, wait, before, undated, open]; the label is the text a screen reader gets */
+function hemiSvg(n, total, counts, label) {
+  /* the number sets the size of the hole: its top corner, plus a dot and a gap, must sit inside the first row of dots */
+  const digits = String(n).length, fs = digits <= 2 ? 22 : digits === 3 ? 19 : 15;
+  const need = Math.hypot(digits * fs * 0.65 / 2, fs * 0.84) + 16 / 2 + 8;
+  const lay = total <= HEMI_CAP ? hemicycleLayout(total, { minInner: need }) : { dots: [], dot: 16, inner: 34, width: 140, height: 52 };
+  const stages = assignStages(lay.dots, counts), d = lay.dot, step = Math.min(14, 700 / Math.max(1, total));
+  const seats = lay.dots.map((s, i) => hemiSeat(stages[i], s.x, s.y, d, Math.round(i * step))).join('');
+  const w = Math.round(lay.width), h = Math.round(lay.height);
+  return '<div class="hemi"><svg viewBox="0 0 ' + lay.width.toFixed(1) + ' ' + lay.height.toFixed(1) + '" style="max-width:' + w + 'px" role="img" aria-label="' + esc(label) + '">' + seats +
+    '<text class="hn" data-count="' + n + '" x="' + (lay.width / 2).toFixed(1) + '" y="' + (lay.height - d / 2 - fs * 0.12).toFixed(1) + '" text-anchor="middle" font-size="' + fs + '" aria-hidden="true">' + n + '</text></svg></div>';
+}
+
+/* a = visits (light purple, soft flat fill), b = posts (ink). Running totals, so both only rise. Smooth monotone curves (no overshoot),
+   solid hairline grid, and a direct label at the end of each line instead of a key. */
+const LINES_H = 200;   /* plot height in px: the same as .area in the stylesheet, used to keep the two end labels apart */
+function smoothPath(p) {
+  const n = p.length;
+  if (n === 1) return 'M' + p[0][0].toFixed(2) + ' ' + p[0][1].toFixed(2);
+  const dx = [], m = [], t = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = p[i + 1][0] - p[i][0]; m[i] = (p[i + 1][1] - p[i][1]) / dx[i]; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const u = t[i] / m[i], v = t[i + 1] / m[i], s = u * u + v * v;
+    if (s > 9) { const k = 3 / Math.sqrt(s); t[i] = k * u * m[i]; t[i + 1] = k * v * m[i]; }
+  }
+  const f = (v) => v.toFixed(2);
+  let d = 'M' + f(p[0][0]) + ' ' + f(p[0][1]);
+  for (let i = 0; i < n - 1; i++) d += 'C' + f(p[i][0] + dx[i] / 3) + ' ' + f(p[i][1] + t[i] * dx[i] / 3) + ' ' + f(p[i + 1][0] - dx[i] / 3) + ' ' + f(p[i + 1][1] - t[i + 1] * dx[i] / 3) + ' ' + f(p[i + 1][0]) + ' ' + f(p[i + 1][1]);
+  return d;
+}
 function lines(labels, a, b, names, title) {
   const top = Math.max(1, ...a, ...b), max = Math.ceil(top / 2) * 2, n = labels.length, last = n - 1;
   const x = (i) => (i + .5) / n * 100, y = (v) => 100 - v / max * 100;
-  /* smooth curve through the points (Catmull-Rom turned into cubic curves; control points stay inside the plot) */
-  const clampY = (v) => Math.max(0, Math.min(100, v));
-  const path = (s) => {
-    const p = s.map((v, i) => [x(i), y(v)]);
-    let d = 'M' + p[0][0] + ' ' + p[0][1];
-    for (let i = 0; i < p.length - 1; i++) {
-      const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
-      d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6) + ' ' + clampY(p1[1] + (p2[1] - p0[1]) / 6) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6) + ' ' + clampY(p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ' ' + p2[1];
-    }
-    return d;
-  };
+  const pa = smoothPath(a.map((v, i) => [x(i), y(v)])), pb = smoothPath(b.map((v, i) => [x(i), y(v)]));
+  /* end labels: where each line ends, pushed at least 18 px apart (the visits label above the posts label when they tie) */
+  let ly = [y(a[last]) / 100 * LINES_H, y(b[last]) / 100 * LINES_H];
+  if (Math.abs(ly[0] - ly[1]) < 18) { const mid = (ly[0] + ly[1]) / 2, up = ly[0] <= ly[1] ? 0 : 1; ly[up] = mid - 9; ly[1 - up] = mid + 9; }
+  ly = ly.map((v) => Math.min(LINES_H + 4, Math.max(4, v)));
   return '<div class="plot"><div class="yax" aria-hidden="true"><span>' + max + '</span><span>' + max / 2 + '</span><span>0</span></div>' +
-    '<div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient><linearGradient id="vsFill2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--line2);stop-opacity:.2"/><stop offset="1" style="stop-color:var(--line2);stop-opacity:0"/></linearGradient></defs>' + [0, 50, 100].map((v) => '<line x1="0" x2="100" y1="' + v + '" y2="' + v + '"/>').join('') +
-    /* the soft fill sits under the series that has the larger end value (a flat line at zero would show no fill) */
-    '<path class="fill' + (a[last] > b[last] ? ' f2' : '') + '" d="' + path(a[last] > b[last] ? a : b) + 'L' + x(last) + ' 100L' + x(0) + ' 100Z"/><path class="l2" d="' + path(a) + '"/><path class="l1" d="' + path(b) + '"/></svg>' +
+    '<div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + [0, 50, 100].map((v) => '<line x1="0" x2="100" y1="' + v + '" y2="' + v + '"/>').join('') +
+    (n > 1 ? '<path class="fill" d="' + pa + 'L' + x(last).toFixed(2) + ' 100L' + x(0).toFixed(2) + ' 100Z"/><path class="l2" d="' + pa + '"/><path class="l1" d="' + pb + '"/>' : '') + '</svg>' +
     '<i class="dot d2" style="left:' + x(last) + '%;top:' + y(a[last]) + '%"></i><i class="dot" style="left:' + x(last) + '%;top:' + y(b[last]) + '%"></i>' +
-    '<span class="endl e2' + (Math.abs(y(a[last]) - y(b[last])) < 16 && a[last] <= b[last] ? ' low' : '') + '" aria-hidden="true" style="left:' + x(last) + '%;top:' + y(a[last]) + '%">' + esc(names[0]) + ' ' + a[last] + '</span>' +
-    '<span class="endl e1' + (Math.abs(y(a[last]) - y(b[last])) < 16 && b[last] < a[last] ? ' low' : '') + '" aria-hidden="true" style="left:' + x(last) + '%;top:' + y(b[last]) + '%">' + esc(names[1]) + ' ' + b[last] + '</span>' +
+    '<span class="endl" aria-hidden="true" style="left:' + x(last) + '%;top:' + ly[0].toFixed(1) + 'px">' + esc(names[0]) + ' ' + a[last] + '</span>' +
+    '<span class="endl" aria-hidden="true" style="left:' + x(last) + '%;top:' + ly[1].toFixed(1) + 'px">' + esc(names[1]) + ' ' + b[last] + '</span>' +
     '<div class="hits" role="group" aria-label="' + esc(title) + '. ' + tt().arrows + '">' + labels.map((l, i) => '<div class="hit ' + (i < n / 3 ? 'l' : i > n * 2 / 3 ? 'r' : '') + '" role="img" tabindex="' + (i === last ? 0 : -1) + '" aria-label="' + esc(l) + ': ' + esc(names[1]) + ' ' + b[i] + ', ' + esc(names[0]) + ' ' + a[i] + '"><span class="tip">' + esc(l) + '<br>' + esc(names[1]) + ': ' + b[i] + '<br>' + esc(names[0]) + ': ' + a[i] + '</span></div>').join('') + '</div></div></div>' +
     '<div class="xax" aria-hidden="true"><span>' + esc(labels[0]) + '</span><span>' + esc(labels[last]) + '</span></div>';
 }
@@ -2021,17 +2151,18 @@ function genderCard(t) {
 function overview(t) {
   const list = rows(), n = list.length, cp = campaign(), target = cp.target;
 
-  /* 1. Campaign progress (dominant). Every place appears once, in one status. */
+  /* 1. Campaign progress (dominant). Every place appears once, in one status, as one dot. */
   const cnt = { up: 0, wait: 0, before: 0, undated: 0 };
   list.forEach((r) => cnt[statusKey(r)]++);
-  const open = Math.max(0, target - n);
+  const open = Math.max(0, target - n), slots = n + open;
   const stages = [['up', t.up, cnt.up], ['wait', t.wait, cnt.wait], ['before', t.before, cnt.before], ['undated', t.undated, cnt.undated], ['open', t.openP, open]];
-  const places = n + open <= 30
-    ? '<div class="places" aria-hidden="true">' + stages.flatMap(([k, , v]) => Array.from({ length: v }, () => '<i class="k-' + k + '"></i>')).join('') + '</div>'
-    : '<div class="places cont" aria-hidden="true">' + stages.filter((s) => s[2]).map(([k, , v]) => '<i class="k-' + k + '" style="flex-grow:' + v + '"></i>').join('') + '</div>';
-  const legend = '<dl class="stages">' + stages.map(([k, l, v]) => '<div><dt><i class="sw k-' + k + '"></i>' + l + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>';
+  const legend = '<dl class="stages">' + stages.map(([k, l, v]) => '<div><dt>' + hemiSwatch(k) + l + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>';
+  const left = !slots ? '<div class="subhd"><div><h3>' + t.noPlaces[0] + '</h3><p class="muted">' + t.noPlaces[1] + '</p></div></div>'
+    : hemiSvg(n, slots, stages.map((s) => s[2]), t.dotsLabel(n, slots, cnt, open)) + '<p class="cap">' + (target ? t.ofWanted(target) : t.confirmedN) + '</p>' +
+      (slots <= HEMI_CAP ? '<p class="dotkey">' + t.dotKey + '</p>' : '') + (n ? legend : '<div class="gap">' + inset(t.eCreators) + '</div>');
 
   let trend = '', heroTables = tableHtml(t.progress, [t.status, t.count], stages.map((s) => [s[1], s[2]]));
+  const subhd = '<div class="subhd"><div><h3>' + t.overTime + '</h3><p class="muted">' + t.overSub + '</p></div></div>';
   const anyDate = list.some((r) => r.date || r.posted);
   if (cp.start && anyDate) {
     const span = Math.max(0, daysBetween(cp.start, TODAY)) + 1;
@@ -2039,14 +2170,12 @@ function overview(t) {
     const visitsRun = dates.map((d) => list.filter((r) => r.date && r.date < TODAY && r.date <= d).length);
     const postsRun = dates.map((d) => list.filter((r) => r.posted && r.posted <= d).length);
     const names = [t.visitsS, t.postsS];
-    trend = '<div class="divider"></div><div class="subhd"><div><h3>' + t.overTime + '</h3><p class="muted">' + t.overSub + '</p></div>' +
-      '<div class="legend" aria-hidden="true"><span><i class="key"></i>' + t.postsS + '</span><span><i class="key k2"></i>' + t.visitsS + '</span></div></div>' +
-      lines(dates.map((d) => day(d)), visitsRun, postsRun, names, t.overTime);
+    trend = subhd + lines(dates.map((d) => day(d)), visitsRun, postsRun, names, t.overTime);
     heroTables += tableHtml(t.overTime, [t.period, t.postsS, t.visitsS], dates.map((d, i) => [day(d), postsRun[i], visitsRun[i]]));
-  } else trend = '<div class="divider"></div>' + inset(t.noTime);
+  } else trend = subhd + inset(t.noTime);
+  const halves = '<div class="halves"><div class="half">' + left + '</div><div class="half">' + trend + '</div></div>';
   const hero = '<section class="card hero" aria-labelledby="h-progress">' + head('progress', t.progress, t.progressSub, n > 0, 'trend') +
-    '<p class="kpi"><span class="xl" data-count="' + n + '">' + n + '</span><span>' + (target ? t.ofWanted(target) : t.confirmedN) + '</span></p>' +
-    (n ? body('progress', places + legend + trend, heroTables) : places + inset(t.eCreators)) + '</section>';
+    (n ? body('progress', halves, heroTables) : halves) + '</section>';
 
   const posted = list.filter(isPosted), measured = posted.filter((r) => r.m);
   const okEng = measured.length > 0, sum = okEng ? total(measured) : null;
