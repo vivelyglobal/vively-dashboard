@@ -843,7 +843,7 @@ export function perfReachHtml(P) {
   return box(fine ? '' : 'warn', fine ? 'check' : 'warn', t);
 }
 /* STAFF ONLY: why creator pictures are missing, from the counts of the last sync (research/pm-next/385). Counts and fixed words only; only the non-zero lines show. */
-const PF_PIC_LINES = [['fromBot', 'picture from the bot avatar_url'], ['fromProfile', 'picture from the Instagram profile page'], ['cached', 'picture kept from an earlier run'],
+const PF_PIC_LINES = [['fromBot', 'from the bot avatar_url'], ['fromProfile', 'from the Instagram profile page'], ['cached', 'kept from an earlier run'],
   ['igRefused', 'Instagram refused (rate limit, login wall or blocked)'], ['igNoImage', 'Instagram page had no picture, or the account was not found'],
   ['noAvatarUrl', 'no avatar_url from the bot'], ['notFresh', 'no fresh reach row yet'], ['notOnLink', 'not on an open brand link'], ['badHandle', 'not a plain Instagram handle'],
   ['badHost', 'picture address not allowed'], ['badImage', 'picture file not a usable JPEG'], ['tooBig', 'picture file too big'], ['fetchError', 'download failed (network or timeout)'],

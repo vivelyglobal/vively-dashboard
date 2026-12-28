@@ -139,7 +139,7 @@ test('P9 staff screen: the list shows only non-zero lines, the time of the run, 
   const rb = (pics) => V.perfBannerHtml({ status: { lastRun: { ok: true, at: '2026-12-28T10:00:00.000Z', reach: { rowsRead: 5, entries: 5, dropped: 0, complete: 5, incomplete: 0, unknownHandle: 0, reasons: {}, pics } } } }, { snap: null });
   const h = rb({ at: '2026-12-28T10:00:00.000Z', counts: { fromBot: 0, igRefused: 3, noAvatarUrl: 10, cached: 12, '<b>x</b>': 4, tooBig: '<i>1</i>' } });
   assert.match(h, /Pictures \(last picture run 2026-12-28 19:00 Korea time\):/);
-  assert.match(h, /12 picture kept from an earlier run; 3 Instagram refused[^;]*; 10 no avatar_url from the bot/);
+  assert.match(h, /12 kept from an earlier run; 3 Instagram refused[^;]*; 10 no avatar_url from the bot/);
   assert.ok(!/<b>|<i>|fromBot|tooBig/.test(h), h);
   assert.ok(!/Pictures \(/.test(rb({ counts: { cached: 0 } })));
   assert.ok(!/Pictures/.test(rb(null)) && !/Pictures \(/.test(rb({ counts: 'x' })));
