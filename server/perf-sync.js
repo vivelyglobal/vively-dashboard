@@ -704,11 +704,12 @@ function createPerfSync(deps) {
     if (runStep) {
       try {
         const handles = d.reachPics && typeof d.picHandles === "function" ? await d.picHandles() : new Set();
-        const r = await creatorPics.runPicStep({ entries, picUrls: d.reachPics ? reach.picUrls : new Map(), prevEntries, store, handles, fetchPic: d.fetchPic, logger, now,
+        const r = await creatorPics.runPicStep({ entries, picUrls: d.reachPics ? reach.picUrls : new Map(), prevEntries, store, handles, fetchPic: d.fetchPic, logger, now, off: !d.reachPics,
           ig: { enabled: !!(d.reachPics && d.igProfilePics), max: d.igProfileMax, delayMs: d.igProfileDelayMs, sleep: d.igSleep, fetchProfile: d.igFetchProfile || igProfile.fetchProfileOgImage } });
         entries = r.entries; stats = r.stats;
       } catch (e) { stepOk = false; entries = creatorPics.carryKeys(entries, prevEntries); stats = { error: "failed" }; }
     }
+    if (!runStep && !d.reachPics) stats = creatorPics.offStats(entries, now);      /* switched off: counts only, nothing fetched */
     await store.writeReach({ checkedAt: snap.checkedAt, entries, dropped: reach.dropped });
     if (runStep && stepOk) { try { stats.removed = await creatorPics.sweepPics({ entries, store }); } catch (e) { stats.sweepFailed = true; } }
     return { entries, stats };
