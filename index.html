@@ -21076,7 +21076,8 @@ function wireBookingShare(cp) {
     inviteAll.disabled = true; inviteAll.textContent = 'Inviting…';
     try {
       const result = await createBookingInvites(cp, list);
-      toast(result.failed.length ? `${result.total - result.failed.length} links ready; ${result.failed.length} failed. Retry is available.`
+      const reason = result.failed[0]?.message;
+      toast(result.failed.length ? `${result.total - result.failed.length} links ready; ${result.failed.length} failed.${reason ? ` ${reason}` : ' Retry is available.'}`
         : `${list.length} invite link${list.length === 1 ? '' : 's'} ready to copy`);
       render();
     } catch (err) { toast(err.message); inviteAll.disabled = false; }

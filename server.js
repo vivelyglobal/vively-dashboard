@@ -2939,12 +2939,32 @@ bookingApi = bookingRoutes.mountBookingRoutes(app, {
   isBrandAccepted: async (campaignId, participantId) => {
     const doc = await loadWorkspaceDocRead();
     const db = doc && doc.db;
-    const p = db && Array.isArray(db.participants) ? db.participants.find((row) => row.id === participantId && row.campaignId === campaignId) : null;
-    const cr = p && db.creators && db.creators.find((row) => row.id === p.creatorId);
+    if (!db || !Array.isArray(db.participants)) return false;
+    const campaigns = Array.isArray(db.campaigns) ? db.campaigns : [];
+    const campaign = campaigns.find((row) => [row.id, row.slug, row.campaignId, row.notionCampaignId, row.excelCampaignId]
+      .some((value) => String(value || '').trim() === String(campaignId || '').trim()));
+    const ids = new Set([campaignId, campaign && campaign.id, campaign && campaign.slug, campaign && campaign.campaignId,
+      campaign && campaign.notionCampaignId, campaign && campaign.excelCampaignId].map((value) => String(value || '').trim()).filter(Boolean));
+    const nameKey = (value) => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const names = new Set([campaign && campaign.name, campaign && campaign.campaignName, campaign && campaign.notionName,
+      campaign && campaign.title].map(nameKey).filter(Boolean));
+    const belongsToCampaign = (row) => {
+      const rowId = String(row.campaignId || row.campaign_id || '').trim();
+      if (ids.has(rowId) || names.has(nameKey(rowId))) return true;
+      if (names.has(nameKey(row.campaignName || row.campaign || row.notionCampaignName || row.campaignTitle))) return true;
+      return !!(row.campaignSlug && campaign && nameKey(row.campaignSlug) === nameKey(campaign.slug));
+    };
+    const p = db.participants.find((row) => row.id === participantId && belongsToCampaign(row));
+    const handle = String(p && (p.instagram || p.handle || p.username || p.instagramHandle) || '').replace(/^@/, '').trim().toLowerCase();
+    const cr = p && (db.creators || []).find((row) => row.id === p.creatorId ||
+      (handle && String(row.handle || '').replace(/^@/, '').trim().toLowerCase() === handle));
     if (!p || !cr) return false;
     const imported = String(p.importedStatus || '').trim().toLowerCase();
+    const vivelyOnly = p.adminDecision === 'vively-accepted' || /\bvively\s*(confirmed|accepted)\b/.test(imported);
     const localBrandAccepted = p.adminDecision === 'brand-accepted' || p.stage === 'brand-accepted' ||
-      ['accepted', 'brand accepted', 'uploaded', 'updated', 'posted', 'live'].includes(imported);
+      ['accepted', 'brand accepted', 'confirmed', 'uploaded', 'updated', 'posted', 'live'].includes(imported) ||
+      (p.stage === 'confirmed' && !vivelyOnly);
     if (localBrandAccepted) return true;
     return !!(campaignSelect && await campaignSelect.isAcceptedHandle(campaignId, cr.handle));
   }
