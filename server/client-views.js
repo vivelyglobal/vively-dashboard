@@ -233,7 +233,9 @@ const TT_HANDLE_RE = /^[A-Za-z0-9._]{1,24}$/;
 function ttHandle(raw) {
   let s = typeof raw === "string" ? raw.replace(INVISIBLE_RE, "").trim() : "";
   if (!s || s.length > 300) return "";
-  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([A-Za-z0-9._]{1,24})\/?$/i);
+  /* the website stores what the creator pasted: a profile link copied from the app carries "?_t=...&_r=1" or "?lang=en", and a video link
+     carries "/video/id". Only the handle after "@" is kept; the query, the fragment and any path after it are discarded. */
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([A-Za-z0-9._]{1,24})(?:\/[^?#\s]*)?(?:[?#][^\s]*)?$/i);
   if (m) s = m[1];
   s = s.replace(/^@/, "");
   if (!TT_HANDLE_RE.test(s) || !/[A-Za-z0-9]/.test(s) || /\.$/.test(s) || /\d{7,}/.test(s.replace(/[._]/g, ""))) return "";
@@ -241,7 +243,16 @@ function ttHandle(raw) {
 }
 /* a follower count: a whole number from 1 to 1e9 (anything else is "not known" = 0, never clamped to a made-up figure) */
 function ttFollowers(v) {
-  const n = typeof v === "number" || (typeof v === "string" && /^\d{1,12}$/.test(v.trim())) ? Number(v) : NaN;
+  let n = NaN;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string") {
+    /* "12345", "1,200", "12.5K", "1.2M" (what a person types); the website itself sends a whole number */
+    const m = v.replace(INVISIBLE_RE, "").trim().replace(/\s/g, "").match(/^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?([kKmM]?)$/);
+    if (m) {
+      const unit = m[3] ? (m[3].toLowerCase() === "k" ? 1e3 : 1e6) : 1;
+      if (!(unit === 1 && m[2])) n = Math.round(Number(m[1].replace(/,/g, "") + (m[2] ? "." + m[2] : "")) * unit);
+    }
+  }
   return Number.isInteger(n) && n > 0 && n <= 1e9 ? n : 0;
 }
 /* the pair a brand row may carry: followers only travel with a valid account */
