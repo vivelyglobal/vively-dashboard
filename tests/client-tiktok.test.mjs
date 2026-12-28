@@ -15,16 +15,28 @@ test("ttHandle: letters, digits, dot, underscore, 1 to 24; @ stripped; a bare pr
   assert.equal(CV.ttHandle("https://www.tiktok.com/@sample_tt"), "sample_tt");
   assert.equal(CV.ttHandle("tiktok.com/@sample_tt/"), "sample_tt");
   assert.equal(CV.ttHandle("a".repeat(24)), "a".repeat(24));
-  const bad = ["", null, undefined, 5, {}, [], "a".repeat(25), "two words", "a@b.co", "@a@b", "https://evil.test/@x", "https://www.tiktok.com/@x/video/123456789",
-    "https://www.tiktok.com/@x?ref=1", "javascript:alert(1)", "//evil.test", "x/y", "sample.", "...", "___", "<b>x</b>", "x\"y", "01012345678", "010.1234.5678", "kim 민지", "민지", "@"];
+  const bad = ["", null, undefined, 5, {}, [], "a".repeat(25), "two words", "a@b.co", "@a@b", "https://evil.test/@x", "javascript:alert(1)", "//evil.test", "x/y", "sample.", "...", "___", "<b>x</b>", "x\"y", "01012345678", "010.1234.5678", "kim 민지", "민지", "@"];
   bad.forEach((b) => assert.equal(CV.ttHandle(b), "", "dropped: " + JSON.stringify(b)));
+});
+
+test("ttHandle: real pasted forms (query, video path, spaces around) reduce to the handle only", () => {
+  const ok = { "https://www.tiktok.com/@sample_tt?lang=en": "sample_tt", "tiktok.com/@sample_tt?_t=8abc&_r=1": "sample_tt", "https://www.tiktok.com/@sample_tt/video/7123456789012345678?is_from_webapp=1": "sample_tt",
+    "  @sample_tt  ": "sample_tt", "https://m.tiktok.com/@sample_tt/#top": "sample_tt", "HTTPS://WWW.TIKTOK.COM/@Sample_TT": "Sample_TT" };
+  Object.keys(ok).forEach((k) => assert.equal(CV.ttHandle(k), ok[k], k));
+  ["https://evil.test/@x?u=tiktok.com/@y", "https://tiktok.com.evil.test/@x", "https://www.tiktok.com/@x y", "https://www.tiktok.com/@x?a b", "https://www.tiktok.com/@"].forEach((b) => assert.equal(CV.ttHandle(b), "", b));
+});
+
+test("ttFollowers: typed forms 12.5K, 1.2M, 1,200 and plain numbers are read; vague text stays unknown", () => {
+  const ok = { "12.5K": 12500, "12.5k": 12500, "1.2M": 1200000, "3K": 3000, "1,200": 1200, "1,234,567": 1234567, " 900 ": 900, "12345": 12345 };
+  Object.keys(ok).forEach((k) => assert.equal(CV.ttFollowers(k), ok[k], k));
+  assert.equal(CV.ttFollowers("2000M"), 0);
 });
 
 test("ttFollowers: whole numbers 1 to 1e9 (numeric strings coerced); anything else is unknown (0), never a made-up figure", () => {
   assert.equal(CV.ttFollowers(12345), 12345);
   assert.equal(CV.ttFollowers("12345"), 12345);
   assert.equal(CV.ttFollowers(1e9), 1e9);
-  for (const b of [0, -1, 1.5, NaN, Infinity, 1e9 + 1, 1e12, "12.5", "1e3", "-4", "abc", "", null, undefined, {}, [5], true]) assert.equal(CV.ttFollowers(b), 0, JSON.stringify(b));
+  for (const b of [0, -1, 1.5, NaN, Infinity, 1e9 + 1, 1e12, "12.5", "1e3", "12.5.5", "1.2.3K", "K", "12 followers", "-4", "abc", "", null, undefined, {}, [5], true]) assert.equal(CV.ttFollowers(b), 0, JSON.stringify(b));
 });
 
 test("ttPair: the count travels only with a valid account", () => {

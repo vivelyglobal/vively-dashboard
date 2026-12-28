@@ -842,6 +842,22 @@ export function perfReachHtml(P) {
   const fine = kept > 0 && !drop && !part && !unk;
   return box(fine ? '' : 'warn', fine ? 'check' : 'warn', t);
 }
+/* STAFF ONLY: why creator pictures are missing, from the counts of the last sync (research/pm-next/385). Counts and fixed words only; only the non-zero lines show. */
+const PF_PIC_LINES = [['fromBot', 'from the bot avatar_url'], ['fromProfile', 'from the Instagram profile page'], ['cached', 'kept from an earlier run'],
+  ['igRefused', 'Instagram refused (rate limit, login wall or blocked)'], ['igNoImage', 'Instagram page had no picture, or the account was not found'],
+  ['noAvatarUrl', 'no avatar_url from the bot'], ['notFresh', 'no fresh reach row yet'], ['notOnLink', 'not on an open brand link'], ['badHandle', 'not a plain Instagram handle'],
+  ['badHost', 'picture address not allowed'], ['badImage', 'picture file not a usable JPEG'], ['tooBig', 'picture file too big'], ['fetchError', 'download failed (network or timeout)'],
+  ['skippedCap', 'waiting for the next run (per-run limit)'], ['skippedBackoff', 'waiting for the next run (Instagram refusals, paused)'], ['off', 'pictures are switched off']];
+export function perfPicsHtml(P) {
+  const lr = P && P.status && typeof P.status.lastRun === 'object' ? P.status.lastRun : null;
+  const pics = lr && lr.reach && typeof lr.reach === 'object' && lr.reach.pics && typeof lr.reach.pics === 'object' ? lr.reach.pics : null;
+  const c = pics && pics.counts && typeof pics.counts === 'object' ? pics.counts : null;
+  if (!c) return '';
+  const bits = PF_PIC_LINES.map(([k, label]) => { const x = perfNum(c[k]); return x != null && x > 0 ? num(Math.min(Math.floor(x), 1e9)) + ' ' + label : ''; }).filter(Boolean);
+  if (!bits.length) return '';
+  const when = perfKst(pics.at);
+  return '<div class="pf-banner" role="status">' + perfShape('ring') + '<span>' + esc('Pictures' + (when ? ' (last picture run ' + when + ')' : '') + ': ' + bits.join('; ') + '.') + '</span></div>';
+}
 export function perfBannerHtml(P, M) {
   const out = [];
   const box = (cls, shape, text) => `<div class="pf-banner ${cls}" role="status">${perfShape(shape)}<span>${esc(text)}</span></div>`;
@@ -865,6 +881,7 @@ export function perfBannerHtml(P, M) {
     if (bits.length) out.push(box('', 'ring', 'Last preview read found ' + bits.join(', ') + '. Nothing was stored.'));
   }
   { const rh = perfReachHtml(P); if (rh) out.push(rh); }
+  { const ph = perfPicsHtml(P); if (ph) out.push(ph); }
   return out.join('');
 }
 

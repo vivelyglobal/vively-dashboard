@@ -73,9 +73,10 @@ test('profile fetch: a redirect to another host is refused and never followed; a
   assert.deepEqual(wall, { ok: false, reason: 'login-wall', backoff: true });
 });
 
-test('profile fetch: a page with no og:image is a login wall; 429 and 403 are blocks; 404 is a plain failure', async () => {
-  assert.deepEqual(await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => respond(page(null)) }), { ok: false, reason: 'login-wall', backoff: true });
-  for (const s of [429, 403]) assert.deepEqual(await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => respond('no', s) }), { ok: false, reason: 'blocked', backoff: true });
+test('profile fetch: a page with no og:image is "no-image"; 429 is a rate limit, 403 a block; 404 is a plain failure', async () => {
+  assert.deepEqual(await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => respond(page(null)) }), { ok: false, reason: 'no-image', backoff: true });
+  assert.deepEqual(await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => respond('no', 429) }), { ok: false, reason: 'rate-limit', backoff: true });
+  assert.deepEqual(await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => respond('no', 403) }), { ok: false, reason: 'blocked', backoff: true });
   assert.deepEqual(await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => respond('no', 404) }), { ok: false, reason: 'not-found', backoff: false });
   assert.equal((await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => respond('no', 500) })).backoff, false);
   assert.equal((await IG().fetchProfileOgImage('demo_quill', { fetchImpl: async () => { throw new Error('boom https://secret.example/?t=1'); } })).reason, 'network');
@@ -143,15 +144,15 @@ test('step: an address that is not on the picture host list is refused by the pi
   assert.equal(n, 0); assert.equal(res.entries[0].avatarKey, ''); assert.equal(res.stats.refused, 1);
 });
 
-test('step: HTTP 429 (or a login wall) stops every later profile fetch in the run; the 429 creator is not remembered, the wall one is', async () => {
-  const names = ['sample_a', 'sample_b', 'sample_c', 'sample_d'];
+test('step: HTTP 429 stops the run at once; a login wall or 403 only after 3 refusals in a row; every asked creator is remembered', async () => {
+  const names = ['sample_a', 'sample_b', 'sample_c', 'sample_d', 'sample_e'];
   const calls = [];
-  const res = await step({ entries: names.map((h) => entry(h)), handles: new Set(names), ig: igOpts({ fetchProfile: async (h) => { calls.push(h); return { ok: false, reason: 'blocked', backoff: true }; } }) });
+  const res = await step({ entries: names.map((h) => entry(h)), handles: new Set(names), ig: igOpts({ fetchProfile: async (h) => { calls.push(h); return { ok: false, reason: 'rate-limit', backoff: true }; } }) });
   assert.deepEqual(calls, ['sample_a']); assert.equal(res.stats.igBackoff, 1); assert.equal(res.stats.igFailed, 1);
-  assert.ok(res.entries.every((e) => e.avatarKey === '' && e.igAt === undefined));
+  assert.ok(res.entries[0].igAt && res.entries[1].igAt === undefined);
   const calls2 = [];
   const wall = await step({ entries: names.map((h) => entry(h)), handles: new Set(names), ig: igOpts({ fetchProfile: async (h) => { calls2.push(h); return { ok: false, reason: 'login-wall', backoff: true }; } }) });
-  assert.deepEqual(calls2, ['sample_a']); assert.ok(wall.entries[0].igAt); assert.equal(wall.entries[1].igAt, undefined);
+  assert.deepEqual(calls2, ['sample_a', 'sample_b', 'sample_c']); assert.ok(wall.entries[2].igAt); assert.equal(wall.entries[3].igAt, undefined);
 });
 
 test('step: at most max profile fetches per run (default 15); the rest wait for the next run', async () => {
@@ -197,7 +198,7 @@ test('step: switch off (ig not enabled, or no ig at all) fetches no profile and 
   for (const ig of [undefined, { enabled: false, fetchProfile: okProfile(calls) }]) {
     const res = await step({ entries: [entry('demo_quill')], handles: new Set(['demo_quill']), ig });
     assert.equal(calls.length, 0); assert.equal(res.entries[0].avatarKey, ''); assert.equal(res.entries[0].igAt, undefined);
-    assert.deepEqual(Object.keys(res.stats).sort(), ['failed', 'fetched', 'refused', 'unchanged']);
+    assert.deepEqual(Object.keys(res.stats).sort(), ['at', 'considered', 'counts', 'failed', 'fetched', 'refused', 'unchanged', 'withPicture']);
   }
 });
 

@@ -1,8 +1,9 @@
 /* Instagram public profile picture address (research/pm-next/359). Used only inside the staff-side picture sync, never on a brand request.
 
    fetchProfileOgImage(handle, opts) -> { ok: true, url } or { ok: false, reason, backoff }
-     reason is a fixed word (never an address, never the page); backoff is true when Instagram is blocking us for now (HTTP 429 or 403,
-     a redirect to the login page, or a page with no og:image), so the caller stops asking for the rest of the run.
+     reason is a fixed word (never an address, never the page): "rate-limit" (HTTP 429), "blocked" (HTTP 403), "login-wall" (redirect to the
+     login page), "no-image" (page answered 200 but has no og:image), "redirect", "not-found", "status", "timeout", "network", "bad-image-host",
+     "bad-handle". backoff is true for the first four: Instagram is refusing us. The caller (creator-pics.js) decides what a refusal costs.
 
    What it does: GET https://www.instagram.com/<handle>/ and reads the og:image meta tag from the HTML. Nothing else of the page is kept.
    Rules: fixed host and https only (the address is built here from the handle, never taken from any cell); the handle must be letters,
@@ -66,7 +67,8 @@ async function fetchProfileOgImage(handle, opts) {
     ]);
     const drop = () => { try { if (res && res.body && res.body.cancel) res.body.cancel().catch(() => {}); } catch (e) { /* ignore */ } };
     if (!res) return fail("network");
-    if (res.status === 429 || res.status === 403) { drop(); return fail("blocked", true); }
+    if (res.status === 429) { drop(); return fail("rate-limit", true); }
+    if (res.status === 403) { drop(); return fail("blocked", true); }
     if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
       const loc = res.headers && res.headers.get ? String(res.headers.get("location") || "") : "";
       drop();
@@ -86,7 +88,7 @@ async function fetchProfileOgImage(handle, opts) {
     }
     const html = Buffer.concat(chunks).toString("utf8");
     const img = parseOgImage(html);
-    if (!img) return fail("login-wall", true);                                              /* no og:image: the login page or a changed page */
+    if (!img) return fail("no-image", true);                                                /* no og:image: most likely the login page, or a changed page */
     const chk = checkPicUrl(img);
     if (!chk.ok) return fail("bad-image-host");                                             /* not https on the picture host list */
     return { ok: true, url: img };

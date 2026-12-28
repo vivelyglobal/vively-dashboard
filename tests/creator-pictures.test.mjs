@@ -345,8 +345,8 @@ test('step: fetched pictures are cleaned, stored under random keys, and the entr
   assert.equal(store.docs.get(e.thumbKeys[2]).slot, 't3'); assert.equal(store.docs.get(e.avatarKey).slot, 'avatar');
   assert.match(d.srcId, /^[0-9a-f]{64}$/); assert.ok(d.storedAt);
   for (const x of store.docs.values()) for (const needle of ['Exif', 'GPS', 'SENTINEL', 'xmpmeta']) assert.ok(!Buffer.from(x.bytes).includes(needle), 'stored bytes carry no ' + needle);
-  assert.deepEqual(Object.keys(res.stats).sort(), ['failed', 'fetched', 'refused', 'unchanged'], 'stats are four counts');
-  for (const v of Object.values(res.stats)) assert.equal(typeof v, 'number');
+  assert.deepEqual(Object.keys(res.stats).sort(), ['at', 'considered', 'counts', 'failed', 'fetched', 'refused', 'unchanged', 'withPicture'], 'four counts plus the counts by reason (385)');
+  for (const [k, v] of Object.entries(res.stats)) assert.equal(typeof v, k === 'counts' ? 'object' : k === 'at' ? 'string' : 'number');
   assert.equal(res.stats.fetched, 4);
 });
 
