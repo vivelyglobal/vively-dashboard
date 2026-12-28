@@ -2790,7 +2790,7 @@ function brandScheduleForm() {
     const by = done || (full.slotBy === 'staff' ? (lang === 'ko' ? 'Vively가 정한 일정' : 'Set by the Vively team') : full.slotBy === 'brand' ? (lang === 'ko' ? '직접 정한 일정' : 'Set by you') : '');
     return `<div class="row visit-set" data-visit="${esc(a.key)}"><label class="vs"><span class="visit-handle">${esc(a.handle)}</span>
       <input type="datetime-local" lang="${lang === 'ko' ? 'ko' : 'en'}" required class="btn" value="${esc(slot)}"></label>
-      <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output></output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
+      <button type="button" data-save-visit class="btn primary">${lang === 'ko' ? '방문 일정 저장' : 'Save visit'}</button><output${visitOut[a.key] ? ' role="alert"' : ''}>${esc(visitOut[a.key] || '')}</output>${by ? '<span class="muted" data-slot-by>' + esc(by) + '</span>' : ''}</div>` + changeBlock(a.key, full);
   }).join('');
   /* nothing needs an answer: say so, as the prototype does (the card used to be absent, which read as a missing feature) */
   const c0 = needHtml ? '' : '<section class="card ans-card" aria-labelledby="h-nw">' + head('nw', w.nowait[0], w.nowait[1], false, 'okc') + '</section>';
@@ -2843,15 +2843,52 @@ async function answerChange(box, decision) {
   render();
   $('live').textContent = lang === 'ko' ? '답변을 저장했습니다' : 'Your answer was saved';
 }
+/* Save visit: what the page says for each way the save can fail. The reason comes from the status and the server's short code
+   (never from the server's text), so nothing the server sends is drawn. Korean: for the korean-language agent to review. */
+const VISIT_SAVE_MSG = {
+  en: { too_soon: 'This time is less than 24 hours away. Choose a time at least 24 hours from now.', too_far: 'This time is more than a year away. Choose a time within the next year.',
+    passed: 'This visit time has already passed, so it can no longer be changed.',
+    conflict: 'The list was changed in another window. The latest version has been reloaded. Check it and save again if needed.',
+    locked: 'This list is locked, so visit times cannot be changed. Ask Vively to reopen it if you need a change.',
+    busy: 'Too many saves in a minute. Please wait a minute and try again.', offline: 'Could not reach the server. Check your connection and try again.',
+    link: 'This link is not valid or has been turned off. Please contact Vively.', generic: 'Could not save this visit time. Please try again.' },
+  ko: { too_soon: '선택하신 시간이 지금부터 24시간 이내입니다. 24시간 이후의 시간을 선택해 주세요.', too_far: '선택하신 시간이 지금부터 1년을 넘었습니다. 지금부터 1년 이내의 시간을 선택해 주세요.',
+    passed: '이미 지난 방문 시간은 변경할 수 없습니다.',
+    conflict: '다른 창에서 목록이 바뀌어 최신 내용을 새로 불러왔습니다. 확인하신 뒤 필요하면 다시 저장해 주세요.',
+    locked: '목록이 잠겨 있어 방문 시간을 변경할 수 없습니다. 변경이 필요하면 Vively에 다시 열어 달라고 요청해 주세요.',
+    busy: '저장 요청이 너무 많습니다. 1분 정도 기다린 뒤 다시 시도해 주세요.', offline: '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+    link: '이 링크는 올바르지 않거나 사용이 중지되었습니다. Vively에 문의해 주세요.', generic: '방문 시간을 저장하지 못했습니다. 다시 시도해 주세요.' }
+};
+function visitSaveReason(r) {
+  const st = r && r.status, code = r && r.json && r.json.code;
+  if (st === 0) return 'offline';
+  if (st === 429) return 'busy';
+  if (st === 423) return 'locked';
+  if (st === 409) return 'conflict';
+  if (st === 404) return 'link';
+  if (st === 400 && (code === 'too_soon' || code === 'too_far' || code === 'passed')) return code;
+  return 'generic';
+}
+const visitSaveMessage = (r) => (VISIT_SAVE_MSG[lang] || VISIT_SAVE_MSG.en)[visitSaveReason(r)];
+let visitOut = {};
 async function saveBrandVisit(form) {
   if (!form.querySelector('input').reportValidity()) return;
   if (TEAM || selBusy || !SEL || SEL.state !== 'sent') return;
+  const out = form.querySelector('output'), key = form.dataset.visit;
+  out.textContent = ''; delete visitOut[key];
   selBusy = true;
   const selection = SEL;
-  const r = await selWrite('/schedule', { version: SEL.version, key: form.dataset.visit, slot: form.querySelector('input').value });
+  const r = await selWrite('/schedule', { version: SEL.version, key, slot: form.querySelector('input').value });
   selBusy = false;
   if (selection !== SEL) return;
-  if (!r.json.ok) { form.querySelector('output').textContent = lang === 'ko' ? '페이지를 새로고침한 뒤 다시 시도해 주세요.' : 'Reload and try again.'; return; }
+  if (!r.json.ok) {
+    const msg = visitSaveMessage(r);
+    /* the list changed or was locked: load the latest and redraw, keeping the message beside the row */
+    if (r.status === 409 || r.status === 423) { await loadSel(); visitOut[key] = msg; render(); }
+    else { out.textContent = msg; out.setAttribute('role', 'alert'); }
+    $('live').textContent = msg;
+    return;
+  }
   const a = SEL.applicants.find(item => item.key === form.dataset.visit);
   if (a) {
     const next = form.querySelector('input').value;

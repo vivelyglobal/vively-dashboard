@@ -442,8 +442,10 @@ function createCampaignSelect(deps) {
         if (!snap.items.some(a => a.key === key && choiceFor(a, sel.choices) === "accept")) return { error: "Choose an accepted creator." };
         /* the same rules as answering a change request: a visit that has passed stays as it was, a new time is 24 h to a year ahead */
         const before = isObj(sel.schedule) ? sel.schedule[key] : "";
-        if (before && slotPassed(before)) return { error: "This visit time has already passed, so it can no longer be changed." };
-        if (!slotInWindow(slot)) return { error: "Choose a time at least one day ahead and within a year." };
+        if (before && slotPassed(before)) return { error: "This visit time has already passed, so it can no longer be changed.", extra: { code: "passed" } };
+        /* saving the time that is already stored changes nothing, so the 24 h window is not applied to it (the "passed" check above still is);
+           any different time, including one under 24 h away, still has to be 24 h to a year ahead. `code` lets the page say which rule it was. */
+        if (!(before && before === slot) && !slotInWindow(slot)) return { error: "Choose a time at least one day ahead and within a year.", extra: { code: slot < kstAt(now() + MIN_LEAD_MS) ? "too_soon" : "too_far" } };
         /* saving the very time the team set while it waits for an answer is the same as accepting it */
         const old = metaOf(sel, key, now()), at0 = iso();
         /* the same time again leaves an answered or pending state alone (a pending request is not wiped, the slot is not relabelled) */
