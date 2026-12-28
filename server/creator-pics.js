@@ -32,7 +32,7 @@ const MAX_FETCHES_PER_RUN = 40;
 const CONCURRENCY = 2;
 const SLOTS = ["avatar", "t1", "t2", "t3"];
 const COLLECTION = "creator_pics";
-const IG_HANDLE_RE = /^[a-z0-9._]{1,30}$/;
+const IG_HANDLE_RE = /^(?=.*[a-z0-9])[a-z0-9._]{1,30}$/;
 const IG_DEFAULTS = { max: 15, delayMs: 1500, successTtlMs: 5 * 86400000, failTtlMs: 12 * 3600000 };   /* ASSUMED starting values */
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
