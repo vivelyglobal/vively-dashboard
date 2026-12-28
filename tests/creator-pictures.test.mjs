@@ -734,7 +734,7 @@ test('page (static): pictures are built only from keys that match the key shape,
   assert.ok(!/<img\b/.test(noComments), 'no image element is written in the markup; they are made one at a time from checked keys');
   assert.match(p, /\^\[a-z0-9\]\{8,40\}\$/);
   assert.match(p, /createElement\('img'\)/); assert.match(p, /setAttribute\('src', '\/api\/client\/'/);
-  assert.match(p, /setAttribute\('loading', 'lazy'\)/); assert.match(p, /setAttribute\('alt', ''\)/);
+  assert.match(p, /setAttribute\('loading', 'lazy'\)/); assert.match(p, /setAttribute\('alt', String\(el\.getAttribute\('data-alt'\) \|\| ''\)\)/);   /* 370: a big profile photo is named, thumbnails stay '' */
   assert.match(p, /DATA\.showPics !== true/);
   assert.ok(!/\.src\s*=\s*['"`]?https?:/.test(noComments), 'no picture address is assigned from a literal');
   assert.ok(!/fbcdn|cdninstagram/.test(noComments), 'no picture host is named in the page');
@@ -749,25 +749,26 @@ test('page (browser): slots fill with the real pictures, a missing picture leave
     const foreign = []; page.on('request', (rq) => { const u = new URL(rq.url()); if (u.host !== '127.0.0.1:' + f.port) foreign.push(rq.url()); });
     await page.addInitScript(() => { window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); });
     await page.goto(base(f) + '/__open'); await page.waitForSelector('#tab-profiles'); await page.click('#tab-profiles'); await page.waitForSelector('.prof.rich');
-    const geo = () => page.evaluate(() => [...document.querySelectorAll('.prof.rich')].map((c) => { const r = c.getBoundingClientRect(); const m = c.querySelector('.mos'); const a = c.querySelector('.av'); return [(/sample_mint/.test(c.textContent) ? 'dead' : 'ok'), Math.round(r.height), m ? Math.round(m.getBoundingClientRect().height) : -1, a ? Math.round(a.getBoundingClientRect().width) : -1]; }));
+    const geo = () => page.evaluate(() => [...document.querySelectorAll('.prof.rich')].map((c) => { const r = c.getBoundingClientRect(); const a = c.querySelector('.av'); return [(/sample_mint/.test(c.textContent) ? 'dead' : 'ok'), Math.round(r.height), -1, a ? Math.round(a.getBoundingClientRect().width) : -1]; }));
     const before = await geo(); const clsBefore = await page.evaluate(() => window.__cls);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForFunction(() => [...document.querySelectorAll('.prof.rich img')].length > 0 && [...document.querySelectorAll('.prof.rich img')].every((i) => i.complete), null, { timeout: 15000 });
     await page.waitForTimeout(600);
     const after = await geo();
     assert.deepEqual(after.filter((x) => x[0] === 'ok'), before.filter((x) => x[0] === 'ok'), 'the cards do not change size when the pictures arrive');
-    assert.equal(before.filter((x) => x[0] === 'dead').length, 1); assert.ok(after.find((x) => x[0] === 'dead')[1] < before.find((x) => x[0] === 'dead')[1], 'the one creator whose keys lead nowhere gets a shorter card when the picture fails (round 2 rule), nothing else moves');
+    assert.equal(before.filter((x) => x[0] === 'dead').length, 1); assert.deepEqual(after.find((x) => x[0] === 'dead'), before.find((x) => x[0] === 'dead'), 'card option A (370): a creator whose keys lead nowhere keeps the initial in the same 120px circle, so the card does not change size either');
+    assert.ok(after.every((x) => x[3] === 120), 'every photo slot is 120px: ' + JSON.stringify(after.map((x) => x[3])));
     const info = await page.evaluate(() => {
       const imgs = [...document.querySelectorAll('.prof.rich img')];
       return { n: imgs.length, loaded: imgs.filter((i) => i.naturalWidth > 0).length, attrs: imgs.map((i) => [i.getAttribute('alt'), i.getAttribute('loading'), !!i.getAttribute('width'), !!i.getAttribute('height'), /^\/api\/client\/[A-Za-z0-9_-]{8,128}\/img\/[a-z0-9]{8,40}$/.test(i.getAttribute('src'))]),
-        cards: [...document.querySelectorAll('.prof.rich')].map((c) => ({ h: c.querySelector('strong') && c.querySelector('strong').textContent, mos: !!c.querySelector('.mos'), thumbImgs: c.querySelectorAll('.mos img').length, avImg: c.querySelectorAll('.av img').length, slots: c.querySelectorAll('.mos i').length })),
+        cards: [...document.querySelectorAll('.prof.rich')].map((c) => ({ h: c.querySelector('strong') && c.querySelector('strong').textContent, avImg: c.querySelectorAll('.av img').length, other: c.querySelectorAll('img').length - c.querySelectorAll('.av img').length })),
         cls: window.__cls };
     });
     assert.ok(info.n >= 8 && info.loaded === info.n, 'every inserted picture decoded: ' + JSON.stringify([info.n, info.loaded]));
-    assert.ok(info.attrs.every((a) => a[0] === '' && a[1] === 'lazy' && a[2] && a[3] && a[4]), 'decorative alt, lazy, width and height set, same-origin path: ' + JSON.stringify(info.attrs.slice(0, 3)));
-    const quill = info.cards.find((x) => /demo_quill/.test(x.h)); assert.deepEqual([quill.mos, quill.thumbImgs, quill.avImg, quill.slots], [true, 3, 1, 3]);
-    const mint = info.cards.find((x) => /sample_mint/.test(x.h)); assert.ok(!mint.mos && mint.thumbImgs === 0 && mint.slots === 0, 'keys that lead nowhere (round 2 rule): the slot goes with the picture, no grey tile is left');
-    assert.ok(info.cards.some((x) => !x.mos && x.avImg === 0), 'a creator with no pictures shows no slots and keeps the initial circle');
+    assert.ok(info.attrs.every((a) => /^Profile photo of @/.test(a[0]) && a[1] === 'lazy' && a[2] && a[3] && a[4]), 'named alt, lazy, width and height set, same-origin path: ' + JSON.stringify(info.attrs.slice(0, 3)));
+    const quill = info.cards.find((x) => /demo_quill/.test(x.h)); assert.deepEqual([quill.avImg, quill.other], [1, 0], 'one profile photo, no post collage (370)');
+    const mint = info.cards.find((x) => /sample_mint/.test(x.h)); assert.ok(mint.avImg === 0 && mint.other === 0, 'keys that lead nowhere: no image, the initial letter stays');
+    assert.ok(info.cards.some((x) => x.avImg === 0), 'a creator with no picture keeps the initial circle');
     assert.ok(info.cls - clsBefore < 0.001, 'layout shift caused by the pictures: ' + (info.cls - clsBefore));
     assert.deepEqual(foreign, [], 'the page asked nobody else for anything');
     await page.click('#tab-creators'); await page.waitForSelector('.thumbs');
@@ -840,16 +841,16 @@ test('round 2 (2): the avatar ring is a circle on the avatar element (inset, neu
   } finally { await b.close(); stop(f); }
 });
 
-test('round 2 (3): in Profiles a card with no pictures beside collage cards does not stretch: no big empty block before the average', { skip: !hasChrome && 'Chrome not found' }, async () => {
+test('round 2 (3) / card A (370): a Profiles card with no photo is the same height as one with a photo, and the avg row sits straight under the facts', { skip: !hasChrome && 'Chrome not found' }, async () => {
   const f = await startFixture({}); const b = await chrome();
   try {
     for (const w of [1440, 390]) {
       const page = await pageAt(b, f, w, 'profiles');
-      const g = await page.evaluate(() => [...document.querySelectorAll('.prof.rich')].map((c) => { const dl = c.querySelector('dl').getBoundingClientRect(), pv = c.querySelector('.pavg').getBoundingClientRect(), r = c.getBoundingClientRect(); return { mos: !!c.querySelector('.mos'), gap: Math.round(pv.top - dl.bottom), h: Math.round(r.height) }; }));
-      const none = g.filter((x) => !x.mos), some = g.filter((x) => x.mos);
-      assert.ok(none.length >= 5 && some.length >= 5, w + ' both kinds: ' + JSON.stringify(g));
-      assert.ok(none.every((x) => x.gap <= 40), w + ' no hole in a no-picture card: ' + JSON.stringify(none));
-      assert.ok(Math.max(...none.map((x) => x.h)) < Math.min(...some.map((x) => x.h)), w + ' a no-picture card is shorter than a collage card: ' + JSON.stringify(g));
+      const g = await page.evaluate(() => [...document.querySelectorAll('.prof.rich')].map((c) => { const dl = c.querySelector('dl').getBoundingClientRect(), pv = c.querySelector('.pavg').getBoundingClientRect(), r = c.getBoundingClientRect(), av = c.querySelector('.av').getBoundingClientRect(); return { img: !!c.querySelector('.av img'), gap: Math.round(pv.top - dl.bottom), h: Math.round(r.height), av: Math.round(av.width), left: Math.round(r.left) }; }));
+      assert.ok(g.some((x) => x.img) && g.some((x) => !x.img), w + ' both kinds: ' + JSON.stringify(g));
+      assert.ok(g.every((x) => x.gap <= 2 && x.av === (w === 390 ? 96 : 120)), w + ' no hole before the average, photo circle 120px (96px on a phone) on every card: ' + JSON.stringify(g));
+      assert.equal(new Set(g.map((x) => x.h)).size, 1, w + ' every card is one height (no photo or photo): ' + JSON.stringify(g.map((x) => x.h)));
+      if (w === 390) assert.equal(new Set(g.map((x) => x.left)).size, 1, 'one column at 390');
       await page.context().close();
     }
   } finally { await b.close(); stop(f); }
@@ -858,7 +859,7 @@ test('round 2 (3): in Profiles a card with no pictures beside collage cards does
 test('round 2 (4): one rule for dead picture keys: a slot whose picture fails is removed, no grey tile; a set with all dead has no wrapper; a partial set has only its real pictures', { skip: !hasChrome && 'Chrome not found' }, async () => {
   const f = await startFixture({}); const b = await chrome();
   try {
-    for (const tab of ['profiles', 'creators']) {
+    for (const tab of ['creators']) {
       const page = await pageAt(b, f, 1440, tab);
       const d = await page.evaluate((sel) => { const all = [...document.querySelectorAll('.mos i, .thumbs i')];
         return { empty: all.filter((i) => !i.querySelector('img')).length, tiles: all.length, wraps: [...document.querySelectorAll('.mos, .thumbs')].map((w) => [w.querySelectorAll('i').length, w.getAttribute('data-n')]),
@@ -866,7 +867,6 @@ test('round 2 (4): one rule for dead picture keys: a slot whose picture fails is
       assert.equal(d.empty, 0, tab + ' every drawn slot holds a loaded picture: ' + JSON.stringify(d));
       assert.ok(d.tiles >= 12 && d.wraps.some((w) => w[0] === 2), tab + ' partial sets show only their pictures: ' + JSON.stringify(d.wraps));
       assert.ok(d.mint.length === 1 && !d.mint[0].wrap, tab + ' sample_mint (all keys dead): ' + JSON.stringify(d.mint));
-      if (tab === 'profiles') assert.match(d.mint[0].cls, /\bnopic\b/);
       await page.context().close();
     }
   } finally { await b.close(); stop(f); }
