@@ -9,6 +9,14 @@
    It returns { entries, stats } where entries carry avatarKey and thumbKeys (newest first, "" where there is no picture) and stats
    is four COUNTS (fetched, failed, refused, unchanged). Nothing in the result holds an address.
 
+   Instagram profile avatars (research/pm-next/359): with a.ig = { enabled, max, delayMs, successTtlMs, failTtlMs, fetchProfile, sleep }
+   a creator on an open brand link with NO valid bot-written avatar_url gets their avatar from the public profile page (server/ig-profile.js).
+   The og:image address it returns is used exactly like a sheet address: same checkPicUrl, same fetchPicture, same JPEG clean, same random key.
+   Safety valves: at most ig.max profile fetches per run, ig.delayMs between them, a success is remembered ig.successTtlMs and a failure
+   ig.failTtlMs (only a fetched-at stamp, entry.igAt, is stored, never an address), and HTTP 429/403 or a login wall stops all profile
+   fetches for the rest of the run. A profile failure leaves the avatar as it was (or empty) and never fails the step. With ig enabled the
+   stats also hold the counts igFetched, igFailed, igCached, igBackoff.
+
    Rules (337): a blank cell, a refused address or a failed fetch keeps the previous picture of that slot; nothing half-written is
    stored (a document is written only after the bytes passed the JPEG check); the same host and path as before is not fetched again
    (the signed query changes on every read, the path does not); at most 40 fetches per run, 2 at a time; a creator's row that
@@ -24,6 +32,9 @@ const MAX_FETCHES_PER_RUN = 40;
 const CONCURRENCY = 2;
 const SLOTS = ["avatar", "t1", "t2", "t3"];
 const COLLECTION = "creator_pics";
+const IG_HANDLE_RE = /^[a-z0-9._]{1,30}$/;
+const IG_DEFAULTS = { max: 15, delayMs: 1500, successTtlMs: 5 * 86400000, failTtlMs: 12 * 3600000 };   /* ASSUMED starting values */
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const newKey = () => crypto.randomBytes(12).toString("hex");           /* 24 hex characters: random, not derived from a handle or an address */
 const validKey = (k) => typeof k === "string" && reach.KEY_RE.test(k);
@@ -38,6 +49,8 @@ async function runPicStep(a) {
   const doFetch = a.fetchPic || fetchPicture;
   const now = a.now || (() => new Date());
   const stats = { fetched: 0, failed: 0, refused: 0, unchanged: 0 };
+  const ig = a.ig && a.ig.enabled ? Object.assign({}, IG_DEFAULTS, a.ig) : null;
+  if (ig) Object.assign(stats, { igFetched: 0, igFailed: 0, igCached: 0, igBackoff: 0 });
 
   const existing = new Map(((await store.listPics()) || []).map((d) => [d._id, d]));
   const prev = new Map((Array.isArray(a.prevEntries) ? a.prevEntries : []).filter((e) => e && typeof e.handle === "string").map((e) => [e.handle, e]));
@@ -47,14 +60,44 @@ async function runPicStep(a) {
     return d && d.handle === handle && d.slot === slot ? k : "";
   };
 
+  /* Instagram profile phase: handle -> og:image address (in memory for this run only), handle -> fetched-at stamp */
+  const igText = new Map(), igStamp = new Map();
+  if (ig && typeof ig.fetchProfile === "function") {
+    const sleep = ig.sleep || defaultSleep;
+    const t = new Date(now()).getTime();
+    let asked = 0, blocked = false;
+    for (const e of entries) {
+      const h = e.handle;
+      if (typeof h !== "string" || !handles.has(h) || !IG_HANDLE_RE.test(h)) continue;     /* only a creator on an open brand link, only a plain handle */
+      const urls = picUrls.get(h);
+      if (urls && urls.a && checkPicUrl(urls.a).ok) continue;                               /* a valid bot-written avatar_url wins */
+      const prevE = prev.get(h);
+      const at = prevE && typeof prevE.igAt === "string" ? Date.parse(prevE.igAt) : NaN;
+      if (Number.isFinite(at)) igStamp.set(h, prevE.igAt);
+      const age = t - at;
+      if (Number.isFinite(at) && age >= -86400000 && age < (heldKey(h, "avatar") ? ig.successTtlMs : ig.failTtlMs)) { stats.igCached++; continue; }
+      if (blocked || asked >= ig.max) continue;
+      if (asked > 0 && ig.delayMs > 0) await sleep(ig.delayMs);
+      asked++;
+      let r;
+      try { r = await ig.fetchProfile(h); } catch (err) { r = { ok: false, reason: "network" }; }
+      const stamp = new Date(t).toISOString();
+      if (r && r.ok && typeof r.url === "string") { igText.set(h, r.url); igStamp.set(h, stamp); stats.igFetched++; continue; }
+      stats.igFailed++;
+      if (r && r.backoff) { blocked = true; stats.igBackoff = 1; }
+      if (!(r && r.reason === "blocked")) igStamp.set(h, stamp);                            /* 429/403 is not remembered per creator; every other failure is, for the short time */
+    }
+  }
+
   const jobs = [];
   const plan = entries.map((e) => {
     const keys = {};
     SLOTS.forEach((s) => { keys[s] = heldKey(e.handle, s); });
-    const urls = picUrls.get(e.handle);
+    const urls = picUrls.get(e.handle) || (igText.has(e.handle) ? { a: "", t: [] } : null);
     if (urls && handles.has(e.handle)) {
       SLOTS.forEach((slot) => {
-        const text = slot === "avatar" ? urls.a : (urls.t || [])[Number(slot.charAt(1)) - 1];
+        const botOk = !!(urls.a && checkPicUrl(urls.a).ok);
+        const text = slot === "avatar" ? (botOk ? urls.a : (igText.get(e.handle) || urls.a)) : (urls.t || [])[Number(slot.charAt(1)) - 1];
         if (!text) return;                                              /* blank: keep what is there */
         const chk = checkPicUrl(text);
         if (!chk.ok) { stats.refused++; return; }
@@ -87,7 +130,9 @@ async function runPicStep(a) {
 
   const out = plan.map(({ e, keys }) => {
     const thumbs = [keys.t1, keys.t2, keys.t3];
-    return Object.assign({}, e, { avatarKey: keys.avatar, thumbKeys: thumbs.some(Boolean) ? thumbs : [] });
+    const o = Object.assign({}, e, { avatarKey: keys.avatar, thumbKeys: thumbs.some(Boolean) ? thumbs : [] });
+    if (igStamp.has(e.handle)) o.igAt = igStamp.get(e.handle);
+    return o;
   });
   return { entries: out, stats };
 }
@@ -110,7 +155,9 @@ function carryKeys(entries, prevEntries) {
     const p = prev.get(e.handle);
     if (!p) return e;
     const tk = Array.isArray(p.thumbKeys) ? p.thumbKeys.map((k) => (validKey(k) ? k : "")) : [];
-    return Object.assign({}, e, { avatarKey: validKey(p.avatarKey) ? p.avatarKey : "", thumbKeys: tk.some(Boolean) ? [tk[0] || "", tk[1] || "", tk[2] || ""] : [] });
+    const o = Object.assign({}, e, { avatarKey: validKey(p.avatarKey) ? p.avatarKey : "", thumbKeys: tk.some(Boolean) ? [tk[0] || "", tk[1] || "", tk[2] || ""] : [] });
+    if (typeof p.igAt === "string") o.igAt = p.igAt;
+    return o;
   });
 }
 
@@ -145,4 +192,4 @@ function makePicStore(getClient, dbName) {
   };
 }
 
-module.exports = { runPicStep, sweepPics, carryKeys, makePicStore, newKey, MAX_FETCHES_PER_RUN, CONCURRENCY, SLOTS, COLLECTION };
+module.exports = { runPicStep, sweepPics, carryKeys, makePicStore, newKey, MAX_FETCHES_PER_RUN, CONCURRENCY, SLOTS, COLLECTION, IG_DEFAULTS };
