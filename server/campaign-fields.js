@@ -54,7 +54,7 @@ function regionOf(nationality) {
    Returns [[key, n], ...], largest first.
    TEAM view: every group as it is (zeros dropped).
    BRAND view (merge = true): a group under BRAND_MIN_GROUP (5) people is pooled into "other";
-   if the pooled group is still under 3, the smallest group left joins it, so
+   if the pooled group is still under 5, the smallest group left joins it, so
    nobody can work a small group out by subtracting from the total. When
    nothing is large enough, nothing is shown. */
 function regionGroups(counts, merge) {

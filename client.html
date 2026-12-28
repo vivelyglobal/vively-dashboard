@@ -1213,7 +1213,7 @@ form.ve>p{margin:0}
 .spark .sa{fill:var(--fill);stroke:none}
 .spark circle{fill:var(--accent)}
 .rvnote{margin-top:12px}
-/* More filters: a quiet button like the selects beside it; its panel holds locked rows only (Nationality and Gender need creator consent) */
+/* More filters: a quiet button like the selects beside it; its panel holds the nationality filter (while the server sends nationality) and the locked Gender row (it needs creator consent) */
 .rmorew{position:relative;display:inline-flex}
 .natrow{display:grid;gap:6px;padding:4px 0 8px}.natrow strong{font-size:13px}
 .rmoreb{min-height:36px;padding:0 10px;border-color:transparent;background:transparent;font-weight:600;color:var(--text-2);transition-property:background-color,color;transition-duration:150ms;transition-timing-function:var(--ease)}
@@ -1428,7 +1428,7 @@ const T = {
   overTime: 'Visits and posts over time', overSub: 'Running totals since the start', visitsS: 'Visits', postsS: 'Posts', arrows: 'Use left and right arrow keys.',
   regions: 'Creators by region', regionsSub: 'Confirmed creators', regionName: { ea: 'East Asia', sea: 'Southeast Asia', eu: 'Europe', am: 'Americas', sa: 'South Asia', other: 'Other regions' },
   regionRule: 'Groups under 5 people are combined.', regionTeam: 'Team view shows every group. The brand link combines groups under 5.',
-  tooFew: ['Too few creators to show regions', 'Regions appear when groups are large enough to stay anonymous.'],
+  tooFew: ['Too few creators to show regions', 'A region appears once at least 5 creators belong to it.'],
   noTime: ['Not enough dates yet', 'This chart appears once visit or post dates are in.'],
   eng: 'Engagement by post', engSub: 'In order of posting', er: 'Engagement rate', postN: (d) => 'Posted ' + d, postNo: (n) => 'Post ' + n,
   erAll: 'Engagement rate, all measured posts',
@@ -1476,7 +1476,7 @@ const T = {
   noLive: ['No videos are live yet', 'Views, likes and comments appear here once creators post'], openSocial: 'Open Social',
   perf: 'Performance', perfSub: 'Totals across posts with numbers',
   wk: 'Views by week', wkSub: 'Views of the campaign posts, added up by the week each post went live.', wkOf: (d) => 'Week of ' + d,
-  dUp: (n) => 'Up ' + n + ' vs a month ago', dDown: (n) => 'Down ' + n + ' vs a month ago', dSame: 'Same as a month ago',
+  dUp: (n) => 'Up ' + n + ' vs about a month ago', dDown: (n) => 'Down ' + n + ' vs about a month ago', dSame: 'Same as about a month ago',
   crSub: 'Open a creator to see their profile',
   fSearch: 'Search handle', fSearchLabel: 'Search creators', fFind: 'Find creators', fStatusL: 'Status', fFolL: 'Followers', fStatusAll: 'All statuses', fFolAll: 'All follower sizes',
   fol: { b1: 'Under 50,000', b2: '50,000 to 149,999', b3: '150,000 to 299,999', b4: '300,000 or more', unk: 'Count not known' },
@@ -1554,7 +1554,7 @@ const T = {
   overTime: '방문과 게시 추이', overSub: '캠페인 시작 이후 누적', visitsS: '방문', postsS: '게시', arrows: '좌우 방향키를 사용하세요.',
   regions: '지역별 크리에이터', regionsSub: '확정 크리에이터', regionName: { ea: '동아시아', sea: '동남아시아', eu: '유럽', am: '아메리카', sa: '남아시아', other: '기타 지역' },
   regionRule: '5명 미만 그룹은 합쳐서 표시합니다.', regionTeam: 'Team view shows every group. The brand link combines groups under 5.',
-  tooFew: ['인원이 적어 지역을 표시하지 않습니다', '개인을 알 수 없을 만큼 모이면 표시됩니다.'],
+  tooFew: ['인원이 적어 지역을 표시하지 않습니다', '한 지역에 5명 이상 모이면 표시됩니다.'],
   noTime: ['날짜가 아직 충분하지 않습니다', '방문일이나 게시일이 입력되면 그래프가 표시됩니다.'],
   eng: '게시물별 참여', engSub: '게시 순서대로', er: '참여율', postN: (d) => d + ' 게시', postNo: (n) => '게시물 ' + n,
   erAll: '참여율, 수치가 있는 전체 게시물',
@@ -1602,7 +1602,7 @@ const T = {
   noLive: ['아직 게시된 영상이 없습니다', '크리에이터가 게시하면 조회수, 좋아요, 댓글이 여기에 표시됩니다'], openSocial: '게시물 탭 열기',
   perf: '성과', perfSub: '수치가 있는 게시물 합계',
   wk: '주간 조회수', wkSub: '캠페인 게시물 조회수를 게시된 주 기준으로 합산했습니다.', wkOf: (d) => d + ' 주간',
-  dUp: (n) => '한 달 전보다 ' + n + ' 늘었습니다', dDown: (n) => '한 달 전보다 ' + n + ' 줄었습니다', dSame: '한 달 전과 같습니다',
+  dUp: (n) => '약 한 달 전보다 ' + n + ' 늘었습니다', dDown: (n) => '약 한 달 전보다 ' + n + ' 줄었습니다', dSame: '약 한 달 전과 같습니다',
   crSub: '크리에이터를 열면 프로필을 볼 수 있습니다',
   fSearch: '핸들 검색', fSearchLabel: '크리에이터 검색', fFind: '크리에이터 찾기', fStatusL: '상태', fFolL: '팔로워', fStatusAll: '모든 상태', fFolAll: '모든 팔로워 규모',
   fol: { b1: '50,000 미만', b2: '50,000~149,999', b3: '150,000~299,999', b4: '300,000 이상', unk: '수치 없음' },
@@ -2092,7 +2092,7 @@ function overview(t) {
       '<ul class="erows">' + byDate.map((r, i) => '<li class="eng-row"><span class="who">' + esc(postLabel(r, i)) + '</span>' + cell(engagement(r.m), emax, t.er) + '</li>').join('') + '</ul>',
       tableHtml(t.eng, [t.post, t.er, t.viral], byDate.map((r, i) => [esc(postLabel(r, i)), pct(engagement(r.m)), pct(virality(r.m))])))) + '</section>';
 
-  /* 5. Regions: the server already combined groups under 3 for a brand. Radar from three groups up; fewer groups are shown as bars. */
+  /* 5. Regions: the server already combined groups under 5 for a brand. Radar from three groups up; fewer groups are shown as bars. */
   const gs = groups(), gsum = gs.reduce((s, g) => s + g[1], 0);
   const radar = (() => {
     const N = gs.length, W = 380, H = 320, cx = 190, cy = 160, R = 104, mx = Math.max(3, Math.ceil(Math.max(...gs.map((g) => g[1])) / 3) * 3);
@@ -2454,7 +2454,7 @@ function rosterChips(t) {
   return c.map(([k, l]) => '<button type="button" class="chipx" data-rk="' + k + '" aria-label="' + esc(t.rmFilter(l)) + '">' + esc(l) + icon('x') + '</button>').join('') + (c.length ? '<button type="button" class="lnk" id="rclear">' + esc(t.clearAll) + '</button>' : '');
 }
 const markBarHtml = (t) => '<span class="mbn" role="status">' + esc(t.marked(roster.picked.size)) + '</span><button type="button" class="btn" id="mbcsv">' + icon('down') + esc(t.csv) + '</button><button type="button" class="btn ghost" id="mbclear">' + esc(t.clearM) + '</button>';
-/* More filters: only filters that have data belong here. None do yet, so it holds the two locked rows (no options, no creator data: the brand page never receives nationality) */
+/* More filters: only filters that have data belong here: Nationality while the server sends it (DATA.showNationality), otherwise a locked row; Gender stays a locked row (no options, no creator data) */
 const lockRow = (label, t) => '<div class="lockrow">' + icon('lock') + '<span><strong>' + esc(label) + '</strong><small>' + esc(t.lockNote) + '</small></span></div>';
 const natOptions = () => { const seen = new Map(); rows().forEach((r) => { const k = natKey(r.nationality); if (k && !seen.has(k)) seen.set(k, r.nationality); }); return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], locale())); };
 const natSelect = (t) => '<label class="sr" for="rfn">' + esc(t.fNat) + '</label><select class="input" id="rfn"><option value="">' + esc(t.fNatAll) + '</option>' + natOptions().map(([k, l]) => '<option value="' + esc(k) + '"' + (k === roster.nat ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
