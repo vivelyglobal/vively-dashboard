@@ -187,3 +187,34 @@ test("brandItem: account only in the otherSns text is found; followers come only
   assert.deepEqual(got, [["sample_text", 0], ["own_field", 700], ["", 0], ["with_count", 1234]]);
   assert.deepEqual(list[0].otherSns.sort(), ["TikTok", "YouTube"]);
 });
+
+/* Shapes the staff Applicants table really shows (founder 2026-12-29, shapes only, made-up names): the TikTok cell holds a link with tracking,
+   a link with an underscore handle, @name, tiktok.com/@name, www.tiktok.com/@name, or a bare handle that the table marks "added by team" (the mark is
+   a separate span from r.teamFields, but the stored text is also cleaned defensively). The followers cell is a plain whole number, small ones are real. */
+const SHAPES = [
+  ["https://www.tiktok.com/@sample_one?_t=ZS-8abcDEFghi&_r=1", "sample_one", 47500],
+  ["https://www.tiktok.com/@sample_two_x", "sample_two_x", 11800],
+  ["@sample_three", "sample_three", 283400],
+  ["tiktok.com/@sample_four", "sample_four", 888],
+  ["www.tiktok.com/@sample_five", "sample_five", 5],
+  ["sample_six added by team", "sample_six", "744 added by team"],
+  ["sample_seven", "sample_seven", null],
+  ["", "", 600]
+];
+test("real staff-table shapes: relay item -> brandItem -> mergeConfirmed row -> the brand page cell", async () => {
+  const ids = SHAPES.map((_, i) => String(i).repeat(24));
+  const items = SHAPES.map(([t, , f], i) => ({ id: ids[i], status: "approved", instagram: "@ig_other_" + i, instagramFollowers: 100, tiktok: t, tiktokFollowers: f, teamFields: i === 5 ? ["tiktok", "tiktokFollowers"] : [] }));
+  const list = SEL.buildBrandApplicants(items, "salt");
+  assert.deepEqual(list.map((a) => a.tiktok), SHAPES.map((s) => s[1]));
+  assert.deepEqual(list.map((a) => a.tiktokFollowers), [47500, 11800, 283400, 888, 5, 744, 0, 0]);
+  list.forEach((a) => assert.ok(!/ig_other/.test(a.tiktok)));
+  const extra = list.map((a) => Object.assign({}, a, { vivelyConfirmed: true }));
+  const rows = CV.mergeConfirmed([], extra, CV.rowFields(false, false));
+  assert.deepEqual(rows.map((r) => [r.tiktok, r.tiktokFollowers]), list.map((a) => [a.tiktok, a.tiktokFollowers]));
+  rows.forEach((r) => assert.deepEqual(Object.keys(r).filter((k) => /tik/i.test(k)).sort(), ["tiktok", "tiktokFollowers"]));
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload(rows.map((r) => ({ tiktok: r.tiktok, tiktokFollowers: r.tiktokFollowers }))) });
+  const t = run.out();
+  assert.ok(t.includes('href="https://www.tiktok.com/@sample_one"') && !t.includes("_t=ZS"), "tracking text is not carried");
+  assert.ok(t.includes("<small>47,500</small>") && t.includes("<small>5</small>") && t.includes("<small>744</small>"));
+  assert.ok(!t.includes("added by team"));
+});
