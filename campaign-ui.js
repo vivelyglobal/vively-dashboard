@@ -654,7 +654,8 @@ const campaignUI = (() => {
           <div class="hm-perf-cell"><span class="hm-sl">${chip('check')}<span>Total saved</span></span><strong>${num(posts.reduce((n,c)=>n+(Number(c.saves)||0),0))}</strong></div>
         </div></div></div>
         <div class="card"><div class="cv-flex"><h3>${chip('cal')}Weekly calendar · KST</h3><div class="cv-flex">${fmt(start)} – ${fmt(days[6])}<button class="btn xs" data-week="-7" aria-label="Previous week">‹</button><button class="btn xs" data-week="0">Today</button><button class="btn xs" data-week="7" aria-label="Next week">›</button></div></div>
-        <div class="hm-week">${days.map((d,i)=>`<div class="${d===today?'is-today':''}"><b>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][i]} ${fmt(d)}</b>${events(d).map(({cr,cp,p})=>`<button class="hm-week-event source-${sourceOf(cp)}" data-visit="${esc(p.id)}">${esc(visitSlotOf(p).slice(11,16))} ${esc(cr.handle)}<small>${esc(cp.brand)}</small></button>`).join('')||'—'}</div>`).join('')}</div></div>`;
+        ${days.some(d=>events(d).length)?calLegend():''}
+        <div class="hm-week">${days.map((d,i)=>`<div class="${d===today?'is-today':''}"><b>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][i]} ${fmt(d)}</b>${events(d).map(({cr,cp,p})=>`${(()=>{const s=calStatus(cp,p),hm=visitSlotOf(p).slice(11,16);return `<button class="hm-week-event source-${sourceOf(cp)}"${calAttrs(s,hm+' '+cr.handle+', '+cp.brand)} data-visit="${esc(p.id)}">${calGlyph(s.key)}<span class="cal-evt"><span class="cal-t">${esc(hm)}</span><span class="cal-h">${esc(cr.handle)}</span></span><span class="cal-stl">${s.label}</span><small>${esc(cp.brand)}</small></button>`;})()}`).join('')||'—'}</div>`).join('')}</div></div>`;
       $('#homeMonth').onchange=e=>{homeMonth=e.target.value;weekAnchor=homeMonth?(homeYear||today.slice(0,4))+'-'+homeMonth+'-01':today;home(view);};
       $('#homeYear').onchange=e=>{homeYear=e.target.value;weekAnchor=homeYear?(homeYear+'-'+(homeMonth||'01')+'-01'):today;home(view);};
       $$('[data-home-modal]',root).forEach(b=>b.onclick=()=>openAttention(b.dataset.homeModal));
@@ -688,6 +689,61 @@ const campaignUI = (() => {
       webPending=n;draw();
     })().catch(()=>{});
   }
+  /* ---- Calendar status colours (research/pm-next/363, 365, 366) ----
+     One rule for every staff calendar. green = the brand accepted; yellow = sent to the brand, no final answer;
+     red = Vively accepted or applied but not sent to the brand yet; neutral = rejected, dropped, cancelled, contacted,
+     replied, or anything not mapped. It never guesses: a row with no usable status is neutral. Same facts as the roster
+     (applicants() above): a staff decision (adminDecision) hides the brand's pick, and a brand pick shows the list was sent. */
+  const CAL_BUCKETS={green:{key:'accepted',label:'Accepted',long:'Accepted by brand',tip:'The brand picked the creator, or the creator is confirmed or further along'},yellow:{key:'pending',label:'Pending',long:'Pending brand approval',tip:'Sent to the brand: no answer yet, or a Backup pick'},red:{key:'notsent',label:'Not sent',long:'Not sent to brand yet',tip:'Vively accepted or applied, not on a list sent to the brand'},neutral:{key:'other',label:'Other',long:'Other',tip:'Rejected, dropped, cancelled, contacted, replied or no status'}};
+  const CAL_GREEN_STAGES=['brand-accepted','shipped','submitted','review','live'];
+  function statusBucket(cp,p,opts){
+    opts=opts||{};
+    if(opts.brandSet||String(p&&p.id||'').startsWith('brand:'))return 'green';
+    const key=normHandle(opts.handle||(p?participantHandle(p):''));
+    const decision=key?picks(cp).find(a=>normHandle(a.handle)===key):null;
+    if(!p){
+      if(decision?.choice==='accept')return 'green';
+      if(key&&(snapshots.get(cp.id)?.booked||[]).some(x=>normHandle(x.handle)===key))return 'green';
+      return 'neutral';
+    }
+    const stage=p.stage,adm=p.adminDecision;
+    if(stage==='dropped'||adm==='rejected'||attendanceOf(p)==='cancelled'||importedDecision(p)==='rejected'||/withdraw|cancel|ghost|no show/i.test(p.dropReason||''))return 'neutral';
+    const pick=adm?null:decision;
+    if(pick?.choice==='reject')return 'neutral';
+    if(pick?.choice==='accept'||adm==='brand-accepted'||CAL_GREEN_STAGES.includes(stage))return 'green';
+    if(pick)return 'yellow';
+    /* same acceptance step as the roster (applicants() above): only an explicit Vively step is "not sent yet";
+       a plain confirmed or accepted creator reads "Brand accepted" there, so it is green here too (founder 2026-12-28) */
+    const said=String(adm?(p.importedStatus||adm):(p.importedStatus||stage||'')).toLowerCase();
+    if(adm==='vively-accepted'||/vively\s*(?:confirmed|accepted)/.test(said))return 'red';
+    if(stage==='shortlisted')return 'yellow';
+    if(adm==='applied')return 'red';
+    if(importedDecision(p)==='accepted')return 'green';
+    if(stage==='sourced')return 'red';
+    return 'neutral';
+  }
+  /* bucket plus the words every calendar shows (short label on the chip, long form for title and aria-label) */
+  function calStatus(cp,p,opts){
+    const bucket=statusBucket(cp,p,opts),m=CAL_BUCKETS[bucket];let long=m.long;
+    if(bucket==='neutral'){const d=p?String(p.importedStatus||p.stage||'').trim():'';long=d?'Other status: '+d:'Status not recorded';}
+    return {bucket,key:m.key,label:m.label,long};
+  }
+  const calGlyph=key=>`<svg class="cal-st" aria-hidden="true" focusable="false"><use href="#cs-${key}"/></svg>`;
+  function calSprite(){
+    if(typeof document==='undefined'||!document.body||document.getElementById('cs-sprite'))return;
+    document.body.insertAdjacentHTML('beforeend','<svg id="cs-sprite" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">'+
+      '<symbol id="cs-accepted" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.8 8.2l2.3 2.3 4.2-4.6" fill="none" style="stroke:var(--surface)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>'+
+      '<symbol id="cs-pending" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></symbol>'+
+      '<symbol id="cs-notsent" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-dasharray="2.6 2.2"/></symbol>'+
+      '<symbol id="cs-other" viewBox="0 0 16 16"><path d="M4.5 8h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol></svg>');
+  }
+  /* the one-line key above each calendar; the same words as the chips */
+  function calLegend(){
+    calSprite();
+    return '<ul class="cal-legend" role="list" aria-label="Status colours">'+Object.values(CAL_BUCKETS).map(m=>`<li data-st="${m.key}" title="${m.tip}">${calGlyph(m.key)}${m.long}</li>`).join('')+'</ul>';
+  }
+  /* attributes shared by the chips of the Home and campaign-page calendars */
+  const calAttrs=(s,text)=>` data-st="${s.key}" title="${esc(text+', '+s.long)}" aria-label="${esc(text+', '+s.long)}"`;
   function people(cp) {
     const rows=new Map();
     function person(h,name,slot){
@@ -726,7 +782,11 @@ const campaignUI = (() => {
       const start=shift(first,-new Date(first).getUTCDay());
       const dates=Array.from({length:mode==='Monthly'?42:7},(_,i)=>shift(start,i));
       const label=d=>new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
-      const trigger=r=>`<button class="cv-event" data-person="${list.indexOf(r)}">${esc(r.time)} ${esc(r.h)}</button>`;
+      const parts=campaignParts(cp);
+      const trigger=r=>{
+        const s=calStatus(cp,parts.find(p=>handle(p)===normHandle(r.h)),{handle:r.h}),text=(r.time+' '+r.h).trim();
+        return `<button class="cv-event"${calAttrs(s,text)} data-person="${list.indexOf(r)}">${calGlyph(s.key)}<span class="cal-evt"><span class="cal-t">${esc(r.time)}</span><span class="cal-h">${esc(r.h)}</span></span><span class="cal-stl">${s.label}</span></button>`;
+      };
       el.openPerson=index=>{
         const r=list[index];
         reminder(cp,campaignParts(cp).find(p=>handle(p)===normHandle(r.h)),r);
@@ -738,11 +798,13 @@ const campaignUI = (() => {
       el.innerHTML=`<div class="card cv-calendar"><div class="cv-flex"><div><h3>${mode==='Monthly'?date.slice(0,7):mode==='Weekly'?start+' – '+dates[6]:'All visits'}</h3>Korea time (KST)</div>
       <div>${mode==='List'?'':'<button class="btn" data-step="-1">‹</button> <button class="btn" data-step="0">Today</button> <button class="btn" data-step="1">›</button>'}</div>
       <div class="seg">${['Weekly','Monthly','List'].map(m=>`<button class="${m===mode?'active':''}" data-mode="${m}">${m}</button>`).join('')}</div></div>
+      ${list.length?calLegend():''}
       ${mode==='List'?table(['Date','Time','Instagram'],list.map(r=>[esc(r.date),esc(r.time),trigger(r)])):mode==='Monthly'?monthly():weekly()}
       <a href="#/campaigns/${esc(cp.id)}/booking">Manage booking slots</a></div>`;
     }
     el.onclick=e=>{
-      if(e.target.dataset.person!=null)return el.openPerson(e.target.dataset.person);
+      const who=e.target.closest&&e.target.closest('[data-person]');
+      if(who)return el.openPerson(who.dataset.person);
       const {step,mode:m}=e.target.dataset;
       if(m)mode=m;
       else if(step!=null){
@@ -1217,6 +1279,8 @@ const campaignUI = (() => {
     refresh();
   }
   /* the status board helpers, reached by tests/board-bulk-move.test.mjs as campaignUI.attach.board (the older tests rebuild the return line by text, so it stays as it was) */
+  /* the calendar status helpers, reached by index.html and tests/calendar-status.test.mjs as campaignUI.attach.* (the return line stays as it was) */
+  attach.statusBucket=statusBucket;attach.calStatus=calStatus;attach.calLegend=calLegend;attach.calGlyph=calGlyph;
   attach.board={boardSelection,boardStatus,boardKey,applyBoardMove,planBulkMove,bulkConfirmLines,runBulkMove,BULK_MAX,BOARD_NAMES};
   return {messageText,applicants,people,grid,linked,options,setStage,stage,sourceOf,filterCampaigns,content,report,attach,accepted,pending,isAccepted,totals,loadListings,refreshWebsiteCampaigns,home,openReminder,beginRead,noteSaved,acceptSummary};
 })();
