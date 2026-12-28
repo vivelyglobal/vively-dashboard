@@ -25,7 +25,7 @@ test('SEG LABELS: weekday/weekend label is short, balanced, and the three choice
 });
 
 test('SUMMARY ROWS: weekday and weekend rows share one grid shape, stacked on a phone', () => {
-  assert.match(html, /\.vh \.sdays \.row\{[^}]*display:grid;[^}]*grid-template-columns:minmax\(0,200px\) minmax\(0,1fr\)/);
+  assert.match(html, /\.vh \.sdays \.row\{[^}]*display:grid;[^}]*grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,150px\),1fr\)\)/);
   assert.match(phone(), /\.vh \.sdays \.row\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
 });
 

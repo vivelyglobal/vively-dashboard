@@ -2133,6 +2133,7 @@ clientViews = clientViewsLib.createClientViews({
      judged at read time in server/creator-reach.js. */
   creatorReach: async () => { const d = await perfSyncLib.makeMongoStore(() => getMongoClient(), MONGODB_DB).readReach(); return d && Array.isArray(d.entries) ? d.entries : []; },
   bookedVisits: (campaignId) => (campaignSelect ? campaignSelect.bookedVisits(campaignId) : Promise.resolve([])),
+  confirmedApplicants: (campaignId) => (campaignSelect ? campaignSelect.confirmedRows(campaignId) : Promise.resolve([])),
   onLinkGone: (linkId) => (campaignSelect ? campaignSelect.onLinkGone(linkId) : Promise.resolve()),
   onMove: (from, to, info) => (campaignSelect ? campaignSelect.moveData(from, to, info) : Promise.reject(new Error("not ready"))),
   /* "Copy link" re-derives a link's token from this existing 32-byte key (the one two-step sign-in
