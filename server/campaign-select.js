@@ -733,7 +733,7 @@ function createCampaignSelect(deps) {
       members: CV.membersOf(link).map((m) => ({ campaignId: m.campaignId, name: nm(m.campaignId, m.name), open: !!m.open, primary: m.campaignId === link.campaignId })),
       hasSnapshot: !!snap, snapshotAt: (snap && snap.builtAt) || null, sentCount,
       /* staff only: counts, never values. How many creators on the stored list carry a valid TikTok account, and a follower count. */
-      tiktokData: snap ? { total: snap.items.length, withHandle: snap.items.filter((a) => a && CV.ttHandle(a.tiktok)).length, withFollowers: snap.items.filter((a) => a && CV.ttHandle(a.tiktok) && CV.ttFollowers(a.tiktokFollowers) > 0).length } : null,
+      tiktokData: snap ? { total: snap.items.length, withHandle: snap.items.filter((a) => a && CV.ttHandle(a.tiktok)).length, withFollowers: snap.items.filter((a) => a && CV.ttFollowers(a.tiktokFollowers) > 0).length } : null,
       state, version: sel && Number.isInteger(sel.version) ? sel.version : 0,
       sentAt: state === "open" ? null : (sel && sel.sentAt) || null,
       changeRequestedAt: state === "change_requested" ? (sel && sel.changeRequestedAt) || null : null,

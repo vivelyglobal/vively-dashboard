@@ -1774,7 +1774,7 @@ const rows = () => ((DATA && DATA.rows) || []).map((r, i) => ({
   fullName: TEAM ? str(r.fullName, 120) : '', nationality: TEAM || (DATA && DATA.showNationality === true) ? str(r.nationality, 80) : '', gender: TEAM || (DATA && DATA.showGender === true) ? str(r.gender, 30) : '',
   ageRange: /^(Under 20|[2-9]0s)$/.test(String(r.ageRange || '')) ? String(r.ageRange) : '',
   /* TikTok and YouTube public profiles: brand door only, re-checked here */
-  tiktok: TEAM ? '' : ttName(r.tiktok), ttFol: TEAM || !ttName(r.tiktok) ? 0 : Math.max(0, Math.min(1e9, Math.floor(whole(r.tiktokFollowers)))),
+  tiktok: TEAM ? '' : ttName(r.tiktok), ttFol: TEAM ? 0 : Math.max(0, Math.min(1e9, Math.floor(whole(r.tiktokFollowers)))),
   youtube: TEAM ? '' : youtubeHref(r.youtubeUrl),
   rc: reachOk(r.reach), pics: picsOk(r.pics),
   email: TEAM ? str(r.email, 160) : '', contact: TEAM ? str(r.contact, 80) : '', snsText: TEAM ? str(r.snsText, 300) : '',
@@ -1872,7 +1872,7 @@ const youtubeHref = (value) => {
   if (!url) return '';
   try { const x = new URL(url); return ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(x.hostname.toLowerCase()) && /^\/(?:@[A-Za-z0-9._-]{3,30}|channel\/UC[A-Za-z0-9_-]{10,30}|c\/[A-Za-z0-9._-]{1,100}|user\/[A-Za-z0-9._-]{1,100})\/?$/.test(x.pathname) ? x.href : ''; } catch (e) { return ''; }
 };
-const ttOn = () => !TEAM && !!DATA && Array.isArray(DATA.rows) && DATA.rows.some((r) => r && ttName(r.tiktok));
+const ttOn = () => !TEAM && !!DATA && Array.isArray(DATA.rows) && DATA.rows.some((r) => r && (ttName(r.tiktok) || whole(r.tiktokFollowers) > 0));
 const withTt = (l) => l.slice(0, l.indexOf('followers') + 1).concat(['tiktok', 'ttFollowers'], l.slice(l.indexOf('followers') + 1));
 function snsLinksHtml(r) {
   const names = String(r.sns || '').split(',').map((x) => x.trim()).filter(Boolean), seen = new Set();
@@ -2324,7 +2324,7 @@ function sortHeader(key, label, cls) {
 const CHOICE_KEYS = ['accept', 'optional', 'reject'];
 const selRows = () => (SEL && Array.isArray(SEL.applicants) ? SEL.applicants : []).map((a) => ({
   key: /^[A-Za-z0-9_-]{16}$/.test(String(a.key || '')) ? String(a.key) : '', handle: str(a.handle, 80), ig: str(a.igUrl, 300),
-  followers: Math.max(0, Math.floor(whole(a.followers))), tiktok: ttName(a.tiktok), ttFol: ttName(a.tiktok) ? Math.max(0, Math.min(1e9, Math.floor(whole(a.tiktokFollowers)))) : 0,
+  followers: Math.max(0, Math.floor(whole(a.followers))), tiktok: ttName(a.tiktok), ttFol: Math.max(0, Math.min(1e9, Math.floor(whole(a.tiktokFollowers)))),
   youtube: youtubeHref(a.youtubeUrl), pref: isoOk(a.preferredDate),
   type: Array.isArray(a.contentTypes) ? a.contentTypes.map((x) => str(x, 30)).join(', ') : '',
   sns: Array.isArray(a.otherSns) ? a.otherSns.map((x) => str(x, 30)).join(', ') : '',
@@ -2380,7 +2380,7 @@ function selection(t) {
   const fbtn = (k, label, n) => '<button type="button" class="btn" data-filter="' + k + '" aria-pressed="' + (selFilter === k) + '">' + label + ' <span class="cnt">' + n + '</span></button>';
   const filters = '<div class="seg filters" role="group" aria-label="' + s.show + '">' + fbtn('all', s.all, all.length) + ['accept', 'optional', 'reject', 'none'].map((k) => fbtn(k, s.st[k], c[k])).join('') + '</div>';
   const offline = campaign().type === 'offline';
-  const columns = ['ig', 'status', 'followers'].concat(selRows().some((a) => a.tiktok) ? ['tiktok', 'ttFollowers'] : [], ['sns', 'type']).concat(offline ? ['pref'] : [], ['usage']);
+  const columns = ['ig', 'status', 'followers'].concat(selRows().some((a) => a.tiktok || a.ttFol > 0) ? ['tiktok', 'ttFollowers'] : [], ['sns', 'type']).concat(offline ? ['pref'] : [], ['usage']);
   const cell = (a, k) => k === 'status'
     ? (locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
       : '<span class="pickset" role="group" aria-label="' + esc(s.decFor(a.handle)) + '">' + CHOICE_KEYS.map((d) => '<button type="button" data-pick="' + esc(a.key) + '" data-choice="' + d + '" aria-pressed="' + (d === a.choice) + '"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + (d === a.choice ? icon('check') : '') + s.btn[d] + '</button>').join('') + '</span>')
