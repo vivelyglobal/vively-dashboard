@@ -229,9 +229,13 @@ function igHandle(raw) {
    tiktok.com/@handle profile link is reduced to its handle (nothing after it). Anything else returns "": a name with a space, an
    email, any other link, text with a query, a phone number (7 or more digits once dots and underscores are ignored), a handle that
    ends in a dot. */
+/* the staff table shows "added by team" beside a team-entered value; the label is a separate mark, but if it ever rides in the stored text it is dropped */
+/* the label is looked for only in the last 60 characters of a value cut to 600 first, so a long run of spaces cannot make the match slow */
+const TEAM_LABEL_RE = /\(?added by (?:the )?team\)?\s*$/i;
+function stripTeamLabel(v) { v = String(v).slice(0, 600).trimEnd(); return v.slice(0, Math.max(0, v.length - 60)) + v.slice(-60).replace(TEAM_LABEL_RE, ""); }
 const TT_HANDLE_RE = /^[A-Za-z0-9._]{1,24}$/;
 function ttHandle(raw) {
-  let s = typeof raw === "string" ? raw.replace(INVISIBLE_RE, "").trim() : "";
+  let s = typeof raw === "string" ? stripTeamLabel(raw.slice(0, 600).replace(INVISIBLE_RE, "")).trim() : "";
   if (!s || s.length > 300) return "";
   /* the website stores what the creator pasted: a profile link copied from the app carries "?_t=...&_r=1" or "?lang=en", and a video link
      carries "/video/id". Only the handle after "@" is kept; the query, the fragment and any path after it are discarded. */
@@ -246,6 +250,7 @@ function ttFollowers(v) {
   let n = NaN;
   if (typeof v === "number") n = v;
   else if (typeof v === "string") {
+    v = stripTeamLabel(v.slice(0, 600).replace(INVISIBLE_RE, ""));
     /* "12345", "1,200", "12.5K", "1.2M" (what a person types); the website itself sends a whole number */
     const m = v.replace(INVISIBLE_RE, "").trim().replace(/\s/g, "").match(/^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?([kKmM]?)$/);
     if (m) {
@@ -259,6 +264,24 @@ function ttFollowers(v) {
 function ttPair(handle, followers) {
   const h = ttHandle(handle);
   return { tiktok: h, tiktokFollowers: h ? ttFollowers(followers) : 0 };
+}
+
+/* The website pre-fills the application text "Other active SNS" as "TikTok: <what the creator gave at sign-up>, YouTube: ...", and older
+   applications carry no separate TikTok field, so the account may exist ONLY in that text. Reads one TikTok account out of it: a
+   tiktok.com/@handle link anywhere, or "TikTok" followed by a colon, equals or dash (or by a space and "@") and then a handle. A bare
+   platform name ("TikTok, YouTube") gives "". The candidate must still pass ttHandle. */
+function ttFromText(text) {
+  const s = typeof text === "string" ? text.replace(INVISIBLE_RE, " ").slice(0, 600) : "";
+  if (!s) return "";
+  let m = s.match(/(?:^|[^A-Za-z0-9.])(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([A-Za-z0-9._]{1,24})(?![A-Za-z0-9._])/i);
+  if (m && ttHandle(m[1])) return ttHandle(m[1]);
+  m = s.match(/(?:tik\s*tok|틱톡)\s*(?:[:：=\-–]\s*|(?=@))@?([A-Za-z0-9._]{1,24})(?=\s*(?:[,;|\n]|$))/i);
+  return m && !/^(none|no|na|n\.a|null|nil|yes|private|unknown)$/i.test(m[1]) ? ttHandle(m[1]) : "";
+}
+/* the account for a website application: its own TikTok field when that is a valid handle or profile link, else the one in the free text */
+function ttPairOf(r) {
+  const rr = r || {};
+  return ttPair(ttHandle(rr.tiktok) || ttFromText(rr.otherSns), rr.tiktokFollowers);
 }
 
 /* A post link: https or http, one of three platforms, no credentials, port,
@@ -1269,7 +1292,7 @@ function createClientViews(deps) {
 
 module.exports = {
   createClientViews, buildClientView, mergeConfirmed, statsOf, pickBaseline, regionsOf, natLabel, CLIENT_NATIONALITY_FIELD, linkStatus, sha256Hex,
-  brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, ttHandle, ttFollowers, ttPair, plainText, isoDay, clean,
+  brandMatch, linkBrandCheck, collectItems, campaignCore, regionCounts, campaignType, igHandle, ttHandle, ttFollowers, ttPair, ttFromText, ttPairOf, plainText, isoDay, clean,
   membersOf, viewIdOf, pickMember, deriveToken, TAB_RE, LEGACY_TAB, CLIENT_TAB_FIELDS, CLIENT_TAB_ITEM_FIELDS,
   ageRangeOf, rowFields, CLIENT_GENDER_FIELD,
   CLIENT_ROW_FIELDS, CLIENT_CAMPAIGN_FIELDS, CLIENT_COUNT_FIELDS, CLIENT_REGION_FIELDS, CLIENT_TOP_FIELDS,

@@ -418,6 +418,9 @@
         overPickHtml(s, esc) +
         (s.state !== 'open' ? '<div class="row"><button type="button" class="btn" id="apReopen"' + (ap.busy ? ' disabled' : '') + '>Reopen for brand</button></div>' : '');
     }
+    if (s.hasSnapshot && s.tiktokData && (s.tiktokData.total | 0) > 0) {
+      out += '<p class="muted">TikTok data: ' + (s.tiktokData.withHandle | 0) + ' of ' + (s.tiktokData.total | 0) + ' creators have a handle, ' + (s.tiktokData.withFollowers | 0) + ' have a follower count.</p>';
+    }
     if (ap.state === 'ready' && s.hasSnapshot) {
       var names = function (list) { return list.length ? list.map(function (r) { return esc(r.instagram || r.fullName || 'applicant'); }).join(', ') : 'none'; };
       var yes = picks('accept'), maybe = picks('optional');

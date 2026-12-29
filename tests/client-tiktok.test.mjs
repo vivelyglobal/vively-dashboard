@@ -162,3 +162,70 @@ test("PAGE: the count is sorted as a number, blanks last", async () => {
   vm.runInContext("creatorSort.order = 'ascending';", run.ctx);
   assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("sortedRows(tt()).map((r) => r.tiktok)", run.ctx))), ["sample_a", "sample_b", "sample_c"]);
 });
+
+/* Real contract shape (website admin-service-people.js and apply-form.js prefill): an application carries `tiktok` from the profile
+   (what the creator typed at sign-up, often a profile link) and `tiktokFollowers` only for newer sign-ups; older ones hold the account
+   only inside the free text otherSns, written as "TikTok: <value>, YouTube: <value>". Fixtures use made-up names. */
+test("ttFromText: reads the account out of the real pre-filled text, never from a bare platform name", () => {
+  const ok = { "TikTok: sample_tt": "sample_tt", "TikTok: @sample_tt, YouTube: yt_sample": "sample_tt", "TikTok: https://www.tiktok.com/@sample_tt, YouTube: https://www.youtube.com/@yt": "sample_tt",
+    "Instagram only, tiktok.com/@sample_tt?lang=en": "sample_tt", "tiktok @sample_tt": "sample_tt", "TikTok = sample_tt": "sample_tt", "틱톡: sample_tt": "sample_tt" };
+  Object.keys(ok).forEach((k) => assert.equal(CV.ttFromText(k), ok[k], k));
+  ["", null, 5, "TikTok, YouTube", "TikTok YouTube", "TikTok: two words", "TikTok: none", "TikTok: n/a", "TikTok: https://evil.test/@x", "TikTok: a@b.co", "TikTok: 0123456789", "see https://tiktok.com.evil.test/@x", "nottiktok.com/@x"].forEach((b) =>
+    assert.equal(CV.ttFromText(b), "", "dropped: " + JSON.stringify(b)));
+});
+
+test("brandItem: account only in the otherSns text is found; followers come only from the count field; a valid own field wins", () => {
+  const ids = ["a", "b", "c", "d"].map((c) => c.repeat(24));
+  const base = (i, x) => Object.assign({ id: ids[i], status: "approved", instagram: "https://www.instagram.com/sample_ig" + i, instagramFollowers: 100 }, x);
+  const list = SEL.buildBrandApplicants([
+    base(0, { otherSns: "TikTok: https://www.tiktok.com/@sample_text, YouTube: yt" }),
+    base(1, { otherSns: "TikTok: @from_text", tiktok: "own_field", tiktokFollowers: 700 }),
+    base(2, { otherSns: "TikTok, YouTube" }),
+    base(3, { otherSns: "TikTok: @with_count", tiktokFollowers: 1234 })
+  ], "salt");
+  const got = list.map((a) => [a.tiktok, a.tiktokFollowers]);
+  assert.deepEqual(got, [["sample_text", 0], ["own_field", 700], ["", 0], ["with_count", 1234]]);
+  assert.deepEqual(list[0].otherSns.sort(), ["TikTok", "YouTube"]);
+});
+
+/* Shapes the staff Applicants table really shows (founder 2026-12-29, shapes only, made-up names): the TikTok cell holds a link with tracking,
+   a link with an underscore handle, @name, tiktok.com/@name, www.tiktok.com/@name, or a bare handle that the table marks "added by team" (the mark is
+   a separate span from r.teamFields, but the stored text is also cleaned defensively). The followers cell is a plain whole number, small ones are real. */
+const SHAPES = [
+  ["https://www.tiktok.com/@sample_one?_t=ZS-8abcDEFghi&_r=1", "sample_one", 47500],
+  ["https://www.tiktok.com/@sample_two_x", "sample_two_x", 11800],
+  ["@sample_three", "sample_three", 283400],
+  ["tiktok.com/@sample_four", "sample_four", 888],
+  ["www.tiktok.com/@sample_five", "sample_five", 5],
+  ["sample_six added by team", "sample_six", "744 added by team"],
+  ["sample_seven", "sample_seven", null],
+  ["", "", 600]
+];
+test("real staff-table shapes: relay item -> brandItem -> mergeConfirmed row -> the brand page cell", async () => {
+  const ids = SHAPES.map((_, i) => String(i).repeat(24));
+  const items = SHAPES.map(([t, , f], i) => ({ id: ids[i], status: "approved", instagram: "@ig_other_" + i, instagramFollowers: 100, tiktok: t, tiktokFollowers: f, teamFields: i === 5 ? ["tiktok", "tiktokFollowers"] : [] }));
+  const list = SEL.buildBrandApplicants(items, "salt");
+  assert.deepEqual(list.map((a) => a.tiktok), SHAPES.map((s) => s[1]));
+  assert.deepEqual(list.map((a) => a.tiktokFollowers), [47500, 11800, 283400, 888, 5, 744, 0, 0]);
+  list.forEach((a) => assert.ok(!/ig_other/.test(a.tiktok)));
+  const extra = list.map((a) => Object.assign({}, a, { vivelyConfirmed: true }));
+  const rows = CV.mergeConfirmed([], extra, CV.rowFields(false, false));
+  assert.deepEqual(rows.map((r) => [r.tiktok, r.tiktokFollowers]), list.map((a) => [a.tiktok, a.tiktokFollowers]));
+  rows.forEach((r) => assert.deepEqual(Object.keys(r).filter((k) => /tik/i.test(k)).sort(), ["tiktok", "tiktokFollowers"]));
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload(rows.map((r) => ({ tiktok: r.tiktok, tiktokFollowers: r.tiktokFollowers }))) });
+  const t = run.out();
+  assert.ok(t.includes('href="https://www.tiktok.com/@sample_one"') && !t.includes("_t=ZS"), "tracking text is not carried");
+  assert.ok(t.includes("<small>47,500</small>") && t.includes("<small>5</small>") && t.includes("<small>744</small>"));
+  assert.ok(!t.includes("added by team"));
+});
+
+test("ttHandle and ttFollowers: long runs of spaces or junk are cut and cannot make the label match slow", () => {
+  const t0 = Date.now();
+  for (const bad of [" ".repeat(100000), "added by team" + " ".repeat(100000), "(" .repeat(100000)]) {
+    assert.equal(CV.ttHandle(bad), "");
+    assert.equal(CV.ttFollowers(bad), 0);
+  }
+  assert.ok(Date.now() - t0 < 500, "must stay fast");
+  assert.equal(CV.ttHandle("name added by team   "), "name");
+  assert.equal(CV.ttFollowers("744 added by team"), 744);
+});
