@@ -326,7 +326,22 @@ function createCampaignSelect(deps) {
       /* a campaign moved from another link keeps the salt its choices were made under */
       const salt = (sel && sel.keySalt) || await ensureSalt(c, ctx.link);
       if (!salt) return null;
-      return { builtAt: doc.updatedAt || null, items: labelled(visible(doc).map((e) => Object.assign({ key: applicantKey(salt, e.id) }, e.item))) };
+      /* The team applicant table and a sent brand list are separate snapshots.
+         Use the latest safe item from the campaign pool when it is for this
+         website listing. That way handles/follower counts added or corrected
+         after Send to brand are visible as soon as staff reload applicants,
+         even if the stored shortlist entry itself predates those details. */
+      const pool = await c.pool.findOne({ _id: ctx.member.campaignId });
+      const latest = pool && pool.wid && pool.wid === doc.wid
+        ? new Map((Array.isArray(pool.items) ? pool.items : []).filter((p) => p && p.id).map((p) => [p.id, p]))
+        : null;
+      const items = visible(doc).flatMap((e) => {
+        const current = latest && latest.get(e.id);
+        if (current && !current.eligible) return [];
+        const item = current && current.eligible && isObj(current.item) ? current.item : e.item;
+        return [Object.assign({ key: applicantKey(salt, e.id) }, item)];
+      });
+      return { builtAt: doc.updatedAt || null, items: labelled(items) };
     }
     if (!sel || sel.state === "open") return null;
     const old = await c.applicants.findOne({ _id: ctx.rid });
