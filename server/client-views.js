@@ -226,7 +226,7 @@ function igHandle(raw) {
 }
 
 /* TikTok handle for a brand row (founder 2026-12-28). Letters, digits, dots, underscores, 1 to 24. A leading @ is stripped; a bare
-   tiktok.com/@handle profile link is reduced to its handle (nothing after it). Anything else returns "": a name with a space, an
+   tiktok.com/@handle or tiktok.com/handle profile link is reduced to its handle (nothing after it). Anything else returns "": a name with a space, an
    email, any other link, text with a query, a phone number (7 or more digits once dots and underscores are ignored), a handle that
    ends in a dot. */
 /* the staff table shows "added by team" beside a team-entered value; the label is a separate mark, but if it ever rides in the stored text it is dropped */
@@ -238,9 +238,16 @@ function ttHandle(raw) {
   let s = typeof raw === "string" ? stripTeamLabel(raw.slice(0, 600).replace(INVISIBLE_RE, "")).trim() : "";
   if (!s || s.length > 300) return "";
   /* the website stores what the creator pasted: a profile link copied from the app carries "?_t=...&_r=1" or "?lang=en", and a video link
-     carries "/video/id". Only the handle after "@" is kept; the query, the fragment and any path after it are discarded. */
-  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([A-Za-z0-9._]{1,24})(?:\/[^?#\s]*)?(?:[?#][^\s]*)?$/i);
-  if (m) s = m[1];
+     carries "/video/id". Only the profile segment is kept; the query, the fragment and any path after it are discarded. */
+  /* TikTok share links are commonly pasted both as /@handle and /handle.
+     Accept only a profile-shaped first path segment; route names and video ids
+     must not be mistaken for creator handles. */
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/(?:@)?([A-Za-z0-9._]{1,24})(?:\/[^?#\s]*)?(?:[?#][^\s]*)?$/i);
+  if (m) {
+    const route = m[1].toLowerCase();
+    if (/^(video|photo|tag|music|discover|live|share|foryou|embed)$/.test(route)) return "";
+    s = m[1];
+  }
   s = s.replace(/^@/, "");
   if (!TT_HANDLE_RE.test(s) || !/[A-Za-z0-9]/.test(s) || /\.$/.test(s) || /\d{7,}/.test(s.replace(/[._]/g, ""))) return "";
   return s;
@@ -273,8 +280,11 @@ function ttPair(handle, followers) {
 function ttFromText(text) {
   const s = typeof text === "string" ? text.replace(INVISIBLE_RE, " ").slice(0, 600) : "";
   if (!s) return "";
-  let m = s.match(/(?:^|[^A-Za-z0-9.])(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([A-Za-z0-9._]{1,24})(?![A-Za-z0-9._])/i);
-  if (m && ttHandle(m[1])) return ttHandle(m[1]);
+  let m = s.match(/(?:^|[^A-Za-z0-9.])(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/(?:@)?([A-Za-z0-9._]{1,24})(?![A-Za-z0-9._])/i);
+  if (m) {
+    const candidate = ttHandle("https://www.tiktok.com/" + m[1]);
+    if (candidate) return candidate;
+  }
   m = s.match(/(?:tik\s*tok|틱톡)\s*(?:[:：=\-–]\s*|(?=@))@?([A-Za-z0-9._]{1,24})(?=\s*(?:[,;|\n]|$))/i);
   return m && !/^(none|no|na|n\.a|null|nil|yes|private|unknown)$/i.test(m[1]) ? ttHandle(m[1]) : "";
 }
