@@ -39,10 +39,10 @@ test("ttFollowers: whole numbers 1 to 1e9 (numeric strings coerced); anything el
   for (const b of [0, -1, 1.5, NaN, Infinity, 1e9 + 1, 1e12, "12.5", "1e3", "12.5.5", "1.2.3K", "K", "12 followers", "-4", "abc", "", null, undefined, {}, [5], true]) assert.equal(CV.ttFollowers(b), 0, JSON.stringify(b));
 });
 
-test("ttPair: the count travels only with a valid account", () => {
+test("ttPair: the count stands on its own (a failing handle never hides it)", () => {
   assert.deepEqual(CV.ttPair("@sample_tt", 900), { tiktok: "sample_tt", tiktokFollowers: 900 });
-  assert.deepEqual(CV.ttPair("bad handle", 900), { tiktok: "", tiktokFollowers: 0 });
-  assert.deepEqual(CV.ttPair("", 900), { tiktok: "", tiktokFollowers: 0 });
+  assert.deepEqual(CV.ttPair("bad handle", 900), { tiktok: "", tiktokFollowers: 900 });
+  assert.deepEqual(CV.ttPair("", 900), { tiktok: "", tiktokFollowers: 900 });
   assert.deepEqual(CV.ttPair("sample_tt", null), { tiktok: "sample_tt", tiktokFollowers: 0 });
 });
 
@@ -64,7 +64,7 @@ test("website applicant rows: TikTok details and YouTube profile are allow-liste
     app({ handle: "@sample_d" })
   ], FIELDS);
   assert.deepEqual([out[0].tiktok, out[0].tiktokFollowers], ["sample_tt", 4321]);
-  assert.deepEqual([out[1].tiktok, out[1].tiktokFollowers], ["", 0], "URL-like account dropped, and its count with it");
+  assert.deepEqual([out[1].tiktok, out[1].tiktokFollowers], ["", 99], "URL-like account dropped; its count is still shown");
   assert.deepEqual([out[2].tiktok, out[2].tiktokFollowers], ["sample_c_tt", 0], "an absurd count is not shown");
   assert.deepEqual([out[3].tiktok, out[3].tiktokFollowers], ["", 0]);
   const plantedAll = CV.mergeConfirmed([], [app({ tiktok: "sample_tt", tiktokFollowers: 5, tiktokUrl: "https://x.test", youtube: "yt", email: "a@b.co", fullName: "X Y", kakao: "k" })], FIELDS);
@@ -91,7 +91,7 @@ const website = (o) => Object.assign({ id: "a".repeat(24), status: "approved", i
 test("brandItem path: checked social profiles are included in the brand choose-list payload", () => {
   const list = SEL.buildBrandApplicants([website({ tiktok: "@sample_tt", tiktokFollowers: 250 }), website({ id: "b".repeat(24), tiktok: "x y z", tiktokFollowers: 250 })], "salt");
   assert.deepEqual([list[0].tiktok, list[0].tiktokFollowers], ["sample_tt", 250]);
-  assert.deepEqual([list[1].tiktok, list[1].tiktokFollowers], ["", 0]);
+  assert.deepEqual([list[1].tiktok, list[1].tiktokFollowers], ["", 250]);
   assert.equal(SEL.BRAND_APPLICANT_FIELDS.includes("tiktok") && SEL.BRAND_APPLICANT_FIELDS.includes("tiktokFollowers"), true);
   const sel = SEL.brandSelection({ items: list.map((a) => Object.assign({}, a, { vivelyConfirmed: true })) }, { choices: {}, state: "open" }, 3);
   assert.equal(sel.applicants[0].tiktok, "sample_tt");
@@ -115,13 +115,21 @@ test("PAGE: TikTok handle and followers are separate columns beside Instagram fo
   assert.ok(t.includes('href="https://www.tiktok.com/@sample_tt0"'));
   assert.ok(/<a class="link" href="https:\/\/www\.tiktok\.com\/@sample_tt0" target="_blank" rel="noopener noreferrer"/.test(t));
   assert.ok(t.includes("12,345"), "follower count has the same number format as Instagram followers");
-  assert.ok(t.includes('href="https://www.tiktok.com/@sample_tt1"') && !t.includes("12,345"), "account without a count still links");
+  assert.ok(t.includes('href="https://www.tiktok.com/@sample_tt1"') , "account without a count still links");
   assert.ok(!t.includes("onerror") && !t.includes("<img src=x"), "a hostile handle never reaches the page");
   assert.equal((t.match(/https:\/\/www\.tiktok\.com\/@/g) || []).length >= 2, true);
   /* the two rows without a valid account carry a dash cell, marked quiet */
   const rows = JSON.parse(JSON.stringify(vm.runInContext("rows().map((r) => [rosterCell(r, 'tiktok', tt()), rosterCell(r, 'ttFollowers', tt())])", run.ctx)));
   assert.deepEqual(rows[2], ["–", "–"]);
-  assert.deepEqual(rows[3], ["–", "–"]);
+  assert.deepEqual(rows[3], ["–", "5"], "a refused handle shows the dash, the valid count still shows");
+});
+
+test("PAGE: a creator with only a follower count shows the dash and the count; the columns appear for followers alone", async () => {
+  const run = await runPage({ path: "/c/abcdefgh12345678", payload: payload([{ tiktok: "", tiktokFollowers: 875 }, {}]) });
+  assert.ok(JSON.parse(JSON.stringify(vm.runInContext("rosterCols()", run.ctx))).includes("tiktok"));
+  const rows = JSON.parse(JSON.stringify(vm.runInContext("rows().map((r) => [rosterCell(r, 'tiktok', tt()), rosterCell(r, 'ttFollowers', tt())])", run.ctx)));
+  assert.deepEqual(rows[0], ["–", "875"]);
+  assert.deepEqual(rows[1], ["–", "–"]);
 });
 
 test("PAGE: no row has an account, so the column is not there at all", async () => {
@@ -142,7 +150,7 @@ test("PAGE: Copy and CSV hold the column (link and count), same number format, n
   assert.equal(m[2][i], "https://www.tiktok.com/@sample_tt1");
   assert.equal(m[3][i], "");
   assert.equal(m[4][i], "", "an unsafe account is not exported");
-  assert.equal(m[1][j], 12345);
+  assert.equal(String(m[1][j]), "12345");
   assert.equal(m[2][j], "");
   assert.ok(!JSON.stringify(m).includes("onerror"));
   const ko = await runPage({ path: "/c/abcdefgh12345678", payload: payload(FIX), lang: "ko-KR" });
@@ -201,14 +209,18 @@ const SHAPES = [
   ["www.tiktok.com/@sample_five", "sample_five", 5],
   ["sample_six added by team", "sample_six", "744 added by team"],
   ["sample_seven", "sample_seven", null],
-  ["", "", 600]
+  ["", "", 600],
+  ["www.tiktok.com/sample_nine", "sample_nine", 875],
+  ["https:// www.tiktok.com/@sample_ten_official", "sample_ten_official", "2031 added by team"],
+  ["tiktok.com/@sample_eleven", "sample_eleven", 517],
+  ["", "", ""]
 ];
 test("real staff-table shapes: relay item -> brandItem -> mergeConfirmed row -> the brand page cell", async () => {
   const ids = SHAPES.map((_, i) => String(i).repeat(24));
   const items = SHAPES.map(([t, , f], i) => ({ id: ids[i], status: "approved", instagram: "@ig_other_" + i, instagramFollowers: 100, tiktok: t, tiktokFollowers: f, teamFields: i === 5 ? ["tiktok", "tiktokFollowers"] : [] }));
   const list = SEL.buildBrandApplicants(items, "salt");
   assert.deepEqual(list.map((a) => a.tiktok), SHAPES.map((s) => s[1]));
-  assert.deepEqual(list.map((a) => a.tiktokFollowers), [47500, 11800, 283400, 888, 5, 744, 0, 0]);
+  assert.deepEqual(list.map((a) => a.tiktokFollowers), [47500, 11800, 283400, 888, 5, 744, 0, 600, 875, 2031, 517, 0]);
   list.forEach((a) => assert.ok(!/ig_other/.test(a.tiktok)));
   const extra = list.map((a) => Object.assign({}, a, { vivelyConfirmed: true }));
   const rows = CV.mergeConfirmed([], extra, CV.rowFields(false, false));
@@ -230,4 +242,47 @@ test("ttHandle and ttFollowers: long runs of spaces or junk are cut and cannot m
   assert.ok(Date.now() - t0 < 500, "must stay fast");
   assert.equal(CV.ttHandle("name added by team   "), "name");
   assert.equal(CV.ttFollowers("744 added by team"), 744);
+});
+
+/* No-@ links, stray spaces, followers independent of the handle (2026-12-29). Made-up names of the same shapes as the real pastes. */
+test("ttHandle: profile links without @, with stray spaces, any case, query, fragment, trailing slash, video path", () => {
+  const ok = {
+    "www.tiktok.com/samplea": "samplea", "tiktok.com/sampleb": "sampleb", "m.tiktok.com/samplec": "samplec", "https://tiktok.com/sampled": "sampled",
+    "https:// www.tiktok.com/@sampleone_official": "sampleone_official", "www. tiktok.com / @samplee": "samplee", "https : // www . tiktok . com / @samplef": "samplef",
+    "HTTPS://WWW.TIKTOK.COM/@Sample": "Sample", "Www.TikTok.com/Sample": "Sample", "tiktok.com/@sampleg": "sampleg",
+    "https://www.tiktok.com/@sampleh?_t=8abc&_r=1": "sampleh", "https://www.tiktok.com/sampleh2?lang=en": "sampleh2", "tiktok.com/@samplei#top": "samplei", "tiktok.com/samplej/": "samplej",
+    "https://www.tiktok.com/@samplek/video/7123456789012345678": "samplek", "tiktok.com/samplel/video/12": "samplel", "@samplem": "samplem", "samplen": "samplen",
+    "tiktok.com/@samplep added by team": "samplep", "samplep2 (added by team)": "samplep2", "tiktok.com/@video": "video"
+  };
+  Object.keys(ok).forEach((k) => assert.equal(CV.ttHandle(k), ok[k], k));
+  const bad = ["https://www.instagram.com/samplea", "instagram.com/@samplea", "https://youtu.be/abc123", "https://youtube.com/@x", "tiktok.com/discover", "tiktok.com/tag/food", "tiktok.com/video/123", "tiktok.com/t/ZT8abc", "https://vm.tiktok.com/ZSabc123/", "vm.tiktok.com/ZSabc",
+    "tiktok.com", "www.tiktok.com/", "https://www.tiktok.com/@", "a@tiktok.com", "me@mail.com", "my name", "kim minji", "ftp://tiktok.com/@x", "javascript://tiktok.com/@x", "https://tiktok.com.evil.test/@x", "https://evil.test/tiktok.com/@x",
+    "01012345678", "tiktok.com/@01012345678", "https://www.tiktok.com/@x y z", "tiktok.com/@" + "a".repeat(25)];
+  bad.forEach((b) => assert.equal(CV.ttHandle(b), "", "dropped: " + b));
+});
+
+test("ttHandle: long space runs stay fast (no ReDoS)", () => {
+  const t = Date.now();
+  CV.ttHandle("https://" + " ".repeat(5000) + "www.tiktok.com/@x");
+  CV.ttHandle("tiktok" + " ".repeat(5000) + ".com/@x");
+  CV.ttHandle(" ".repeat(5000) + "x ".repeat(2000));
+  assert.ok(Date.now() - t < 200);
+});
+
+test("ttPair: followers stand on their own; a failing handle never hides a valid count; blank and dash give nothing", () => {
+  assert.deepEqual(CV.ttPair("https:// www.tiktok.com/@sampleone", "2031 added by team"), { tiktok: "sampleone", tiktokFollowers: 2031 });
+  assert.deepEqual(CV.ttPair("www.tiktok.com/samplea", 875), { tiktok: "samplea", tiktokFollowers: 875 });
+  assert.deepEqual(CV.ttPair("tiktok.com/@sampleb", "517"), { tiktok: "sampleb", tiktokFollowers: 517 });
+  assert.deepEqual(CV.ttPair("", "1,200"), { tiktok: "", tiktokFollowers: 1200 });
+  assert.deepEqual(CV.ttPair("my name", 900), { tiktok: "", tiktokFollowers: 900 });
+  assert.deepEqual(CV.ttPair("", ""), { tiktok: "", tiktokFollowers: 0 });
+  assert.deepEqual(CV.ttPair("-", "-"), { tiktok: "", tiktokFollowers: 0 });
+  assert.deepEqual(CV.ttPair(null, undefined), { tiktok: "", tiktokFollowers: 0 });
+});
+
+test("mergeConfirmed: a followers-only applicant adds the count to an existing row without a handle", () => {
+  const rows = [{ handle: "@kim_a", tiktok: "", tiktokFollowers: 0 }];
+  const out = CV.mergeConfirmed(rows, [{ handle: "@kim_a", tiktok: "", tiktokFollowers: "2031 added by team" }], ["handle", "tiktok", "tiktokFollowers"]);
+  assert.equal(out[0].tiktokFollowers, 2031);
+  assert.equal(out[0].tiktok, "");
 });

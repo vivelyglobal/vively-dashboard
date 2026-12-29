@@ -234,19 +234,21 @@ function igHandle(raw) {
 const TEAM_LABEL_RE = /\(?added by (?:the )?team\)?\s*$/i;
 function stripTeamLabel(v) { v = String(v).slice(0, 600).trimEnd(); return v.slice(0, Math.max(0, v.length - 60)) + v.slice(-60).replace(TEAM_LABEL_RE, ""); }
 const TT_HANDLE_RE = /^[A-Za-z0-9._]{1,24}$/;
+const TT_HOSTS_RE = /^(?:www\.|m\.)?tiktok\.com$/i;
+const TT_ROUTE_RE = /^(?:video|photo|tag|music|discover|live|share|foryou|embed|t|v|vt|vm|explore|search|following|friends|upload|login|signup|trending|about|legal|business|creators|privacy|404|effect|place|playlist|topics?)$/i;
 function ttHandle(raw) {
   let s = typeof raw === "string" ? stripTeamLabel(raw.slice(0, 600).replace(INVISIBLE_RE, "")).trim() : "";
   if (!s || s.length > 300) return "";
-  /* the website stores what the creator pasted: a profile link copied from the app carries "?_t=...&_r=1" or "?lang=en", and a video link
-     carries "/video/id". Only the profile segment is kept; the query, the fragment and any path after it are discarded. */
-  /* TikTok share links are commonly pasted both as /@handle and /handle.
-     Accept only a profile-shaped first path segment; route names and video ids
-     must not be mistaken for creator handles. */
-  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/(?:@)?([A-Za-z0-9._]{1,24})(?:\/[^?#\s]*)?(?:[?#][^\s]*)?$/i);
-  if (m) {
-    const route = m[1].toLowerCase();
-    if (/^(video|photo|tag|music|discover|live|share|foryou|embed)$/.test(route)) return "";
-    s = m[1];
+  /* A link is recognised by "tiktok", a dot and "com" (stray spaces allowed between them) or by a scheme. Spaces are then removed from the
+     whole link ("https:// www.tiktok.com/@x", "www. tiktok.com / @x"), so only a link ever has its spaces forgiven; a bare "my name" still fails. */
+  if (/tiktok\s*\.\s*com|:\s*\/\s*\//i.test(s)) {
+    /* scheme, host and the slashes may carry stray spaces; the profile segment itself may not ("@x y" stays refused) */
+    const u = s.match(/^(?:([a-z]+)\s*:\s*\/\s*\/\s*)?((?:[a-z0-9]+\s*\.\s*)?tiktok\s*\.\s*com)\s*(?:\/\s*([^\s\/?#]*))?(?:\s*\/[^?#]*)?\s*(?:[?#]\S*)?$/i);
+    if (!u || (u[1] && !/^https?$/i.test(u[1])) || !TT_HOSTS_RE.test(u[2].replace(/\s+/g, ""))) return "";
+    /* the profile is the first path segment, with or without "@": route names, video ids and short links are not handles (an explicit @ is) */
+    const first = u[3] || "", seg = first.replace(/^@/, "");
+    if (!seg || (first[0] !== "@" && TT_ROUTE_RE.test(seg))) return "";
+    s = seg;
   }
   s = s.replace(/^@/, "");
   if (!TT_HANDLE_RE.test(s) || !/[A-Za-z0-9]/.test(s) || /\.$/.test(s) || /\d{7,}/.test(s.replace(/[._]/g, ""))) return "";
@@ -267,10 +269,9 @@ function ttFollowers(v) {
   }
   return Number.isInteger(n) && n > 0 && n <= 1e9 ? n : 0;
 }
-/* the pair a brand row may carry: followers only travel with a valid account */
+/* the pair a brand row may carry: the count stands on its own, so a handle that fails never hides a valid follower number */
 function ttPair(handle, followers) {
-  const h = ttHandle(handle);
-  return { tiktok: h, tiktokFollowers: h ? ttFollowers(followers) : 0 };
+  return { tiktok: ttHandle(handle), tiktokFollowers: ttFollowers(followers) };
 }
 
 /* The website pre-fills the application text "Other active SNS" as "TikTok: <what the creator gave at sign-up>, YouTube: ...", and older
@@ -473,9 +474,11 @@ function mergeConfirmed(rows, extra, fieldList) {
     if (have.has(key(a.handle))) {
       /* already a workspace row: it holds no TikTok data, so the applicant's account and count are added to that row (only these two fields) */
       const i = ttOk ? out.findIndex((r) => r && key(r.handle) === key(a.handle)) : -1;
-      if (i !== -1 && !ttHandle(out[i].tiktok)) {
-        const tp = ttPair(a.tiktok, a.tiktokFollowers);
-        if (tp.tiktok) out[i] = Object.assign({}, out[i], tp);
+      if (i !== -1) {
+        const tp = ttPair(a.tiktok, a.tiktokFollowers), have = ttPair(out[i].tiktok, out[i].tiktokFollowers), add = {};
+        if (!have.tiktok && tp.tiktok) add.tiktok = tp.tiktok;
+        if (!have.tiktokFollowers && tp.tiktokFollowers) add.tiktokFollowers = tp.tiktokFollowers;
+        if (Object.keys(add).length) out[i] = Object.assign({}, out[i], add);
       }
       const youtubeUrl = fields.youtubeProfile(a.youtubeUrl || a.youtube);
       if (i !== -1 && youtubeUrl && !out[i].youtubeUrl) {
