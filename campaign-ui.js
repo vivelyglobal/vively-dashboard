@@ -53,14 +53,44 @@ const campaignUI = (() => {
   const kst = () => new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   const shift = (date,n) => new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
   const identity = value => String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-  function campaignParts(cp){
-    const ids=new Set([cp.id,cp.slug,cp.campaignId,cp.notionCampaignId,cp.excelCampaignId].map(x=>String(x||'').trim()).filter(Boolean));
-    const names=new Set([cp.name,cp.campaignName,cp.notionName,cp.title].map(identity).filter(Boolean));
-    return DB.participants.filter(p=>ids.has(String(p.campaignId||p.campaign_id||'').trim())||
-      names.has(identity(p.campaignId))||
-      names.has(identity(p.campaignName||p.campaign||p.notionCampaignName||p.campaignTitle))||
-      (p.campaignSlug&&identity(p.campaignSlug)===identity(cp.slug)));
+  /* Campaign cards ask for participants repeatedly (status, accepted,
+     uploads and totals). Scanning every participant for each card made a
+     large workspace feel frozen. Build lookup maps once at render time. */
+  let participantIndex = new Map(), socialIndex = new Map();
+  function prepare() {
+    participantIndex = new Map(); socialIndex = new Map();
+    const add = (map, key, value) => {
+      if (!key) return;
+      let rows = map.get(key);
+      if (!rows) map.set(key, rows = []);
+      rows.push(value);
+    };
+    (DB.participants || []).forEach(p => {
+      [p.campaignId, p.campaign_id].map(x => String(x || '').trim()).filter(Boolean)
+        .forEach(x => add(participantIndex, 'id:' + x, p));
+      [p.campaignId, p.campaignName, p.campaign, p.notionCampaignName, p.campaignTitle]
+        .map(identity).filter(Boolean).forEach(x => add(participantIndex, 'name:' + x, p));
+      const slug = identity(p.campaignSlug);
+      if (slug) add(participantIndex, 'slug:' + slug, p);
+    });
+    (DB.socialContent || []).forEach(c => add(socialIndex, String(c.campaignId || ''), c));
   }
+  function indexedRows(map, keys) {
+    const found = new Set(), rows = [];
+    keys.forEach(key => (map.get(key) || []).forEach(row => {
+      if (!found.has(row)) { found.add(row); rows.push(row); }
+    }));
+    return rows;
+  }
+  function campaignParts(cp){
+    const ids=[cp.id,cp.slug,cp.campaignId,cp.notionCampaignId,cp.excelCampaignId]
+      .map(x=>String(x||'').trim()).filter(Boolean).map(x=>'id:'+x);
+    const names=[cp.name,cp.campaignName,cp.notionName,cp.title].map(identity).filter(Boolean).map(x=>'name:'+x);
+    const slug=identity(cp.slug);
+    if(slug) ids.push('slug:'+slug);
+    return indexedRows(participantIndex, ids.concat(names));
+  }
+  const campaignSocial = cp => socialIndex.get(String(cp.id || '')) || [];
   function creatorFor(p){
     const byId=byCreator[p?.creatorId||p?.creator_id];if(byId)return byId;
     const h=normHandle(p?.instagram||p?.handle||p?.username||p?.instagramHandle);
@@ -113,7 +143,7 @@ const campaignUI = (() => {
   };
   function pending(cp) {
     const done = new Set(campaignParts(cp).filter(uploaded).map(handle).filter(Boolean));
-    (DB.socialContent||[]).filter(c=>String(c.campaignId||'')===String(cp.id||'')&&!!(c.postUrl||c.url)).forEach(c=>{
+    campaignSocial(cp).filter(c=>!!(c.postUrl||c.url)).forEach(c=>{
       const cr=byCreator[c.creatorId],h=normHandle(c.username||cr?.handle||'');if(h)done.add(h);
     });
     return accepted(cp).filter(a => !done.has(normHandle(a.handle)));
@@ -130,7 +160,7 @@ const campaignUI = (() => {
   }
   function totals(cp) {
     const posts=campaignParts(cp).filter(uploaded).map(p=>p.content).filter(Boolean);
-    (DB.socialContent||[]).filter(c=>String(c.campaignId||'')===String(cp.id||'')&&!!(c.postUrl||c.url)).forEach(c=>posts.push(c));
+    campaignSocial(cp).filter(c=>!!(c.postUrl||c.url)).forEach(c=>posts.push(c));
     const seen=new Set();
     const unique=posts.filter(p=>{const key=p.id||p.platformPostId||p.postUrl||p.url;if(!key||seen.has(key))return false;seen.add(key);return true;});
     const sum=k=>unique.reduce((n,p)=>n+(Number(p[k])||0),0);
@@ -1282,5 +1312,5 @@ const campaignUI = (() => {
   /* the calendar status helpers, reached by index.html and tests/calendar-status.test.mjs as campaignUI.attach.* (the return line stays as it was) */
   attach.statusBucket=statusBucket;attach.calStatus=calStatus;attach.calLegend=calLegend;attach.calGlyph=calGlyph;
   attach.board={boardSelection,boardStatus,boardKey,applyBoardMove,planBulkMove,bulkConfirmLines,runBulkMove,BULK_MAX,BOARD_NAMES};
-  return {messageText,applicants,people,grid,linked,options,setStage,stage,sourceOf,filterCampaigns,content,report,attach,accepted,pending,isAccepted,totals,loadListings,refreshWebsiteCampaigns,home,openReminder,beginRead,noteSaved,acceptSummary};
+    return {messageText,applicants,people,grid,linked,options,setStage,stage,sourceOf,filterCampaigns,content,report,attach,accepted,pending,isAccepted,totals,loadListings,refreshWebsiteCampaigns,home,openReminder,beginRead,noteSaved,acceptSummary,prepare};
 })();

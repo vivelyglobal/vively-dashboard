@@ -364,6 +364,16 @@ function collectItems(db, campaignId, h) {
     const rec = social.find((c) => c && c.participantId === p.id) || null;
     const posted = isoDay(rec && (rec.postedAt || rec.publishedAt)) || isoDay(p.content && (p.content.postedAt || p.content.publishedAt));
     const followers = Math.floor(Number(cr.followers));
+    /* Notion and Excel imports keep TikTok on the participant row; creator
+       records and older applications may instead carry it on the profile or
+       in Other active SNS. Resolve all three shapes before the brand allowlist
+       is applied, so a valid handle is not lost just because Instagram is the
+       campaign's primary matching field. */
+    const tiktok = fields.ttPairOf({
+      tiktok: p.tiktok || cr.tiktok,
+      tiktokFollowers: p.tiktokFollowers != null ? p.tiktokFollowers : cr.tiktokFollowers,
+      otherSns: p.otherSns || cr.otherSns
+    });
     const youtubeUrl = fields.youtubeProfile(cr.youtube || p.youtube) || fields.youtubeFromText(p.otherSns || cr.otherSns);
     const otherSns = fields.snsPlatforms(p.otherSns || cr.otherSns);
     if (youtubeUrl && otherSns.indexOf("YouTube") === -1) otherSns.push("YouTube");
@@ -383,8 +393,7 @@ function collectItems(db, campaignId, h) {
         contentTypes: fields.contentFormats(rec && rec.format),
         metrics: fields.metricsOf(rec),
         youtubeUrl,
-        /* the workspace holds no TikTok account or count: empty here. The website applicant's pair is added by mergeConfirmed. */
-        tiktok: "", tiktokFollowers: 0
+        tiktok: tiktok.tiktok, tiktokFollowers: tiktok.tiktokFollowers
       }
     };
   }).filter(Boolean);
