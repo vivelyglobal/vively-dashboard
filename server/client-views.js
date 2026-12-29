@@ -380,7 +380,7 @@ function collectItems(db, campaignId, h) {
        in Other active SNS. Resolve all three shapes before the brand allowlist
        is applied, so a valid handle is not lost just because Instagram is the
        campaign's primary matching field. */
-    const tiktok = fields.ttPairOf({
+    const tiktok = ttPairOf({
       tiktok: p.tiktok || cr.tiktok,
       tiktokFollowers: p.tiktokFollowers != null ? p.tiktokFollowers : cr.tiktokFollowers,
       otherSns: p.otherSns || cr.otherSns
