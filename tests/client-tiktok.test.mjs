@@ -218,3 +218,14 @@ test("real staff-table shapes: relay item -> brandItem -> mergeConfirmed row -> 
   assert.ok(t.includes("<small>47,500</small>") && t.includes("<small>5</small>") && t.includes("<small>744</small>"));
   assert.ok(!t.includes("added by team"));
 });
+
+test("ttHandle and ttFollowers: long runs of spaces or junk are cut and cannot make the label match slow", () => {
+  const t0 = Date.now();
+  for (const bad of [" ".repeat(100000), "added by team" + " ".repeat(100000), "(" .repeat(100000)]) {
+    assert.equal(CV.ttHandle(bad), "");
+    assert.equal(CV.ttFollowers(bad), 0);
+  }
+  assert.ok(Date.now() - t0 < 500, "must stay fast");
+  assert.equal(CV.ttHandle("name added by team   "), "name");
+  assert.equal(CV.ttFollowers("744 added by team"), 744);
+});

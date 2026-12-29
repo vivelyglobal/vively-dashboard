@@ -230,10 +230,12 @@ function igHandle(raw) {
    email, any other link, text with a query, a phone number (7 or more digits once dots and underscores are ignored), a handle that
    ends in a dot. */
 /* the staff table shows "added by team" beside a team-entered value; the label is a separate mark, but if it ever rides in the stored text it is dropped */
-const TEAM_LABEL_RE = /\s*\(?added by (?:the )?team\)?\s*$/i;
+/* the label is looked for only in the last 60 characters of a value cut to 600 first, so a long run of spaces cannot make the match slow */
+const TEAM_LABEL_RE = /\(?added by (?:the )?team\)?\s*$/i;
+function stripTeamLabel(v) { v = String(v).slice(0, 600).trimEnd(); return v.slice(0, Math.max(0, v.length - 60)) + v.slice(-60).replace(TEAM_LABEL_RE, ""); }
 const TT_HANDLE_RE = /^[A-Za-z0-9._]{1,24}$/;
 function ttHandle(raw) {
-  let s = typeof raw === "string" ? raw.replace(INVISIBLE_RE, "").replace(TEAM_LABEL_RE, "").trim() : "";
+  let s = typeof raw === "string" ? stripTeamLabel(raw.slice(0, 600).replace(INVISIBLE_RE, "")).trim() : "";
   if (!s || s.length > 300) return "";
   /* the website stores what the creator pasted: a profile link copied from the app carries "?_t=...&_r=1" or "?lang=en", and a video link
      carries "/video/id". Only the handle after "@" is kept; the query, the fragment and any path after it are discarded. */
@@ -248,7 +250,7 @@ function ttFollowers(v) {
   let n = NaN;
   if (typeof v === "number") n = v;
   else if (typeof v === "string") {
-    v = v.replace(TEAM_LABEL_RE, "");
+    v = stripTeamLabel(v.slice(0, 600).replace(INVISIBLE_RE, ""));
     /* "12345", "1,200", "12.5K", "1.2M" (what a person types); the website itself sends a whole number */
     const m = v.replace(INVISIBLE_RE, "").trim().replace(/\s/g, "").match(/^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?([kKmM]?)$/);
     if (m) {
