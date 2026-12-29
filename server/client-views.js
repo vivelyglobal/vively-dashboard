@@ -62,8 +62,8 @@ const DAY = 86400000;
    BRAND_SHOW_NATIONALITY switch (default ON, below); it also feeds the region counts. */
 const CLIENT_ROW_FIELDS = ["handle", "igUrl", "bucket", "visitDate", "visitTime", "people", "contentUrl",
   "followers", "postedDate", "otherSns", "contentTypes", "metrics", "ageRange",
-  /* TikTok account and its follower count (founder 2026-12-28, public handle and count): exactly these two, both pass ttHandle / ttFollowers */
-  "tiktok", "tiktokFollowers"];
+  /* Public TikTok account/count and a checked YouTube profile link for the active-SNS row. */
+  "tiktok", "tiktokFollowers", "youtubeUrl"];
 /* Founder decision 2026-12-26: a brand sees a ROUGH AGE (a decade such as "20s", worked out at
    sync time; the birth date and exact age are never stored or sent) and, only while the
    Vively-only switch BRAND_SHOW_GENDER is on, gender. Default OFF: the sign-up form tells creators
@@ -364,6 +364,9 @@ function collectItems(db, campaignId, h) {
     const rec = social.find((c) => c && c.participantId === p.id) || null;
     const posted = isoDay(rec && (rec.postedAt || rec.publishedAt)) || isoDay(p.content && (p.content.postedAt || p.content.publishedAt));
     const followers = Math.floor(Number(cr.followers));
+    const youtubeUrl = fields.youtubeProfile(cr.youtube || p.youtube) || fields.youtubeFromText(p.otherSns || cr.otherSns);
+    const otherSns = fields.snsPlatforms(p.otherSns || cr.otherSns);
+    if (youtubeUrl && otherSns.indexOf("YouTube") === -1) otherSns.push("YouTube");
     return {
       p, cr, rec, bucket,
       row: {
@@ -376,9 +379,10 @@ function collectItems(db, campaignId, h) {
         contentUrl,
         followers: Number.isFinite(followers) && followers > 0 && followers < 1e10 ? followers : 0,
         postedDate: posted,
-        otherSns: fields.snsPlatforms(p.otherSns || cr.otherSns),
+        otherSns,
         contentTypes: fields.contentFormats(rec && rec.format),
         metrics: fields.metricsOf(rec),
+        youtubeUrl,
         /* the workspace holds no TikTok account or count: empty here. The website applicant's pair is added by mergeConfirmed. */
         tiktok: "", tiktokFollowers: 0
       }
@@ -454,6 +458,12 @@ function mergeConfirmed(rows, extra, fieldList) {
         const tp = ttPair(a.tiktok, a.tiktokFollowers);
         if (tp.tiktok) out[i] = Object.assign({}, out[i], tp);
       }
+      const youtubeUrl = fields.youtubeProfile(a.youtubeUrl || a.youtube);
+      if (i !== -1 && youtubeUrl && !out[i].youtubeUrl) {
+        const otherSns = Array.isArray(out[i].otherSns) ? out[i].otherSns.slice() : [];
+        if (otherSns.indexOf("YouTube") === -1) otherSns.push("YouTube");
+        out[i] = Object.assign({}, out[i], { youtubeUrl, otherSns });
+      }
       return;
     }
     have.add(key(a.handle));
@@ -463,7 +473,8 @@ function mergeConfirmed(rows, extra, fieldList) {
       visitDate: visit ? a.visitDate : "", visitTime: visit && /^\d{1,2}:\d{2}$/.test(String(a.visitTime || "")) ? a.visitTime : "",
       people: visit ? 1 : 0, contentUrl: "", followers: Number(a.followers) > 0 ? Math.floor(Number(a.followers)) : 0, postedDate: "",
       otherSns: Array.isArray(a.otherSns) ? a.otherSns : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes : [], metrics: null, ageRange: "", nationality: natLabel(a.nationality),
-      tiktok: ttPair(a.tiktok, a.tiktokFollowers).tiktok, tiktokFollowers: ttPair(a.tiktok, a.tiktokFollowers).tiktokFollowers
+      tiktok: ttPair(a.tiktok, a.tiktokFollowers).tiktok, tiktokFollowers: ttPair(a.tiktok, a.tiktokFollowers).tiktokFollowers,
+      youtubeUrl: fields.youtubeProfile(a.youtubeUrl || a.youtube)
     }, fieldList));
   });
   return out;

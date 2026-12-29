@@ -209,7 +209,7 @@ test('LEAK: the response keys equal the allow-list exactly', async () => {
     api.rows.forEach((r) => assert.deepEqual(Object.keys(r).sort(), [...CV.CLIENT_ROW_FIELDS].sort()));
     /* the list itself is pinned, so widening it is a visible, reviewed change */
     assert.deepEqual([...CV.CLIENT_ROW_FIELDS], ['handle', 'igUrl', 'bucket', 'visitDate', 'visitTime', 'people', 'contentUrl',
-      'followers', 'postedDate', 'otherSns', 'contentTypes', 'metrics', 'ageRange', 'tiktok', 'tiktokFollowers']);
+      'followers', 'postedDate', 'otherSns', 'contentTypes', 'metrics', 'ageRange', 'tiktok', 'tiktokFollowers', 'youtubeUrl']);
     assert.deepEqual([...CV.CLIENT_CAMPAIGN_FIELDS], ['name', 'start', 'end', 'status', 'headcount', 'type']);
     assert.deepEqual([...CV.CLIENT_TOP_FIELDS], ['ok', 'updatedAt', 'campaign', 'counts', 'rows', 'regions']);
     api.regions.forEach((g) => assert.deepEqual(Object.keys(g).sort(), [...CV.CLIENT_REGION_FIELDS].sort()));

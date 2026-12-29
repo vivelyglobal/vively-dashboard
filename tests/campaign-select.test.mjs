@@ -205,7 +205,7 @@ test('BRAND LIST (pure): handles and public numbers only, nothing else; test, re
   const items = sampleApps().concat([app(9, { campaignRemoved: true }), app(1)]);   /* a removed one, and a duplicate id */
   const list = SEL.buildBrandApplicants(items, 'salt');
   assert.deepEqual(list.map((a) => a.handle), ['@sample_handle1', '@sample_handle2', '@sample_handle3', '@sample_handle7', 'Applicant 5'], 'unreadable handle becomes a numbered label, duplicates dropped');
-  list.forEach((a) => { assert.deepEqual(Object.keys(a).sort(), SEL.BRAND_APPLICANT_FIELDS.filter((k) => k !== 'choice').concat(['nationality', 'tiktok', 'tiktokFollowers']).sort()); });
+  list.forEach((a) => { assert.deepEqual(Object.keys(a).sort(), SEL.BRAND_APPLICANT_FIELDS.filter((k) => k !== 'choice').concat(['nationality']).sort()); });
   assert.deepEqual(leakedStored(list), [], 'no personal sentinel reached the brand list (nationality is kept server-side only)');
   assert.ok(list[0].nationality.startsWith('SENT_nat'), 'nationality is kept for the roster');
   const keys = keysDeep(list); NO_PERSONAL.filter((k) => k !== 'nationality' && k !== 'tiktok').forEach((k) => assert.ok(!keys.has(k), 'personal key on the brand list: ' + k));

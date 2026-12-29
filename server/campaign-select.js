@@ -70,7 +70,7 @@ const BUSY_MS = 30000;
 const STATES = ["open", "sent", "change_requested"];
 
 /* exactly what a brand may receive. Pinned by tests. */
-const BRAND_APPLICANT_FIELDS = ["key", "handle", "igUrl", "followers", "preferredDate", "preferredTime", "contentTypes", "secondaryUsage", "otherSns", "vivelyConfirmed", "choice"];
+const BRAND_APPLICANT_FIELDS = ["key", "handle", "igUrl", "followers", "preferredDate", "preferredTime", "contentTypes", "secondaryUsage", "otherSns", "tiktok", "tiktokFollowers", "youtubeUrl", "vivelyConfirmed", "choice"];
 const BRAND_SELECTION_FIELDS = ["ok", "version", "state", "headcount", "builtAt", "sentAt", "changeRequestedAt", "counts", "applicants"];
 const BRAND_COUNT_FIELDS = ["accept", "optional", "reject", "none"];
 
@@ -182,10 +182,10 @@ function brandItem(r) {
     /* nationality as typed by the creator (founder 2026-12-28: brands get nationality). Kept in the stored list for the brand roster and region counts;
        it is NOT in BRAND_APPLICANT_FIELDS, so the choose list payload never carries it. Contact-like text is dropped. */
     nationality: natText(r.nationality),
-    /* TikTok account and follower count (founder 2026-12-28: public handle and count). Same rule: kept in the stored list for the brand roster,
-       NOT in BRAND_APPLICANT_FIELDS, so the choose list payload never carries them. A bad handle is dropped and takes the count with it. */
+    /* TikTok account and follower count, plus an allow-listed YouTube channel link, are public social profile details. */
     tiktok: CV.ttPairOf(r).tiktok,
-    tiktokFollowers: CV.ttPairOf(r).tiktokFollowers
+    tiktokFollowers: CV.ttPairOf(r).tiktokFollowers,
+    youtubeUrl: F.youtubeProfile(r.youtube) || F.youtubeFromText(r.otherSns)
   });
 }
 
@@ -1119,7 +1119,7 @@ function createCampaignSelect(deps) {
     const items = labelled(visible(await c.shortlist.findOne({ _id: campaignId })).map((e) => e.item));
     return items.filter((a) => a.vivelyConfirmed).slice(0, 500).map((a) => ({
       handle: a.handle, igUrl: a.igUrl || "", followers: a.followers > 0 ? a.followers : 0,
-      visitDate: day(a.visitDate), visitTime: hhmm(a.visitTime), nationality: natText(a.nationality), tiktok: a.tiktok, tiktokFollowers: a.tiktokFollowers,
+      visitDate: day(a.visitDate), visitTime: hhmm(a.visitTime), nationality: natText(a.nationality), tiktok: a.tiktok, tiktokFollowers: a.tiktokFollowers, youtubeUrl: a.youtubeUrl || "",
       otherSns: Array.isArray(a.otherSns) ? a.otherSns.slice(0, 8) : [], contentTypes: Array.isArray(a.contentTypes) ? a.contentTypes.slice(0, 8) : []
     }));
   }

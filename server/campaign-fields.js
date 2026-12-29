@@ -99,6 +99,29 @@ function snsPlatforms(text) {
   return out.length ? out : ["Other"];
 }
 
+/* A brand may open a creator's public YouTube channel from the roster. Keep only
+   channel/profile paths on youtube.com; reject video links and all other hosts. */
+function youtubeProfile(value) {
+  const s = String(value == null ? "" : value).replace(/[\u0000-\u001f\u007f<>"\\]/g, "").trim().slice(0, 300);
+  if (!s) return "";
+  const handle = s.match(/^@?([A-Za-z0-9._-]{3,30})\/?$/);
+  if (handle) return "https://www.youtube.com/@" + handle[1];
+  let url;
+  try { url = new URL(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(s) ? s : "https://" + s); } catch (e) { return ""; }
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname.replace(/\/{2,}/g, "/");
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || !["youtube.com", "www.youtube.com", "m.youtube.com"].includes(host) ||
+      !/^\/(?:@[A-Za-z0-9._-]{3,30}|channel\/UC[A-Za-z0-9_-]{10,30}|c\/[A-Za-z0-9._-]{1,100}|user\/[A-Za-z0-9._-]{1,100})\/?$/.test(path)) return "";
+  return "https://www.youtube.com" + path.replace(/\/$/, "");
+}
+function youtubeFromText(value) {
+  const s = String(value == null ? "" : value).slice(0, 600);
+  const url = s.match(/(?:^|[^A-Za-z0-9.-])((?:https?:\/\/)?(?:www\.)?youtube\.com\/(?:@[A-Za-z0-9._-]{3,30}|channel\/UC[A-Za-z0-9_-]{10,30}|c\/[A-Za-z0-9._-]{1,100}|user\/[A-Za-z0-9._-]{1,100})\/?)/i);
+  if (url) return youtubeProfile(url[1]);
+  const handle = s.match(/(?:you\s*tube|유튜브)\s*[:：=\-–]\s*(@?[A-Za-z0-9._-]{3,30})(?=\s*(?:[,;|\n]|$))/i);
+  return handle ? youtubeProfile(handle[1]) : "";
+}
+
 /* Content formats, as a fixed list. */
 const FORMAT_RULES = [
   ["Reel", /reel|릴스/i], ["Story", /stor(y|ies)|스토리/i], ["Carousel", /carousel|캐러셀/i], ["Photo", /photo|image|사진|feed|피드/i],
@@ -129,4 +152,4 @@ function virality(m) {
   return m && Number.isFinite(m.views) && m.views > 0 && Number.isFinite(m.shares) ? m.shares / m.views * 100 : null;
 }
 
-module.exports = { REGION_KEYS, BRAND_MIN_GROUP, regionOf, regionGroups, snsPlatforms, contentFormats, metricsOf, virality, METRIC_KEYS };
+module.exports = { REGION_KEYS, BRAND_MIN_GROUP, regionOf, regionGroups, snsPlatforms, youtubeProfile, youtubeFromText, contentFormats, metricsOf, virality, METRIC_KEYS };
