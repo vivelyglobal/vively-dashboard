@@ -1011,6 +1011,57 @@ const campaignUI = (() => {
     await first;
     return {moved:moved.length,missing:missing.length,wrote,failed};
   }
+  async function refreshRosterSource(cp,extra,redraw){
+    const source=sourceOf(cp);
+    if(source==='notion'){
+      if(!cp.notionDatabaseId)throw Error('This campaign is not linked to a Notion database.');
+      if(typeof runNotionSync!=='function')throw Error('Notion sync is unavailable.');
+      if(!cp.notionMapping||!Object.values(cp.notionMapping).some(Boolean)){await healNotionMapping(cp);if(!cp.notionMapping||!Object.values(cp.notionMapping).some(Boolean)){openNotionMappingDrawer(cp);return;}}
+      const result=await runNotionSync(cp,{batch:true});
+      if(result.error)throw Error(result.error);
+      persist(true);
+      const saved=await serverSave({force:true,silent:true});
+      if(!saved?.ok)throw Error('Notion refreshed, but the dashboard could not save the new creator list.');
+      prepare();
+      redraw();
+      toast(`Notion refreshed · ${result.rows} rows · ${result.newRows} added · ${result.updated+result.adopted} updated`);
+      return;
+    }
+    if(source==='excel'){
+      if(typeof readCampaignSheet!=='function'||typeof refreshWorkbook!=='function')throw Error('Excel sync is unavailable.');
+      const apply=async file=>{
+        const parsed=await readCampaignSheet(file,cp.workbook);
+        refreshWorkbook(cp,parsed);
+        persist(true);
+        const saved=await serverSave({force:true,silent:true});
+        if(!saved?.ok)throw Error('Excel refreshed, but the dashboard could not save the new creator list.');
+        prepare();
+        redraw();
+        toast(`Excel refreshed · ${parsed.length} source rows read`);
+      };
+      if(cp.workbook?.link){await apply(await workbookLink(cp.workbook.link));return;}
+      const file=await new Promise(resolve=>{
+        const input=document.createElement('input');
+        input.type='file';input.accept='.xlsx,.csv';input.hidden=true;document.body.append(input);
+        input.onchange=()=>{const selected=input.files&&input.files[0];input.remove();resolve(selected||null);};
+        input.oncancel=()=>{input.remove();resolve(null);};
+        input.click();
+      });
+      if(file)await apply(file);
+      return;
+    }
+    if(!cp.websiteCampaignId)throw Error('Link this campaign to its Website campaign first.');
+    const data=await api(base(cp)+'/applicants/refresh',{withRows:true});
+    if(!Array.isArray(data.rows))throw Error('The Website did not return creator rows.');
+    extra.rows=data.rows.slice();
+    let page=data.nextPage;
+    while(page){
+      const more=await api(base(cp)+'/applicants?page='+page);
+      extra.rows.push(...(more.rows||[]));page=more.nextPage;
+    }
+    extra.notice='';redraw();
+    toast(`Website refreshed · ${extra.rows.length} applicants`);
+  }
   function workflow(el,cp,extra){
     let rows=applicants(cp,extra);
     const allRows=rows;
@@ -1045,13 +1096,21 @@ const campaignUI = (() => {
       <button class="btn sm" data-copy>Copy brand link</button>
       <button class="btn primary sm" data-send ${!sel||sel.state!=='open'?'disabled':''}>Send confirmed list to brand</button></div></div>
       <p>Confirm creators first. Sending updates the brand portal. Share the link separately.</p>
-      <div class="cv-roster-tools"><strong>All applicants · ${rows.length}</strong><label class="cv-roster-search">Search<input type="search" data-roster-search value="${esc(extra.rosterSearch||'')}" placeholder="Name or Instagram handle"/></label><label>Status<select data-roster-status><option value="all" ${statusFilter==='all'?'selected':''}>All</option><option value="applied" ${statusFilter==='applied'?'selected':''}>Applied</option><option value="vively" ${statusFilter==='vively'?'selected':''}>Vively accepted</option><option value="brand" ${statusFilter==='brand'?'selected':''}>Brand accepted</option><option value="uploaded" ${statusFilter==='uploaded'?'selected':''}>Uploaded</option><option value="rejected" ${statusFilter==='rejected'?'selected':''}>Rejected</option></select></label><label>Schedule<select data-roster-schedule><option value="all" ${scheduleFilter==='all'?'selected':''}>All</option><option value="scheduled" ${scheduleFilter==='scheduled'?'selected':''}>Scheduled</option><option value="unscheduled" ${scheduleFilter==='unscheduled'?'selected':''}>Not scheduled</option></select></label><label>Sort by<select data-roster-sort><option value="name" ${sortKey==='name'?'selected':''}>Name</option><option value="followers" ${sortKey==='followers'?'selected':''}>Followers</option><option value="status" ${sortKey==='status'?'selected':''}>Status</option><option value="visit" ${sortKey==='visit'?'selected':''}>Visit · KST</option></select></label><button class="btn xs" data-roster-dir>${sortDir===1?'Ascending ↑':'Descending ↓'}</button></div><span role="status">${esc(extra.notice||'')}</span>
+      <div class="cv-roster-tools"><strong>All applicants · ${rows.length}</strong><button class="btn xs" type="button" data-refresh-creators ${extra.refreshing?'disabled':''}>${extra.refreshing?'Refreshing…':'Refresh creators ↻'}</button><label class="cv-roster-search">Search<input type="search" data-roster-search value="${esc(extra.rosterSearch||'')}" placeholder="Name or Instagram handle"/></label><label>Status<select data-roster-status><option value="all" ${statusFilter==='all'?'selected':''}>All</option><option value="applied" ${statusFilter==='applied'?'selected':''}>Applied</option><option value="vively" ${statusFilter==='vively'?'selected':''}>Vively accepted</option><option value="brand" ${statusFilter==='brand'?'selected':''}>Brand accepted</option><option value="uploaded" ${statusFilter==='uploaded'?'selected':''}>Uploaded</option><option value="rejected" ${statusFilter==='rejected'?'selected':''}>Rejected</option></select></label><label>Schedule<select data-roster-schedule><option value="all" ${scheduleFilter==='all'?'selected':''}>All</option><option value="scheduled" ${scheduleFilter==='scheduled'?'selected':''}>Scheduled</option><option value="unscheduled" ${scheduleFilter==='unscheduled'?'selected':''}>Not scheduled</option></select></label><label>Sort by<select data-roster-sort><option value="name" ${sortKey==='name'?'selected':''}>Name</option><option value="followers" ${sortKey==='followers'?'selected':''}>Followers</option><option value="status" ${sortKey==='status'?'selected':''}>Status</option><option value="visit" ${sortKey==='visit'?'selected':''}>Visit · KST</option></select></label><button class="btn xs" data-roster-dir>${sortDir===1?'Ascending ↑':'Descending ↓'}</button></div><span role="status">${esc(extra.notice||'')}</span>
       <div class="tbl-wrap"><table class="tbl"><thead><tr>${['Name','Nationality','Instagram','Followers','Status','Visit · KST'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tableRows.join('')||'<tr><td colspan="6"><div class="empty">No applicants match these filters.</div></td></tr>'}</tbody></table></div>${boardHtml}</div>`;
     el.querySelector('[data-roster-search]').oninput=e=>{extra.rosterSearch=e.target.value;const cursor=e.target.selectionStart;workflow(el,cp,extra);const input=el.querySelector('[data-roster-search]');input.focus();input.setSelectionRange(cursor,cursor);};
     el.querySelector('[data-roster-status]').onchange=e=>{extra.rosterStatus=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-schedule]').onchange=e=>{extra.rosterSchedule=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-sort]').onchange=e=>{extra.rosterSort=e.target.value;workflow(el,cp,extra);};
     el.querySelector('[data-roster-dir]').onclick=()=>{extra.rosterDir=-sortDir;workflow(el,cp,extra);};
+    el.querySelector('[data-refresh-creators]').onclick=async e=>{
+      if(extra.refreshing)return;
+      extra.refreshing=true;extra.notice='Refreshing '+({notion:'Notion',excel:'Excel',website:'Website'}[sourceOf(cp)]||'source')+' creators…';
+      workflow(el,cp,extra);
+      try{await refreshRosterSource(cp,extra,()=>{if(el.isConnected)workflow(el,cp,extra);});}
+      catch(error){toast(error.message||'Creator refresh failed.');}
+      finally{extra.refreshing=false;extra.notice='';if(el.isConnected)workflow(el,cp,extra);}
+    };
     const currentBoardStatus=r=>boardStatus(r);
     const moveStatus=(r,next)=>{
       const previous=currentBoardStatus(r);if(!r||next===previous)return;

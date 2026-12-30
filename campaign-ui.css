@@ -19,7 +19,7 @@
 .cv-roster-tools>strong{margin-right:auto;flex:0 0 auto}
 .cv-roster-tools label{display:flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto;color:var(--text-3);font-size:12px}
 .cv-roster-tools select{min-height:32px;min-width:90px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
-.cv-roster-tools>[data-roster-dir]{flex:0 0 auto;white-space:nowrap}
+.cv-roster-tools>[data-roster-dir],.cv-roster-tools>[data-refresh-creators]{flex:0 0 auto;white-space:nowrap}
 .cv-schedule-info{margin-bottom:14px}
 .cv-schedule-info>.cv-flex{align-items:flex-start}
 .cv-visit-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
