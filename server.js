@@ -315,7 +315,7 @@ async function notionDescriptionFor(ds) {
      - a database with several data sources: use the first, and log it,
        since there's no way for us to guess which one the form feeds
      - a page that merely contains a database (Notion's "Copy link" hands
-       these out constantly — from inside one entry, from a column, from
+       these out constantly — from a containing page, from
        the database's own "view as page"): look inside the page for the
        database it holds, then resolve that
      - an ID that's already a data source: used as-is */
@@ -331,23 +331,41 @@ async function resolveDataSourceId(id) {
     }
     return sources[0].id;
   } catch (err) {
-    if (/is a page, not a database/i.test(err.message || "")) {
-      const children = await notionFetch("/blocks/" + id + "/children?page_size=100");
-      const dbBlock = (children.results || []).find((b) => b.type === "child_database");
-      if (!dbBlock) {
-        throw new Error(
-          "That link points to a page that doesn't contain a database. Open the actual submissions table in Notion (not one entry, and not the form itself) and copy its link from there."
-        );
+    const isPage = /is a page, not a database/i.test(err.message || "");
+    if (!isPage && ![400, 404].includes(err.status)) throw err;
+    if (!isPage) {
+      try {
+        await notionFetch("/data_sources/" + id);
+        return id;
+      } catch (sourceError) {
+        if (![400, 404].includes(sourceError.status)) throw sourceError;
+        if (err.status !== 404) throw err;
       }
-      return resolveDataSourceId(dbBlock.id);
     }
-    // last resort: maybe this was already a data source ID
-    try {
-      await notionFetch("/data_sources/" + id);
-      return id;
-    } catch (err2) {
-      throw err; // the original error is the more useful one to surface
-    }
+
+    const databases = [];
+    let cursor;
+    do {
+      let children;
+      try {
+        children = await notionFetch("/blocks/" + id + "/children?page_size=100" +
+          (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : ""));
+      } catch (childrenError) {
+        if (childrenError.status === 404) {
+          throw Object.assign(new Error(
+            "In Notion, open the original submissions database, select ••• → Connections, and add Vively Dashboard. Then retry with the database link or its data source ID."
+          ), { status: 404 });
+        }
+        throw childrenError;
+      }
+      databases.push(...(children.results || []).filter((block) => block.type === "child_database"));
+      cursor = children.has_more ? children.next_cursor : null;
+    } while (cursor && databases.length < 2);
+
+    if (databases.length === 1 && databases[0].id !== id) return resolveDataSourceId(databases[0].id);
+    throw new Error(databases.length > 1
+      ? "This Notion page contains multiple databases. Open the exact submissions database and copy its link."
+      : "Open the original submissions database in Notion and copy its link. For linked views, open the source database first.");
   }
 }
 
