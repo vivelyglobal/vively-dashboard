@@ -10975,6 +10975,10 @@ async function runNotionSync(cp, opts) {
         x.campaignId === cp.id && x.creatorId === cr.id && !x.notionPageId);
       if (orphan) { orphan.notionPageId = row.pageId; p = orphan; adoptedRow = true; }
     }
+    /* Both updates and newly created rows need the same mapped-field set.
+       Keeping it inside the update branch caused the first new Notion row to
+       throw "mapped is not defined" and abort the entire sync. */
+    const mapped = new Set(Object.entries(cp.notionMapping || {}).filter(([,v]) => v && v !== 'skip').map(([key]) => key));
     if (p) {
       if (adoptedRow) adopted++; else updated++;
       /* A mapped column is authoritative, and that has to include an answer
@@ -10983,7 +10987,6 @@ async function runNotionSync(cp, opts) {
          filled here forever - which is what made the roster look stuck.
          A field with no column mapped to it is still left alone, so this
          cannot wipe something Notion was never asked about. */
-      const mapped = new Set(Object.entries(cp.notionMapping || {}).filter(([,v]) => v && v !== 'skip').map(([key]) => key));
       const merge = (key, cur) => (mapped.has(key) ? (ap[key] || '') : (ap[key] || cur));
 
       p.fullName = merge('fullName', p.fullName);
