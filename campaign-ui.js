@@ -117,9 +117,13 @@ const campaignUI = (() => {
     if(raw.includes('notion'))return 'notion';
     if(raw==='excel'||raw.includes('excel')||raw.includes('workbook'))return 'excel';
     if(raw==='website'||raw.includes('website'))return 'website';
-    if(cp?.websiteCampaignId)return 'website';
+    /* A Website campaign ID can be present only to power the brand portal.
+       When the campaign also has a Notion database, Notion owns the roster
+       unless the campaign explicitly declares another source. */
+    if(cp?.notionDatabaseId||cp?.notionMapping||cp?.notionAutoLinked)return 'notion';
     if(cp?.workbook||/\.(?:csv|xlsx|xls)$/i.test(cp?.importedFrom||''))return 'excel';
-    if(cp?.notionDatabaseId||cp?.notionMapping||cp?.notionPageId||cp?.notionAutoLinked)return 'notion';
+    if(cp?.websiteCampaignId)return 'website';
+    if(cp?.notionPageId)return 'notion';
     return 'website';
   }
   function filterCampaigns(items,tab='all',source='all',category=''){
