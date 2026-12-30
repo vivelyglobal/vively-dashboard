@@ -366,7 +366,9 @@ const campaignUI = (() => {
       rows.push({h,name,nationality:a?.nationality||p?.nationality||cr.nationality||cr.country||'',followers:a?.followers??cr.followers,label,group,slot,p,blocked:cr.flag==='blocked',brandAccepted,uploaded:hasUpload,acceptanceStep,applicationId:a?.id||p?.applicationId||''});
       if(key)used.add(key);
     }
-    for(const a of extra.rows||[]){
+    /* Website data may be linked for brand review even when Notion owns the
+       roster. Never let that secondary copy shadow the authoritative rows. */
+    for(const a of sourceOf(cp)==='website'?(extra.rows||[]):[]){
       const key=normHandle(a.instagram);
       add(a,local.find(p=>p.applicationId===a.id && a.id) || (key && local.find(p=>handle(p)===key)));
     }
@@ -1320,7 +1322,12 @@ const campaignUI = (() => {
       }
     };
     if(tab==='messages'||tab==='roster'){
-      if(cp.websiteCampaignId){
+      /* A campaign can link a Website page for its brand portal while Notion
+         remains the roster source. Loading Website applicants here made the
+         stale Website copy win the handle de-duplication in applicants(),
+         hiding creators and edits that had just arrived from Notion. Only
+         hydrate this overlay when Website actually owns the roster. */
+      if(cp.websiteCampaignId&&sourceOf(cp)==='website'){
         extra.notice='Loading website applicants…';
         api(base(cp)+'/applicants').then(async data=>{
           extra.rows=data.rows;

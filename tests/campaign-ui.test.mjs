@@ -97,6 +97,14 @@ test('early rejections, pending applicants and reminder copy',()=>{
   assert.match(ui.messageText(cp,person,0,{}),/looking forward to seeing you today/);
 });
 
+test('Notion roster ignores linked Website applicants so stale rows cannot shadow Notion',()=>{
+  const {ui}=dashboard();
+  const cp={id:'x',source:'notion',websiteCampaignId:'linked-website'};
+  const rows=ui.applicants(cp,{rows:[{instagram:'min',fullName:'Stale Website name',status:'applied'},
+    {instagram:'website-only',fullName:'Website only',status:'applied'}]});
+  assert.equal(rows.length,0);
+});
+
 test('website-only Home reminder templates include creator, brand, visit date, and links',()=>{
   const {ui}=dashboard(),cp={source:'website',brand:'Juno Seoul'},person={name:'Min Kim',slot:'2026-12-24T14:30'};
   const accepted=ui.messageText(cp,person,'website-acceptance',{});
