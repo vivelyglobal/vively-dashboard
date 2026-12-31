@@ -2677,7 +2677,14 @@ function recomputeCreatorStats() {
         const posted=p.content?.postedAt||p.content?.publishedAt;
         let deadline=p.content?.deadline||p.deadline;
         const visit=p.confirmedVisitAt||p.visitAt;
-        if(!deadline&&visit){const d=new Date(String(visit).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(Number(POST_DUE_DAYS)||7));deadline=d.toISOString().slice(0,10);}
+        if (!deadline && visit) {
+          // Imported visits can contain pending text or an invalid date.
+          const day = String(visit).slice(0, 10);
+          const d = new Date(day + 'T00:00:00Z');
+          if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== day) return false;
+          d.setUTCDate(d.getUTCDate() + (Number(POST_DUE_DAYS) || 7));
+          deadline = d.toISOString().slice(0, 10);
+        }
         return !!posted&&!!deadline&&String(posted).slice(0,10)<=String(deadline).slice(0,10);
       }).length;
       const denominator = Math.max(1, new Set(ps.map(p=>p.campaignId)).size);
