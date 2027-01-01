@@ -2141,6 +2141,8 @@ async function getWorkspaceRevision() {
   const d = col && await col.findOne({ _id: WORKSPACE_ID }, { projection: { revision: 1 } });
   return (d && d.revision) || 0;
 }
+/* BRAND_SHOW_NATIONALITY as one function for the roster (client views) and the choose list (campaign select); read on every request. Default ON. */
+const brandShowNationality = () => !/^(0|false|off|no)$/i.test(String(process.env.BRAND_SHOW_NATIONALITY == null ? "" : process.env.BRAND_SHOW_NATIONALITY).trim());
 clientViews = clientViewsLib.createClientViews({
   getMongoClient, MONGODB_DB, MONGODB_URI, loadWorkspaceDoc, loadWorkspaceDocRead, getWorkspaceRevision, requireStaff,
   rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp,
@@ -2150,7 +2152,7 @@ clientViews = clientViewsLib.createClientViews({
   /* Vively-only switch, default OFF: show creator gender on the brand board. Read on every build and read. See README. */
   showGender: () => /^(1|true|on|yes)$/i.test(String(process.env.BRAND_SHOW_GENDER || "").trim()),
   /* Vively switch, default ON (founder 2026-12-28; set BRAND_SHOW_NATIONALITY to 0, false, off or no to hide): each creator's nationality, the nationality filter and the region chart groups on the brand page. */
-  showNationality: () => !/^(0|false|off|no)$/i.test(String(process.env.BRAND_SHOW_NATIONALITY == null ? "" : process.env.BRAND_SHOW_NATIONALITY).trim()),
+  showNationality: brandShowNationality,
   /* Vively switch, default ON (founder 2026-12-27; set BRAND_SHOW_CREATOR_METRICS to 0, false, off or no to hide): creators' own last-3-post numbers on the brand page.
      Numbers only, cut to an allow-list on every read. Read from the staff-side CreatorReach document. See server/creator-reach.js. */
   showCreatorMetrics: () => creatorReachLib.metricsSwitchOn(process.env.BRAND_SHOW_CREATOR_METRICS),
@@ -2178,7 +2180,7 @@ clientViews.mount(app);
 /* The brand's creator choices (Accept / Optional / Reject, send, change request) on the same
    link. Its own collections; never the workspace, never the website. See server/campaign-select.js. */
 campaignSelect = campaignSelectLib.createCampaignSelect({
-  getMongoClient, MONGODB_DB, MONGODB_URI, clientViews,
+  getMongoClient, MONGODB_DB, MONGODB_URI, clientViews, showNationality: brandShowNationality,
   rateLimiter: bookingRoutes.rateLimiter, clientIp: partnerClientIp
 });
 campaignSelect.mountBrand(app);

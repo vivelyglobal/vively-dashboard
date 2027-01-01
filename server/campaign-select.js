@@ -9,7 +9,7 @@
 
    Small collections of its own. None is the workspace document and none
    holds a name, email, phone, Kakao, gender or address (nationality is kept
-     as typed since 2026-12-28, for the brand roster and region counts; it never reaches the choose list):
+     as typed since 2026-12-28, for the brand roster, region counts and, while BRAND_SHOW_NATIONALITY is on, the choose list):
 
      campaign_pool         one per campaign: the brand-safe fields of every
                            applicant, kept when staff load the applicants, so
@@ -71,6 +71,8 @@ const STATES = ["open", "sent", "change_requested"];
 
 /* exactly what a brand may receive. Pinned by tests. */
 const BRAND_APPLICANT_FIELDS = ["key", "handle", "igUrl", "followers", "preferredDate", "preferredTime", "contentTypes", "secondaryUsage", "otherSns", "tiktok", "tiktokFollowers", "youtubeUrl", "vivelyConfirmed", "choice"];
+/* added to each applicant ONLY while the BRAND_SHOW_NATIONALITY switch is on (read per request): the label as typed (cleaned by natText) and its region key, nothing else */
+const BRAND_NATIONALITY_FIELDS = ["nationality", "region"];
 const BRAND_SELECTION_FIELDS = ["ok", "version", "state", "headcount", "builtAt", "sentAt", "changeRequestedAt", "counts", "applicants"];
 const BRAND_COUNT_FIELDS = ["accept", "optional", "reject", "none"];
 
@@ -180,7 +182,7 @@ function brandItem(r) {
     otherSns: platformNames(r),
     vivelyConfirmed: CONFIRMED_STATUSES.indexOf(r.status) !== -1,
     /* nationality as typed by the creator (founder 2026-12-28: brands get nationality). Kept in the stored list for the brand roster and region counts;
-       it is NOT in BRAND_APPLICANT_FIELDS, so the choose list payload never carries it. Contact-like text is dropped. */
+       it is NOT in BRAND_APPLICANT_FIELDS; the choose list payload adds it (with its region key) only while BRAND_SHOW_NATIONALITY is on. Contact-like text is dropped. */
     nationality: natText(r.nationality),
     /* TikTok account and follower count, plus an allow-listed YouTube channel link, are public social profile details. */
     tiktok: CV.ttPairOf(r).tiktok,
@@ -221,10 +223,15 @@ function overPickOf(state, counts, places) {
 }
 
 /* what the brand page receives (the leak boundary: fixed lists, nothing else) */
-function brandSelection(snap, sel, headcount) {
+function brandSelection(snap, sel, headcount, withNationality) {
   const choices = (sel && isObj(sel.choices)) ? sel.choices : {};
   const state = sel && STATES.indexOf(sel.state) !== -1 ? sel.state : "open";
-  const applicants = (snap.items || []).map((a) => pick(Object.assign({}, pick(a, BRAND_APPLICANT_FIELDS), { vivelyConfirmed: !!a.vivelyConfirmed, choice: choiceFor(a, choices) }), BRAND_APPLICANT_FIELDS));
+  const fieldList = withNationality === true ? BRAND_APPLICANT_FIELDS.concat(BRAND_NATIONALITY_FIELDS) : BRAND_APPLICANT_FIELDS;
+  const applicants = (snap.items || []).map((a) => {
+    const nat = withNationality === true ? natText(a.nationality) : "";
+    const extra = withNationality === true ? { nationality: nat, region: nat ? F.regionOf(nat) : "" } : {};
+    return pick(Object.assign({}, pick(a, BRAND_APPLICANT_FIELDS), extra, { vivelyConfirmed: !!a.vivelyConfirmed, choice: choiceFor(a, choices) }), fieldList);
+  });
   return pick({
     ok: true,
     version: sel && Number.isInteger(sel.version) ? sel.version : 0,
@@ -442,7 +449,8 @@ function createCampaignSelect(deps) {
       const ctx = await brandContext(req, res);
       if (!ctx) return;
       /* no stored choices yet means an open, empty list */
-      const result = brandSelection(ctx.snap, ctx.sel, await headcountOf(ctx.c, ctx.rid));
+      const natOn = typeof deps.showNationality === "function" && deps.showNationality() === true;
+      const result = brandSelection(ctx.snap, ctx.sel, await headcountOf(ctx.c, ctx.rid), natOn);
       for (const a of result.applicants) {
         const slot = ctx.sel && ctx.sel.schedule && ctx.sel.schedule[a.key];
         if (result.state !== "open" && a.choice === "accept" && slot) {
@@ -1226,5 +1234,5 @@ function createCampaignSelect(deps) {
 module.exports = {
   createCampaignSelect, applicantKey, buildBrandApplicants, brandSelection, countChoices, parseChange, parseVersionOnly, brandEligible,
   CHANGE_STATUSES, validSlot, CHOICES, STATES, OPEN_STATUSES, CONFIRMED_STATUSES, KEY_RE, MAX_CHANGES, MAX_APPLICANTS, overPickOf,
-  BRAND_APPLICANT_FIELDS, BRAND_SELECTION_FIELDS, BRAND_COUNT_FIELDS
+  BRAND_APPLICANT_FIELDS, BRAND_NATIONALITY_FIELDS, BRAND_SELECTION_FIELDS, BRAND_COUNT_FIELDS
 };

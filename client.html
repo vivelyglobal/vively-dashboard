@@ -1474,6 +1474,7 @@ const T = {
   ofDays: (n, end) => 'of ' + n + ' days, ends ' + end, noDates: 'Dates not set',
   overTime: 'Visits and posts over time', overSub: 'Running totals since the start', visitsS: 'Visits', postsS: 'Posts', arrows: 'Use left and right arrow keys.',
   regions: 'Creators by region', regionsSub: 'Confirmed creators', regionName: { ea: 'East Asia', sea: 'Southeast Asia', eu: 'Europe', am: 'Americas', sa: 'South Asia', oc: 'Oceania', me: 'Middle East', af: 'Africa', other: 'Other regions' },
+  regionsSubPicked: 'Picked creators', regionsSubAll: 'All creators shown', regionAllNote: 'Nothing is picked yet, so this shows every creator on your list. Groups under 5 people are combined.',
   regionRule: 'Groups under 5 people are combined.', regionTeam: 'Team view shows every group. The brand link combines groups under 5.',
   tooFew: ['Too few creators to show regions', 'A region appears once at least 5 creators belong to it.'],
   noTime: ['Not enough dates yet', 'This chart appears once visit or post dates are in.'],
@@ -1575,7 +1576,7 @@ const T = {
    bulk: { label: (n) => 'Set all ' + n + ' shown to', done: (n, c) => n + ' set to ' + c, undo: 'Undo', none: 'Nothing to change' },
    saving: 'Saving…', reverted: (n) => n + (n === 1 ? ' change was' : ' changes were') + ' not saved and went back to the last saved choice.',
    show: 'Show', all: 'All',
-   cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', tiktok: 'TikTok handle', ttFollowers: 'TikTok followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
+   cols: { status: 'Your choice', ig: 'Instagram', followers: 'Instagram followers', nationality: 'Nationality', tiktok: 'TikTok handle', ttFollowers: 'TikTok followers', sns: 'Other active SNS', type: 'Type of content', pref: 'Preferred visit', usage: 'Secondary usage' },
    agreed: 'Agreed', notAgreed: 'Not agreed', notAsked: 'Not asked',
    send: 'Send to Vively', needOne: 'Confirm at least one creator or reject all creators.',
    sendTitle: 'Send your selection to Vively?',
@@ -1603,6 +1604,7 @@ const T = {
   ofDays: (n, end) => '총 ' + n + '일, ' + end + ' 종료', noDates: '기간 미정',
   overTime: '방문과 게시 추이', overSub: '캠페인 시작 이후 누적', visitsS: '방문', postsS: '게시', arrows: '좌우 방향키를 사용하세요.',
   regions: '지역별 크리에이터', regionsSub: '확정 크리에이터', regionName: { ea: '동아시아', sea: '동남아시아', eu: '유럽', am: '아메리카', sa: '남아시아', oc: '오세아니아', me: '중동', af: '아프리카', other: '기타 지역' },
+  regionsSubPicked: '선택한 크리에이터', regionsSubAll: '목록 전체 크리에이터', regionAllNote: '아직 선택한 크리에이터가 없어 목록 전체를 보여 드립니다. 5명 미만 그룹은 합쳐서 표시합니다.',
   regionRule: '5명 미만 그룹은 합쳐서 표시합니다.', regionTeam: 'Team view shows every group. The brand link combines groups under 5.',
   tooFew: ['인원이 적어 지역을 표시하지 않습니다', '한 지역에 5명 이상 모이면 표시됩니다.'],
   noTime: ['날짜가 아직 충분하지 않습니다', '방문일이나 게시일이 입력되면 그래프가 표시됩니다.'],
@@ -1704,7 +1706,7 @@ const T = {
    bulk: { label: (n) => '표시된 ' + n + '명 일괄 변경', done: (n, c) => n + '명을 ' + c + ' 처리했습니다', undo: '되돌리기', none: '변경할 크리에이터가 없습니다' },
    saving: '저장 중…', reverted: (n) => '변경 ' + n + '건을 저장하지 못해 마지막으로 저장된 선택으로 되돌렸습니다.',
    show: '보기', all: '전체',
-   cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', tiktok: '틱톡 계정', ttFollowers: '틱톡 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
+   cols: { status: '내 선택', ig: '인스타그램', followers: '인스타그램 팔로워', nationality: '국적', tiktok: '틱톡 계정', ttFollowers: '틱톡 팔로워', sns: '기타 SNS', type: '콘텐츠 유형', pref: '희망 방문일', usage: '2차 활용' },
    agreed: '동의', notAgreed: '미동의', notAsked: '확인 안 함',
    send: 'Vively에 보내기', needOne: '한 명 이상 확정하거나 전원 거절해 주세요.',
    sendTitle: '선택 내용을 Vively에 보낼까요?',
@@ -1724,7 +1726,7 @@ const T = {
 let lang = /^ko/i.test(navigator.language || '') ? 'ko' : 'en';
 let DATA = null, TEAMX = null, problem = '', current = 'overview', view = 0;
 /* brand door only: the creators who applied, the brand's own choices, and the state of its list */
-let SEL = null, selFail = false, selBusy = false, selMsg = '', selFilter = 'all', sendStep = false;
+let SEL = null, selFail = false, selBusy = false, selMsg = '', selFilter = 'all', selNat = '', sendStep = false;
 /* optimistic saving: choices change on screen at once; unsaved ones wait in PEND and go out together, one request at a time */
 let savedMap = {}, flushTimer = 0, inflight = null, selSave = '', selUndo = null;
 const PEND = new Map();
@@ -1852,6 +1854,30 @@ const isPosted = (r) => r.bucket === 'posted' || !!r.posted;
 const statusKey = (r) => isPosted(r) ? 'up' : r.bucket === 'waiting' ? 'wait' : !r.date ? 'undated' : r.date < TODAY ? 'wait' : 'before';
 const nameOf = (r) => (TEAM && r.fullName) ? r.fullName : r.handle;
 const groups = () => ((DATA && DATA.regions) || []).map((g) => [['ea', 'sea', 'eu', 'am', 'sa', 'oc', 'me', 'af', 'other'].indexOf(g.key) >= 0 ? g.key : 'other', Math.max(0, Math.floor(whole(g.count)))]).filter((g) => g[1] > 0);
+
+/* Region groups for the Overview chart. Three sources, in this order: the creators Vively confirmed (groups the server already counted, min group 5);
+   else the creators the brand has picked on its choose list; else every creator on the choose list. Picked and all use the same small-group rule as the server
+   (groups under REGION_MIN join 'other'; a still-small rest takes the smallest group left). Counts only: no names leave this function. */
+function foldRegions(list) {
+  const c = {}; list.forEach((a) => { if (a.region) c[a.region] = (c[a.region] || 0) + 1; });
+  const g = REGION_KEYS.map((k) => [k, c[k] || 0]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1] || REGION_KEYS.indexOf(a[0]) - REGION_KEYS.indexOf(b[0]));
+  const shown = g.filter((x) => x[1] >= REGION_MIN).map((x) => [x[0], x[1]]);
+  let rest = g.filter((x) => x[1] < REGION_MIN).reduce((n, x) => n + x[1], 0);
+  if (rest > 0 && rest < REGION_MIN && shown.length) rest += shown.pop()[1];
+  if (!shown.length) return [];
+  if (!rest) return shown;
+  const at = shown.findIndex((x) => x[0] === 'other');
+  if (at >= 0) shown[at][1] += rest; else shown.push(['other', rest]);
+  return shown;
+}
+function regionSource() {
+  const srv = groups();
+  if (srv.length || !natOn() || !SEL) return { gs: srv, kind: 'confirmed' };
+  const all = selRows();
+  if (!all.length) return { gs: srv, kind: 'confirmed' };
+  const picked = all.filter((a) => a.choice === 'accept');
+  return picked.length ? { gs: foldRegions(picked), kind: 'picked' } : { gs: foldRegions(all), kind: 'all' };
+}
 
 /* ---------- small helpers ---------- */
 const day = (iso, o) => new Date(iso + 'T00:00:00Z').toLocaleDateString(locale(), Object.assign({ timeZone: 'UTC', month: 'short', day: 'numeric' }, o));
@@ -2260,7 +2286,7 @@ function overview(t) {
       tableHtml(t.eng, [t.post, t.er, t.viral], byDate.map((r, i) => [esc(postLabel(r, i)), pct(engagement(r.m)), pct(virality(r.m))])))) + '</section>';
 
   /* 5. Regions: the server already combined groups under 5 for a brand. Radar from three groups up; fewer groups are shown as bars. */
-  const gs = groups(), gsum = gs.reduce((s, g) => s + g[1], 0);
+  const rs = regionSource(), gs = rs.gs, gsum = gs.reduce((s, g) => s + g[1], 0);
   const radar = (() => {
     const N = gs.length, W = 380, H = 320, cx = 190, cy = 160, R = 104, mx = Math.max(3, Math.ceil(Math.max(...gs.map((g) => g[1])) / 3) * 3);
     const ang = (i) => (-90 + 360 / N * i) * Math.PI / 180, pt = (i, r) => [cx + Math.cos(ang(i)) * r, cy + Math.sin(ang(i)) * r], f = (p) => p.map((v) => v.toFixed(1)).join(',');
@@ -2274,9 +2300,9 @@ function overview(t) {
         return '<text class="lab' + (i === top ? ' lead' : '') + '" x="' + p[0].toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '">' + esc(t.regionName[g[0]]) + '</text><text class="cnt" x="' + p[0].toFixed(1) + '" y="' + (ly + 16).toFixed(1) + '" text-anchor="' + anc + '">' + g[1] + '</text>'; }).join('') + '</svg>';
   })();
   const regRows = '<ul class="rrows">' + gs.map(([k, v]) => '<li><span class="who">' + esc(t.regionName[k]) + '</span><span class="v">' + v + '</span><span class="pc">' + Math.round(v / gsum * 100) + '%</span>' + (gs.length < 3 ? '<span class="bar rbar" aria-hidden="true"><i style="width:' + v / Math.max(...gs.map((g) => g[1])) * 100 + '%"></i></span>' : '') + '</li>').join('') + '</ul>';
-  const reg = '<section class="card reg" aria-labelledby="h-reg">' + head('reg', t.regions, t.regionsSub, gs.length > 0, 'globe') +
+  const reg = '<section class="card reg" aria-labelledby="h-reg">' + head('reg', t.regions, rs.kind === 'picked' ? t.regionsSubPicked : rs.kind === 'all' ? t.regionsSubAll : t.regionsSub, gs.length > 0, 'globe') +
     (!gs.length ? inset(t.tooFew) : body('reg', (gs.length >= 3 ? radar : '') + regRows, tableHtml(t.regions, [t.group, t.count], gs.map(([k, v]) => [esc(t.regionName[k]), v])))) +
-    (gs.length ? '<p class="muted foot"' + (TEAM ? ' lang="en"' : '') + '>' + (TEAM ? t.regionTeam : t.regionRule) + '</p>' : '') + '</section>';
+    (gs.length ? '<p class="muted foot"' + (TEAM ? ' lang="en"' : '') + '>' + (TEAM ? t.regionTeam : rs.kind === 'all' ? t.regionAllNote : t.regionRule) + '</p>' : '') + '</section>';
 
   /* extras that exist only behind Vively's switches (creator numbers; the gender consent switch); with both off these are '' and nothing above changes */
   const l3 = reachOn() ? reach3(t) : '', gd = genderCard(t), regBlock = gd ? '<div class="rcol">' + gd + reg + '</div>' : reg;
@@ -2322,6 +2348,9 @@ function sortHeader(key, label, cls) {
 }
 /* ---------- brand: choose creators (the brand door only; the server enforces every rule) ---------- */
 const CHOICE_KEYS = ['accept', 'optional', 'reject'];
+const REGION_KEYS = ['ea', 'sea', 'eu', 'am', 'sa', 'oc', 'me', 'af', 'other'];
+/* same number as BRAND_MIN_GROUP on the server (a test pins both) */
+const REGION_MIN = 5;
 const selRows = () => (SEL && Array.isArray(SEL.applicants) ? SEL.applicants : []).map((a) => ({
   key: /^[A-Za-z0-9_-]{16}$/.test(String(a.key || '')) ? String(a.key) : '', handle: str(a.handle, 80), ig: str(a.igUrl, 300),
   followers: Math.max(0, Math.floor(whole(a.followers))), tiktok: ttName(a.tiktok), ttFol: Math.max(0, Math.min(1e9, Math.floor(whole(a.tiktokFollowers)))),
@@ -2329,6 +2358,8 @@ const selRows = () => (SEL && Array.isArray(SEL.applicants) ? SEL.applicants : [
   type: Array.isArray(a.contentTypes) ? a.contentTypes.map((x) => str(x, 30)).join(', ') : '',
   sns: Array.isArray(a.otherSns) ? a.otherSns.map((x) => str(x, 30)).join(', ') : '',
   usage: a.secondaryUsage === true ? true : a.secondaryUsage === false ? false : null,
+  /* nationality: only while the server says its switch is on (DATA.showNationality); the label as sent, and its region key */
+  nat: natOn() ? str(a.nationality, 40) : '', region: natOn() && REGION_KEYS.indexOf(a.region) >= 0 ? a.region : '',
   choice: CHOICE_KEYS.indexOf(a.choice) >= 0 ? a.choice : 'none', confirmed: a.vivelyConfirmed === true
 })).filter((a) => a.key);
 /* more Confirmed than places: allowed. The brand sees a calm note, the server records the numbers, Vively decides on its side */
@@ -2341,8 +2372,11 @@ const kstTime = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toL
 function selView() {
   const all = selRows(), need = Math.max(0, Math.floor(whole(SEL.headcount))), c = selCounts(all);
   return { all, need, c, locked: selLocked(), decided: !!(c.accept || c.reject === all.length), over: need > 0 && c.accept > need,
-    shown: selFilter === 'all' ? all : all.filter((a) => a.choice === selFilter) };
+    shown: all.filter((a) => (selFilter === 'all' || a.choice === selFilter) && (!selNatNow() || natKey(a.nat) === selNatNow())) };
 }
+/* the nationality filter of the choose list: only while the switch is on, and only a value that is in the list */
+const selNatNow = () => (natOn() && selNat && selRows().some((a) => natKey(a.nat) === selNat) ? selNat : '');
+const selNatOptions = () => { const seen = new Map(); selRows().forEach((a) => { const k = natKey(a.nat); if (k && !seen.has(k)) seen.set(k, a.nat); }); return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], locale())); };
 const saveText = () => (selSave === 'saving' ? tt().sel.saving : selSave === 'saved' ? tt().sel.saved : '');
 /* the sticky summary: count, saving state, send button, bar, over-limit note, hints */
 function sumInner(s, v) {
@@ -2379,13 +2413,16 @@ function selection(t) {
       : '<div class="row"><button type="button" class="btn" id="askChange"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + s.ask + '</button></div>') + '</div>' : '';
   const fbtn = (k, label, n) => '<button type="button" class="btn" data-filter="' + k + '" aria-pressed="' + (selFilter === k) + '">' + label + ' <span class="cnt">' + n + '</span></button>';
   const filters = '<div class="seg filters" role="group" aria-label="' + s.show + '">' + fbtn('all', s.all, all.length) + ['accept', 'optional', 'reject', 'none'].map((k) => fbtn(k, s.st[k], c[k])).join('') + '</div>';
+  const nopts = natOn() ? selNatOptions() : [];
+  const natFilter = nopts.length ? '<span class="natsel"><label class="sr" for="selnat">' + esc(t.fNat) + '</label><select class="input" id="selnat"><option value="">' + esc(t.fNatAll) + '</option>' + nopts.map(([k, l]) => '<option value="' + esc(k) + '"' + (k === selNatNow() ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></span>' : '';
   const offline = campaign().type === 'offline';
-  const columns = ['ig', 'status', 'followers'].concat(selRows().some((a) => a.tiktok || a.ttFol > 0) ? ['tiktok', 'ttFollowers'] : [], ['sns', 'type']).concat(offline ? ['pref'] : [], ['usage']);
+  const columns = ['ig', 'status', 'followers'].concat(natOn() ? ['nationality'] : [], selRows().some((a) => a.tiktok || a.ttFol > 0) ? ['tiktok', 'ttFollowers'] : [], ['sns', 'type']).concat(offline ? ['pref'] : [], ['usage']);
   const cell = (a, k) => k === 'status'
     ? (locked ? '<span class="creator-status" data-status="' + a.choice + '">' + s.dec[a.choice === 'none' ? 'none' : a.choice] + '</span>'
       : '<span class="pickset" role="group" aria-label="' + esc(s.decFor(a.handle)) + '">' + CHOICE_KEYS.map((d) => '<button type="button" data-pick="' + esc(a.key) + '" data-choice="' + d + '" aria-pressed="' + (d === a.choice) + '"' + (selBusy ? ' aria-disabled="true"' : '') + '>' + (d === a.choice ? icon('check') : '') + s.btn[d] + '</button>').join('') + '</span>')
     : k === 'ig' ? '<span class="who-cell">' + av(a.handle) + (safeUrl(a.ig) ? link(a.ig, a.handle, 'Instagram') : '<strong>' + esc(a.handle) + '</strong>') + '</span>' + (a.confirmed ? '<br><span class="creator-status" data-status="accept">' + s.byVively + '</span>' : '')
     : k === 'followers' ? followersText(a.followers)
+    : k === 'nationality' ? esc(a.nat || '–')
     : k === 'tiktok' ? tiktokHandleLink(a.tiktok)
     : k === 'ttFollowers' ? followersText(a.ttFol)
     : k === 'sns' ? (snsLinksHtml(a) || '–') : k === 'type' ? esc(a.type || '–')
@@ -2396,7 +2433,7 @@ function selection(t) {
     columns.map((k) => '<th scope="col"' + (k === 'ig' ? ' class="pin"' : '') + '>' + s.cols[k] + '</th>').join('') + '</tr></thead><tbody>' +
     shown.map((a) => '<tr role="row" data-row="' + esc(a.key) + '">' + columns.map((k) => '<td role="cell"' + (tdCls[k] ? ' class="' + tdCls[k] + '"' : '') + (tdCls[k] ? '' : ' data-label="' + s.cols[k] + '"') + '>' + cell(a, k) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
   return '<section class="card" aria-labelledby="h-choose"><div class="ch"><div class="hd">' + chip('person') + '<div><h2 id="h-choose">' + s.choose + '</h2></div></div></div>' +
-    '<p class="recnote">' + icon('info') + '<span>' + s.rec + ' ' + s.optHint + '</span></p>' + sum + sendPanel + sentPanel + '<div class="tools">' + filters + '</div>' +
+    '<p class="recnote">' + icon('info') + '<span>' + s.rec + ' ' + s.optHint + '</span></p>' + sum + sendPanel + sentPanel + '<div class="tools">' + filters + natFilter + '</div>' +
     (locked ? '' : bulkHtml(s, v)) + (shown.length ? table : inset(s.noMatch)) + '</section>';
 }
 
@@ -2754,6 +2791,7 @@ $('panels').addEventListener('change', (e) => {
   if (el.id === 'rfs') { roster.st = ST_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
   else if (el.id === 'rff') { roster.fol = FOL_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
   else if (el.id === 'rfv') { roster.av = AV_KEYS.indexOf(v) >= 0 ? v : ''; paintRoster(); }
+  else if (el.id === 'selnat') { selNat = natOn() && selNatOptions().some((o) => o[0] === v) ? v : ''; selUndo = null; redo('#selnat'); }
   else if (el.id === 'rfn') { roster.nat = natOn() && natOptions().some((o) => o[0] === v) ? v : ''; paintRoster(); }
   else if (el.id === 'rsort') { const [k, o] = v.split(':'); if (SORT_KEYS.concat(Object.keys(COL_NAME.en)).indexOf(k) >= 0 && (o === 'ascending' || o === 'descending')) { creatorSort.key = k; creatorSort.order = o; } else { creatorSort.key = ''; creatorSort.order = ''; } paintRoster(); }
   else if (el.id === 'rmall') { rosterList(tt()).forEach((r) => { if (el.checked) roster.picked.add(r.i); else roster.picked.delete(r.i); }); paintRoster(); }
@@ -3357,7 +3395,7 @@ $('ctabs').addEventListener('click', (e) => {
   const b = closest(e, '[data-ctab]');
   if (!b || TEAM || !TAB_OK.test(String(b.dataset.ctab || '')) || b.dataset.ctab === TAB) return;
   const go = b.dataset.ctab;
-  flushAll().then(() => { sendStep = false; selFilter = 'all'; selMsg = ''; selUndo = null; load(go); });
+  flushAll().then(() => { sendStep = false; selFilter = 'all'; selNat = ''; selMsg = ''; selUndo = null; load(go); });
 });
 if (wide.addEventListener) wide.addEventListener('change', orient);
 /* skip link: move focus to the page content without putting #main in the address (the page reads its tab from the address) */
@@ -4438,7 +4476,7 @@ function loadTeamScript() {
 
 async function load(tab) {
   if (typeof tab === 'string' && TAB_OK.test(tab)) TAB = tab;
-  problem = ''; DATA = null; SEL = null; selFail = false; LOCKED = false; VH.reset();
+  problem = ''; DATA = null; SEL = null; selNat = ''; selFail = false; LOCKED = false; VH.reset();
   roster.q = ''; roster.st = ''; roster.fol = ''; roster.nat = ''; roster.mark = false; roster.picked.clear();
   render();
   /* the team door needs its script next: fetch it beside the data, not after it (the brand door never does) */
