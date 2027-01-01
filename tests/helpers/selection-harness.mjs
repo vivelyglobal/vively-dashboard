@@ -114,7 +114,7 @@ export async function harness(opts) {
     getMongoClient: async () => m.client, MONGODB_DB: 't', MONGODB_URI: 'fake://',
     loadWorkspaceDoc: async () => ({ db, revision, savedAt: '2026-12-09T01:00:00Z', settings: {} }), getWorkspaceRevision: async () => revision,
     requireStaff: (handler) => staff(handler), rateLimiter: () => () => true, clientIp: () => 'ip',
-    helpers, pageFile: ROOT + 'client.html', now: () => clock, log: quietLog,
+    helpers, pageFile: ROOT + 'client.html', now: () => clock, log: quietLog, showNationality: opts.showNationality,
     onLinkGone: (id) => (select ? select.onLinkGone(id) : Promise.resolve())
   });
   function staff(handler) {
@@ -127,7 +127,7 @@ export async function harness(opts) {
     };
   }
   select = SEL.createCampaignSelect({
-    getMongoClient: async () => m.client, MONGODB_DB: 't', MONGODB_URI: 'fake://', clientViews: cv,
+    getMongoClient: async () => m.client, MONGODB_DB: 't', MONGODB_URI: 'fake://', clientViews: cv, showNationality: opts.showNationality,
     rateLimiter: opts.rateLimiter || (() => () => true), clientIp: (req) => String(req.headers['x-test-ip'] || '10.0.0.1'), now: () => clock, log: quietLog
   });
   const dash = CD.createCampaignDash({
@@ -145,7 +145,7 @@ export async function harness(opts) {
   server.use('/api/client/:token/selection', (req, res, next) => sp(req, res, (err) => { if (!err) return next(); res.status(err.type === 'entity.too.large' ? 413 : 400).json({ error: 'x' }); }));
   server.use(express.json({ limit: '10mb' }));
   cv.mount(server); select.mountBrand(server); dash.mount(server);
-  const listener = await new Promise((r) => { const s = server.listen(0, '127.0.0.1', () => r(s)); });
+  const listener = await new Promise((r) => { const s = server.listen(opts.port || 0, '127.0.0.1', () => r(s)); });
   const base = 'http://127.0.0.1:' + listener.address().port;
   const call = async (path, o) => {
     o = o || {};
