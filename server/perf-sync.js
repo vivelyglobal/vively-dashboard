@@ -903,6 +903,12 @@ function makeMongoStore(getClient, dbName) {
       await (await col("perf_sync_log")).updateOne({ _id: "log" }, { $set: { last: entry }, $push: { runs: { $each: [entry], $slice: -LOG_KEEP } } }, { upsert: true });
     },
     async readReach() { return strip(await (await col("perf_snapshot")).findOne({ _id: "creator_reach" })); },
+    /* the entries of ONE handle only (the database returns the first entry that matches), as a list: [] when there is none */
+    async readReachFor(handle) {
+      if (typeof handle !== "string" || !handle) return [];
+      const d = await (await col("perf_snapshot")).findOne({ _id: "creator_reach" }, { projection: { entries: { $elemMatch: { handle } } } });
+      return d && Array.isArray(d.entries) ? d.entries : [];
+    },
     async writeReach(doc) { await (await col("perf_snapshot")).replaceOne({ _id: "creator_reach" }, Object.assign({ _id: "creator_reach" }, doc), { upsert: true }); },
     /* the creator_pics collection (bytes, listed without them), see server/creator-pics.js */
     ...creatorPics.makePicStore(getClient, dbName),
