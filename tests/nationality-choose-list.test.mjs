@@ -232,7 +232,7 @@ test('PAGE: Overview chart: switch off shows no split of the choose list', async
 test('PAGE: Korean strings are used for the new labels', async () => {
   const r = await page({ showNationality: true }, app58(mix), 'ko-KR');
   assert.match(run(r, 'selection(tt())'), /<th scope="col">국적<\/th>/);
-  assert.match(run(r, 'overview(tt())'), /표시된 전체 크리에이터/);
+  assert.match(run(r, 'overview(tt())'), /목록 전체 크리에이터/);
 });
 
 test('ROSTER: Copy and CSV carry the Nationality column while the switch is on, formula-safe; gone when off', async () => {
