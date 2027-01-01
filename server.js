@@ -164,20 +164,26 @@ let mongoClientPromise = null;
 function getMongoClient() {
   if (!MONGODB_URI) return null;
   if (!mongoClientPromise) {
-    const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 8000 });
+    const mongoOpts = { serverSelectionTimeoutMS: 8000 };
+    /* Off unless MONGO_MAX_IDLE_MS is set (10000 to 600000). Closes pooled connections that sat idle that long, so the first request after a
+       quiet spell opens a fresh one instead of writing into one a network device may have silently dropped (research/pm-next/395, INFERRED cause). */
+    const idleMs = Number(process.env.MONGO_MAX_IDLE_MS);
+    if (Number.isFinite(idleMs) && idleMs >= 10000 && idleMs <= 600000) mongoOpts.maxIdleTimeMS = Math.floor(idleMs);
+    const client = new MongoClient(MONGODB_URI, mongoOpts);
     mongoClientPromise = client
       .connect()
       .then(async (c) => {
-        // enforce one account per email at the DB level too, not just in app code
-        try {
-          await c.db(MONGODB_DB).collection("users").createIndex({ email: 1 }, { unique: true });
-        } catch (e) {
-          console.error("Could not ensure users email index:", e.message);
-        }
-        /* the booking indexes, and in particular the two partial unique
-           ones that make "one confirmed booking per creator per campaign"
-           the database's rule rather than a race this code has to win */
-        await bookingRoutes.ensureBookingIndexes(c, MONGODB_DB);
+        /* Both checks start together (one round trip, not twelve in a row), and the client is handed out only after both have
+           finished, exactly as before. */
+        await Promise.all([
+          // enforce one account per email at the DB level too, not just in app code
+          c.db(MONGODB_DB).collection("users").createIndex({ email: 1 }, { unique: true })
+            .catch((e) => { console.error("Could not ensure users email index:", e.message); }),
+          /* the booking indexes, and in particular the two partial unique
+             ones that make "one confirmed booking per creator per campaign"
+             the database's rule rather than a race this code has to win */
+          bookingRoutes.ensureBookingIndexes(c, MONGODB_DB)
+        ]);
         return c;
       })
       .catch((err) => {
@@ -2158,6 +2164,8 @@ clientViews = clientViewsLib.createClientViews({
      per-IP and per-token limiters; a cache would keep a withdrawn or expired reading visible for as long as it lives. The age limit is
      judged at read time in server/creator-reach.js. */
   creatorReach: async () => { const d = await perfSyncLib.makeMongoStore(() => getMongoClient(), MONGODB_DB).readReach(); return d && Array.isArray(d.entries) ? d.entries : []; },
+  /* the picture route asks for one creator's reading only (read fresh on every picture, still no cache) */
+  creatorReachFor: (handle) => perfSyncLib.makeMongoStore(() => getMongoClient(), MONGODB_DB).readReachFor(handle),
   bookedVisits: (campaignId) => (campaignSelect ? campaignSelect.bookedVisits(campaignId) : Promise.resolve([])),
   confirmedApplicants: (campaignId) => (campaignSelect ? campaignSelect.confirmedRows(campaignId) : Promise.resolve([])),
   onLinkGone: (linkId) => (campaignSelect ? campaignSelect.onLinkGone(linkId) : Promise.resolve()),
@@ -2190,14 +2198,15 @@ const campaignVisit = campaignVisitLib.createCampaignVisit({
      here on the server; only this yes/no is sent on. No linked listing, or it cannot be read: the old rule. */
   eligible: campaignVisitLib.makeEligible({
     loadCampaign: async (campaignId) => {
-      const doc = await loadWorkspaceDoc();
+      /* read only: the revision-checked copy, not a full 1 MB read of the workspace on every brand page open */
+      const doc = await loadWorkspaceDocRead();
       return doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.find((x) => x && x.id === campaignId) || null : null;
     },
     campaignType: clientViewsLib.campaignType,
     experienceOf: (wid) => (websiteRelay && websiteRelay.experienceOf ? websiteRelay.experienceOf(wid) : null)
   }),
   widOf: async (campaignId) => {
-    const doc = await loadWorkspaceDoc();
+    const doc = await loadWorkspaceDocRead();
     const cp = doc && doc.db && Array.isArray(doc.db.campaigns) ? doc.db.campaigns.find((x) => x && x.id === campaignId) : null;
     return cp && typeof cp.websiteCampaignId === "string" ? cp.websiteCampaignId : "";
   }
@@ -3041,4 +3050,18 @@ app.get("*", (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`VIVELY app listening on port ${PORT}`);
+  warmUp();
 });
+
+/* Warm-up, started only AFTER the port is open (research/pm-next/395). The database connection and the index checks used to start on the
+   first request, so the first visitor after a restart paid for them. Now they start as soon as the server listens, and a request that
+   arrives meanwhile simply waits on the same in-flight connection (getMongoClient hands every caller one shared promise): it gets the
+   normal, correct answer, a little later, never a partial or different one. Nothing here writes data, nothing here is needed for the server
+   to answer, and every failure is swallowed: the next real request tries again. */
+function warmUp() {
+  if (!MONGODB_URI) return;
+  Promise.resolve()
+    .then(() => getMongoClient())
+    .then(() => Promise.all([clientViews && clientViews.collections(), workspaceCache.get()]))
+    .catch((err) => { console.error("Warm-up step did not finish:", err && err.message ? String(err.message).slice(0, 120) : "error"); });
+}

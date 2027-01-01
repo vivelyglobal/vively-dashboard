@@ -1760,13 +1760,15 @@ async function ensureBookingIndexes(client, dbName) {
     ["campaign_bookings", { campaignId: 1, "guest.handleNorm": 1 },
       { unique: true, partialFilterExpression: { status: "confirmed", "guest.handleNorm": { $type: "string" } } }]
   ];
-  for (const [name, keys, opts] of plans) {
+  /* all at once: each one is a round trip to the database, and the first request after a quiet period
+     used to wait for eleven of them in a row. A failure of one is logged and does not stop the others. */
+  await Promise.all(plans.map(async ([name, keys, opts]) => {
     try {
       await db.collection(name).createIndex(keys, opts);
     } catch (err) {
       console.error("Booking index on %s %j failed: %s", name, keys, err.message);
     }
-  }
+  }));
 }
 
 module.exports = { mountBookingRoutes, ensureBookingIndexes, rateLimiter };

@@ -348,6 +348,9 @@ function collectItems(db, campaignId, h) {
   const cp = same[0];
   const byCreator = Object.fromEntries(((db && db.creators) || []).filter(Boolean).map((c) => [c.id, c]));
   const social = (db && Array.isArray(db.socialContent)) ? db.socialContent : [];
+  /* one pass over the posts instead of one scan per creator (the first record of a participant wins, as the scan did) */
+  const recOf = new Map();
+  for (const c of social) if (c && !recOf.has(c.participantId)) recOf.set(c.participantId, c);
 
   const inCampaign = ((db && db.participants) || []).filter((p) => p && p.campaignId === campaignId);
   /* "Creator N": numbered ONLY among the creators this brand is shown, in a
@@ -368,11 +371,11 @@ function collectItems(db, campaignId, h) {
     /* A TikTok link carries "@user" in its path. When the handle was refused
        (the brand sees "Creator N") that path could carry the very name we
        hid, so the link goes too. Instagram and YouTube post paths hold no handle. */
-    let contentUrl = postUrl(h.contentUrl(db, p), h.safeUrl);
+    const rec = recOf.get(p.id) || null;
+    let contentUrl = postUrl(h.contentUrl(Object.assign({}, db, { socialContent: rec ? [rec] : [] }), p), h.safeUrl);
     if (!bare && contentUrl.indexOf("/@") !== -1) contentUrl = "";
     const m = String(h.visitSlot(p) || "").match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}))?/);
     const people = Math.floor(Number(p.headcount));
-    const rec = social.find((c) => c && c.participantId === p.id) || null;
     const posted = isoDay(rec && (rec.postedAt || rec.publishedAt)) || isoDay(p.content && (p.content.postedAt || p.content.publishedAt));
     const followers = Math.floor(Number(cr.followers));
     /* Notion and Excel imports keep TikTok on the participant row; creator
@@ -575,10 +578,13 @@ function createClientViews(deps) {
     if (!indexed) {
       indexed = true;
       try {
-        await links.createIndex({ tokenHash: 1 }, { unique: true });
-        await links.createIndex({ campaignId: 1 }, { unique: true });
-        await d.collection("client_view_history").createIndex({ linkId: 1, campaignId: 1 });
-        await d.collection("client_view_history").createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 });
+        /* one round trip for all four, not four in a row */
+        await Promise.all([
+          links.createIndex({ tokenHash: 1 }, { unique: true }),
+          links.createIndex({ campaignId: 1 }, { unique: true }),
+          d.collection("client_view_history").createIndex({ linkId: 1, campaignId: 1 }),
+          d.collection("client_view_history").createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 })
+        ]);
       } catch (e) { indexed = false; log.error("client_links index not ensured:", e && e.message); }
     }
     return { links, views, events: d.collection("client_link_events"), history: d.collection("client_view_history") };
@@ -759,9 +765,13 @@ function createClientViews(deps) {
     app.get("/api/client/:token", async (req, res) => {
       if (limited(req, res)) return;
       if (!deps.MONGODB_URI) return res.status(503).json({ error: "Not configured." });
+      /* timing for the server log only: four numbers, never a token, a handle or a value (research/pm-next/395) */
+      const tStart = Date.now();
       try {
         const c = await cols();
+        const tCols = Date.now();
         const link = c && await resolveLink(c, req.params.token);
+        const tLink = Date.now();
         if (!link) return res.status(404).json(NOT_FOUND);
         const ms = membersOf(link), m = pickMember(link, req.query.tab);
         if (!m) return res.status(404).json(NOT_FOUND);
@@ -772,43 +782,56 @@ function createClientViews(deps) {
         if (!m.open) return res.json({ ok: true, locked: true, tab: m.tab, tabs: tabsFor("") });
         const view = await c.views.findOne({ _id: viewIdOf(link, m) });
         if (!view || !view.payload) return res.status(404).json(NOT_FOUND);
+        const tView = Date.now();
         const t = now();
         if (!link.lastOpenedAt || t - Date.parse(link.lastOpenedAt) > 60000) {
           c.links.updateOne({ _id: link._id }, { $set: { lastOpenedAt: new Date(t).toISOString() } })
             .catch(() => { /* a missed timestamp is not worth a failed page */ });
         }
         const p = view.payload;
+        /* The four reads below do not depend on each other, so they start together instead of one after another (a quiet server
+           paid one round trip for each). Each one is read fresh on every request, as before, and each failure is logged and skipped
+           on its own: a failed read never fails the page, and never shows data the read did not return. */
+        const soft = (fn, msg) => Promise.resolve().then(fn).catch((e) => { log.error(msg, e && e.message); return undefined; });
+        const reachOn = metricsOn() && typeof deps.creatorReach === "function";
+        const readBooked = deps.bookedVisits ? soft(() => deps.bookedVisits(m.campaignId), "booked visits not read:") : null;
+        const readConfirmed = deps.confirmedApplicants ? soft(() => deps.confirmedApplicants(m.campaignId), "confirmed applicants not read:") : null;
+        const readReach = reachOn ? soft(() => deps.creatorReach(), "creator reach not read:") : null;
+        const readHistory = soft(() => c.history.find({ linkId: String(link._id), campaignId: m.campaignId }).toArray(), "client history not read:");
         /* visits creators booked on the website, for the creators on this brand's list only */
         let booked = [];
-        if (deps.bookedVisits) { try { booked = await deps.bookedVisits(m.campaignId); } catch (e) { log.error("booked visits not read:", e && e.message); } }
+        if (readBooked) { const b = await readBooked; if (Array.isArray(b)) booked = b; }
         /* a view stored before regions existed has none: an empty list, not an error */
         let outRows = (Array.isArray(p.rows) ? p.rows : []).map((r) => { const o = pick(r || {}, rowFields(genderOnFor(h), natOnFor(h))); if ("ageRange" in o) o.ageRange = brandAge(o.ageRange); if ("tiktok" in o || "tiktokFollowers" in o) Object.assign(o, ttPair(o.tiktok, o.tiktokFollowers)); return o; });
         /* creators Vively confirmed on this brand's list who have no workspace record (website applicants): added as roster rows so
            Overview, Creators and Profiles agree with the choose list. A creator already in the workspace rows is not added twice. */
-        if (deps.confirmedApplicants) {
-          try { outRows = mergeConfirmed(outRows, await deps.confirmedApplicants(m.campaignId), rowFields(genderOnFor(h), natOnFor(h))); }
+        if (readConfirmed) {
+          try { const extra = await readConfirmed; if (extra !== undefined) outRows = mergeConfirmed(outRows, extra, rowFields(genderOnFor(h), natOnFor(h))); }
           catch (e) { log.error("confirmed applicants not read:", e && e.message); }
         }
         /* creators' own last-3-post numbers: only while the switch is on, from the staff-side store at read time (never from the stored copy),
            numbers only (engagement rate is parked: none is read or sent) */
         let reachAny = 0, picsAny = 0;
-        if (metricsOn() && typeof deps.creatorReach === "function") {
+        if (readReach) {
           try {
-            const list = await deps.creatorReach();
+            const list = await readReach;
+            if (list === undefined) throw new Error("not read");
             const map = new Map((Array.isArray(list) ? list : []).filter((e) => e && typeof e.handle === "string").map((e) => [e.handle, e]));
             const a = reachLib.attachReach(outRows, map, new Date(now()).toISOString().slice(0, 10));
             outRows = a.rows; reachAny = a.any;
             /* picture KEYS (never addresses), same switch family and same freshness; the page asks for each one on its own request below */
             if (picsOn()) { const b = reachLib.attachPics(outRows, map, new Date(now()).toISOString().slice(0, 10)); outRows = b.rows; picsAny = b.any; }
-          } catch (e) { log.error("creator reach not read:", e && e.message); }
+          } catch (e) { if (!(e && e.message === "not read")) log.error("creator reach not read:", e && e.message); }
         }
         /* change against about a month ago, from our own daily aggregates (counts only, written when the view is rebuilt, never by this read).
            A failure just means no change figure. */
         let history = null;
         try {
-          const today = new Date(now()).toISOString().slice(0, 10);
-          history = pickBaseline((await c.history.find({ linkId: String(link._id), campaignId: m.campaignId }).toArray()) || [], today);
+          const today = new Date(now()).toISOString().slice(0, 10), snaps = await readHistory;
+          if (snaps !== undefined) history = pickBaseline(snaps || [], today);
         } catch (e) { log.error("client history not read:", e && e.message); }
+        const tEnd = Date.now();
+        if (tEnd - tStart > 3000) log.error("Brand page slow: connect %d ms, link %d ms, view %d ms, other reads %d ms, total %d ms.", tCols - tStart, tLink - tCols, tView - tLink, tEnd - tView, tEnd - tStart);
         return res.json({ ok: true, updatedAt: view.builtAt || null,
           campaign: p.campaign, counts: p.counts,
           /* cut to the CURRENT allow-list on every read: a stored copy built while gender was on loses it the moment the switch is off */
@@ -855,7 +878,8 @@ function createClientViews(deps) {
         const mine = new Set();
         for (const m of membersOf(link)) {
           if (!m.open) continue;
-          const view = await c.views.findOne({ _id: viewIdOf(link, m) });
+          /* only the handles are needed here: ask the database for those, not the whole stored page (about 200 KB per campaign) */
+          const view = await c.views.findOne({ _id: viewIdOf(link, m) }, { projection: { "payload.rows.handle": 1 } });
           ((view && view.payload && Array.isArray(view.payload.rows)) ? view.payload.rows : []).forEach((r) => {
             if (r && typeof r.handle === "string" && r.handle.charAt(0) === "@") mine.add(r.handle.slice(1).toLowerCase());
           });
@@ -869,7 +893,8 @@ function createClientViews(deps) {
         const doc = await deps.creatorPics.get(key);
         if (!doc || typeof doc.handle !== "string" || !Buffer.isBuffer(doc.bytes) || !doc.bytes.length || !mine.has(doc.handle)) return miss();
         /* the key must still be the creator's CURRENT one, on a reading that is still fresh */
-        const list = await deps.creatorReach();
+        /* this creator's reading only, when the store can give just that (the whole document holds every creator, up to 3000, and was read once per picture) */
+        const list = typeof deps.creatorReachFor === "function" ? await deps.creatorReachFor(doc.handle) : await deps.creatorReach();
         const e = (Array.isArray(list) ? list : []).find((x) => x && x.handle === doc.handle);
         if (!e || !reachLib.entryFresh(e, new Date(now()).toISOString().slice(0, 10))) return miss();
         if (!(e.avatarKey === key || (Array.isArray(e.thumbKeys) && e.thumbKeys.indexOf(key) >= 0))) return miss();
